@@ -44,7 +44,7 @@ const highlight: MarkdownConfig = {
 };
 
 /** `#tag` in the body (spec section 6): after a space or line start, not only digits. */
-const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
+export const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
 const tag: MarkdownConfig = {
   defineNodes: ['Tag'],
   parseInline: [

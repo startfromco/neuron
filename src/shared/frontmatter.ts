@@ -95,7 +95,11 @@ function rewriteInline(text: string, next: string[]) {
   const s = span(b.lines, 'tags')!;
   const line = b.lines[s.at]!;
   const note = comment.exec(keyLine('tags').exec(line)![2]!)?.[0] ?? '';
-  const lines = b.lines.toSpliced(s.at, 1, line.replace(keyLine('tags'), `$1[${next.join(', ')}]${note}`));
+  const lines = b.lines.toSpliced(
+    s.at,
+    1,
+    line.replace(keyLine('tags'), `$1[${next.join(', ')}]${note}`),
+  );
   return b.join(lines);
 }
 
@@ -125,7 +129,8 @@ export function removeTag(text: string, tag: string): string {
       now.filter((t) => t !== tag),
     );
   const at = b.lines.findIndex(
-    (l, i) => i > s.at && i < s.end && unquote(item.exec(l)?.[2]?.replace(comment, '') ?? '') === tag,
+    (l, i) =>
+      i > s.at && i < s.end && unquote(item.exec(l)?.[2]?.replace(comment, '') ?? '') === tag,
   );
   return b.join(b.lines.toSpliced(at, 1));
 }

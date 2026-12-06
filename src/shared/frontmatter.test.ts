@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { addTag, frontmatterEnd, property, removeProperty, removeTag, setProperty, tags } from './frontmatter';
+import {
+  addTag,
+  frontmatterEnd,
+  property,
+  removeProperty,
+  removeTag,
+  setProperty,
+  tags,
+} from './frontmatter';
 
 const varied = [
   '---',
@@ -89,5 +97,7 @@ test('removing a Tag deletes its item and keeps the rest', () => {
 
 test('varied Frontmatter survives a Tag added and removed byte for byte', () => {
   expect(removeTag(addTag(varied, 'work/hiring'), 'work/hiring')).toBe(varied);
-  expect(addTag(varied, 'x')).toBe(varied.replace("'Not the Title'\n", "'Not the Title'\ntags:\n  - x\n"));
+  expect(addTag(varied, 'x')).toBe(
+    varied.replace("'Not the Title'\n", "'Not the Title'\ntags:\n  - x\n"),
+  );
 });
