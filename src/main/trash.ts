@@ -7,7 +7,7 @@ import { property, removeProperty, setProperty, stamp } from '../shared/frontmat
 import type { Folder, Moved } from '../shared/notebook';
 import { notesIn } from '../shared/links';
 import type { linkIndex } from './links';
-import { readNote, readTree, writeNote } from './notebook';
+import { dataless, readNote, readTree, writeNote } from './notebook';
 import { mirror } from './rename';
 
 type Links = ReturnType<typeof linkIndex>;
@@ -95,9 +95,11 @@ export async function review(
   const tree = await readTree(notebook, [], folder).catch(() => null);
   if (!tree) return;
   const notes = notesIn(tree);
+  const online = await dataless(notebook, notes); // reading one would download it (spec section 16)
   const undated: string[] = [];
   const expired = new Set<string>();
   for (const path of notes) {
+    if (online.has(path)) continue;
     const text = await readNote(notebook, path).catch(() => null);
     if (text === null) continue; // online-only or locked: next launch
     const at = Date.parse(property(text.replace(/\r\n/g, '\n'), 'trashed') ?? '');

@@ -1,9 +1,15 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { linkIndex } from './links';
-import { readNote } from './notebook';
+import { dataless, readNote } from './notebook';
+
+// A test cannot make an online-only file, so `dataless` is a fake that answers like the real one.
+vi.mock('./notebook', async (actual) => ({
+  ...(await actual<typeof import('./notebook')>()),
+  dataless: vi.fn<typeof import('./notebook').dataless>(async () => new Set()),
+}));
 import { restore, review, trash } from './trash';
 
 let notebook: string;
@@ -101,6 +107,14 @@ test('the retention review deletes only Notes trashed longer ago than the retent
   removed = [];
   await review(notebook, '.trash', 3, day(9), remove);
   expect(removed).toEqual(['.trash/Recent.md']);
+});
+
+test('the retention review never reads an online-only Note', async () => {
+  await notebookOf({ '.trash/Online.md': 'Bare.' });
+  vi.mocked(dataless).mockResolvedValueOnce(new Set(['.trash/Online.md']));
+  await review(notebook, '.trash', 1, day(5), remove);
+  expect(dataless).toHaveBeenLastCalledWith(notebook, ['.trash/Online.md']);
+  expect(await read('.trash/Online.md')).toBe('Bare.');
 });
 
 test('0 days keeps the Trash forever', async () => {
