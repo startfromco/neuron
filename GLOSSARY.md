@@ -44,6 +44,10 @@ _Avoid_: Label, category, keyword
 A reference from one Note to another, written `[[Title]]`.
 _Avoid_: Wikilink, backlink, reference
 
+**Broken link**:
+A Link whose Note does not exist. Following it creates that Note.
+_Avoid_: Dead link, unresolved link, dangling link
+
 **Embed**:
 Another Note or an Attachment shown inline inside a Note, written `![[...]]`.
 _Avoid_: Transclusion, include
