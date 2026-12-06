@@ -165,7 +165,9 @@ test('New Note and New Folder land in the selected Folder, beside the selected N
   expect(placeOf(tree, 'Projects/Neuron', null)).toBe('Projects/Neuron');
   expect(placeOf(tree, 'Projects/Plan.md', null)).toBe('Projects');
   expect(placeOf(tree, 'Inbox.md', 'Projects/Neuron/Spec.md')).toBe('Projects/Neuron');
-  expect(placeOf(tree, null, null)).toBe('');
+  // Nothing selected: the Explorer highlights its first row, so that is where new things go.
+  expect(placeOf(tree, null, null)).toBe('Areas');
+  expect(placeOf(folder(''), null, null)).toBe('');
   expect(placeOf(tree, 'Gone.md', null)).toBe('');
 });
 

@@ -91,7 +91,8 @@ function find(folder: Folder, path: string): Item | undefined {
 /** The Folder a New Note or New Folder lands in (spec section 13): the Folder of the Note showing, else the selected Folder, else beside the selected Note, else the root. */
 export function placeOf(tree: Folder, selected: string | null, showing: string | null): string {
   if (showing) return parentOf(showing);
-  const item = selected ? find(tree, selected) : undefined;
+  // With nothing selected the Explorer highlights its first row.
+  const item = selected ? find(tree, selected) : tree.children[0];
   if (!item) return '';
   return item.kind === 'folder' ? item.path : parentOf(item.path);
 }
