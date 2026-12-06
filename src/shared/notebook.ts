@@ -103,8 +103,8 @@ export type NeuronApi = {
   saveTabs: (tabs: Tabs) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
-  /** The best 50 Notes for what was typed in Search, from `offset`. */
-  search: (query: string, offset: number) => Promise<SearchResults>;
+  /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
+  search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. */
@@ -169,4 +169,6 @@ export type SearchResults = {
   hits: SearchHit[];
   /** How far the background indexing has got, or null when the index is complete. */
   indexing: { done: number; total: number } | null;
+  /** How many Notes in the Archive match, counted with the first page; their hits come on request. */
+  archived: number;
 };

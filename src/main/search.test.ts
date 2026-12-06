@@ -212,3 +212,24 @@ test('a saved Note drops the Tags it no longer has', async () => {
   expect(paths('#work')).toEqual([]);
   expect(paths('#home')).toEqual(['Plan.md']);
 });
+
+test('archived Notes are indexed but kept apart: counted with the first page, listed only on request', async () => {
+  await put('Garden.md', 'Roses in the garden.');
+  await put('.archive/Old/Garden notes.md', 'An old garden. #plants');
+  await put('.archive/Seeds.md', 'Garden seeds.');
+  index = searchIndex(file, notebook);
+  const tree = await readTree(notebook);
+  await index.sync({
+    ...tree,
+    children: [...tree.children, await readTree(notebook, [], '.archive')],
+  });
+  const first = index.search('garden', 0, '.archive');
+  expect(first.hits.map((hit) => hit.path)).toEqual(['Garden.md']);
+  expect(first.archived).toBe(2);
+  expect(index.search('garden', 0, '.archive', true).hits.map((hit) => hit.path)).toEqual([
+    '.archive/Old/Garden notes.md',
+    '.archive/Seeds.md',
+  ]);
+  expect(index.search('#plants', 0, '.archive')).toMatchObject({ hits: [], archived: 1 });
+  expect(index.search('roses', 0, '.archive').archived).toBe(0);
+});
