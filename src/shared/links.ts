@@ -1,5 +1,5 @@
 /** Links (spec section 6): reading, resolving and writing them. Pure; Notes are paths inside the Notebook. */
-import type { Folder } from './notebook';
+import { conflicted, type Folder } from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -12,8 +12,6 @@ export type Link = {
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const depth = (path: string) => path.split('/').length;
-/** Spec section 16: the words `conflicted copy` in the filename's trailing brackets. */
-const conflicted = (path: string) => /\([^()]*conflicted copy[^()]*\)\.md$/i.test(path);
 
 /** The parts of a `[[...]]`, given the text between the brackets. */
 export function parseLink(inner: string): Link {

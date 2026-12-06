@@ -8,6 +8,8 @@ export type Note = {
   path: string;
   /** The file's modified date on disk, in milliseconds. */
   modified: number;
+  /** Online-only: Dropbox has not downloaded it, so it is never read until opened (spec section 16). */
+  online?: true;
 };
 
 export type Folder = {
@@ -21,9 +23,22 @@ export type Folder = {
 
 export type Item = Folder | Note;
 
+/** Spec section 16: a Conflicted copy has the words `conflicted copy` in the filename's trailing brackets. */
+export const conflicted = (path: string) => /\([^()]*conflicted copy[^()]*\)\.md$/i.test(path);
+
+/** The name a Conflicted copy sorts under: its original's, so it sits right after it. */
+const original = (item: Item) =>
+  item.kind === 'note' && conflicted(item.path)
+    ? item.name.replace(/\s*\([^()]*\)$/, '')
+    : item.name;
+
 /** Explorer order: Folders first, then Notes, both A to Z. */
 export const byName = (a: Item, b: Item) =>
-  a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
+  a.kind === b.kind
+    ? original(a).localeCompare(original(b)) || a.name.localeCompare(b.name)
+    : a.kind === 'folder'
+      ? -1
+      : 1;
 
 /** The Open notes and the selected row, which come back at launch. */
 export type Tabs = {
