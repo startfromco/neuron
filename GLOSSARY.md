@@ -30,10 +30,6 @@ _Avoid_: Asset, media, upload
 A whole Notebook packed into one file to hand to someone else. Unpacked, it is an ordinary Notebook.
 _Avoid_: Export, archive, backup
 
-**Agent skill**:
-The instructions Neuron keeps in every Notebook that tell an outside agent how to use the Notebook and what the rules are. Neuron owns it and keeps it current.
-_Avoid_: Agent docs, rules file, prompt
-
 ### Inside a note
 
 **Frontmatter**:

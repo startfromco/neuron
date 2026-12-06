@@ -4,7 +4,7 @@ Neuron is a macOS, local-first markdown notes app for people and AI. A Notebook 
 
 This document is assembled from the closed tickets of [Map: Neuron v1 spec and stack](https://github.com/startfromco/neuron/issues/1). It decides nothing new. Each section names the tickets that hold the detail and the reasoning. Words with a capital letter (Note, Notebook, Tab, View) are defined in [`GLOSSARY.md`](../GLOSSARY.md).
 
-Sections 1 to 20 are the **v1 core**. Section 21 is the **later tier**. Section 22 lists what is left out of both.
+Sections 1 to 19 are the **v1 core**. Section 20 is the **later tier**. Section 21 lists what is left out of both.
 
 ## 1. Principles
 
@@ -66,18 +66,16 @@ Rules that follow:
 
 ## 4. Notebook on disk
 
-From [Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19), [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) and [Agent skill in .agents](https://github.com/startfromco/neuron/issues/28).
+From [Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19) and [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15).
 
 Adding a folder as a Notebook creates whichever of these are missing and changes nothing else (`.obsidian` is left alone):
 
 | Path | Holds | Name |
 |---|---|---|
 | `.neuron/` | `settings.json` and `themes/` | fixed |
-| `.agents/` | the Agent skill at `skills/neuron/SKILL.md` | fixed |
 | `.attachment/` | Attachments | can be changed in Settings |
 | `.archive/` | archived Notes, mirroring their Folder path | can be changed in Settings |
 | `.trash/` | trashed Notes, mirroring their Folder path | can be changed in Settings |
-| `AGENTS.md` | a few lines pointing to the Agent skill | fixed |
 
 - Every other dot folder (`.git`, `.obsidian`, system folders) is ignored and never indexed, at every depth. The app enforces this; there is no Setting for it.
 - A renamed special folder (for example `_attachments_`) is hidden from the Explorer too.
@@ -91,9 +89,9 @@ Kept on each Mac under `~/Library/Application Support/Neuron/`, never synced:
 
 ## 5. Note file format
 
-From [Note file format](https://github.com/startfromco/neuron/issues/14), amended by [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) and [Agent skill in .agents](https://github.com/startfromco/neuron/issues/28).
+From [Note file format](https://github.com/startfromco/neuron/issues/14), amended by [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15).
 
-**What is a Note.** Only `.md` files are Notes. The one exception is the root `AGENTS.md`, which is hidden from the Explorer and Search. Everything else is an Attachment or is ignored.
+**What is a Note.** Only `.md` files are Notes. Everything else is an Attachment or is ignored.
 
 **Title.**
 
@@ -495,7 +493,7 @@ From [Notebook registry, settings and avatars](https://github.com/startfromco/ne
 - `.neuron/settings.json` is the source of truth, meant to be edited by hand or by an agent. Neuron applies a change when the file is saved. Unknown keys are kept.
 - If the file is not valid JSON, Neuron runs on defaults, says so quietly and never overwrites it.
 - When two Macs change Settings at once, the last save wins. Conflicted copies in `.neuron` are ignored; Settings are never merged.
-- Settings is a View in the centred column; Esc returns to where you were. It also shows the quiet "update available" line (section 20).
+- Settings is a View in the centred column; Esc returns to where you were. It also shows the quiet "update available" line (section 19).
 
 ## 18. Themes
 
@@ -532,31 +530,7 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21) and [Edito
 
 **Commands.** "Switch appearance" lists System, Light and Dark. "Switch theme" lists Default plus any Theme files and only appears when the Notebook has one. Both preview while arrowing; Enter keeps the choice, Esc puts back the old one.
 
-## 19. Agent skill
-
-From [Agent skill in .agents](https://github.com/startfromco/neuron/issues/28).
-
-- One file, `.agents/skills/neuron/SKILL.md`, in the standard skill shape, about one screen long. The text is the same in every Notebook.
-- A root `AGENTS.md` of a few lines points to it. If the user already has an `AGENTS.md`, Neuron owns only a marked block inside it.
-- Written on adding a Notebook and checked each time a Notebook opens. A deleted skill or pointer comes back on the next open.
-- The skill records the Neuron version that wrote it. Neuron writes only when its own version is newer and never downgrades.
-- Neuron owns `SKILL.md` outright and overwrites edits; the first line says so. The user's own rules go in their own skill folder beside it, or outside the marked block. No off switch.
-
-What the skill tells an agent:
-
-- Only `.md` files are Notes; the Title is the filename.
-- Neuron owns `created`, `tags`, `favourite` and `trashed`. Leave every other Property as found. Add Frontmatter only when needed.
-- Write Links as `[[Title]]`. An agent that renames or moves a Note must rewrite the Links to it.
-- To archive or trash, move the Note to the same Folder path inside the archive or trash folder. Trashing also writes `trashed:` with today's date. Restoring reverses both.
-- Never delete a Note; trash it.
-- Attachments go flat into the attachment folder.
-- Read the real attachment, archive and trash folder names from `.neuron/settings.json`.
-- Never touch Conflicted copies, the Agent skill itself, or anything in `.neuron` unless the user asks for a Settings or Theme change.
-- Replace a Note's file in one step. Writing while Neuron is open is safe, but if the user is typing in the same Note their text lands in a Conflicted copy.
-
-The skill's exact text and the marker lines in `AGENTS.md` are written during the build, from this spec. Per the repo's `AGENTS.md`, any later change to a rule above changes the skill in the same commit.
-
-## 20. Distribution
+## 19. Distribution
 
 From [Distribution](https://github.com/startfromco/neuron/issues/25).
 
@@ -574,13 +548,13 @@ From [Distribution](https://github.com/startfromco/neuron/issues/25).
 
 **Both stages.** Apple silicon only. Builds are made on the user's Mac with one release command, which also updates the cask's version and checksum in the tap repo. One release channel, plain version numbers, no beta track.
 
-## 21. Later tier
+## 20. Later tier
 
 Decided, but built after v1. From [Later-tier features](https://github.com/startfromco/neuron/issues/29) unless noted. v1 reserves only the `version` number in Settings and Theme files for these; no hidden Commands or empty screens.
 
 **Bundle.**
 
-- A plain `.zip` of the Notebook folder: Notes, Attachments, the Archive, `.neuron` and `.agents`. The Trash and the search index are left out.
+- A plain `.zip` of the Notebook folder: Notes, Attachments, the Archive and `.neuron`. The Trash and the search index are left out.
 - The recipient unzips it and adds the folder through Onboarding. No "Open bundle" Command.
 - Whole Notebook only.
 
@@ -601,7 +575,7 @@ Decided, but built after v1. From [Later-tier features](https://github.com/start
 - Coloured highlights, Maths and Maths block, Comment, Footnote, Callout ([Formatting Commands](https://github.com/startfromco/neuron/issues/30)).
 - Importing VS Code themes and code highlighting colours ([Theming model](https://github.com/startfromco/neuron/issues/21)).
 
-## 22. Left out
+## 21. Left out
 
 Not in v1 and not promised for the later tier.
 
@@ -615,7 +589,7 @@ Not in v1 and not promised for the later tier.
 - Image avatars; app-wide Settings; custom CSS in Themes.
 - Bundling one Folder or one Note; exporting a Folder or Notebook to PDF.
 
-## 23. Where tickets disagreed
+## 22. Where tickets disagreed
 
 The later ticket wins in each case; the sections above already say the later thing.
 
@@ -625,8 +599,6 @@ The later ticket wins in each case; the sections above already say the later thi
 | "Open note (not tab)" ([Vocabulary](https://github.com/startfromco/neuron/issues/8)) | Tab and Tab list are terms ([Navigation model](https://github.com/startfromco/neuron/issues/9)) |
 | Launch in 500 ms from a cold start ([Performance budgets](https://github.com/startfromco/neuron/issues/17)) | 800 ms, warm start ([Confirm the stack](https://github.com/startfromco/neuron/issues/13)) |
 | Neuron writes only `created`, `tags`, `favourite` ([Note file format](https://github.com/startfromco/neuron/issues/14)) | Also `trashed`, while in the Trash ([Notebook layout on disk](https://github.com/startfromco/neuron/issues/15)) |
-| Every `.md` file is a Note ([Note file format](https://github.com/startfromco/neuron/issues/14)) | The root `AGENTS.md` is not ([Agent skill](https://github.com/startfromco/neuron/issues/28)) |
-| Adding creates four dot folders ([Notebook registry](https://github.com/startfromco/neuron/issues/19)) | Also `.agents`, with a fixed name ([Agent skill](https://github.com/startfromco/neuron/issues/28)) |
 | Broken links are "dimmed" ([Links](https://github.com/startfromco/neuron/issues/16)) | Dashed and muted ([Editor look and feel](https://github.com/startfromco/neuron/issues/12)) |
 | Closing Search clears its query ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | Opening a result keeps it; only Esc inside Search clears ([Search experience](https://github.com/startfromco/neuron/issues/26)) |
 | One "Switch theme" Command ([Command palette](https://github.com/startfromco/neuron/issues/20)) | "Switch appearance" and "Switch theme" ([Theming model](https://github.com/startfromco/neuron/issues/21)) |
@@ -634,7 +606,7 @@ The later ticket wins in each case; the sections above already say the later thi
 | Settings and Theme files have no version ([Notebook registry](https://github.com/startfromco/neuron/issues/19), [Theming model](https://github.com/startfromco/neuron/issues/21)) | Both carry a `version` number ([Later-tier features](https://github.com/startfromco/neuron/issues/29)) |
 | "Two stock Themes" ([Theming model](https://github.com/startfromco/neuron/issues/21)) | One stock Theme with a light and a dark list, as the file shape and the glossary have it |
 
-## 24. Readings the user did not confirm
+## 23. Readings the user did not confirm
 
 These were the agent's own readings or calls, recorded in the tickets as unconfirmed. They stand unless the user says otherwise.
 
@@ -649,7 +621,7 @@ These were the agent's own readings or calls, recorded in the tickets as unconfi
 - A Conflicted copy is recognised by the words `conflicted copy` in the filename's trailing brackets.
 - "The same Note" after an outside rename means a file with identical contents appearing as the old one disappears.
 
-## 25. Checks for the build
+## 24. Checks for the build
 
 Each ticket's unverified points, as things to test once the app exists.
 
@@ -689,11 +661,6 @@ Each ticket's unverified points, as things to test once the app exists.
 - Attachments in `.attachment` do not show when the same Notebook is opened in Obsidian; the folder name Setting is the way out.
 - What v1 does with a Settings or Theme file whose `version` is newer than it knows.
 
-**Agent skill**
-
-- Which agents read a root `AGENTS.md` or look in `.agents/skills/` today.
-- What an older Neuron does beside a skill written by a newer one.
-
 **Distribution**
 
 - A quarantine-stripping cask on the user's Mac, and whether unsigned casks in a personal tap stay supported by Homebrew.
@@ -704,7 +671,7 @@ Each ticket's unverified points, as things to test once the app exists.
 
 - Whether Electron's PDF output renders embedded Notes and tables as Read mode shows them.
 
-## 26. Prototypes
+## 25. Prototypes
 
 Throwaway, kept for reference; none is app code.
 
