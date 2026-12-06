@@ -60,6 +60,26 @@ export type OutsideChanges = {
 };
 export type Files = { root: string; files: string[] };
 
+/** Onboarding's second step: what Neuron found in the chosen folder. */
+export type Survey = {
+  folder: string;
+  notes: number;
+  /** The folders adding it creates: `.neuron` and the special folders not there yet. */
+  adds: string[];
+  /** Some files are online-only, so Onboarding suggests making the folder available offline. */
+  onlineOnly: boolean;
+  /** The folder's own Avatar and Theme, when it was a Notebook on another Mac. */
+  avatar: string;
+  theme: string;
+  /** The Theme files already in the folder. */
+  themes: string[];
+  /** The Registered Notebooks whose Settings can be copied, with their menu names. */
+  notebooks: { path: string; label: string }[];
+};
+
+/** Onboarding's third step: an Avatar and Theme, or another Notebook's Settings to copy. */
+export type Choice = { avatar: string; theme: string; copy: string | null };
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -86,8 +106,12 @@ export type NeuronApi = {
   createFolder: (parent: string, name: string) => Promise<string>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
-  /** Asks for a folder and opens it as a Registered Notebook in this window. */
-  addNotebook: () => Promise<void>;
+  /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */
+  chooseFolder: () => Promise<Survey | null>;
+  /** Onboarding's last step: writes the choice into the chosen folder, registers it and opens it in this window. */
+  addNotebook: (choice: Choice) => Promise<void>;
+  /** Runs `start` when Add Notebook is chosen from a menu. Returns a function that stops it. */
+  onOnboard: (start: () => void) => () => void;
   /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
