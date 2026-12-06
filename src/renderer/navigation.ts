@@ -42,6 +42,8 @@ export type Action =
   | { type: 'closeTab'; path: string }
   /** Close every Tab but the one that shows. */
   | { type: 'closeOthers' }
+  /** A Note renamed or moved outside Neuron: its Tab follows it. */
+  | { type: 'rename'; from: string; to: string }
   | { type: 'icon'; view: View | 'search' }
   /** Command+Shift+F. */
   | { type: 'search' }
@@ -144,6 +146,13 @@ function step(s: Navigation, a: Action): Navigation {
     }
     case 'closeOthers':
       return s.active === null ? s : { ...s, tabs: [s.tabs[s.active]!], active: 0 };
+    case 'rename':
+      if (!s.tabs.includes(a.from)) return s;
+      return {
+        ...s,
+        tabs: s.tabs.map((t) => (t === a.from ? a.to : t)),
+        selected: s.selected === a.from ? a.to : s.selected,
+      };
     case 'icon':
       if (a.view === 'search') return { ...s, search: !s.search };
       if (s.active !== null)

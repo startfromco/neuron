@@ -3,6 +3,7 @@ import { CompletionContext, type CompletionResult } from '@codemirror/autocomple
 import { EditorState, RangeSet, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
 import {
+  attachmentAt,
   headingLine,
   insertLink,
   linkAt,
@@ -11,6 +12,7 @@ import {
   suggestTitles,
 } from './links';
 import {
+  hiddenRanges,
   inline,
   livePreview,
   preview,
@@ -22,6 +24,7 @@ import {
 } from './livePreview';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
+const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
 
 /** A Note at Work/Plan.md with the cursor at `|` (removed from the text). */
 function note(text: string) {
@@ -29,7 +32,15 @@ function note(text: string) {
   return EditorState.create({
     doc: text.replace('|', ''),
     selection: { anchor: Math.max(at, 0) },
-    extensions: [livePreview, linkContext.init(() => ({ path: 'Work/Plan.md', notes: NOTES }))],
+    extensions: [
+      livePreview,
+      linkContext.init(() => ({
+        path: 'Work/Plan.md',
+        notes: NOTES,
+        files: FILES,
+        root: '/Users/me/My Notes',
+      })),
+    ],
   });
 }
 
@@ -368,6 +379,12 @@ test('a keystroke in a 100 KB Note of tables redraws well inside a frame', () =>
   expect(times[15]).toBeLessThan(8);
 });
 
+test('Search in Note finds text inside a grid', () => {
+  const s = note(`|\n${TABLE}`);
+  const at = textAt(s, 'Sink');
+  expect(hiddenRanges(s).some((h) => h.from <= at && at < h.to)).toBe(false);
+});
+
 test('a grid redraws its Links when the Link context changes', () => {
   let s = note(`|\n| A |\n| --- |\n| [[Later]] |`);
   expect(grid(s, 2)!.rows[1]![0]!.parts[0]!.cls).toContain('md-link-broken');
@@ -375,4 +392,55 @@ test('a grid redraws its Links when the Link context changes', () => {
     effects: setLinkContext.of({ path: 'Work/Plan.md', notes: [...NOTES, 'Later.md'] }),
   }).state;
   expect(grid(s, 2)!.rows[1]![0]!.parts[0]!.cls).toBe('md-link');
+});
+
+/** The image widgets drawn, as [src, width]. */
+function images(state: EditorState) {
+  const out: [string, number | null][] = [];
+  drawn(state).between(0, state.doc.length, (_f, _t, d) => {
+    if (d.spec.widget?.name === 'image') out.push([d.spec.widget.src, d.spec.widget.width]);
+  });
+  return out;
+}
+const PHOTO = 'neuron-file://notebook/Users/me/My%20Notes/.attachment/photo.png';
+
+test('![[image.png]] shows the image off the cursor line, found by filename; |300 sets the width', () => {
+  const s = note('|\n![[photo.png]]\n![[Photo.PNG|300]]\n![[missing.png]]');
+  expect(images(s)).toEqual([
+    [PHOTO, null],
+    [PHOTO, 300],
+  ]);
+  expect(shown(s, 2)).toBe('[image]');
+  expect(shown(s, 4)).toBe('![[missing.png]]');
+  const drawnBlock: boolean[] = [];
+  s.field(preview).between(0, s.doc.length, (_f, _t, d) => void drawnBlock.push(!!d.spec.block));
+  expect(drawnBlock).toEqual([true, true]);
+});
+
+test('on the cursor line an image shows its ![[...]] text for editing; Read mode shows the image', () => {
+  let s = note('![[photo.png]]|\nnext');
+  expect(images(s)).toEqual([]);
+  expect(shown(s, 1)).toBe('![[photo.png]]');
+  s = s.update({ selection: { anchor: s.doc.length } }).state;
+  expect(images(s)).toEqual([[PHOTO, null]]);
+  s = s.update({ selection: { anchor: 0 } }).state;
+  expect(images(s)).toEqual([]);
+  s = s.update({ effects: toggleReadMode.of(null) }).state;
+  expect(images(s)).toEqual([[PHOTO, null]]);
+});
+
+test('a standard image link is read as written, relative to the Note', () => {
+  const s = note('|\n![a chart](img/chart%20one.png)\n![web](https://x.org/a.png)');
+  expect(images(s)).toEqual([
+    ['neuron-file://notebook/Users/me/My%20Notes/Work/img/chart%20one.png', null],
+  ]);
+  expect(shown(s, 3)).toBe('![web](https://x.org/a.png)');
+});
+
+test('![[file.pdf]] shows as a Link; ![[Note]] is left for Note Embeds', () => {
+  const s = note('|\n![[notes.pdf]] and ![[Roadmap]]');
+  expect(shown(s, 2)).toBe('notes.pdf and ![[Roadmap]]');
+  expect(classesAt(s, textAt(s, 'notes.pdf'), textAt(s, 'notes.pdf') + 9)).toEqual(['md-link']);
+  expect(attachmentAt(s, textAt(s, 'notes.pdf'))).toBe('notes.pdf');
+  expect(attachmentAt(s, textAt(s, 'Roadmap'))).toBeNull();
 });

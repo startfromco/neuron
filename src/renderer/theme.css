@@ -1,29 +1,11 @@
-/* Stock Theme, spec section 18. Only the roles in use so far. */
-:root {
-  color-scheme: light dark;
-  --canvas: #fafaf8;
-  --text: #1c1c1a;
-  --text-muted: #66665f;
-  --text-faint: #8e8e87;
-  --border: #e2e2de;
-  --selection: #e6e6e1;
-  --search-match: #d9d9d2;
-  --surface: #ffffff;
-  --code-background: #f0f0ec;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #1b1b1a;
-    --text: #e4e4df;
-    --text-muted: #a1a19a;
-    --text-faint: #73736d;
-    --border: #30302e;
-    --selection: #3a3a37;
-    --search-match: #50504b;
-    --surface: #232322;
-    --code-background: #252524;
-  }
+/*
+ * Every colour is one of the Theme's twelve roles (spec section 18), set on the page as CSS
+ * variables by `look.ts` from `src/shared/default-theme.json` or the Notebook's Theme file:
+ * --canvas --surface --text --text-muted --text-faint --border --selection --focus --accent
+ * --code-background --search-match --error.
+ */
+::selection {
+  background: var(--selection);
 }
 
 body {
@@ -420,7 +402,7 @@ body {
   transform: translateX(-50%);
   margin: 0;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--error);
 }
 
 /* The tag row under the Title: plain muted `#tag` words, then a faint "+ tag". */
@@ -566,7 +548,7 @@ input.note-title {
 
 .setting input:focus-visible,
 .setting select:focus-visible {
-  outline: 2px solid var(--text);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 

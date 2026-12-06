@@ -33,15 +33,19 @@ export function parseLink(inner: string): Link {
  * The Note `target` opens, from the Note at `from`; null for a Broken link. Case is ignored.
  * A shared Title goes to the Note in `from`'s Folder, then the shortest path.
  */
-export function resolve(target: string, from: string, notes: readonly string[]): string | null {
-  const t = `${target.toLowerCase().replace(/\.md$/, '')}.md`;
+export const resolve = (target: string, from: string, notes: readonly string[]) =>
+  resolveFile(`${target.replace(/\.md$/i, '')}.md`, from, notes);
+
+/** The file an Embed's `name` (`photo.png` or `Folder/photo.png`) shows, by the same rules; null if there is none. */
+export function resolveFile(name: string, from: string, paths: readonly string[]): string | null {
+  const t = name.toLowerCase();
   const here = folderOf(from).toLowerCase();
   let best: string | null = null;
-  for (const note of notes) {
-    const n = note.toLowerCase();
-    // A Title matches the last part of a path; `Folder/Title` matches its last parts.
-    if (conflicted(note) || (n !== t && !n.endsWith(`/${t}`))) continue;
-    if (!best || better(note, best, here)) best = note;
+  for (const path of paths) {
+    const p = path.toLowerCase();
+    // A name matches the last part of a path; `Folder/name` matches its last parts.
+    if (conflicted(path) || (p !== t && !p.endsWith(`/${t}`))) continue;
+    if (!best || better(path, best, here)) best = path;
   }
   return best;
 }

@@ -43,7 +43,22 @@ export type Opened = ExplorerState & {
   name: string;
   /** The Notebook's Settings as its `.neuron/settings.json` holds them. */
   settings: Loaded;
+  /** The Notebook's Theme files, `.neuron/themes/<name>.json`, as text by name. */
+  themes: Record<string, string>;
 };
+
+/** Notes and Settings changed outside Neuron, with the Notebook as now read. */
+export type OutsideChanges = {
+  tree: Folder;
+  /** Notes added or changed. */
+  changed: string[];
+  removed: string[];
+  /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
+  moved: { from: string; to: string }[];
+  /** Settings and Theme files under `.neuron/` that changed. */
+  settings: string[];
+};
+export type Files = { root: string; files: string[] };
 
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
@@ -61,6 +76,10 @@ export type NeuronApi = {
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. */
   writeNote: (path: string, text: string) => Promise<void>;
+  /** Saves `text` beside the Note as its Conflicted copy and returns the copy's path. */
+  writeConflictedCopy: (path: string, text: string) => Promise<string>;
+  /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
+  onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;
   /** Writes a new Note in `folder` and returns its path; a Title clash there gets " 2" appended. Never replaces a Note. */
   createNote: (folder: string, title: string, text: string) => Promise<string>;
   /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
@@ -71,12 +90,20 @@ export type NeuronApi = {
   addNotebook: () => Promise<void>;
   /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
+  /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
+  files: () => Promise<Files | null>;
+  /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`; returns its path. */
+  saveAttachment: (from: string, name: string, bytes: Uint8Array) => Promise<string>;
+  /** Opens a PDF in Preview, by its path inside the Notebook. */
+  openAttachment: (path: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
   /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
   onSettings: (changed: (loaded: Loaded) => void) => () => void;
+  /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
+  onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
   /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
   onOpenSettings: (open: () => void) => () => void;
 };

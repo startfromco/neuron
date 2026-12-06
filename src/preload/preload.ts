@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { NeuronApi } from '../shared/notebook';
+import type { NeuronApi, OutsideChanges } from '../shared/notebook';
 import type { Loaded } from '../shared/settings';
 
 // The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
@@ -19,6 +19,12 @@ const api: NeuronApi = {
     return () => void ipcRenderer.off('search:changed', handler);
   },
   writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
+  writeConflictedCopy: (path, text) => ipcRenderer.invoke('note:conflict', path, text),
+  onOutsideChanges: (listener) => {
+    const handler = (_event: unknown, changes: OutsideChanges) => listener(changes);
+    ipcRenderer.on('notebook:changed', handler);
+    return () => void ipcRenderer.off('notebook:changed', handler);
+  },
   createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
   createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),
   onClosing: (next) => {
@@ -27,12 +33,20 @@ const api: NeuronApi = {
   },
   addNotebook: () => ipcRenderer.invoke('notebook:add'),
   notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
+  files: () => ipcRenderer.invoke('notebook:files'),
+  saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
+  openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
   usable: () => ipcRenderer.send('app:usable'),
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   onSettings: (changed) => {
     const listener = (_event: unknown, loaded: Loaded) => changed(loaded);
     ipcRenderer.on('settings:changed', listener);
     return () => void ipcRenderer.off('settings:changed', listener);
+  },
+  onThemes: (changed) => {
+    const listener = (_event: unknown, themes: Record<string, string>) => changed(themes);
+    ipcRenderer.on('themes:changed', listener);
+    return () => void ipcRenderer.off('themes:changed', listener);
   },
   onOpenSettings: (open) => {
     const listener = () => open();
