@@ -19,8 +19,16 @@ export type Folder = {
 
 export type Item = Folder | Note;
 
-/** What the Explorer remembers per Notebook on this Mac. */
-export type ExplorerState = {
+/** The Open notes and the selected row, which come back at launch. */
+export type Tabs = {
+  /** Paths of the Open notes, in Tab order. */
+  tabs: string[];
+  /** Path of the row selected in the Explorer. */
+  selected: string | null;
+};
+
+/** What the window remembers per Notebook on this Mac. */
+export type ExplorerState = Tabs & {
   /** The Notebook as last read, or null before the first read. */
   tree: Folder | null;
   /** Paths of the unfolded Folders. */
@@ -34,6 +42,9 @@ export type NeuronApi = {
   /** Reads the Notebook afresh and saves it for the next launch. */
   rescan: () => Promise<Folder | null>;
   saveUnfolded: (paths: string[]) => Promise<void>;
+  saveTabs: (tabs: Tabs) => Promise<void>;
+  /** A Note's text, by its path inside the Notebook. */
+  readNote: (path: string) => Promise<string>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
 };

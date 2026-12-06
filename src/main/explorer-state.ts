@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ExplorerState, Folder } from '../shared/notebook';
+import type { ExplorerState, Folder, Tabs } from '../shared/notebook';
 
 /**
  * The Explorer's state for one Notebook, kept on this Mac under `support`
@@ -34,8 +34,10 @@ export function explorerState(support: string, notebook: string) {
     load: async (): Promise<ExplorerState> => ({
       tree: await read<Folder | null>('tree.json', null),
       unfolded: await read<string[]>('unfolded.json', []),
+      ...(await read<Tabs>('tabs.json', { tabs: [], selected: null })),
     }),
     saveTree: (tree: Folder) => write('tree.json', tree),
     saveUnfolded: (paths: string[]) => write('unfolded.json', paths),
+    saveTabs: (tabs: Tabs) => write('tabs.json', tabs),
   };
 }

@@ -26,21 +26,28 @@ test('starts empty for a Notebook it has never seen', async () => {
   expect(await explorerState(support, '/Users/me/Notes').load()).toEqual({
     tree: null,
     unfolded: [],
+    tabs: [],
+    selected: null,
   });
 });
 
-test('remembers the tree and the unfolded Folders, per Notebook', async () => {
+test('remembers the tree, the unfolded Folders, the Tabs and the selected row, per Notebook', async () => {
   const notes = explorerState(support, '/Users/me/Notes');
   await notes.saveTree(tree);
   await notes.saveUnfolded(['Projects', 'Projects/Neuron']);
+  await notes.saveTabs({ tabs: ['Inbox.md', 'Projects/Plan.md'], selected: 'Inbox.md' });
 
   expect(await explorerState(support, '/Users/me/Notes').load()).toEqual({
     tree,
     unfolded: ['Projects', 'Projects/Neuron'],
+    tabs: ['Inbox.md', 'Projects/Plan.md'],
+    selected: 'Inbox.md',
   });
   expect(await explorerState(support, '/Users/me/Work').load()).toEqual({
     tree: null,
     unfolded: [],
+    tabs: [],
+    selected: null,
   });
 });
 

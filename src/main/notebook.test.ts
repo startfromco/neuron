@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { readTree } from './notebook';
+import { readNote, readTree } from './notebook';
 
 let notebook: string;
 
@@ -62,4 +62,17 @@ test('gives each item its path inside the Notebook and each Note its modified da
     path: 'Projects/Plan.md',
     modified: when.getTime(),
   });
+});
+
+test('reads a Note by its path inside the Notebook', async () => {
+  await mkdir(join(notebook, 'Projects'));
+  await writeFile(join(notebook, 'Projects/Plan.md'), '# Plan\n');
+  expect(await readNote(notebook, 'Projects/Plan.md')).toBe('# Plan\n');
+});
+
+test('refuses paths outside the Notebook and files that are not Notes', async () => {
+  await writeFile(join(notebook, 'secret.txt'), 'no');
+  await expect(readNote(notebook, '../outside.md')).rejects.toThrow();
+  await expect(readNote(notebook, '/etc/hosts.md')).rejects.toThrow();
+  await expect(readNote(notebook, 'secret.txt')).rejects.toThrow();
 });
