@@ -1022,7 +1022,12 @@ export function App({ saved }: { saved: Opened }) {
           notes={notes}
           // The palette is open already; running it from there would only close it.
           // oxlint-disable-next-line react/refs -- opening the palette renders afresh, and the open Note cannot change while it is open
-          commands={commands.filter((c) => c.name !== 'Command palette' && applies(c))}
+          commands={commands.flatMap((c) =>
+            c.name === 'Command palette' || !applies(c)
+              ? []
+              : // A Shortcut that does not work here is not shown.
+                [c.keyWhen && !c.keyWhen(nav) ? { ...c, shortcut: undefined } : c],
+          )}
           recent={recent}
           onOpen={(path) => {
             setPalette(false);
