@@ -62,6 +62,18 @@ test('a property is read as written; a date-only created stays a date', () => {
   expect(property('Body', 'created')).toBeUndefined();
 });
 
+test('an inline list keeps quoted items whole, and a Tag that needs quotes gets them', () => {
+  const note = `---\ntags: ["a, b", 'it''s', "x ] #y", c] # mine\n---\n`;
+  expect(tags(note)).toEqual(['a, b', "it's", 'x ] #y', 'c']);
+  expect(addTag(note, 'd, e')).toBe(
+    `---\ntags: ["a, b", 'it''s', "x ] #y", c, "d, e"] # mine\n---\n`,
+  );
+  expect(removeTag(note, "it's")).toBe(`---\ntags: ["a, b", "x ] #y", c] # mine\n---\n`);
+  expect(tags(addTag(note, 'd, e'))).toEqual(['a, b', "it's", 'x ] #y', 'c', 'd, e']);
+  expect(addTag('---\nx: 1\n---\n', 'a: b')).toBe('---\nx: 1\ntags:\n  - "a: b"\n---\n');
+  expect(tags(addTag('---\nx: 1\n---\n', 'a: b'))).toEqual(['a: b']);
+});
+
 test('tags reads a block list, an inline list and a single string', () => {
   expect(tags('---\ntags:\n  - work\n  - "work/hiring"\n---\n')).toEqual(['work', 'work/hiring']);
   expect(tags('---\ntags:\n- a\n- b\nx: 1\n---\n')).toEqual(['a', 'b']);

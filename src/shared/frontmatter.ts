@@ -45,14 +45,13 @@ function span(lines: string[], key: string) {
 
 const keyLine = (key: string) => new RegExp(`^(${key}[ \\t]*:[ \\t]*)(.*)$`);
 const comment = /[ \t]+#.*$/;
-const unquote = (s: string) => s.trim().replace(/^(["'])(.*)\1$/, '$2');
 const valueOf = (line: string, key: string) => keyLine(key).exec(line)![2]!.replace(comment, '');
 
 /** A Property's value as written, unquoted; undefined when it is missing. */
 export function property(text: string, key: string): string | undefined {
   const b = block(text);
   const s = b && span(b.lines, key);
-  return s && unquote(valueOf(b.lines[s.at]!, key));
+  return s && scalar(valueOf(b.lines[s.at]!, key));
 }
 
 /** Sets an owned one-line Property, changing only its value, or adding it at the end of the block. */
@@ -76,39 +75,79 @@ export function removeProperty(text: string, key: string): string {
 
 const item = /^([ \t]*-[ \t]*)(.*)$/;
 
+/** A YAML scalar as written: a quoted one unquoted and unescaped, a plain one trimmed. */
+function scalar(raw: string) {
+  const s = raw.trim();
+  if (/^"[^]*"$/.test(s)) {
+    try {
+      return JSON.parse(s) as string;
+    } catch {
+      return s.slice(1, -1);
+    }
+  }
+  return /^'[^]*'$/.test(s) ? s.slice(1, -1).replaceAll("''", "'") : s;
+}
+
+/** A Tag as an inline or block list item: quoted when YAML would read it as something else. */
+const written = (tag: string) =>
+  /[,[\]{}#"':]|^[\s\-?!&*|>%@`]|\s$/.test(tag) ? JSON.stringify(tag) : tag;
+
+/**
+ * The `tags` line's value as items, each as written and as read, plus what follows them (the `]`
+ * of an inline list is dropped, a comment kept). Commas, `]` and `#` inside quotes belong to the item.
+ */
+function inlineOf(line: string) {
+  const value = keyLine('tags').exec(line)![2]!;
+  const items: { raw: string; tag: string }[] = [];
+  const push = (raw: string) => raw.trim() && items.push({ raw: raw.trim(), tag: scalar(raw) });
+  if (!value.trimStart().startsWith('[')) {
+    push(value.replace(comment, '')); // a single string
+    return { items, rest: comment.exec(value)?.[0] ?? '' };
+  }
+  let i = value.indexOf('[') + 1;
+  let start = i;
+  for (; i < value.length && value[i] !== ']'; i++) {
+    const quote = value[i];
+    if (quote === '"' || quote === "'") {
+      // To the closing quote; a `''` inside single quotes reopens at once, so it reads through.
+      for (i++; i < value.length && value[i] !== quote; i++)
+        if (quote === '"' && value[i] === '\\') i++;
+    } else if (quote === ',') {
+      push(value.slice(start, i));
+      start = i + 1;
+    }
+  }
+  push(value.slice(start, i));
+  return { items, rest: value.slice(i + 1) };
+}
+
 /** The `tags` Property, from a block list, an inline list or a single string. */
 export function tags(text: string): string[] {
   const b = block(text);
   const s = b && span(b.lines, 'tags');
   if (!s) return [];
-  const value = valueOf(b.lines[s.at]!, 'tags').trim();
-  if (value.startsWith('[')) return inlineList(value);
-  if (value) return [unquote(value)];
+  if (valueOf(b.lines[s.at]!, 'tags').trim())
+    return inlineOf(b.lines[s.at]!)
+      .items.map((i) => i.tag)
+      .filter(Boolean);
   return b.lines
     .slice(s.at + 1, s.end)
     .map((l) => item.exec(l))
     .filter((m) => m !== null)
-    .map((m) => unquote(m[2]!.replace(comment, '')))
+    .map((m) => scalar(m[2]!.replace(comment, '')))
     .filter(Boolean);
 }
 
-const inlineList = (value: string) =>
-  value
-    .replace(/^\[|\]$/g, '')
-    .split(',')
-    .map(unquote)
-    .filter(Boolean);
-
-/** Rewrites the `tags:` line's value as an inline list, keeping its spacing and comment. */
-function rewriteInline(text: string, next: string[]) {
+/** Rewrites the `tags:` line's value as an inline list of `next`, items as written, keeping its spacing and comment. */
+function rewriteInline(text: string, next: (items: { raw: string; tag: string }[]) => string[]) {
   const b = block(text)!;
   const s = span(b.lines, 'tags')!;
   const line = b.lines[s.at]!;
-  const note = comment.exec(keyLine('tags').exec(line)![2]!)?.[0] ?? '';
+  const { items, rest } = inlineOf(line);
   const lines = b.lines.toSpliced(
     s.at,
     1,
-    line.replace(keyLine('tags'), `$1[${next.join(', ')}]${note}`),
+    `${keyLine('tags').exec(line)![1]}[${next(items).join(', ')}]${rest}`,
   );
   return b.join(lines);
 }
@@ -118,12 +157,13 @@ export function addTag(text: string, tag: string): string {
   const now = tags(text);
   if (now.includes(tag)) return text;
   const b = block(text);
-  if (!b) return `---\ntags:\n  - ${tag}\n---\n${text}`;
+  if (!b) return `---\ntags:\n  - ${written(tag)}\n---\n${text}`;
   const s = span(b.lines, 'tags');
-  if (!s) return b.join(b.lines.toSpliced(b.lines.length - 1, 0, 'tags:', `  - ${tag}`));
-  if (valueOf(b.lines[s.at]!, 'tags').trim()) return rewriteInline(text, [...now, tag]);
+  if (!s) return b.join(b.lines.toSpliced(b.lines.length - 1, 0, 'tags:', `  - ${written(tag)}`));
+  if (valueOf(b.lines[s.at]!, 'tags').trim())
+    return rewriteInline(text, (items) => [...items.map((i) => i.raw), written(tag)]);
   const last = s.end > s.at + 1 ? item.exec(b.lines[s.end - 1]!)?.[1] : undefined;
-  return b.join(b.lines.toSpliced(s.end, 0, `${last ?? '  - '}${tag}`));
+  return b.join(b.lines.toSpliced(s.end, 0, `${last ?? '  - '}${written(tag)}`));
 }
 
 /** Removes a Tag; the `tags` Property goes when its last Tag does. */
@@ -134,13 +174,10 @@ export function removeTag(text: string, tag: string): string {
   const b = block(text)!;
   const s = span(b.lines, 'tags')!;
   if (valueOf(b.lines[s.at]!, 'tags').trim())
-    return rewriteInline(
-      text,
-      now.filter((t) => t !== tag),
-    );
+    return rewriteInline(text, (items) => items.filter((i) => i.tag !== tag).map((i) => i.raw));
   const at = b.lines.findIndex(
     (l, i) =>
-      i > s.at && i < s.end && unquote(item.exec(l)?.[2]?.replace(comment, '') ?? '') === tag,
+      i > s.at && i < s.end && scalar(item.exec(l)?.[2]?.replace(comment, '') ?? '') === tag,
   );
   return b.join(b.lines.toSpliced(at, 1));
 }
