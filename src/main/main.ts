@@ -10,7 +10,7 @@ import {
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { explorerState } from './explorer-state';
-import { readNote, readTree } from './notebook';
+import { readNote, readTree, writeNote } from './notebook';
 import { labels, registry } from './registry';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -57,6 +57,12 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
 });
+ipcMain.handle('note:write', (event, path: unknown, text: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof text !== 'string')
+    throw new Error('No Notebook open');
+  return writeNote(notebook, path, text);
+});
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
   const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
@@ -90,10 +96,30 @@ async function createWindow(notebook: string | null) {
   });
   shown.set(window, notebook);
   void saveOpen();
-  // Hold the close until the window's size and position are saved.
+  // Closing waits for the page to save every Note (spec section 16), asks once if a save failed, then saves the window's bounds.
+  let closing = false;
   window.on('close', (event) => {
     event.preventDefault();
-    void saveBounds(window).finally(() => window.destroy());
+    if (closing) return;
+    closing = true;
+    void flush(window).then(async (ok) => {
+      closing = false;
+      const close =
+        ok ||
+        dialog.showMessageBoxSync(window, {
+          type: 'warning',
+          message: 'Some Notes could not be saved.',
+          detail: 'Their latest text is still in their Tabs. Quitting now loses it.',
+          buttons: ['Cancel', 'Quit Anyway'],
+          defaultId: 0,
+          cancelId: 0,
+        }) === 1;
+      if (!close) return void (quitting = false);
+      await saveBounds(window).catch(() => {});
+      window.destroy();
+      // The prevented close cancelled the quit; carry on with it.
+      if (quitting) app.quit();
+    });
   });
   window.on('closed', () => {
     shown.delete(window);
@@ -104,8 +130,17 @@ async function createWindow(notebook: string | null) {
   else void window.loadFile(`${__dirname}/../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
 }
 
+/** Asks the window's page to save every Note; resolves false if one could not be saved. */
+function flush(window: BrowserWindow) {
+  return new Promise<boolean>((done) => {
+    window.webContents.ipc.once('app:closed', (_event, ok: unknown) => done(ok === true));
+    window.webContents.send('app:closing');
+  });
+}
+
 /** Shows another Notebook (or the add step) in this window. */
 async function show(window: BrowserWindow, notebook: string | null) {
+  await flush(window); // shortcut: a failed save is dropped on switch, ask first like close does if it bites
   await saveBounds(window);
   shown.set(window, notebook);
   const bounds = notebook && (await explorerState(support, notebook).loadBounds());

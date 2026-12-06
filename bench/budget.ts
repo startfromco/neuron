@@ -1,6 +1,7 @@
 /** The budget checks of docs/spec.md section 3. See bench/README.md to add one. */
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState } from '../src/main/explorer-state.ts';
@@ -216,7 +217,7 @@ const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
  * real key takes) until CodeMirror has redrawn and laid out the line, 40 times. Then types
  * one character per frame, and scrolls 40 px per frame, recording the longest frame gap of each.
  */
-const TYPE = `(async () => {
+const TYPE_FRAMES = `(async () => {
   ${HELPERS}
   key('1', { metaKey: true });
   await until(() => document.querySelector('.editor [data-note]'));
@@ -276,6 +277,49 @@ async function switchAndPutAway(run: Run) {
     switches: number[];
     putAways: number[];
   };
+}
+
+/**
+ * Runs in the window: shows Tab 1, types a character 15 times, each timed from the input until
+ * CodeMirror has the new text (with autosave's listener run) and layout is done, then Command+S.
+ */
+const TYPE = `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  // CodeMirror keeps its view on the content element's tile; EditorView.findFromDOM reads it the same way.
+  const view = document.querySelector('.cm-content').cmTile.root.view;
+  const runs = [];
+  for (let i = 0; i < 15; i++) {
+    await frame();
+    const length = view.state.doc.length;
+    const start = performance.now();
+    document.execCommand('insertText', false, 'x');
+    await until(() => view.state.doc.length === length + 1);
+    document.body.getBoundingClientRect();
+    runs.push(performance.now() - start);
+  }
+  key('s', { metaKey: true });
+  await new Promise((saved) => setTimeout(saved, 500));
+  return runs;
+})()`;
+
+/** Types into a 100 KB Note written for the check and removed after; also checks Command+S saved the typing. */
+async function timeTyping(run: Run) {
+  const path = 'Bench typing.md';
+  const file = join(run.notebook, path);
+  const line = 'Autosave must never hold up a keystroke in a long Note like this one.\n';
+  await writeFile(file, line.repeat(Math.ceil((100 * 1024) / line.length)));
+  try {
+    await restoreAtLaunch(run.notebook, [path], path);
+    const runs = (await inPage(run, TYPE)) as number[];
+    if (!(await readFile(file, 'utf8')).startsWith('x'.repeat(runs.length)))
+      throw new Error('Command+S did not save the typing');
+    const { ms, runs: all } = summary(runs);
+    return { ms, recorded: `runs ${all} ms` };
+  } finally {
+    await rm(file, { force: true });
+  }
 }
 
 export const checks: Check[] = [
@@ -340,7 +384,7 @@ export const checks: Check[] = [
       const notebook = mkdtempSync(join(tmpdir(), 'neuron-keystroke-'));
       writeFileSync(join(notebook, 'Keystroke.md'), NOTE_100KB);
       await restoreAtLaunch(notebook, ['Keystroke.md'], 'Keystroke.md');
-      const { runs, typing, scrolling } = (await inPage({ ...run, notebook }, TYPE)) as {
+      const { runs, typing, scrolling } = (await inPage({ ...run, notebook }, TYPE_FRAMES)) as {
         runs: number[];
         typing: number;
         scrolling: number;
@@ -351,5 +395,10 @@ export const checks: Check[] = [
         recorded: `${Math.round(NOTE_100KB.length / 1024)} KB; longest frame typing ${typing} ms, scrolling ${scrolling} ms (17 ms is one frame at 60 Hz); runs ${list} ms`,
       };
     },
+  },
+  {
+    name: 'Type in a 100 KB Note: keystroke to the text on screen',
+    budgetMs: 16,
+    measure: timeTyping,
   },
 ];

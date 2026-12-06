@@ -1,0 +1,55 @@
+import type { Text } from '@codemirror/state';
+
+const PAUSE = 1000;
+
+/**
+ * Autosave (spec section 16): writes a Note one second after typing stops, or at once on `save()`.
+ * Writes only text that differs from what is on disk; a failed write keeps the text and is retried
+ * on the next edit or save.
+ */
+export function autosave(
+  write: (path: string, text: string) => Promise<void>,
+  onFailed: (failed: boolean) => void,
+) {
+  const onDisk = new Map<string, Text>();
+  const unsaved = new Map<string, Text>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let queue = Promise.resolve(true);
+  let failed = false;
+
+  async function writeAll() {
+    let ok = true;
+    for (const [path, doc] of unsaved) {
+      const was = onDisk.get(path);
+      try {
+        if (!was || !doc.eq(was)) await write(path, doc.toString());
+        onDisk.set(path, doc);
+        // A newer edit may have come in while writing; it stays for the next save.
+        if (unsaved.get(path) === doc) unsaved.delete(path);
+      } catch {
+        ok = false;
+      }
+    }
+    if (failed !== !ok) onFailed((failed = !ok));
+    return ok;
+  }
+
+  /** Writes every unsaved Note now. Saves run one after another. Resolves false if any failed. */
+  function save() {
+    clearTimeout(timer);
+    return (queue = queue.then(writeAll));
+  }
+
+  return {
+    /** The text as read from disk, the baseline for "really changed". */
+    opened(path: string, doc: Text) {
+      onDisk.set(path, doc);
+    },
+    edited(path: string, doc: Text) {
+      unsaved.set(path, doc);
+      clearTimeout(timer);
+      timer = setTimeout(() => void save(), PAUSE);
+    },
+    save,
+  };
+}
