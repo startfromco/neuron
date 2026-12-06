@@ -21,6 +21,15 @@ export function visibleRows(tree: Folder, unfolded: ReadonlySet<string>): Row[] 
   return rows;
 }
 
+/** After rows left, the row to select in place of `path`: the next one still there, else the one before. */
+export function neighbour(before: Row[], after: Row[], path: string): string | null {
+  const there = new Set(after.map((row) => row.item.path));
+  const i = before.findIndex((row) => row.item.path === path);
+  const next = before.slice(i + 1).find((row) => there.has(row.item.path));
+  const previous = before.slice(0, Math.max(0, i)).findLast((row) => there.has(row.item.path));
+  return (next ?? previous)?.item.path ?? null;
+}
+
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
 /** `unfolded` plus every Folder above `path`, so its row shows; the same set if nothing changes. */

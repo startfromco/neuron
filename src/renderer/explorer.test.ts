@@ -4,6 +4,7 @@ import {
   cleanName,
   jump,
   movedTree,
+  neighbour,
   placeOf,
   press,
   reveal,
@@ -221,4 +222,15 @@ test('a moved Note or Folder leaves its Folder and takes its place in the new on
   expect(movedTree(t, 'Home/z.md', 'z.md')).toEqual(
     folder('', folder('Home'), folder('Work', note('Work/a')), note('b'), note('z')),
   );
+});
+
+test('a row that left selects the next row still there, or the previous one when it was last', () => {
+  const before = visibleRows(tree, new Set(['Projects']));
+  const without = (...paths: string[]) => before.filter((row) => !paths.includes(row.item.path));
+  expect(neighbour(before, without('Projects/Plan.md'), 'Projects/Plan.md')).toBe('Inbox.md');
+  expect(neighbour(before, without('Ideas.md'), 'Ideas.md')).toBe('Inbox.md');
+  expect(
+    neighbour(before, without('Projects', 'Projects/Neuron', 'Projects/Plan.md'), 'Projects'),
+  ).toBe('Inbox.md');
+  expect(neighbour(before, [], 'Inbox.md')).toBeNull();
 });

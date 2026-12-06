@@ -6,7 +6,7 @@
 import { movedPath } from '../shared/links';
 
 /** The bottom View of the Pane. Favourites joins it with its ticket. */
-export type View = 'explorer';
+export type View = 'explorer' | 'archive';
 
 export type Navigation = {
   base: View;
@@ -58,7 +58,9 @@ export type Action =
   /** The new Note was written at `to`. */
   | { type: 'created'; from: string; to: string }
   /** A Note or Folder was renamed or moved, by Neuron or outside it: everything under it moves too. */
-  | { type: 'moved'; from: string; to: string };
+  | { type: 'moved'; from: string; to: string }
+  /** A Note or Folder left the Notebook (archived or trashed): its Tabs close, and if one showed the Explorer shows. */
+  | { type: 'gone'; path: string };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
 export const restore = (tabs: string[], selected: string | null): Navigation => ({
@@ -73,11 +75,11 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   fromSearch: false,
 });
 
-// Leave the Editor for the View the Note was opened from: Search as it was left, or the Explorer with its row selected.
+// Leave the Editor for the View the Note was opened from: Search as it was left, or the bottom View with its row selected.
 const putAway = (s: Navigation, path: string): Navigation =>
   s.fromSearch
     ? { ...s, active: null, search: true, fromSearch: false }
-    : { ...s, active: null, base: 'explorer', selected: path };
+    : { ...s, active: null, selected: path };
 
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
@@ -120,6 +122,22 @@ function step(s: Navigation, a: Action): Navigation {
         fresh: s.fresh === null ? null : move(s.fresh),
       };
     }
+    case 'gone': {
+      const left = (p: string) => movedPath(p, a.path, '\0') !== p;
+      const showing = s.active === null ? null : s.tabs[s.active]!;
+      const tabs = s.tabs.filter((t) => !left(t));
+      if (showing === null || !left(showing))
+        return { ...s, tabs, active: showing === null ? null : tabs.indexOf(showing) };
+      return {
+        ...s,
+        tabs,
+        active: null,
+        base: 'explorer',
+        search: false,
+        fromSearch: false,
+        selected: a.path,
+      };
+    }
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
       return { ...s, tabs, active: tabs.indexOf(a.path), search: false, fromSearch: false };
@@ -160,7 +178,7 @@ function step(s: Navigation, a: Action): Navigation {
     case 'icon':
       if (a.view === 'search') return { ...s, search: !s.search };
       if (s.active !== null)
-        return putAway({ ...s, search: false, fromSearch: false }, s.tabs[s.active]!);
+        return putAway({ ...s, base: a.view, search: false, fromSearch: false }, s.tabs[s.active]!);
       if (s.search) return { ...s, search: false, base: a.view };
       return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
     case 'search':

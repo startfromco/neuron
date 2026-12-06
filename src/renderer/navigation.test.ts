@@ -268,3 +268,23 @@ test('a Note moved outside keeps its Tab, its place and the selection under its 
   expect(moved).toEqual({ ...s, tabs: ['Archive/A.md', 'B.md'], selected: 'Archive/A.md' });
   expect(reduce(s, { type: 'moved', from: 'C.md', to: 'D.md' })).toEqual(s);
 });
+
+test('an archived Note that shows loses its Tab and the Pane lands on the Explorer with its row selected', () => {
+  const s = run(start, open('A.md'), open('Projects/B.md'), {
+    type: 'gone',
+    path: 'Projects/B.md',
+  });
+  expect(s).toEqual({ ...start, tabs: ['A.md'], selected: 'Projects/B.md' });
+});
+
+test('an archived Folder closes the Tabs under it and leaves the Note that shows alone', () => {
+  const s = run(start, open('Projects/B.md'), open('A.md'), { type: 'gone', path: 'Projects' });
+  expect(s.tabs).toEqual(['A.md']);
+  expect(showing(s)).toBe('A.md');
+});
+
+test('a Note opened from the Archive View is put away to it', () => {
+  const s = run(start, { type: 'icon', view: 'archive' }, open('.archive/A.md'), { type: 'esc' });
+  expect(s).toMatchObject({ base: 'archive', active: null, selected: '.archive/A.md' });
+  expect(reduce(s, { type: 'icon', view: 'explorer' }).base).toBe('explorer');
+});
