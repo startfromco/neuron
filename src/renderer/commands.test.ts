@@ -28,6 +28,7 @@ function perform(name: string, nav: Navigation, themes: string[] = []) {
   let saved = false;
   let renamed = false;
   let undone = false;
+  let moving = false;
   let choosing: string | undefined;
   const context: Context = {
     nav,
@@ -39,10 +40,11 @@ function perform(name: string, nav: Navigation, themes: string[] = []) {
     rename: () => (renamed = true),
     undo: () => (undone = true),
     choose: (what) => (choosing = what),
+    move: () => (moving = true),
   };
   if (command.when && !command.when(nav, { themes })) return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone, choosing };
+  return { nav, palette, saved, renamed, undone, choosing, moving };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -120,6 +122,14 @@ test('Rename works in the Explorer and the Editor; Undo only in the Explorer', (
   expect(perform('Rename', inSettings)).toBeNull();
   expect(perform('Undo', inSettings)).toBeNull();
   expect(named('Undo').leaveFields).toBe(true);
+});
+
+test('Move is palette-only and acts on the selected row or the Note that shows', () => {
+  expect(named('Move').shortcut).toBeUndefined();
+  expect(perform('Move', { ...threeTabs, selected: 'A.md' })?.moving).toBe(true);
+  expect(perform('Move', showingB)?.moving).toBe(true);
+  expect(perform('Move', threeTabs)).toBeNull(); // nothing selected, no Note showing
+  expect(perform('Move', { ...showingB, search: true })).toBeNull();
 });
 
 test('Switch appearance always applies; Switch theme only when the Notebook has a Theme file', () => {

@@ -26,7 +26,7 @@ import { useLook } from './look';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
 import { diskChanged } from './outside';
-import { notesOf } from './palette';
+import { foldersOf, notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 import { SettingsView } from './SettingsView';
@@ -51,6 +51,8 @@ function change(doc: Text, text: string) {
 // Not undoable in the Editor: Command+Z in the Explorer takes it back.
 const quietly = { annotations: Transaction.addToHistory.of(false), filter: false };
 
+/** A Note's Title or a Folder's name. */
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 /** The Settings "Switch appearance" and "Switch theme" choose in the palette. */
 type Look = 'appearance' | 'theme';
 
@@ -105,8 +107,8 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latestPaths.current = paths;
   });
-  /** Open, closed, or listing one look Setting's choices. */
-  const [palette, setPalette] = useState<boolean | Look>(false);
+  /** Open, closed, listing one look Setting's choices, or picking a Folder to move a Note or Folder into. */
+  const [palette, setPalette] = useState<boolean | Look | { move: string }>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
   const [loaded, setLoaded] = useState(saved.settings);
@@ -268,22 +270,33 @@ export function App({ saved }: { saved: Opened }) {
     [states, unwritten, saver, refresh],
   );
 
-  /** Rename (spec section 13): the file, then every Link to it, with an Undo on the quiet line. */
-  const rename = useCallback(
-    async (path: string, name: string) => {
+  /**
+   * Rename and Move (spec section 13): the file, then every Link it changes, with an Undo on the
+   * quiet line. The item stays selected at its new place.
+   */
+  const relocate = useCallback(
+    async (path: string, verb: 'rename' | 'move', folder: string, name?: string) => {
       if (moving.current) return;
       moving.current = true;
-      const title = path.endsWith('.md') ? titleOf(path) : path.slice(path.lastIndexOf('/') + 1);
       try {
         const done = await saver.exclusive(async () => {
-          const done = await window.neuron.rename(path, name);
-          if (!('error' in done)) followMove(done);
+          const done =
+            verb === 'rename'
+              ? await window.neuron.rename(path, name!)
+              : await window.neuron.move(path, folder);
+          if (!('error' in done)) {
+            followMove(done);
+            dispatch({ type: 'select', path: done.to });
+          }
           return done;
         });
-        if ('error' in done) setQuiet({ text: `Couldn’t rename ${title}: ${done.error}` });
+        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${nameOf(path)}: ${done.error}` });
         else
           setQuiet({
-            text: `Renamed ${done.to.endsWith('.md') ? titleOf(done.to) : name}`,
+            text:
+              verb === 'rename'
+                ? `Renamed ${nameOf(done.to)}`
+                : `Moved ${nameOf(done.to)} to ${folder || 'Notebook root'}`,
             undo: true,
           });
       } finally {
@@ -291,6 +304,10 @@ export function App({ saved }: { saved: Opened }) {
       }
     },
     [saver, followMove],
+  );
+  const rename = useCallback(
+    (path: string, name: string) => relocate(path, 'rename', '', name),
+    [relocate],
   );
 
   /** Command+Z in the Explorer: the last rename, one step only. */
@@ -438,6 +455,10 @@ export function App({ saved }: { saved: Opened }) {
     },
     undo: () => void undo(),
     choose: setPalette,
+    move: () => {
+      const path = showing ?? nav.selected;
+      if (path) setPalette({ move: path });
+    },
   };
   const applies = (c: Command) => !c.when || c.when(nav, { themes: themeNames });
   const run = (c: Command) => {
@@ -720,7 +741,23 @@ export function App({ saved }: { saved: Opened }) {
                       .finally(() => setPreview({}));
                   },
                 }
-              : undefined
+              : typeof palette === 'object' && tree
+                ? {
+                    options: foldersOf(tree, palette.move),
+                    first: { label: 'Notebook root', value: '' },
+                    onPick: (folder) => {
+                      setPalette(false);
+                      void relocate(palette.move, 'move', folder);
+                    },
+                    onCreate: (name) => {
+                      setPalette(false);
+                      void window.neuron.createFolder('', name).then(
+                        (folder) => relocate(palette.move, 'move', folder),
+                        () => setQuiet({ text: `Couldn’t create ${name}` }),
+                      );
+                    },
+                  }
+                : undefined
           }
           onClose={closePalette}
         />

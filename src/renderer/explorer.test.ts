@@ -209,3 +209,16 @@ test('a renamed Folder moves everything under it', () => {
     folder('', folder('A'), folder('B', folder('B/Old', note('B/Old/x')))),
   );
 });
+
+test('a moved Note or Folder leaves its Folder and takes its place in the new one', () => {
+  const t = folder('', folder('Home', note('Home/z')), folder('Work', note('Work/a')), note('b'));
+  expect(movedTree(t, 'Work/a.md', 'Home/a.md')).toEqual(
+    folder('', folder('Home', note('Home/a'), note('Home/z')), folder('Work'), note('b')),
+  );
+  expect(movedTree(t, 'Work', 'Home/Work')).toEqual(
+    folder('', folder('Home', folder('Home/Work', note('Home/Work/a')), note('Home/z')), note('b')),
+  );
+  expect(movedTree(t, 'Home/z.md', 'z.md')).toEqual(
+    folder('', folder('Home'), folder('Work', note('Work/a')), note('b'), note('z')),
+  );
+});

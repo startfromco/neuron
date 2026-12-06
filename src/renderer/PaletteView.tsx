@@ -1,9 +1,8 @@
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Command } from './commands';
-import { fuzzy, results, type Entry, type Result } from './palette';
+import { choiceRows, results, type Entry, type Option, type Result } from './palette';
 
-type Option = { label: string; value: string };
 type Row = Result<Command> | ({ kind: 'option' } & Option);
 
 type Props = {
@@ -20,9 +19,13 @@ type Props = {
   /** Lists these choices instead, the current one selected; each is previewed while arrowing and Enter picks it. */
   choice?: {
     options: Option[];
-    current: string;
-    onPreview: (value: string) => void;
+    current?: string;
+    onPreview?: (value: string) => void;
     onPick: (value: string) => void;
+    /** A row that stays on top whatever is typed. */
+    first?: Option;
+    /** Offers "Create Folder '…'" when nothing matches what is typed. */
+    onCreate?: (text: string) => void;
   };
   onClose: () => void;
 };
@@ -42,6 +45,8 @@ export function Palette({
   const [query, setQuery] = useState('');
   const start = () =>
     Math.max(0, choice?.options.findIndex((o) => o.value === choice.current) ?? 0);
+  const first = choice?.first;
+  const creates = !!choice?.onCreate;
   const [index, setIndex] = useState(start);
   // A Command that lists choices keeps the palette open: start afresh on its list.
   const list = choice?.options.map((o) => o.value).join();
@@ -59,11 +64,9 @@ export function Palette({
   const rows = useMemo<Row[]>(
     () =>
       options
-        ? options
-            .filter((o) => fuzzy(o.label.toLowerCase(), query.trim().toLowerCase()) >= 0)
-            .map((o) => ({ kind: 'option', ...o }))
+        ? choiceRows(options, query, first, creates)
         : results(query, notes, commands, recent),
-    [query, notes, commands, recent, options],
+    [query, notes, commands, recent, options, first, creates],
   );
   const shown = rows[index];
   const previewed = shown?.kind === 'option' ? shown.value : undefined;
@@ -85,7 +88,7 @@ export function Palette({
     if (row?.kind === 'option') choice?.onPick(row.value);
     else if (row?.kind === 'note') onOpen(row.note.path);
     else if (row?.kind === 'command') onRun(row.command);
-    else if (row?.kind === 'create') onCreate(row.text);
+    else if (row?.kind === 'create') (choice?.onCreate ?? onCreate)(row.text);
     else if (row?.kind === 'search') onSearch?.(row.text);
   }
 
@@ -163,7 +166,11 @@ export function Palette({
                 </>
               )}
               {row.kind === 'option' && <span className="title">{row.label}</span>}
-              {row.kind === 'create' && <span className="title">Create Note '{row.text}'</span>}
+              {row.kind === 'create' && (
+                <span className="title">
+                  Create {choice ? 'Folder' : 'Note'} '{row.text}'
+                </span>
+              )}
               {row.kind === 'search' && (
                 <span className="title dim">Search Notes for '{row.text}'</span>
               )}

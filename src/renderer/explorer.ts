@@ -152,5 +152,21 @@ export function movedTree(tree: Folder, from: string, to: string): Folder {
       children,
     };
   };
-  return move(tree) as Folder;
+  const renamed = move(tree) as Folder;
+  const parent = parentOf(to);
+  if (parent === parentOf(from)) return renamed;
+  // A move: out of its old Folder, into its new one if that is listed (a rescan brings new Folders).
+  let moved: Item | undefined;
+  const out = (f: Folder): Folder => ({
+    ...f,
+    children: f.children.flatMap((c): Item[] =>
+      c.path === to ? ((moved = c), []) : c.kind === 'folder' ? [out(c)] : [c],
+    ),
+  });
+  const into = (f: Folder): Folder =>
+    f.path === parent
+      ? { ...f, children: [...f.children, moved!].sort(byName) }
+      : { ...f, children: f.children.map((c) => (c.kind === 'folder' ? into(c) : c)) };
+  const without = out(renamed);
+  return moved ? into(without) : without;
 }

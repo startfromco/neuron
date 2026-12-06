@@ -26,6 +26,8 @@ export type Context = {
   newFolder: () => void;
   /** Rename the selected row in place, or the Title of the Note that shows. */
   rename: () => void;
+  /** Pick a Folder in the palette and move the selected row, or the Note that shows, into it. */
+  move: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
   /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
@@ -86,6 +88,11 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+R',
     when: (nav) => !nav.search && !nav.settings,
     run: (c) => c.rename(),
+  },
+  {
+    name: 'Move',
+    when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
+    run: (c) => c.move(),
   },
   {
     name: 'Undo',
