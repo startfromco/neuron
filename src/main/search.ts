@@ -12,15 +12,16 @@ import {
 } from '../shared/notebook';
 import { frontmatterEnd, tags } from '../shared/frontmatter';
 import { matchQuery } from './search-query';
+import { contentHash } from './watch';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
-const SCHEMA = 1;
+const SCHEMA = 2;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
 
 const CREATE = `
-  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL);
+  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL);
   CREATE VIRTUAL TABLE notes USING fts5(title, body, tags, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
   PRAGMA user_version = ${SCHEMA};
 `;
@@ -54,8 +55,11 @@ function notesIn(folder: Folder): Note[] {
 export function searchIndex(file: string, notebook: string) {
   const db = open(file);
   const upsert = db.prepare(
-    'INSERT INTO files (path, modified) VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified RETURNING id',
+    'INSERT INTO files (path, modified, hash) VALUES (?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash RETURNING id',
   );
+  const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
+  // Every path that starts with `dir/`: those sort from `dir/` up to `dir0`, as `0` follows `/`.
+  const selectUnder = db.prepare('SELECT path FROM files WHERE path > ? AND path < ?');
   const removeFile = db.prepare('DELETE FROM files WHERE path = ? RETURNING id');
   const removeText = db.prepare('DELETE FROM notes WHERE rowid = ?');
   const addText = db.prepare('INSERT INTO notes (rowid, title, body, tags) VALUES (?, ?, ?, ?)');
@@ -91,7 +95,7 @@ export function searchIndex(file: string, notebook: string) {
   }
 
   function put(path: string, modified: number, text: string) {
-    const { id } = upsert.get(path, modified) as { id: number };
+    const { id } = upsert.get(path, modified, contentHash(text)) as { id: number };
     const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
     const body = lf.slice(Math.max(frontmatterEnd(lf), 0));
     removeText.run(id);
@@ -152,6 +156,13 @@ export function searchIndex(file: string, notebook: string) {
         write(() => drop(path));
       }
     },
+
+    /** The hash of a Note's contents as last indexed (`contentHash`), or undefined when it is not in the index. */
+    hashOf: (path: string) => (selectHash.get(path) as { hash: string } | undefined)?.hash,
+
+    /** The indexed Notes anywhere under the Folder `dir`. */
+    under: (dir: string) =>
+      (selectUnder.all(`${dir}/`, `${dir}0`) as { path: string }[]).map((row) => row.path),
 
     /** The best 50 Notes for what was typed, from `offset`, with what is indexed so far. */
     search(query: string, offset: number): SearchResults {

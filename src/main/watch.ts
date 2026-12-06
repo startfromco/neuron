@@ -1,0 +1,108 @@
+import { createHash } from 'node:crypto';
+
+/** What changed outside Neuron in one batch of file events. */
+export type Changes = {
+  /** Notes added or changed. */
+  changed: string[];
+  removed: string[];
+  /** Notes that disappeared as a file with identical contents appeared (spec section 23). */
+  moved: { from: string; to: string }[];
+  /** Settings and Theme files under `.neuron/` whose contents changed. */
+  settings: string[];
+};
+
+/** What a Note's contents are compared by. */
+export const contentHash = (text: string) => createHash('sha1').update(text).digest('base64');
+
+/** How long the events must go quiet before the detector looks: a swap is two events close together. */
+const QUIET = 100;
+
+type Disk = {
+  /** A file's text, or null when it is gone or not a file. */
+  read: (path: string) => Promise<string | null>;
+  /** The Notes on disk anywhere under a Folder; none when it is not one. */
+  notesUnder: (dir: string) => Promise<string[]>;
+};
+type Known = {
+  /** The hash of a Note's contents as Neuron last saw them, or undefined for a Note it has not seen. */
+  hashOf: (path: string) => string | undefined;
+  /** The Notes Neuron has seen under a Folder. */
+  under: (dir: string) => string[];
+};
+
+/**
+ * Turns file events into Changes (spec section 16). A Note counts as changed when its contents differ
+ * from what Neuron last saw, not because an event fired, so Dropbox's repeated events and Neuron's own
+ * saves (already in `known`) report nothing. Events are paths inside the Notebook, `/`-separated.
+ */
+export function changeDetector(
+  disk: Disk,
+  known: Known,
+  report: (changes: Changes) => Promise<void>,
+) {
+  const pending = new Set<string>();
+  const settingsSeen = new Map<string, string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let queue = Promise.resolve();
+
+  async function look(events: string[]) {
+    const notes = new Set<string>();
+    const settings: string[] = [];
+    for (const path of events) {
+      if (path.startsWith('.neuron/')) {
+        const text = await disk.read(path);
+        const hash = text === null ? undefined : contentHash(text);
+        if (hash !== settingsSeen.get(path)) settings.push(path);
+        if (hash === undefined) settingsSeen.delete(path);
+        else settingsSeen.set(path, hash);
+      } else if (path.split('/').some((part) => part.startsWith('.'))) continue;
+      else if (path.endsWith('.md')) notes.add(path);
+      // A Folder added, removed or renamed reports only itself: look at every Note in it, before and after.
+      else
+        for (const note of [...known.under(path), ...(await disk.notesUnder(path))])
+          notes.add(note);
+    }
+
+    const added: { path: string; hash: string }[] = [];
+    const changes: Changes = { changed: [], removed: [], moved: [], settings };
+    const gone = new Map<string, string>(); // path → its hash before
+    for (const path of notes) {
+      const was = known.hashOf(path);
+      const text = await disk.read(path);
+      const hash = text === null ? undefined : contentHash(text);
+      if (hash === was) continue;
+      if (text === null) gone.set(path, was!);
+      else if (was === undefined) added.push({ path, hash: hash! });
+      else changes.changed.push(path);
+    }
+    for (const note of added) {
+      const from = [...gone].find(([, hash]) => hash === note.hash)?.[0];
+      if (from === undefined) changes.changed.push(note.path);
+      else {
+        gone.delete(from);
+        changes.moved.push({ from, to: note.path });
+      }
+    }
+    changes.removed = [...gone.keys()];
+    const { changed, removed, moved } = changes;
+    if (changed.length || removed.length || moved.length || settings.length) await report(changes);
+  }
+
+  /** Looks at the paths evented so far; batches run one after another. */
+  function flush() {
+    clearTimeout(timer);
+    const events = [...pending];
+    pending.clear();
+    // A batch that failed (a file unreadable mid-swap) does not stop the next.
+    return (queue = queue.catch(() => {}).then(() => look(events)));
+  }
+
+  return {
+    event(path: string) {
+      pending.add(path);
+      clearTimeout(timer);
+      timer = setTimeout(() => void flush().catch(() => {}), QUIET);
+    },
+    flush,
+  };
+}

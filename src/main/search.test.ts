@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { MATCH_END, MATCH_START } from '../shared/notebook';
 import { readTree } from './notebook';
 import { searchIndex } from './search';
+import { contentHash } from './watch';
 
 let notebook: string;
 let file: string;
@@ -116,6 +117,23 @@ test('keeps a Note current when Neuron saves, creates or removes it', async () =
   await rm(join(notebook, 'Plan.md'));
   await index.update('Plan.md');
   expect(paths('review')).toEqual(['New.md']);
+});
+
+test('remembers the contents it last saw of each Note, for the change detector', async () => {
+  await put('Plan.md', 'meeting');
+  await put('Projects/Deep/Site.md', 'site');
+  await indexed();
+  expect(index.hashOf('Plan.md')).toBe(contentHash('meeting'));
+  expect(index.under('Projects')).toEqual(['Projects/Deep/Site.md']);
+  expect(index.under('Proj')).toEqual([]);
+
+  await put('Plan.md', 'review');
+  await index.update('Plan.md');
+  expect(index.hashOf('Plan.md')).toBe(contentHash('review'));
+
+  await rm(join(notebook, 'Plan.md'));
+  await index.update('Plan.md');
+  expect(index.hashOf('Plan.md')).toBeUndefined();
 });
 
 test('a later sync drops Notes that are gone and picks up changed ones', async () => {
