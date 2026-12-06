@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import {
   link,
   lstat,
@@ -15,21 +16,31 @@ import { DEFAULTS } from '../shared/settings';
 
 /**
  * The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth, nor the
- * `hidden` folders at the root: the special folders under the names Settings give them.
+ * `hidden` folders at the root: the special folders under the names Settings give them. Read from
+ * the root, online-only Notes are marked; nothing is read from them.
  */
 export async function readTree(
   notebook: string,
   hidden: string[] = [],
   path = '',
 ): Promise<Folder> {
+  const [tree, online] = await Promise.all([
+    walkTree(notebook, hidden, path),
+    path ? new Set<string>() : dataless(notebook),
+  ]);
+  if (online.size) markOnline(tree, online);
+  return tree;
+}
+
+async function walkTree(notebook: string, hidden: string[], path: string): Promise<Folder> {
   const entries = await readdir(join(notebook, path), { withFileTypes: true });
   const children = await Promise.all(
     entries.map(async (entry): Promise<Item | undefined> => {
       const child = path ? `${path}/${entry.name}` : entry.name;
       const skip = entry.name.startsWith('.') || (!path && hidden.includes(entry.name));
-      if (entry.isDirectory() && !skip) return readTree(notebook, [], child);
+      if (entry.isDirectory() && !skip) return walkTree(notebook, [], child);
       if (entry.isFile() && entry.name.endsWith('.md')) {
-        const { mtimeMs } = await stat(join(notebook, child));
+        const { mtimeMs } = await stat(join(notebook, child)); // stat never downloads a file
         return { kind: 'note', name: basename(entry.name, '.md'), path: child, modified: mtimeMs };
       }
     }),
@@ -40,6 +51,40 @@ export async function readTree(
     path,
     children: children.filter((item) => item !== undefined).sort(byName),
   };
+}
+
+function markOnline(folder: Folder, online: ReadonlySet<string>) {
+  for (const item of folder.children)
+    if (item.kind === 'folder') markOnline(item, online);
+    else if (online.has(item.path)) item.online = true;
+}
+
+/**
+ * The online-only Notes, by path: in `paths`, or anywhere outside dot folders when left out. Dropbox
+ * marks them with the macOS `dataless` flag, which Node's stat does not give but `find` reads without
+ * downloading anything (spec section 16).
+ */
+export async function dataless(notebook: string, paths?: readonly string[]): Promise<Set<string>> {
+  if (paths?.length === 0) return new Set();
+  const args = paths
+    ? [...paths.map((p) => `./${p}`), '-maxdepth', '0'] // `./` so a name starting `-` is not an option
+    : ['.', '-mindepth', '1', '-name', '.*', '-prune', '-o'];
+  // shortcut: thousands of `paths` could pass the argument limit; batch them if a Folder that big moves.
+  const stdout = await new Promise<string>((done) =>
+    execFile(
+      '/usr/bin/find',
+      [...args, '-flags', '+dataless', '-name', '*.md', '-print0'],
+      { cwd: notebook, maxBuffer: 64 * 1024 * 1024 },
+      // A path that is gone fails `find` but the rest are still listed.
+      (_error, out) => done(out ?? ''),
+    ),
+  );
+  return new Set(
+    stdout
+      .split('\0')
+      .filter(Boolean)
+      .map((p) => p.slice(2)),
+  );
 }
 
 /** Whether the absolute path `file` is inside the Notebook. */
