@@ -26,6 +26,10 @@ _Avoid_: Name, heading
 A non-markdown file, such as an image or PDF, kept in a Notebook so Notes can show it.
 _Avoid_: Asset, media, upload
 
+**Agent skill**:
+The instructions Neuron keeps in every Notebook that tell an outside agent how to use the Notebook and what the rules are. Neuron owns it and keeps it current.
+_Avoid_: Agent docs, rules file, prompt
+
 ### Inside a note
 
 **Frontmatter**:
