@@ -44,6 +44,7 @@ function perform(
   let moving = false;
   let choosing: string | undefined;
   let adding = false;
+  let archiving = false;
   const context: Context = {
     nav,
     dispatch: (a) => (nav = reduce(nav, a)),
@@ -57,10 +58,11 @@ function perform(
     move: () => (moving = true),
     note,
     addNotebook: () => (adding = true),
+    archive: () => (archiving = true),
   };
   if (command.when && !command.when(nav, { themes, note })) return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone, choosing, adding, moving };
+  return { nav, palette, saved, renamed, undone, choosing, adding, moving, archiving };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -76,6 +78,7 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Save', key('s', { meta: true })],
     ['New Note', key('n', { meta: true })],
     ['New Folder', key('N', { meta: true, shift: true })],
+    ['Archive', key('A', { meta: true, shift: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),
@@ -235,4 +238,13 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
 
 test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
   expect(perform('Add Notebook', showingB)?.adding).toBe(true);
+});
+
+test('Archive acts on the selected row or the Note that shows, and Show Archive opens the Archive View', () => {
+  expect(perform('Archive', { ...threeTabs, selected: 'A.md' })?.archiving).toBe(true);
+  expect(perform('Archive', showingB)?.archiving).toBe(true);
+  expect(perform('Archive', threeTabs)).toBeNull(); // nothing selected, no Note showing
+  expect(perform('Archive', { ...showingB, search: true })).toBeNull();
+  expect(perform('Show Archive', showingB)?.nav).toMatchObject({ base: 'archive', active: null });
+  expect(named('Show Archive').shortcut).toBeUndefined();
 });

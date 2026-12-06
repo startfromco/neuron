@@ -24,6 +24,8 @@ export type OpenNote = {
   view: EditorView;
   /** Opens Search in Note and focuses its field. */
   find: () => void;
+  /** An archived Note: Read mode only. */
+  readOnly?: boolean;
 };
 
 /** What a Command can read and do. */
@@ -41,6 +43,8 @@ export type Context = {
   rename: () => void;
   /** Pick a Folder in the palette and move the selected row, or the Note that shows, into it. */
   move: () => void;
+  /** Archive the selected row or the Note that shows; in the Archive View, unarchive the selected row. */
+  archive: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
   /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
@@ -140,6 +144,13 @@ export const commands: Command[] = [
     run: (c) => c.move(),
   },
   {
+    name: 'Archive',
+    shortcut: 'Mod+Shift+A',
+    when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
+    run: (c) => c.archive(),
+  },
+  { name: 'Show Archive', run: (c) => c.dispatch({ type: 'icon', view: 'archive' }) },
+  {
     name: 'Undo',
     shortcut: 'Mod+Z',
     when: (nav) => !showing(nav) && !nav.search && !nav.settings,
@@ -172,7 +183,7 @@ export const commands: Command[] = [
   {
     name: 'Switch Read mode and Edit mode',
     shortcut: 'Mod+E',
-    when: inEditor,
+    when: (_, { note }) => note !== null && !note.readOnly,
     run: ({ note }) => {
       note!.view.dispatch({ effects: toggleReadMode.of(null) });
       if (!note!.view.state.readOnly) note!.view.focus();
