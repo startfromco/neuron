@@ -40,6 +40,7 @@ body {
 }
 
 .top-bar {
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -60,6 +61,31 @@ body {
 .top-bar button.lit {
   color: var(--text);
   background: var(--selection);
+}
+
+/* The Notebook's Avatar: a monochrome circle at the top bar's right end. */
+.top-bar button.avatar {
+  position: absolute;
+  right: 12px;
+  justify-content: center;
+  align-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--selection);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.add-notebook {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
 }
 
 .pane {
@@ -280,4 +306,16 @@ body {
 .palette-row kbd {
   margin-left: auto;
   font-family: inherit;
+}
+
+/* A save that failed: quiet, out of the text's way, gone once a retry succeeds. */
+.save-notice {
+  display: block;
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
 }

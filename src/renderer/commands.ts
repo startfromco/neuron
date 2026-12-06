@@ -13,6 +13,8 @@ export type Context = {
   nav: Navigation;
   dispatch: (a: Action) => void;
   togglePalette: () => void;
+  /** Saves the Notes with changes now, without waiting for autosave's pause. */
+  save: () => void;
 };
 
 export type Command = {
@@ -46,6 +48,7 @@ export const commands: Command[] = [
     when: showing,
     run: (c) => c.dispatch({ type: 'close' }),
   },
+  { name: 'Save', shortcut: 'Mod+S', run: (c) => c.save() },
   {
     name: 'Close other Tabs',
     when: (nav) => showing(nav) && nav.tabs.length > 1,

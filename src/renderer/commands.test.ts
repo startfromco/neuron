@@ -26,13 +26,15 @@ function perform(name: string, nav: Navigation) {
   const command = named(name);
   if (command.when && !command.when(nav)) return null;
   let palette = false;
+  let saved = false;
   const context: Context = {
     nav,
     dispatch: (a) => (nav = reduce(nav, a)),
     togglePalette: () => (palette = !palette),
+    save: () => (saved = true),
   };
   command.run(context);
-  return { nav, palette };
+  return { nav, palette, saved };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -44,6 +46,7 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Explorer', key('E', { meta: true, shift: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
+    ['Save', key('s', { meta: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),
@@ -74,6 +77,7 @@ test('Commands drive the navigation model', () => {
   expect(perform('Put away Note', showingB)?.nav).toMatchObject({ active: null, selected: 'B.md' });
   expect(perform('Explorer', showingB)?.nav.active).toBe(null);
   expect(perform('Command palette', threeTabs)?.palette).toBe(true);
+  expect(perform('Save', showingB)?.saved).toBe(true);
 });
 
 test('a Command applies only where it can act', () => {

@@ -33,6 +33,12 @@ These checks first write the Tabs and selected row the app restores at launch (`
 
 Command+P opens the palette; the check then types "notes in index" one letter at a time, setting the field and firing `input` as typing does, and times each keystroke until React has committed the results and they are laid out. Each keystroke matches across every Note, so it reports the median keystroke.
 
+## Type in a 100 KB Note
+
+Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Command+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
+
+The unfold check assumes no Folders are unfolded: if an earlier run left some unfolded in `unfolded.json`, it cannot find a top-level Folder. Empty that file first.
+
 ## Adding a check
 
 Append one entry to `checks` in `budget.ts`:

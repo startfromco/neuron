@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { createNote, readNote, readTree } from './notebook';
+import { createNote, readNote, readTree, writeNote } from './notebook';
 
 let notebook: string;
 
@@ -91,4 +91,27 @@ test('never overwrites a Note, and refuses a Title with / : # ^ [ ] | or none at
   expect(await readNote(notebook, 'Plan.md')).toBe('mine');
   for (const title of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden'])
     await expect(createNote(notebook, title)).rejects.toThrow(`Not a Title: ${title}`);
+});
+
+test('writeNote replaces the file in one step, leaving nothing beside it', async () => {
+  await mkdir(join(notebook, 'Projects'));
+  await writeFile(join(notebook, 'Projects/Plan.md'), '# Plan\n');
+  const before = await stat(join(notebook, 'Projects/Plan.md'));
+
+  await writeNote(notebook, 'Projects/Plan.md', '# Plan\n\nShip it.\n');
+
+  expect(await readNote(notebook, 'Projects/Plan.md')).toBe('# Plan\n\nShip it.\n');
+  // A new file renamed over the old one, never the old one rewritten in place.
+  expect((await stat(join(notebook, 'Projects/Plan.md'))).ino).not.toBe(before.ino);
+  expect(await readdir(join(notebook, 'Projects'))).toEqual(['Plan.md']);
+});
+
+test('writeNote refuses paths outside the Notebook and files that are not Notes', async () => {
+  await expect(writeNote(notebook, '../outside.md', 'x')).rejects.toThrow(
+    'Not a Note in this Notebook',
+  );
+  await expect(writeNote(notebook, 'notes.txt', 'x')).rejects.toThrow(
+    'Not a Note in this Notebook',
+  );
+  expect(await readdir(notebook)).toEqual([]);
 });
