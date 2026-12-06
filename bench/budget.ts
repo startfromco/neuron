@@ -398,6 +398,10 @@ export const checks: Check[] = [
     name: 'Unfold a Folder: keydown to the new rows laid out',
     budgetMs: 16,
     async measure(run) {
+      // Earlier checks reveal Notes, which unfolds and scrolls to them; start from the top, all folded.
+      const state = explorerState(SUPPORT, run.notebook);
+      await state.saveUnfolded([]);
+      await state.saveTabs({ tabs: [], selected: null });
       const { items, runs } = (await inPage(run, UNFOLD)) as { items: number; runs: number[] };
       const ms = Math.round(median(runs) * 10) / 10;
       return {
@@ -447,6 +451,20 @@ export const checks: Check[] = [
       await launch(run, 'indexed'); // the index is complete before this launch types
       const { ms, runs } = summary(
         (await inPage(run, TYPE_IN_SEARCH(['garden plan', 'quiet "summer market']))) as number[],
+      );
+      return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Filtered Search per keystroke: typing with #tag to the results laid out',
+    budgetMs: 50,
+    async measure(run) {
+      await launch(run, 'indexed');
+      const { ms, runs } = summary(
+        (await inPage(
+          run,
+          TYPE_IN_SEARCH(['#work garden plan', 'summer #home #idea']),
+        )) as number[],
       );
       return { ms, recorded: `runs ${runs} ms` };
     },

@@ -177,3 +177,38 @@ test('answers with what it has so far while the first indexing runs', async () =
   expect(seen.filter(Boolean).length).toBeGreaterThan(0);
   expect(index.search('window', 0).indexing).toBeNull();
 });
+
+test('#tag limits results to Notes with that Tag, from Frontmatter or the body; two Tags mean both', async () => {
+  await put('Front.md', '---\ntags: [work, Home]\n---\nplan');
+  await put('Body.md', 'plan for #Work today');
+  await put('Hiring.md', '---\ntags: [work/hiring]\n---\nplan');
+  await put('Words.md', 'plan the work');
+  await indexed();
+
+  expect(paths('plan #work').sort()).toEqual(['Body.md', 'Front.md']);
+  expect(paths('#work #home plan')).toEqual(['Front.md']);
+  expect(paths('#work/hiring')).toEqual(['Hiring.md']);
+  expect(paths('#hiring')).toEqual([]);
+  expect(paths('#work missing')).toEqual([]);
+});
+
+test('#tag alone lists every Note with that Tag, newest first, with the start of the body', async () => {
+  await put('Old.md', '#idea first thought', new Date('2026-01-01'));
+  await put('New.md', '---\ntags: [idea]\n---\nsecond thought', new Date('2026-06-01'));
+  await put('Mid.md', 'third #idea', new Date('2026-03-01'));
+  await put('Other.md', 'no tag', new Date('2026-09-01'));
+  await indexed();
+
+  expect(paths('#idea')).toEqual(['New.md', 'Mid.md', 'Old.md']);
+  const [hit] = index.search('#idea', 0).hits;
+  expect(hit).toEqual({ path: 'New.md', title: 'New', excerpt: 'second thought' });
+});
+
+test('a saved Note drops the Tags it no longer has', async () => {
+  await put('Plan.md', '#work');
+  await indexed();
+  await put('Plan.md', '#home');
+  await index.update('Plan.md');
+  expect(paths('#work')).toEqual([]);
+  expect(paths('#home')).toEqual(['Plan.md']);
+});

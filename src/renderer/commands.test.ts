@@ -1,6 +1,6 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { expect, test } from 'vitest';
-import { commands, isFixed, type Context } from './commands';
+import { commands, isFixed, rebind, type Command, type Context } from './commands';
 import { reduce, restore, type Navigation } from './navigation';
 
 /** A keydown as macOS reports it. */
@@ -32,6 +32,8 @@ function perform(name: string, nav: Navigation) {
     dispatch: (a) => (nav = reduce(nav, a)),
     togglePalette: () => (palette = !palette),
     save: () => (saved = true),
+    newNote: () => {},
+    newFolder: () => {},
   };
   command.run(context);
   return { nav, palette, saved };
@@ -44,9 +46,12 @@ test('each existing Command has its section 12 Shortcut', () => {
   const expected: [string, KeyboardEvent][] = [
     ['Command palette', key('p', { meta: true })],
     ['Explorer', key('E', { meta: true, shift: true })],
+    ['Settings', key(',', { meta: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
     ['Save', key('s', { meta: true })],
+    ['New Note', key('n', { meta: true })],
+    ['New Folder', key('N', { meta: true, shift: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),
@@ -78,6 +83,10 @@ test('Commands drive the navigation model', () => {
   expect(perform('Explorer', showingB)?.nav.active).toBe(null);
   expect(perform('Command palette', threeTabs)?.palette).toBe(true);
   expect(perform('Save', showingB)?.saved).toBe(true);
+  const settings = perform('Settings', showingB)!.nav;
+  expect(settings.settings).toBe(true);
+  expect(perform('Put away Note', settings)?.nav).toEqual(showingB);
+  expect(perform('Put away Note', perform('Settings', threeTabs)!.nav)?.nav).toEqual(threeTabs);
 });
 
 test('a Command applies only where it can act', () => {
@@ -95,4 +104,22 @@ test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {
     expect([k, isFixed(k)]).toEqual([k, true]);
   for (const k of ['Mod+Enter', 'Mod+P', 'Control+Tab'])
     expect([k, isFixed(k)]).toEqual([k, false]);
+});
+
+const shortcutOf = (list: Command[], name: string) => list.find((c) => c.name === name)?.shortcut;
+
+test('a shortcuts entry overrides the default; on a clash the override wins and the other loses its key', () => {
+  const list = rebind(commands, { Save: 'Mod+J', Explorer: 'meta+p' });
+  expect(shortcutOf(list, 'Save')).toBe('Mod+J');
+  expect(shortcutOf(list, 'Explorer')).toBe('Mod+P');
+  expect(shortcutOf(list, 'Command palette')).toBeUndefined();
+  expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
+  expect(list.map((c) => c.name)).toEqual(commands.map((c) => c.name));
+});
+
+test('an override onto a fixed key, an unknown Command or a malformed key is ignored', () => {
+  const list = rebind(commands, { Save: 'Escape', Nowhere: 'Mod+J', 'Close Note': 'Mod+Ctl+' });
+  expect(shortcutOf(list, 'Save')).toBe('Mod+S');
+  expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
+  expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
 });

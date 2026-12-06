@@ -11,11 +11,11 @@ import {
   type SearchResults,
 } from '../shared/notebook';
 import { frontmatterEnd, tags } from '../shared/frontmatter';
-import { matchQuery } from './search-query';
+import { matchQuery, tagFilters, tagsIn } from '../shared/search-query';
 import { contentHash } from './watch';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
-const SCHEMA = 2;
+const SCHEMA = 3;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
@@ -23,6 +23,8 @@ const PAGE = 50;
 const CREATE = `
   CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL);
   CREATE VIRTUAL TABLE notes USING fts5(title, body, tags, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
+  CREATE TABLE tags (tag TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (tag, id)) WITHOUT ROWID;
+  CREATE INDEX tags_id ON tags (id);
   PRAGMA user_version = ${SCHEMA};
 `;
 
@@ -45,7 +47,7 @@ function open(file: string, retry = true): DatabaseSync {
 }
 
 /** Every Note in a Folder, at any depth. */
-export function notesIn(folder: Folder): Note[] {
+function notesIn(folder: Folder): Note[] {
   return folder.children.flatMap((item) => (item.kind === 'note' ? [item] : notesIn(item)));
 }
 
@@ -64,6 +66,11 @@ export function searchIndex(file: string, notebook: string) {
   const removeFile = db.prepare('DELETE FROM files WHERE path = ? RETURNING id');
   const removeText = db.prepare('DELETE FROM notes WHERE rowid = ?');
   const addText = db.prepare('INSERT INTO notes (rowid, title, body, tags) VALUES (?, ?, ?, ?)');
+  const removeTags = db.prepare('DELETE FROM tags WHERE id = ?');
+  const addTag = db.prepare('INSERT OR IGNORE INTO tags (tag, id) VALUES (?, ?)');
+  // The Notes with every Tag in the JSON list :tags, of which there are :tagCount.
+  const withTags = `SELECT id FROM tags WHERE tag IN (SELECT value FROM json_each(:tags))
+    GROUP BY id HAVING count(*) = :tagCount`;
   // Words in the Title first, then bm25 over Title, body and Tags, then the newer Note. The page is
   // picked before snippet() runs, which would otherwise run on every match.
   const select = db.prepare(`
@@ -71,7 +78,7 @@ export function searchIndex(file: string, notebook: string) {
       SELECT notes.rowid AS id, files.path, files.modified, rank AS score,
         notes.rowid IN (SELECT rowid FROM notes WHERE notes MATCH :inTitle) AS inTitle
       FROM notes JOIN files ON files.id = notes.rowid
-      WHERE notes MATCH :match
+      WHERE notes MATCH :match AND (:tagCount = 0 OR notes.rowid IN (${withTags}))
       ORDER BY inTitle DESC, score, files.modified DESC
       LIMIT ${PAGE} OFFSET :offset
     )
@@ -81,6 +88,21 @@ export function searchIndex(file: string, notebook: string) {
     FROM page JOIN notes ON notes.rowid = page.id
     WHERE notes MATCH :match
     ORDER BY page.inTitle DESC, page.score, page.modified DESC
+  `);
+  // Tags alone: every Note with them, newest first, with the first line of the body as its excerpt.
+  const selectTagged = db.prepare(`
+    WITH page AS (
+      SELECT files.id, files.path, files.modified FROM files
+      WHERE files.id IN (${withTags})
+      ORDER BY files.modified DESC
+      LIMIT ${PAGE} OFFSET :offset
+    )
+    SELECT path, title, substr(start, 1, min(instr(start || char(10), char(10)) - 1, 160)) AS excerpt
+    FROM (
+      SELECT page.path, page.modified, notes.title, ltrim(notes.body, char(9, 10, 13, 32)) AS start
+      FROM page JOIN notes ON notes.rowid = page.id
+    )
+    ORDER BY modified DESC
   `);
   let indexing: SearchResults['indexing'] = null;
 
@@ -100,12 +122,18 @@ export function searchIndex(file: string, notebook: string) {
     const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
     const body = lf.slice(Math.max(frontmatterEnd(lf), 0));
     removeText.run(id);
-    addText.run(id, basename(path, '.md'), body, tags(lf).join(' '));
+    const front = tags(lf);
+    addText.run(id, basename(path, '.md'), body, front.join(' '));
+    removeTags.run(id);
+    for (const tag of [...front.map((t) => t.toLowerCase()), ...tagsIn(body)]) addTag.run(tag, id);
   }
 
   function drop(path: string) {
     const row = removeFile.get(path) as { id: number } | undefined;
-    if (row) removeText.run(row.id);
+    if (row) {
+      removeText.run(row.id);
+      removeTags.run(row.id);
+    }
   }
 
   return {
@@ -168,15 +196,19 @@ export function searchIndex(file: string, notebook: string) {
     /** The best 50 Notes for what was typed, from `offset`, with what is indexed so far. */
     search(query: string, offset: number): SearchResults {
       const phrases = matchQuery(query);
+      const filters = tagFilters(query);
+      const tagged = { tags: JSON.stringify(filters), tagCount: filters.length, offset };
       const hits = phrases.length
         ? (select.all({
+            ...tagged,
             start: MATCH_START,
             end: MATCH_END,
             match: phrases.join(' '),
             inTitle: phrases.map((phrase) => `title : ${phrase}`).join(' '),
-            offset,
           }) as SearchHit[])
-        : [];
+        : filters.length
+          ? (selectTagged.all(tagged) as SearchHit[])
+          : [];
       return { hits, indexing };
     },
 

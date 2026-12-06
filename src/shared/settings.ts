@@ -1,0 +1,97 @@
+/**
+ * A Notebook's Settings (spec section 17), read from `.neuron/settings.json`. The file is the
+ * source of truth; this reads it for the keys v1 knows and leaves every other key alone.
+ */
+
+/** The file shape this build reads and writes. A file with a higher `version` is read, never written. */
+export const VERSION = 1;
+
+export type Settings = {
+  version: number;
+  /** A Theme file's name under `.neuron/themes/`, or `default` for the stock Theme. */
+  theme: string;
+  appearance: 'system' | 'light' | 'dark';
+  /** A CSS font family for the Editor. */
+  font: string;
+  /** The Editor's text size, in pixels. */
+  textSize: number;
+  /** The Editor's column width, in pixels. */
+  editorWidth: number;
+  /** One or two characters or an emoji; empty shows the Notebook name's first letter. */
+  avatar: string;
+  attachmentFolder: string;
+  archiveFolder: string;
+  trashFolder: string;
+  /** Days a Note stays in the Trash; 0 means never deleted. */
+  trashRetentionDays: number;
+  /** Command names mapped to keys, in TanStack Hotkeys form (`Mod+Shift+K`). */
+  shortcuts: Record<string, string>;
+};
+
+/** `invalid`: the file is not a JSON object. `newer`: its `version` is above `VERSION`. */
+export type Problem = 'invalid' | 'newer' | null;
+
+export type Loaded = { settings: Settings; problem: Problem };
+
+export const DEFAULTS: Settings = {
+  version: VERSION,
+  theme: 'default',
+  appearance: 'system',
+  font: 'system-ui',
+  textSize: 15,
+  editorWidth: 680,
+  avatar: '',
+  attachmentFolder: '.attachment',
+  archiveFolder: '.archive',
+  trashFolder: '.trash',
+  trashRetentionDays: 30,
+  shortcuts: {},
+};
+
+type Check = (v: unknown) => boolean;
+const text: Check = (v) => typeof v === 'string' && v.trim() !== '';
+const size =
+  (min: number, max: number): Check =>
+  (v) =>
+    typeof v === 'number' && v >= min && v <= max;
+/** One folder at the Notebook root: no separators, not `.`, `..` or `.neuron`. */
+const folder: Check = (v) =>
+  typeof v === 'string' && /^[^/\\]+$/.test(v) && !['.', '..', '.neuron'].includes(v);
+const whole: Check = (v) => Number.isInteger(v) && (v as number) >= 0;
+
+const checks: { [K in keyof Settings]: Check } = {
+  version: whole,
+  theme: text,
+  appearance: (v) => v === 'system' || v === 'light' || v === 'dark',
+  font: text,
+  textSize: size(8, 48),
+  editorWidth: size(320, 2000),
+  avatar: (v) => typeof v === 'string' && [...v].length <= 2,
+  attachmentFolder: folder,
+  archiveFolder: folder,
+  trashFolder: folder,
+  trashRetentionDays: whole,
+  shortcuts: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
+};
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The Settings in the file's `text`, or the defaults when there is no file. Never throws. */
+export function readSettings(text: string | undefined): Loaded {
+  if (text === undefined) return { settings: DEFAULTS, problem: null };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    raw = undefined;
+  }
+  if (!isObject(raw)) return { settings: DEFAULTS, problem: 'invalid' };
+  const settings = { ...DEFAULTS } as Record<string, unknown>;
+  for (const [key, check] of Object.entries(checks)) if (check(raw[key])) settings[key] = raw[key];
+  settings.shortcuts = Object.fromEntries(
+    Object.entries(settings.shortcuts as object).filter(([, key]) => typeof key === 'string'),
+  );
+  const read = settings as Settings;
+  return { settings: read, problem: read.version > VERSION ? 'newer' : null };
+}

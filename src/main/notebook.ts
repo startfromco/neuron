@@ -1,17 +1,25 @@
-import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { Folder, Item } from '../shared/notebook';
 
 const byName = (a: Item, b: Item) =>
   a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
 
-/** The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth. */
-export async function readTree(notebook: string, path = ''): Promise<Folder> {
+/**
+ * The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth, nor the
+ * `hidden` folders at the root: the special folders under the names Settings give them.
+ */
+export async function readTree(
+  notebook: string,
+  hidden: string[] = [],
+  path = '',
+): Promise<Folder> {
   const entries = await readdir(join(notebook, path), { withFileTypes: true });
   const children = await Promise.all(
     entries.map(async (entry): Promise<Item | undefined> => {
       const child = path ? `${path}/${entry.name}` : entry.name;
-      if (entry.isDirectory() && !entry.name.startsWith('.')) return readTree(notebook, child);
+      const skip = entry.name.startsWith('.') || (!path && hidden.includes(entry.name));
+      if (entry.isDirectory() && !skip) return readTree(notebook, [], child);
       if (entry.isFile() && entry.name.endsWith('.md')) {
         const { mtimeMs } = await stat(join(notebook, child));
         return { kind: 'note', name: basename(entry.name, '.md'), path: child, modified: mtimeMs };
@@ -26,10 +34,12 @@ export async function readTree(notebook: string, path = ''): Promise<Folder> {
   };
 }
 
+const outside = (notebook: string, file: string) => relative(notebook, file).split(sep)[0] === '..';
+
 /** The file of a Note. `path` comes from the renderer, so anything outside the Notebook or not a Note is refused. */
 function noteFile(notebook: string, path: string) {
   const file = resolve(notebook, path);
-  if (!path.endsWith('.md') || relative(notebook, file).split(sep)[0] === '..')
+  if (!path.endsWith('.md') || outside(notebook, file))
     throw new Error(`Not a Note in this Notebook: ${path}`);
   return file;
 }
@@ -48,31 +58,53 @@ export async function writeNote(notebook: string, path: string, text: string): P
   await rename(temp, file);
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** Local date and time with the timezone offset, ISO 8601: `2026-12-06T14:03:00+05:30`. */
-function localIso(d: Date) {
-  const offset = -d.getTimezoneOffset();
-  const sign = offset < 0 ? '-' : '+';
-  const zone = `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
-  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  return `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${zone}`;
+/** `folder` and `name` come from the renderer: a name that is empty, hidden or holds `/ : # ^ [ ] |`, or a Folder outside the Notebook, is refused. */
+function check(notebook: string, folder: string, name: string) {
+  if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
+    throw new Error(`Not a name: ${name}`);
+  if (outside(notebook, resolve(notebook, folder)))
+    throw new Error(`Not in this Notebook: ${folder}`);
 }
 
-/**
- * Writes a new Note at the Notebook root with its `created` date and returns its path.
- * `title` comes from the renderer: one that is empty, hidden or holds `/ : # ^ [ ] |` is refused,
- * and an existing file is never overwritten.
- */
-export async function createNote(notebook: string, title: string): Promise<string> {
-  const name = title.trim();
-  if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
-    throw new Error(`Not a Title: ${title}`);
-  const path = `${name}.md`;
-  await writeFile(join(notebook, path), `---\ncreated: ${localIso(new Date())}\n---\n`, {
-    flag: 'wx',
-  });
-  return path;
+/** Tries `name`, then `name 2`, `name 3`… in `folder` until `make` finds none there. */
+async function firstFree(
+  notebook: string,
+  folder: string,
+  name: string,
+  make: (file: string) => Promise<unknown>,
+) {
+  for (let n = 1; ; n++) {
+    const path = (folder ? `${folder}/` : '') + (n === 1 ? name : `${name} ${n}`);
+    try {
+      await make(join(notebook, path));
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+/** Writes a new Note with `text` in `folder`, making the Folder if need be, and returns its path. Written beside itself and linked into place, so it appears whole and never replaces a Note. */
+export async function createNote(notebook: string, folder: string, title: string, text: string) {
+  title = title.trim();
+  check(notebook, folder, title);
+  await mkdir(join(notebook, folder), { recursive: true }); // a Broken link may name Folders not made yet
+  const temp = join(notebook, folder, `.${title}.creating`);
+  await writeFile(temp, text);
+  try {
+    return await firstFree(notebook, folder, title, (file) => link(temp, `${file}.md`)).then(
+      (path) => `${path}.md`,
+    );
+  } finally {
+    await unlink(temp);
+  }
+}
+
+/** Makes a new Folder and returns its path. */
+export async function createFolder(notebook: string, parent: string, name: string) {
+  name = name.trim();
+  check(notebook, parent, name);
+  return firstFree(notebook, parent, name, (dir) => mkdir(dir));
 }
 
 /**
@@ -86,6 +118,7 @@ export async function writeConflictedCopy(
   day = new Date(),
 ): Promise<string> {
   noteFile(notebook, path);
+  const pad = (n: number) => String(n).padStart(2, '0');
   const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
   for (let n = 1; ; n++) {
     const copy = `${path.slice(0, -'.md'.length)} (conflicted copy ${date}${n > 1 ? ` ${n}` : ''}).md`;

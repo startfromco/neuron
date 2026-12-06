@@ -18,6 +18,9 @@ import {
 import type { SyntaxNodeRef } from '@lezer/common';
 import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
+import { TAG } from '../shared/search-query';
+import { markdownTarget, parseLink, resolve } from '../shared/links';
+import { linkContext } from './links';
 
 /** `==text==`: Highlight. */
 const highlightDelim = { resolve: 'Highlight', mark: 'HighlightMark' };
@@ -44,7 +47,6 @@ const highlight: MarkdownConfig = {
 };
 
 /** `#tag` in the body (spec section 6): after a space or line start, not only digits. */
-export const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
 const tag: MarkdownConfig = {
   defineNodes: ['Tag'],
   parseInline: [
@@ -55,6 +57,24 @@ const tag: MarkdownConfig = {
         const m = TAG.exec(cx.slice(pos + 1, cx.end));
         return m ? cx.addElement(cx.elt('Tag', pos, pos + 1 + m[0].length)) : -1;
       },
+    },
+  ],
+};
+
+/** `[[Title]]`: a Link (spec section 6). `![[...]]` is an Embed, its own ticket. */
+const wikiLink: MarkdownConfig = {
+  defineNodes: ['WikiLink'],
+  parseInline: [
+    {
+      name: 'WikiLink',
+      parse(cx, next, pos) {
+        if (next !== 91 || cx.char(pos + 1) !== 91 || cx.slice(pos - 1, pos) === '!') return -1;
+        const end = cx.slice(pos, cx.end).search(/\]\]/);
+        const inner = end === -1 ? '' : cx.slice(pos + 2, pos + end);
+        if (!inner.trim() || /[[\]\n]/.test(inner)) return -1;
+        return cx.addElement(cx.elt('WikiLink', pos, pos + end + 2));
+      },
+      before: 'Link',
     },
   ],
 };
@@ -168,6 +188,13 @@ export type Render = {
   lines: (from: number, to: number, cls: string) => void;
 };
 
+/** Underlines `from..to`, dashed and muted when `target` is a Broken link. */
+function link(r: Render, from: number, to: number, target: string) {
+  const { path, notes } = r.state.field(linkContext, false) ?? { path: '', notes: [] };
+  const broken = !resolve(target, path, notes);
+  if (to > from) r.add(span(broken ? 'md-link md-link-broken' : 'md-link').range(from, to));
+}
+
 const hidden = Decoration.replace({});
 const faint = Decoration.mark({ class: 'md-mark' });
 const span = (cls: string) => Decoration.mark({ class: cls });
@@ -207,6 +234,24 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   Highlight: (n, r) => r.add(span('md-highlight').range(n.from, n.to)),
   InlineCode: (n, r) => r.add(span('md-code').range(n.from, n.to)),
   Tag: (n, r) => r.add(span('md-tag').range(n.from, n.to)),
+  WikiLink(n, r) {
+    const inner = r.state.sliceDoc(n.from + 2, n.to - 2);
+    const bar = inner.indexOf('|');
+    const text = n.from + 2 + (bar === -1 ? 0 : bar + 1);
+    r.mark(n.from, text);
+    link(r, text, n.to - 2, parseLink(inner).target);
+    r.mark(n.to - 2, n.to);
+  },
+  Link(n, r) {
+    const url = n.node.getChild('URL');
+    const marks = n.node.getChildren('LinkMark');
+    const from = r.state.field(linkContext, false)?.path ?? '';
+    const target = url && markdownTarget(r.state.sliceDoc(url.from, url.to), from);
+    if (!target || !/\.md$/i.test(r.state.sliceDoc(url.from, url.to)) || marks.length < 2) return;
+    r.mark(n.from, marks[0]!.to);
+    link(r, marks[0]!.to, marks[1]!.from, target);
+    r.mark(marks[1]!.from, n.to);
+  },
   Blockquote: (n, r) => r.lines(n.from, n.to, 'md-quote'),
   FencedCode: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
   CodeBlock: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
@@ -286,9 +331,12 @@ function blocks(state: EditorState): DecorationSet {
 }
 
 /** The inline decorations: marks hidden or faint, styled spans, inline widgets. */
-export function inline(state: EditorState, ranges: readonly { from: number; to: number }[]) {
+export function inline(
+  state: EditorState,
+  ranges: readonly { from: number; to: number }[],
+  spans = activeLines(state),
+) {
   const out: Range<Decoration>[] = [];
-  const spans = activeLines(state);
   const active = (pos: number) => {
     const n = state.doc.lineAt(pos).number;
     return spans.some(([a, b]) => n >= a && n <= b);
@@ -311,6 +359,19 @@ export function inline(state: EditorState, ranges: readonly { from: number; to: 
   return Decoration.set(out, true);
 }
 
+/** What Read mode leaves out of the text: the Frontmatter, hidden marks, and text a widget replaces. */
+export function hiddenRanges(state: EditorState): { from: number; to: number }[] {
+  const out = [{ from: 0, to: state.field(bodyStart) }];
+  inline(state, [{ from: 0, to: state.doc.length }], []).between(
+    0,
+    state.doc.length,
+    (from, to, d) => {
+      if (d.point) out.push({ from, to });
+    },
+  );
+  return out;
+}
+
 /** Line heights come from a state field so CodeMirror can measure them before drawing. */
 export const preview = StateField.define<DecorationSet>({
   create: blocks,
@@ -331,6 +392,7 @@ const marks = ViewPlugin.fromClass(
         u.viewportChanged ||
         u.selectionSet ||
         u.transactions.some((tr) => tr.effects.some((e) => e.is(toggleReadMode))) ||
+        u.state.field(linkContext, false) !== u.startState.field(linkContext, false) ||
         syntaxTree(u.state) !== syntaxTree(u.startState)
       )
         this.decorations = inline(u.state, u.view.visibleRanges);
@@ -344,7 +406,7 @@ const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 export const livePreview = [
   markdown({
     base: markdownLanguage,
-    extensions: [highlight, tag],
+    extensions: [highlight, tag, wikiLink],
     addKeymap: false,
     completeHTMLTags: false,
     pasteURLAsLink: false,

@@ -1,3 +1,5 @@
+import type { Loaded, Settings } from './settings';
+
 export type Note = {
   kind: 'note';
   /** The Note's Title. */
@@ -39,6 +41,8 @@ export type ExplorerState = Tabs & {
 export type Opened = ExplorerState & {
   /** The Notebook's name: its folder's name. */
   name: string;
+  /** The Notebook's Settings as its `.neuron/settings.json` holds them. */
+  settings: Loaded;
 };
 
 /** Notes and Settings changed outside Neuron, with the Notebook as now read. */
@@ -67,14 +71,16 @@ export type NeuronApi = {
   search: (query: string, offset: number) => Promise<SearchResults>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
-  /** Makes a Note with this Title at the Notebook root and returns its path. */
-  createNote: (title: string) => Promise<string>;
   /** Replaces a Note's file with `text` in one step. */
   writeNote: (path: string, text: string) => Promise<void>;
   /** Saves `text` beside the Note as its Conflicted copy and returns the copy's path. */
   writeConflictedCopy: (path: string, text: string) => Promise<string>;
   /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
   onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;
+  /** Writes a new Note in `folder` and returns its path; a Title clash there gets " 2" appended. Never replaces a Note. */
+  createNote: (folder: string, title: string, text: string) => Promise<string>;
+  /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
+  createFolder: (parent: string, name: string) => Promise<string>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Asks for a folder and opens it as a Registered Notebook in this window. */
@@ -83,6 +89,12 @@ export type NeuronApi = {
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
+  saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
+  /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
+  onSettings: (changed: (loaded: Loaded) => void) => () => void;
+  /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
+  onOpenSettings: (open: () => void) => () => void;
 };
 
 /** Wrap the matched words in a search hit's `title` and `excerpt`. */

@@ -80,3 +80,56 @@ export function jump(rows: Row[], selected: string, typed: string): string {
   }
   return selected;
 }
+
+function find(folder: Folder, path: string): Item | undefined {
+  for (const item of folder.children) {
+    if (item.path === path) return item;
+    if (item.kind === 'folder' && path.startsWith(`${item.path}/`)) return find(item, path);
+  }
+}
+
+/** The Folder a New Note or New Folder lands in (spec section 13): the Folder of the Note showing, else the selected Folder, else beside the selected Note, else the root. */
+export function placeOf(tree: Folder, selected: string | null, showing: string | null): string {
+  if (showing) return parentOf(showing);
+  // With nothing selected the Explorer highlights its first row.
+  const item = selected ? find(tree, selected) : tree.children[0];
+  if (!item) return '';
+  return item.kind === 'folder' ? item.path : parentOf(item.path);
+}
+
+/** The path for a New Note in `folder`: "Untitled", then "Untitled 2", and so on. */
+export function untitled(tree: Folder, folder: string): string {
+  const inside = folder ? find(tree, folder) : tree;
+  const taken = new Set(
+    (inside?.kind === 'folder' ? inside.children : []).map((item) => item.name.toLowerCase()),
+  );
+  let n = 1;
+  while (taken.has(n === 1 ? 'untitled' : `untitled ${n}`)) n++;
+  return `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}.md`;
+}
+
+/** The path of the New Folder row in `parent`; it ends in `/`, so no real row has it. */
+export const draftPath = (parent: string) => `${parent}/`;
+
+/** `rows` with a New Folder row first in `parent`, which must be unfolded. */
+export function withDraft(rows: Row[], parent: string): Row[] {
+  const at = parent ? rows.findIndex((row) => row.item.path === parent) : -1;
+  if (parent && at === -1) return rows;
+  const draft: Row = {
+    item: { kind: 'folder', name: '', path: draftPath(parent), children: [] },
+    depth: parent ? rows[at]!.depth + 1 : 0,
+  };
+  return [...rows.slice(0, at + 1), draft, ...rows.slice(at + 1)];
+}
+
+/** A Title or Folder name with `/ : # ^ [ ] |` taken out: they cannot be typed in one. */
+export const cleanName = (name: string) => name.replace(/[/:#^[\]|]/g, '');
+
+/** Takes out of a name field what cannot be typed in a name, keeping the cursor in place. */
+export function typeName(input: HTMLInputElement) {
+  const clean = cleanName(input.value);
+  if (clean === input.value) return;
+  const at = input.selectionStart! - (input.value.length - clean.length);
+  input.value = clean;
+  input.setSelectionRange(at, at);
+}

@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { createNote, readNote, readTree, writeConflictedCopy, writeNote } from './notebook';
+import {
+  createFolder,
+  createNote,
+  readNote,
+  readTree,
+  writeConflictedCopy,
+  writeNote,
+} from './notebook';
 
 let notebook: string;
 
@@ -47,6 +54,16 @@ test('reads Folders first, then Notes, both A to Z, skipping dot folders at ever
   ]);
 });
 
+test('hides the special folders by their Settings names at the root, and only there', async () => {
+  await put('_trash_/Old.md');
+  await put('Attachments/photo.md');
+  await put('Projects/_trash_/Kept.md');
+
+  const tree = await readTree(notebook, ['_trash_', 'Attachments']);
+
+  expect(outline(tree.children)).toEqual([{ Projects: [{ _trash_: ['Kept'] }] }]);
+});
+
 test('gives each item its path inside the Notebook and each Note its modified date', async () => {
   await put('Projects/Plan.md');
   const when = new Date('2026-11-03T10:00:00Z');
@@ -75,22 +92,6 @@ test('refuses paths outside the Notebook and files that are not Notes', async ()
   await expect(readNote(notebook, '../outside.md')).rejects.toThrow('Not a Note in this Notebook');
   await expect(readNote(notebook, '/etc/hosts.md')).rejects.toThrow('Not a Note in this Notebook');
   await expect(readNote(notebook, 'secret.txt')).rejects.toThrow('Not a Note in this Notebook');
-});
-
-test('creates a Note at the Notebook root, its created date with time and offset in Frontmatter', async () => {
-  const path = await createNote(notebook, ' Groceries ');
-  expect(path).toBe('Groceries.md');
-  expect(await readNote(notebook, path)).toMatch(
-    /^---\ncreated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d\n---\n$/,
-  );
-});
-
-test('never overwrites a Note, and refuses a Title with / : # ^ [ ] | or none at all', async () => {
-  await writeFile(join(notebook, 'Plan.md'), 'mine');
-  await expect(createNote(notebook, 'Plan')).rejects.toThrow('EEXIST');
-  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
-  for (const title of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden'])
-    await expect(createNote(notebook, title)).rejects.toThrow(`Not a Title: ${title}`);
 });
 
 test('writeNote replaces the file in one step, leaving nothing beside it', async () => {
@@ -126,4 +127,35 @@ test('saves text beside a Note as its dated Conflicted copy, never over another'
   expect(second).toBe('Projects/Plan (conflicted copy 2026-12-06 2).md');
   expect(await readNote(notebook, first)).toBe('mine');
   await expect(writeConflictedCopy(notebook, '../Plan.md', 'x', day)).rejects.toThrow('Not a Note');
+});
+
+test('createNote writes a new Note in its Folder, appending " 2" on a Title clash and never overwriting', async () => {
+  await put('Projects/Plan.md');
+  expect(await createNote(notebook, 'Projects', 'Plan', 'new')).toBe('Projects/Plan 2.md');
+  expect(await createNote(notebook, 'Projects', 'Plan', 'newer')).toBe('Projects/Plan 3.md');
+  expect(await createNote(notebook, '', ' Inbox ', 'x')).toBe('Inbox.md');
+  // A Broken link may name Folders not made yet.
+  expect(await createNote(notebook, 'Ideas/New', 'Sync conflicts', 'y')).toBe(
+    'Ideas/New/Sync conflicts.md',
+  );
+  expect(await readNote(notebook, 'Projects/Plan.md')).toBe('');
+  expect(await readNote(notebook, 'Projects/Plan 2.md')).toBe('new');
+  expect(await readdir(join(notebook, 'Projects'))).toEqual(['Plan 2.md', 'Plan 3.md', 'Plan.md']);
+});
+
+test('createFolder makes a Folder, appending " 2" on a clash', async () => {
+  await put('Projects/Plan.md');
+  expect(await createFolder(notebook, '', 'Projects')).toBe('Projects 2');
+  expect(await createFolder(notebook, 'Projects', 'Q1')).toBe('Projects/Q1');
+  expect((await stat(join(notebook, 'Projects/Q1'))).isDirectory()).toBe(true);
+});
+
+test('create refuses names with / : # ^ [ ] |, hidden or empty names, and places outside the Notebook', async () => {
+  for (const name of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden']) {
+    await expect(createNote(notebook, '', name, 'x')).rejects.toThrow('Not a name');
+    await expect(createFolder(notebook, '', name)).rejects.toThrow('Not a name');
+  }
+  await expect(createNote(notebook, '..', 'Out', 'x')).rejects.toThrow('Not in this Notebook');
+  await expect(createFolder(notebook, '../..', 'Out')).rejects.toThrow('Not in this Notebook');
+  expect(await readdir(notebook)).toEqual([]);
 });

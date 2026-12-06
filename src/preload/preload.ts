@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { NeuronApi, OutsideChanges } from '../shared/notebook';
+import type { Loaded } from '../shared/settings';
 
 // The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
 let save = async () => true;
@@ -17,7 +18,6 @@ const api: NeuronApi = {
     ipcRenderer.on('search:changed', handler);
     return () => void ipcRenderer.off('search:changed', handler);
   },
-  createNote: (title) => ipcRenderer.invoke('note:create', title),
   writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
   writeConflictedCopy: (path, text) => ipcRenderer.invoke('note:conflict', path, text),
   onOutsideChanges: (listener) => {
@@ -25,6 +25,8 @@ const api: NeuronApi = {
     ipcRenderer.on('notebook:changed', handler);
     return () => void ipcRenderer.off('notebook:changed', handler);
   },
+  createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
+  createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),
   onClosing: (next) => {
     save = next;
     return () => void (save = async () => true);
@@ -32,6 +34,17 @@ const api: NeuronApi = {
   addNotebook: () => ipcRenderer.invoke('notebook:add'),
   notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
   usable: () => ipcRenderer.send('app:usable'),
+  saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
+  onSettings: (changed) => {
+    const listener = (_event: unknown, loaded: Loaded) => changed(loaded);
+    ipcRenderer.on('settings:changed', listener);
+    return () => void ipcRenderer.off('settings:changed', listener);
+  },
+  onOpenSettings: (open) => {
+    const listener = () => open();
+    ipcRenderer.on('settings:open', listener);
+    return () => void ipcRenderer.off('settings:open', listener);
+  },
 };
 
 contextBridge.exposeInMainWorld('neuron', api);
