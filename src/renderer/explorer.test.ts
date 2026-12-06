@@ -223,3 +223,16 @@ test('Favourites lists the Favourite Notes flat and A to Z, with no Folders', ()
   ]);
   expect(favouriteRows(tree, new Set())).toEqual([]);
 });
+
+test('a moved Note or Folder leaves its Folder and takes its place in the new one', () => {
+  const t = folder('', folder('Home', note('Home/z')), folder('Work', note('Work/a')), note('b'));
+  expect(movedTree(t, 'Work/a.md', 'Home/a.md')).toEqual(
+    folder('', folder('Home', note('Home/a'), note('Home/z')), folder('Work'), note('b')),
+  );
+  expect(movedTree(t, 'Work', 'Home/Work')).toEqual(
+    folder('', folder('Home', folder('Home/Work', note('Home/Work/a')), note('Home/z')), note('b')),
+  );
+  expect(movedTree(t, 'Home/z.md', 'z.md')).toEqual(
+    folder('', folder('Home'), folder('Work', note('Work/a')), note('b'), note('z')),
+  );
+});

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
+import type { OpenNote } from './commands';
 import type { autosave } from './autosave';
 import { TAG } from '../shared/search-query';
 import { typeName } from './explorer';
@@ -17,7 +18,7 @@ import {
   setLinkContext,
   type Followed,
 } from './links';
-import { bodyStart, livePreview, readMode, toggleReadMode } from './livePreview';
+import { bodyStart, embedsIn, livePreview, readMode, setEmbeds } from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
@@ -27,7 +28,11 @@ const extensions = [
   links,
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
-  keymap.of([...defaultKeymap.filter((binding) => binding.key !== 'Escape'), ...historyKeymap]),
+  // Command+I is Format: Italic, not selecting the parent syntax.
+  keymap.of([
+    ...defaultKeymap.filter((binding) => binding.key !== 'Escape' && binding.key !== 'Mod-i'),
+    ...historyKeymap,
+  ]),
   EditorView.lineWrapping,
   EditorView.theme({
     '&.cm-focused': { outline: 'none' },
@@ -54,7 +59,7 @@ type Props = {
   onUnreadable: (path: string) => void;
   saver: ReturnType<typeof autosave>;
   /** The Note that shows and its view, for changes from outside; null while none shows. */
-  liveRef: RefObject<{ path: string; view: EditorView } | null>;
+  liveRef: RefObject<({ path: string } & OpenNote) | null>;
   /** Every change to the text. */
   onEdit: (path: string, doc: Text) => void;
   /** A new Note not yet written: it starts empty, with its Title ready to type. */
@@ -199,47 +204,48 @@ export function Editor({
       },
     });
     view.current = v;
-    // shortcut: a plain key handler; the Command palette ticket makes Command+E and Command+F Commands.
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      if (e.key === 'e') {
-        e.preventDefault();
-        v.dispatch({ effects: toggleReadMode.of(null) });
-        if (!v.state.readOnly) v.focus();
-      } else if (e.key === 'f') {
-        e.preventDefault();
-        openSearch(v, field);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      v.destroy();
-    };
+    return () => v.destroy();
   }, []);
 
   useEffect(() => {
     const v = view.current!;
     const el = host.current!;
     let current = true;
+    const reading = new Set<string>();
+    /** Reads embedded Notes in: an open one's latest text, else the file as saved. */
+    const readEmbeds = (paths: string[]) => {
+      for (const p of paths) {
+        if (reading.has(p)) continue;
+        reading.add(p);
+        Promise.resolve(states.get(p)?.doc.toString() ?? window.neuron.readNote(p)).then(
+          (text) => {
+            reading.delete(p);
+            if (current) v.dispatch({ effects: setEmbeds.of(new Map([[p, text]])) });
+          },
+          () => {}, // unreadable: it shows empty, and is not asked for again until shown again
+        );
+      }
+    };
     const show = (state: EditorState) => {
       const { notes, files } = latest.current;
       if (stale(state, path, notes, files))
         state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
       v.setState(state);
-      liveRef.current = { path, view: v };
+      liveRef.current = { path, view: v, find: () => openSearch(v, field) };
       v.dispatch({
         effects: listen.reconfigure([
           followLink.of((link) => latest.current.onFollow(link, path)),
           openAttachment.of((file) => void window.neuron.openAttachment(file)),
           attachments(path, () => latest.current.onAttached()),
           EditorView.updateListener.of((u) => {
+            readEmbeds(embedsIn(u.state, true));
             if (!u.docChanged) return;
             states.set(path, u.state); // kept current, so a new Note is written with its latest text
             onEdit(path, u.state.doc);
           }),
         ]),
       });
+      readEmbeds(embedsIn(v.state)); // afresh each time it shows: embedded Notes may have been saved since
       sync(state);
       setAdding(false);
       land(v, path);

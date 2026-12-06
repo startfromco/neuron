@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { readSettings } from './settings';
+import { isAvatar, readSettings } from './settings';
 
 const defaults = {
   version: 1,
@@ -61,4 +61,9 @@ test('a file from a newer Neuron is read for the keys v1 knows, and flagged so i
     settings: { ...defaults, version: 2, textSize: 18 },
     problem: 'newer',
   });
+});
+
+test('an Avatar is one or two characters or one emoji, never more', () => {
+  for (const avatar of ['', 'N', 'ab', '🌱', '👩🏽‍💻', '🇮🇳']) expect(isAvatar(avatar)).toBe(true);
+  for (const avatar of ['abc', '🌱🌱🌱', 7]) expect(isAvatar(avatar)).toBe(false);
 });

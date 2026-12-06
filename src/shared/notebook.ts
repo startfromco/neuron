@@ -73,6 +73,26 @@ export type OutsideChanges = {
 };
 export type Files = { root: string; files: string[] };
 
+/** Onboarding's second step: what Neuron found in the chosen folder. */
+export type Survey = {
+  folder: string;
+  notes: number;
+  /** The folders adding it creates: `.neuron` and the special folders not there yet. */
+  adds: string[];
+  /** Some files are online-only, so Onboarding suggests making the folder available offline. */
+  onlineOnly: boolean;
+  /** The folder's own Avatar and Theme, when it was a Notebook on another Mac. */
+  avatar: string;
+  theme: string;
+  /** The Theme files already in the folder. */
+  themes: string[];
+  /** The Registered Notebooks whose Settings can be copied, with their menu names. */
+  notebooks: { path: string; label: string }[];
+};
+
+/** Onboarding's third step: an Avatar and Theme, or another Notebook's Settings to copy. */
+export type Choice = { avatar: string; theme: string; copy: string | null };
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -101,12 +121,18 @@ export type NeuronApi = {
   createFolder: (parent: string, name: string) => Promise<string>;
   /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
   rename: (path: string, name: string) => Promise<Moved | { error: string }>;
+  /** Moves a Note or Folder into `folder` ('' is the Notebook root) and rewrites the Links it changes; a clash gets " 2" appended. */
+  move: (path: string, folder: string) => Promise<Moved | { error: string }>;
   /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
   undo: () => Promise<Moved | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
-  /** Asks for a folder and opens it as a Registered Notebook in this window. */
-  addNotebook: () => Promise<void>;
+  /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */
+  chooseFolder: () => Promise<Survey | null>;
+  /** Onboarding's last step: writes the choice into the chosen folder, registers it and opens it in this window. */
+  addNotebook: (choice: Choice) => Promise<void>;
+  /** Runs `start` when Add Notebook is chosen from a menu. Returns a function that stops it. */
+  onOnboard: (start: () => void) => () => void;
   /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
@@ -117,6 +143,8 @@ export type NeuronApi = {
   openAttachment: (path: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
+  paste: () => void;
   /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */

@@ -31,6 +31,23 @@ export function notesOf(tree: Folder): Entry[] {
   return entries;
 }
 
+/** A pick-one row: what it shows and what picking it gives. */
+export type Option = { label: string; value: string };
+
+/** Every Folder in the Notebook by path, in Explorer order, for the Move picker; `moving` and the Folders inside it are left out. */
+export function foldersOf(tree: Folder, moving?: string): Option[] {
+  const out: Option[] = [];
+  const walk = (folder: Folder) => {
+    for (const item of folder.children) {
+      if (item.kind !== 'folder' || item.path === moving) continue;
+      out.push({ label: item.path, value: item.path });
+      walk(item);
+    }
+  };
+  walk(tree);
+  return out;
+}
+
 /**
  * How well `query` (lower case) matches `text` (lower case): its letters in order, anywhere.
  * Letters in a run and letters that begin a word count more. -1 when it does not match.
@@ -88,4 +105,24 @@ export function results<C extends { name: string }>(
     .map((note): Result<C> => ({ kind: 'note', note }));
   const create: Result<C>[] = noteRows.length ? [] : [{ kind: 'create', text }];
   return [...noteRows, ...commandRows, ...create, search];
+}
+
+/**
+ * A pick-one list's rows for `query`: `first` always on top, then the options that match. With
+ * `create`, a row to create what is typed when no option matches.
+ */
+export function choiceRows<O extends Option>(
+  options: O[],
+  query: string,
+  first?: O,
+  create?: boolean,
+): (({ kind: 'option' } & O) | { kind: 'create'; text: string })[] {
+  const text = query.trim();
+  const matching = options.filter((o) => fuzzy(o.label.toLowerCase(), text.toLowerCase()) >= 0);
+  const rows: (({ kind: 'option' } & O) | { kind: 'create'; text: string })[] = [
+    ...(first ? [first] : []),
+    ...matching,
+  ].map((o) => ({ kind: 'option', ...o }));
+  if (create && text && !matching.length) rows.push({ kind: 'create', text });
+  return rows;
 }
