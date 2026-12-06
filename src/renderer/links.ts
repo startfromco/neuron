@@ -72,7 +72,7 @@ export function headingLine(state: EditorState, heading: string): number | null 
   return null;
 }
 
-const follow = (view: EditorView, pos: number) => {
+export const follow = (view: EditorView, pos: number) => {
   const link = linkAt(view.state, pos);
   const handler = view.state.facet(followLink);
   if (!link || !handler) return false;

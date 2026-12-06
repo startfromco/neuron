@@ -3,7 +3,16 @@ import { CompletionContext, type CompletionResult } from '@codemirror/autocomple
 import { EditorState, RangeSet, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
 import { headingLine, insertLink, linkAt, linkContext, suggestTitles } from './links';
-import { inline, livePreview, preview, readMode, tickTask, toggleReadMode } from './livePreview';
+import {
+  inline,
+  livePreview,
+  preview,
+  readMode,
+  TableWidget,
+  tickTask,
+  toggleReadMode,
+  walkIn,
+} from './livePreview';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
 
@@ -253,4 +262,101 @@ test('typing cannot change Frontmatter; the tag row can', () => {
   expect(s.update({ changes: { from: 4, insert: 'x' }, filter: false }).state.sliceDoc(0, 5)).toBe(
     '---\nx',
   );
+});
+
+const TABLE = '| Item | Cost |\n| --- | ---: |\n| **Cabinets** | [[Roadmap]] |\n| Sink |  |';
+/** The rendered grid at line n, if any. */
+const grid = (state: EditorState, n: number) => {
+  let out: TableWidget | null = null;
+  state.field(preview).between(state.doc.line(n).from, state.doc.line(n).from, (_f, _t, d) => {
+    if (d.spec.widget instanceof TableWidget) out = d.spec.widget;
+  });
+  return out as TableWidget | null;
+};
+const move = (s: EditorState, at: number) => s.update({ selection: { anchor: at } }).state;
+
+test('a table off the cursor shows as a grid; the cursor inside shows its raw pipe text', () => {
+  let s = note(`Above|\n${TABLE}\n\nBelow`);
+  expect(shown(s, 2)).toBe('[table]');
+  s = move(s, textAt(s, 'Sink'));
+  expect(grid(s, 2)).toBeNull();
+  expect([2, 3, 4, 5].map((n) => lineClasses(s, n))).toEqual([
+    ['md-table-raw'],
+    ['md-table-raw'],
+    ['md-table-raw'],
+    ['md-table-raw'],
+  ]);
+  expect(shown(s, 3)).toBe('| --- | ---: |');
+  s = move(s, s.doc.length);
+  expect(grid(s, 2)).not.toBeNull();
+});
+
+test('a grid has a header row and cells with their marks hidden and Links kept', () => {
+  const s = note(`|\n${TABLE}`);
+  const rows = grid(s, 2)!.rows;
+  const text = rows.map((r) => r.map((c) => c.parts.map((p) => p.text).join('')));
+  expect(text).toEqual([
+    ['Item', 'Cost'],
+    ['Cabinets', 'Roadmap'],
+    ['Sink', ''],
+  ]);
+  expect(rows[1]![0]!.parts[0]!.cls).toContain('md-strong');
+  expect(rows[1]![1]!.parts[0]!.cls).toContain('md-link');
+});
+
+test("clicking a cell puts the cursor in that cell's text", () => {
+  const s = note(`|\n${TABLE}`);
+  const table = s.doc.line(2).from;
+  const rows = grid(s, 2)!.rows;
+  expect(table + rows[1]![0]!.at).toBe(textAt(s, '**Cabinets'));
+  expect(table + rows[0]![1]!.at).toBe(textAt(s, 'Cost'));
+  const empty = table + rows[2]![1]!.at;
+  expect(s.doc.lineAt(empty).number).toBe(5);
+  expect(s.sliceDoc(empty - 2, empty)).toBe('| ');
+});
+
+test('Read mode renders the grid even with the cursor inside, and a cell click cannot edit', () => {
+  let s = note(`|\n${TABLE}`);
+  s = move(s, textAt(s, 'Sink'));
+  s = s.update({ effects: toggleReadMode.of(null) }).state;
+  expect(grid(s, 2)).not.toBeNull();
+  expect(s.readOnly).toBe(true);
+});
+
+test('arrow keys walk into a table instead of over it', () => {
+  const s = note(`Above|\n${TABLE}\n\nBelow`);
+  const first = s.doc.line(2).from;
+  const last = s.doc.line(5).from;
+  // CodeMirror's own move from the line above lands past the grid; walking in stops at its first line.
+  expect(walkIn(s, s.doc.line(1).to, s.doc.line(7).from)).toBe(first);
+  expect(walkIn(s, s.doc.line(7).from, s.doc.line(1).to)).toBe(last);
+  // A move that stays on a wrapped line above, or never reaches the grid, is left alone.
+  expect(walkIn(s, 0, 3)).toBeNull();
+});
+
+test('moving through a table never rewrites its pipe text', () => {
+  const text = `Above\n${TABLE}\n\nBelow`;
+  let s = note(`|${text}`);
+  for (let at = 0; at <= s.doc.length; at++) s = move(s, at);
+  s = s.update({ effects: toggleReadMode.of(null) }).state;
+  expect(s.doc.toString()).toBe(text);
+});
+
+test('a keystroke in a 100 KB Note of tables redraws well inside a frame', () => {
+  const block = `${TABLE}\n\nSome text with a #tag.\n\n`;
+  let s = note(block.repeat(Math.ceil(100_000 / block.length)) + '|');
+  ensureSyntaxTree(s, s.doc.length, 5000);
+  const times: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    const t = performance.now();
+    s = s.update({
+      changes: { from: s.doc.length, insert: 'x' },
+      selection: { anchor: s.doc.length + 1 },
+    }).state;
+    s.field(preview);
+    inline(s, [{ from: s.doc.length - 3000, to: s.doc.length }]);
+    times.push(performance.now() - t);
+  }
+  times.sort((a, b) => a - b);
+  expect(times[15]).toBeLessThan(8);
 });
