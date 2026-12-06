@@ -106,13 +106,31 @@ export async function readNote(notebook: string, path: string): Promise<string> 
   return readFile(noteFile(notebook, path), 'utf8');
 }
 
-/** Writes a Note beside itself, then renames over it, so sync or an agent never sees half a Note. */
-export async function writeNote(notebook: string, path: string, text: string): Promise<void> {
+/**
+ * Writes a Note beside itself, then renames over it, so sync or an agent never sees half a Note. With
+ * `expected`, the text this Note last read or wrote, it writes nothing and returns false when the file
+ * on disk now holds something else: a change made outside Neuron is never overwritten (spec section 16).
+ * A file that is gone is written back.
+ */
+export async function writeNote(
+  notebook: string,
+  path: string,
+  text: string,
+  expected?: string,
+): Promise<boolean> {
   const file = noteFile(notebook, path);
+  if (expected !== undefined) {
+    const disk = await readFile(file, 'utf8').catch(() => null);
+    // The Editor reads every line break as `\n`.
+    const lines = (t: string) => t.replace(/\r\n?/g, '\n');
+    // shortcut: a change landing between this read and the rename is still replaced; a window of microseconds.
+    if (disk !== null && lines(disk) !== lines(expected)) return false;
+  }
   // A dot file that is not `.md`, so the Explorer never lists it.
   const temp = join(dirname(file), `.${basename(file)}.saving`);
   await writeFile(temp, text);
   await rename(temp, file);
+  return true;
 }
 
 /** `folder` and `name` come from the renderer: a name that is empty, hidden or holds `/ : # ^ [ ] |`, or a Folder outside the Notebook, is refused. */

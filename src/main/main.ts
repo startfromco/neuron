@@ -290,13 +290,19 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
 });
-ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
+ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string' || typeof text !== 'string')
+  if (
+    !notebook ||
+    typeof path !== 'string' ||
+    typeof text !== 'string' ||
+    !(expected === undefined || typeof expected === 'string')
+  )
     throw new Error('No Notebook open');
-  await writeNote(notebook, path, text);
+  if (!(await writeNote(notebook, path, text, expected))) return false;
   linksOf(notebook).saved(path, text);
   void reindex(notebook, path);
+  return true;
 });
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   const notebook = notebookOf(event);

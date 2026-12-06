@@ -6,11 +6,13 @@ const PAUSE = 1000;
 /**
  * Autosave (spec section 16): writes a Note one second after typing stops, or at once on `save()`.
  * Writes only text that differs from what is on disk; a failed write keeps the text and is retried
- * on the next edit or save.
+ * on the next edit or save. A Note whose file changed on disk since it was read or written is not
+ * written: `write` resolves false and `onChangedOnDisk` takes it to the conflict path.
  */
 export function autosave(
-  write: (path: string, text: string) => Promise<void>,
+  write: (path: string, text: string, expected?: string) => Promise<boolean>,
   onFailed: (failed: boolean) => void,
+  onChangedOnDisk: (path: string) => void,
 ) {
   const onDisk = new Map<string, Text>();
   const unsaved = new Map<string, Text>();
@@ -23,7 +25,11 @@ export function autosave(
     for (const [path, doc] of unsaved) {
       const was = onDisk.get(path);
       try {
-        if (!was || !doc.eq(was)) await write(path, doc.toString());
+        if (!was || !doc.eq(was))
+          if (!(await write(path, doc.toString(), was?.toString()))) {
+            onChangedOnDisk(path);
+            continue;
+          }
         onDisk.set(path, doc);
         // A newer edit may have come in while writing; it stays for the next save.
         if (unsaved.get(path) === doc) unsaved.delete(path);

@@ -136,8 +136,8 @@ export type NeuronApi = {
   favourites: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
-  /** Replaces a Note's file with `text` in one step. */
-  writeNote: (path: string, text: string) => Promise<void>;
+  /** Replaces a Note's file with `text` in one step. With `expected`, the text last read or written, it writes nothing and resolves false when the file changed on disk since. */
+  writeNote: (path: string, text: string, expected?: string) => Promise<boolean>;
   /** Saves `text` beside the Note as its Conflicted copy and returns the copy's path. */
   writeConflictedCopy: (path: string, text: string) => Promise<string>;
   /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */

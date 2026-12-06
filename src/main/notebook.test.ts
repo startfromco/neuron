@@ -113,6 +113,18 @@ test('writeNote replaces the file in one step, leaving nothing beside it', async
   expect(await readdir(join(notebook, 'Projects'))).toEqual(['Plan.md']);
 });
 
+test('writeNote with the text last read refuses to replace a change made on disk since', async () => {
+  await put('Plan.md', 'one\r\ntwo');
+  expect(await writeNote(notebook, 'Plan.md', 'one\ntwo!', 'one\ntwo')).toBe(true);
+  await writeFile(join(notebook, 'Plan.md'), 'theirs'); // an agent writes it
+  expect(await writeNote(notebook, 'Plan.md', 'mine', 'one\ntwo!')).toBe(false);
+  expect(await readNote(notebook, 'Plan.md')).toBe('theirs');
+  // Deleted outside: the save puts it back.
+  await rm(join(notebook, 'Plan.md'));
+  expect(await writeNote(notebook, 'Plan.md', 'mine', 'theirs')).toBe(true);
+  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+});
+
 test('writeNote refuses paths outside the Notebook and files that are not Notes', async () => {
   await expect(writeNote(notebook, '../outside.md', 'x')).rejects.toThrow(
     'Not a Note in this Notebook',

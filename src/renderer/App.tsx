@@ -109,7 +109,13 @@ export function App({ saved }: { saved: Opened }) {
   const [states] = useState(() => new Map<string, EditorState>());
   const showing = showingIn(nav);
   const [failed, setFailed] = useState(false);
-  const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
+  /** Takes a Note whose file changed on disk to the conflict path; set by the outside-changes effect. */
+  const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
+  const [saver] = useState(() =>
+    autosave(window.neuron.writeNote, setFailed, (path) =>
+      changedOnDisk.forEach((check) => check(path)),
+    ),
+  );
   /** Each Pane's Note and its view; the same Note may show in both. */
   const [lives] = useState((): RefObject<Live | null>[] => [createRef(), createRef()]);
   const liveOf = useCallback(
@@ -506,7 +512,28 @@ export function App({ saved }: { saved: Opened }) {
       else states.set(path, states.get(path)!.update(spec).state);
       saver.opened(path, stateOf(path)!.doc);
     };
-    return window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
+    /** Reloads an Open note from disk, keeping unsaved typing as a Conflicted copy. One at a time, so the watcher and a refused save never both keep a copy. */
+    let checking = Promise.resolve();
+    const check = (path: string) => (checking = checking.then(() => checkOne(path)));
+    const checkOne = async (path: string) => {
+      if (!stateOf(path)) return; // not loaded: it reads the new text when shown
+      const disk = await window.neuron.readNote(path).catch(() => null);
+      const state = stateOf(path);
+      const outcome = disk === null || !state ? null : diskChanged(state, saver.saved(path), disk);
+      if (!outcome) return;
+      if (outcome.conflict !== null) {
+        // shortcut: typing in the moment the copy is written goes with the reload; fine at keyboard speed.
+        const copy = await window.neuron
+          .writeConflictedCopy(path, outcome.conflict)
+          .catch(() => null);
+        if (copy === null) return; // keep the typing in the Tab rather than lose it
+        setConflicted(copy);
+      }
+      apply(path, diskChanged(stateOf(path)!, saver.saved(path), disk!)?.spec ?? {});
+    };
+    const refused = (path: string) => void check(path);
+    changedOnDisk.add(refused);
+    const stop = window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
       setTree(tree);
       // An Embed in a showing Note follows its Note's file.
       for (const live of lives) {
@@ -532,25 +559,13 @@ export function App({ saved }: { saved: Opened }) {
         // Unsaved typing keeps the Tab; its next save puts the file back.
         if (!(state && saved && !state.doc.eq(saved))) dispatch({ type: 'closeTab', path });
       }
-      for (const path of changed) {
-        if (!stateOf(path)) continue; // not loaded: it reads the new text when shown
-        const disk = await window.neuron.readNote(path).catch(() => null);
-        const state = stateOf(path);
-        const outcome =
-          disk === null || !state ? null : diskChanged(state, saver.saved(path), disk);
-        if (!outcome) continue;
-        if (outcome.conflict !== null) {
-          // shortcut: typing in the moment the copy is written goes with the reload; fine at keyboard speed.
-          const copy = await window.neuron
-            .writeConflictedCopy(path, outcome.conflict)
-            .catch(() => null);
-          if (copy === null) continue; // keep the typing in the Tab rather than lose it
-          setConflicted(copy);
-        }
-        apply(path, diskChanged(stateOf(path)!, saver.saved(path), disk!)?.spec ?? {});
-      }
+      for (const path of changed) await check(path);
     });
-  }, [saver, states, lives, liveOf]);
+    return () => {
+      stop();
+      changedOnDisk.delete(refused);
+    };
+  }, [saver, states, lives, liveOf, changedOnDisk]);
 
   useEffect(() => {
     if (!conflicted) return;
@@ -590,8 +605,9 @@ export function App({ saved }: { saved: Opened }) {
       on = isFavourite(head);
     } else {
       try {
-        const text = toggleFavourite(await window.neuron.readNote(path));
-        await window.neuron.writeNote(path, text);
+        const read = await window.neuron.readNote(path);
+        const text = toggleFavourite(read);
+        if (!(await window.neuron.writeNote(path, text, read))) throw new Error('changed on disk');
         on = isFavourite(text);
       } catch {
         return setQuiet({ text: `Couldn’t favourite ${titleOf(path)}` });

@@ -20,7 +20,7 @@ const api: NeuronApi = {
     ipcRenderer.on('search:changed', handler);
     return () => void ipcRenderer.off('search:changed', handler);
   },
-  writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
+  writeNote: (path, text, expected) => ipcRenderer.invoke('note:write', path, text, expected),
   writeConflictedCopy: (path, text) => ipcRenderer.invoke('note:conflict', path, text),
   onOutsideChanges: (listener) => {
     const handler = (_event: unknown, changes: OutsideChanges) => listener(changes);

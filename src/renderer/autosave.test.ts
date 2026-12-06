@@ -7,6 +7,8 @@ const text = (s: string) => Text.of(s.split('\n'));
 let writes: [string, string][];
 let failing: boolean;
 let failed: boolean[];
+let disk: Map<string, string>;
+let changedOnDisk: string[];
 let saver: ReturnType<typeof autosave>;
 
 beforeEach(() => {
@@ -14,12 +16,18 @@ beforeEach(() => {
   writes = [];
   failing = false;
   failed = [];
+  disk = new Map([['a.md', 'one']]);
+  changedOnDisk = [];
   saver = autosave(
-    async (path, doc) => {
+    async (path, doc, expected) => {
       if (failing) throw new Error('disk full');
+      if (expected !== undefined && disk.has(path) && disk.get(path) !== expected) return false;
       writes.push([path, doc]);
+      disk.set(path, doc);
+      return true;
     },
     (f) => failed.push(f),
+    (path) => changedOnDisk.push(path),
   );
   saver.opened('a.md', text('one'));
 });
@@ -85,7 +93,9 @@ test('saves for the same Note never overlap, so the latest text lands last', asy
       await new Promise((done) => setTimeout(done, 50));
       writes.push([path, doc]);
       writing--;
+      return true;
     },
+    () => {},
     () => {},
   );
   slow.opened('a.md', text('one'));
@@ -150,4 +160,18 @@ test('a Note renamed outside saves under its new path', async () => {
   await saver.save();
   expect(writes).toEqual([['Archive/a.md', 'one two']]);
   expect(saver.saved('Archive/a.md')?.toString()).toBe('one two');
+});
+
+test('a Note changed on disk since it was read is not written but goes to the conflict path', async () => {
+  saver.edited('a.md', text('one mine'));
+  disk.set('a.md', 'theirs'); // an agent writes it in the second before autosave
+  expect(await saver.save()).toBe(true);
+  expect(writes).toEqual([]);
+  expect(changedOnDisk).toEqual(['a.md']);
+  expect(failed).toEqual([]);
+  // The conflict path reloads it; the next save writes from there.
+  saver.opened('a.md', text('theirs'));
+  saver.edited('a.md', text('theirs too'));
+  await saver.save();
+  expect(writes).toEqual([['a.md', 'theirs too']]);
 });
