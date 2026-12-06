@@ -551,6 +551,7 @@ export const preview = StateField.define<DecorationSet>({
   update: (decos, tr) =>
     tr.docChanged ||
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
+    tr.state.field(linkContext, false) !== tr.startState.field(linkContext, false) ||
     rawTables(tr.state) !== rawTables(tr.startState)
       ? blocks(tr.state)
       : decos,
@@ -638,7 +639,15 @@ export const livePreview = [
       cursor: 'default',
     },
     '.md-box-done': { background: 'var(--text-muted)' },
-    '.md-table': { overflowX: 'auto', padding: '.3em 0' },
+    // Words stay whole (the editor's wrapping breaks anywhere); a grid wider than the column scrolls.
+    '.md-table': {
+      overflowX: 'auto',
+      contain: 'inline-size', // its width never widens the editor
+      padding: '.3em 0',
+      whiteSpace: 'normal',
+      overflowWrap: 'normal',
+      wordBreak: 'normal',
+    },
     '.md-table table': { borderCollapse: 'collapse', width: '100%', fontSize: '.94em' },
     '.md-table th, .md-table td': {
       textAlign: 'left',

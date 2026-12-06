@@ -2,7 +2,14 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { EditorState, RangeSet, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
-import { headingLine, insertLink, linkAt, linkContext, suggestTitles } from './links';
+import {
+  headingLine,
+  insertLink,
+  linkAt,
+  linkContext,
+  setLinkContext,
+  suggestTitles,
+} from './links';
 import {
   inline,
   livePreview,
@@ -359,4 +366,13 @@ test('a keystroke in a 100 KB Note of tables redraws well inside a frame', () =>
   }
   times.sort((a, b) => a - b);
   expect(times[15]).toBeLessThan(8);
+});
+
+test('a grid redraws its Links when the Link context changes', () => {
+  let s = note(`|\n| A |\n| --- |\n| [[Later]] |`);
+  expect(grid(s, 2)!.rows[1]![0]!.parts[0]!.cls).toContain('md-link-broken');
+  s = s.update({
+    effects: setLinkContext.of({ path: 'Work/Plan.md', notes: [...NOTES, 'Later.md'] }),
+  }).state;
+  expect(grid(s, 2)!.rows[1]![0]!.parts[0]!.cls).toBe('md-link');
 });
