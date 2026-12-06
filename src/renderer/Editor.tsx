@@ -1,11 +1,13 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
 import type { autosave } from './autosave';
+import { TAG } from '../shared/search-query';
+import { typeName } from './explorer';
 import {
   followLink,
   headingLine,
@@ -15,7 +17,7 @@ import {
   setLinkContext,
   type Followed,
 } from './links';
-import { bodyStart, livePreview, readMode, TAG, toggleReadMode } from './livePreview';
+import { bodyStart, livePreview, readMode, toggleReadMode } from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
@@ -28,7 +30,6 @@ const extensions = [
   keymap.of([...defaultKeymap.filter((binding) => binding.key !== 'Escape'), ...historyKeymap]),
   EditorView.lineWrapping,
   EditorView.theme({
-    '&': { fontSize: '15px' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65' },
     '.cm-content': { padding: '0', caretColor: 'var(--text)' },
@@ -36,12 +37,28 @@ const extensions = [
   }),
 ];
 
+// Each shown state gets the listener and Link following for the path it shows under, so a new Note keeps its state once written.
+const listen = new Compartment();
+const create = (doc: string) =>
+  EditorState.create({
+    doc,
+    selection: { anchor: Math.max(frontmatterEnd(doc), 0) },
+    // Where Links resolve from is set as the state shows, so a written new Note follows its new path.
+    extensions: [extensions, linkContext, listen.of([])],
+  });
+
 type Props = {
   path: string;
   /** Each Open note's editor state, kept while its Tab is open, so switching back keeps text, cursor and undo. */
   states: Map<string, EditorState>;
   onUnreadable: (path: string) => void;
   saver: ReturnType<typeof autosave>;
+  /** Every change to the text. */
+  onEdit: (path: string, doc: Text) => void;
+  /** A new Note not yet written: it starts empty, with its Title ready to type. */
+  unwritten: boolean;
+  /** A Title typed for the new Note, on Enter, Esc or leaving the Title. */
+  onTitle: (path: string, title: string) => void;
   /** Opens Search in Note filled with `query` when `path` is shown; a new object each time (Search uses this). */
   find?: { path: string; query: string };
   /** Every Note in the Notebook, by path, which Links resolve against. */
@@ -61,9 +78,9 @@ const contextOf = (path: string, notes: readonly string[], files: Files | null) 
   files: files?.files,
   root: files?.root,
 });
-const stale = (state: EditorState, notes: readonly string[], files: Files | null) => {
+const stale = (state: EditorState, path: string, notes: readonly string[], files: Files | null) => {
   const c = state.field(linkContext, false);
-  return c?.notes !== notes || c.files !== files?.files;
+  return c?.notes !== notes || c.files !== files?.files || c.path !== path;
 };
 
 /** A followed Link's Note, opened at its heading, or at the top. */
@@ -105,6 +122,9 @@ export function Editor({
   states,
   onUnreadable,
   saver,
+  onEdit,
+  unwritten,
+  onTitle,
   find,
   notes,
   files,
@@ -114,6 +134,7 @@ export function Editor({
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
+  const title = useRef<HTMLInputElement>(null);
   const latest = useRef({ notes, files, onAttached, jump, onFollow });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
@@ -187,36 +208,40 @@ export function Editor({
     let current = true;
     const show = (state: EditorState) => {
       const { notes, files } = latest.current;
-      if (stale(state, notes, files))
+      if (stale(state, path, notes, files))
         state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
       v.setState(state);
+      v.dispatch({
+        effects: listen.reconfigure([
+          followLink.of((link) => latest.current.onFollow(link, path)),
+          openAttachment.of((file) => void window.neuron.openAttachment(file)),
+          attachments(path, () => latest.current.onAttached()),
+          EditorView.updateListener.of((u) => {
+            if (!u.docChanged) return;
+            states.set(path, u.state); // kept current, so a new Note is written with its latest text
+            onEdit(path, u.state.doc);
+          }),
+        ]),
+      });
       sync(state);
       setAdding(false);
       land(v, path);
-      v.focus();
+      if (title.current) title.current.select();
+      else v.focus();
       el.dataset.note = path; // the budget harness waits for this
       setShown(path);
     };
     const kept = states.get(path);
     if (kept) show(kept);
-    else
+    else if (unwritten) {
+      const state = create('');
+      states.set(path, state);
+      show(state);
+    } else
       window.neuron.readNote(path).then(
         (doc) => {
           if (!current) return;
-          const state = EditorState.create({
-            doc,
-            selection: { anchor: Math.max(frontmatterEnd(doc), 0) },
-            extensions: [
-              extensions,
-              linkContext.init(() => contextOf(path, latest.current.notes, latest.current.files)),
-              followLink.of((link) => latest.current.onFollow(link, path)),
-              openAttachment.of((file) => void window.neuron.openAttachment(file)),
-              attachments(path, () => latest.current.onAttached()),
-              EditorView.updateListener.of((u) => {
-                if (u.docChanged) saver.edited(path, u.state.doc);
-              }),
-            ],
-          });
+          const state = create(doc);
           saver.opened(path, state.doc);
           states.set(path, state);
           show(state);
@@ -226,16 +251,17 @@ export function Editor({
     return () => {
       current = false;
       setShown(null);
-      if (el.dataset.note === path) states.set(path, v.state);
+      // A new Note's state is kept on every edit, and once written App puts its Frontmatter in it.
+      if (el.dataset.note === path && !unwritten) states.set(path, v.state);
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, states, onUnreadable, saver, land]);
+  }, [path, unwritten, states, onUnreadable, saver, onEdit, land]);
 
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
     const v = view.current!;
-    if (host.current!.dataset.note === path && stale(v.state, notes, files))
+    if (host.current!.dataset.note === path && stale(v.state, path, notes, files))
       v.dispatch({ effects: setLinkContext.of(contextOf(path, notes, files)) });
   }, [notes, files, path]);
 
@@ -244,58 +270,88 @@ export function Editor({
     if (jump && host.current!.dataset.note === jump.path) land(view.current!, jump.path);
   }, [jump, land]);
 
-  // Opens Search in Note for `find` once, as soon as its Note is shown.
+  // Opens Search in Note for `find` once, as soon as its Note is shown, at the first match.
   useEffect(() => {
     if (!find || find === found.current || shown !== find.path) return;
     found.current = find;
-    openSearch(view.current!, field, find.query);
+    const v = view.current!;
+    v.dispatch({ selection: { anchor: v.state.field(bodyStart) } });
+    openSearch(v, field, find.query);
   }, [find, shown]);
+
+  const commitTitle = (input: HTMLInputElement) => {
+    const typed = input.value.trim();
+    if (typed && typed !== titleOf(path)) onTitle(path, typed);
+    else input.value = titleOf(path);
+  };
 
   return (
     <>
       <div className="editor">
         <div className="page">
-          <h1 className="note-title">{titleOf(path)}</h1>
-          <div className="tag-row">
-            {row.tags.map((t) => (
-              <span key={t} className="tag">
-                #{t}
-                {!row.read && (
-                  <button
-                    type="button"
-                    className="tag-remove"
-                    aria-label={`Remove tag ${t}`}
-                    onClick={() => editTags((head) => removeTag(head, t))}
-                  >
-                    ×
-                  </button>
-                )}
-              </span>
-            ))}
-            {!row.read &&
-              (adding ? (
-                <input
-                  className="tag-input"
-                  aria-label="New tag"
-                  ref={(el) => el?.focus()}
-                  onBlur={() => setAdding(false)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter' && e.key !== 'Escape') return;
-                    e.preventDefault(); // Esc closes the field, not the Note
-                    const t = e.currentTarget.value.trim().replace(/^#/, '');
-                    if (e.key === 'Enter' && TAG.exec(t)?.[0] === t)
-                      editTags((head) => addTag(head, t));
-                    setAdding(false);
-                    view.current!.focus();
-                  }}
-                />
-              ) : (
-                <button type="button" className="tag-add" onClick={() => setAdding(true)}>
-                  + tag
-                </button>
+          {unwritten ? (
+            <input
+              ref={title}
+              key={path}
+              className="note-title"
+              aria-label="Title"
+              defaultValue={titleOf(path)}
+              onChange={(e) => typeName(e.currentTarget)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') commitTitle(e.currentTarget); // and Esc puts the Note away
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                commitTitle(e.currentTarget);
+                view.current!.focus();
+              }}
+              onBlur={(e) => commitTitle(e.currentTarget)}
+            />
+          ) : (
+            <h1 className="note-title">{titleOf(path)}</h1>
+          )}
+          {/* A new Note gets its Frontmatter once written, so tags wait until then. */}
+          {!unwritten && (
+            <div className="tag-row">
+              {row.tags.map((t) => (
+                <span key={t} className="tag">
+                  #{t}
+                  {!row.read && (
+                    <button
+                      type="button"
+                      className="tag-remove"
+                      aria-label={`Remove tag ${t}`}
+                      onClick={() => editTags((head) => removeTag(head, t))}
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
               ))}
-            {row.read && <span className="read-flag">Read mode</span>}
-          </div>
+              {!row.read &&
+                (adding ? (
+                  <input
+                    className="tag-input"
+                    aria-label="New tag"
+                    ref={(el) => el?.focus()}
+                    onBlur={() => setAdding(false)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                      e.preventDefault(); // Esc closes the field, not the Note
+                      const t = e.currentTarget.value.trim().replace(/^#/, '');
+                      if (e.key === 'Enter' && TAG.exec(t)?.[0] === t)
+                        editTags((head) => addTag(head, t));
+                      setAdding(false);
+                      view.current!.focus();
+                    }}
+                  />
+                ) : (
+                  <button type="button" className="tag-add" onClick={() => setAdding(true)}>
+                    + tag
+                  </button>
+                ))}
+              {row.read && <span className="read-flag">Read mode</span>}
+            </div>
+          )}
           <div ref={host} />
         </div>
       </div>

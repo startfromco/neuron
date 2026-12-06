@@ -1,0 +1,149 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import type { Loaded, Settings } from '../shared/settings';
+import type { Command } from './commands';
+
+type Props = {
+  loaded: Loaded;
+  /** The Commands with the Notebook's overrides applied. */
+  commands: Command[];
+  onSave: (changes: Partial<Settings>) => void;
+  onClose: () => void;
+};
+
+/** What a Settings row reads and writes, typed by hand. Saves on Enter or on leaving the field. */
+function Field(props: {
+  label: string;
+  value: string | number;
+  placeholder?: string;
+  onCommit: (value: string) => void;
+}) {
+  const number = typeof props.value === 'number';
+  return (
+    <label className="setting">
+      <span>{props.label}</span>
+      <input
+        // A new value from the file resets the field.
+        key={props.value}
+        type={number ? 'number' : 'text'}
+        defaultValue={props.value}
+        placeholder={props.placeholder}
+        onBlur={(e) => {
+          const value = e.currentTarget.value.trim();
+          if (value !== String(props.value)) props.onCommit(value);
+        }}
+      />
+    </label>
+  );
+}
+
+const MESSAGES = {
+  invalid:
+    '.neuron/settings.json isn’t valid JSON. Neuron is running on its defaults and leaves the file as it is.',
+  newer:
+    '.neuron/settings.json is from a newer Neuron. Its Settings apply, but changes here aren’t saved.',
+};
+
+/** The Settings View (spec section 17): the Notebook's `.neuron/settings.json`, shown and changed. */
+export function SettingsView({ loaded, commands, onSave, onClose }: Props) {
+  const { settings: s, problem } = loaded;
+  const root = useRef<HTMLDivElement>(null);
+  // Enter saves the field; Esc saves it too, then returns to where you were.
+  useEffect(() => {
+    const el = root.current!;
+    el.focus(); // focus moves into the View, never lost
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      if (e.target instanceof HTMLInputElement) e.target.blur(); // saves the field
+      if (e.key === 'Escape') {
+        e.preventDefault(); // the window's Esc Shortcut leaves it to this
+        onClose();
+      }
+    };
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+  const text = (key: keyof Settings) => (value: string) => onSave({ [key]: value });
+  const number = (key: keyof Settings) => (value: string) => {
+    if (value !== '' && Number.isFinite(Number(value))) onSave({ [key]: Number(value) });
+  };
+  const section = (title: string, children: ReactNode) => (
+    <section>
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+
+  return (
+    <div ref={root} className="settings" tabIndex={-1}>
+      <div className="page">
+        <h1>Settings</h1>
+        {problem && <p className="settings-problem">{MESSAGES[problem]}</p>}
+        <fieldset disabled={problem !== null}>
+          {section(
+            'Look',
+            <>
+              <label className="setting">
+                <span>Appearance</span>
+                <select
+                  value={s.appearance}
+                  onChange={(e) =>
+                    onSave({ appearance: e.currentTarget.value as Settings['appearance'] })
+                  }
+                >
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </label>
+              <Field label="Theme" value={s.theme} onCommit={text('theme')} />
+              <Field label="Font" value={s.font} onCommit={text('font')} />
+              <Field label="Text size" value={s.textSize} onCommit={number('textSize')} />
+              <Field label="Editor width" value={s.editorWidth} onCommit={number('editorWidth')} />
+              <Field
+                label="Avatar"
+                value={s.avatar}
+                placeholder="First letter of the name"
+                onCommit={text('avatar')}
+              />
+            </>,
+          )}
+          {section(
+            'Folders',
+            <>
+              <Field
+                label="Attachments"
+                value={s.attachmentFolder}
+                onCommit={text('attachmentFolder')}
+              />
+              <Field label="Archive" value={s.archiveFolder} onCommit={text('archiveFolder')} />
+              <Field label="Trash" value={s.trashFolder} onCommit={text('trashFolder')} />
+              <Field
+                label="Days in Trash (0 keeps forever)"
+                value={s.trashRetentionDays}
+                onCommit={number('trashRetentionDays')}
+              />
+            </>,
+          )}
+          {section(
+            'Shortcuts',
+            commands.map((c) => (
+              <Field
+                key={c.name}
+                label={c.name}
+                // The file's own form, so what is typed here is what the file holds.
+                value={typeof c.shortcut === 'string' ? c.shortcut : ''}
+                placeholder="None"
+                onCommit={(key) => {
+                  const shortcuts = { ...s.shortcuts };
+                  if (key) shortcuts[c.name] = key;
+                  else delete shortcuts[c.name];
+                  onSave({ shortcuts });
+                }}
+              />
+            )),
+          )}
+        </fieldset>
+      </div>
+    </div>
+  );
+}

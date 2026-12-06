@@ -149,8 +149,9 @@ body {
   visibility: visible;
 }
 
-/* The Editor: on top of the Explorer, one 680px centred column. */
-.editor {
+/* The Editor and Settings: on top of the Explorer, one centred column as wide as the Settings say. */
+.editor,
+.settings {
   position: absolute;
   inset: 0;
   overflow: auto;
@@ -158,10 +159,11 @@ body {
 }
 
 .editor .page {
-  max-width: 680px;
+  max-width: var(--editor-width);
   margin: 0 auto;
   padding: 24px 16px 40vh;
-  font-size: 15px;
+  font-family: var(--font), system-ui, sans-serif;
+  font-size: var(--text-size);
   line-height: 1.65;
 }
 
@@ -321,6 +323,10 @@ body {
   background: var(--canvas);
 }
 
+.search[hidden] {
+  display: none;
+}
+
 .search-column {
   width: 100%;
   max-width: 600px;
@@ -463,6 +469,73 @@ body {
   color: var(--text-faint);
 }
 
+/* The Title of a new Note and the name of a new Folder, typed where the text will sit. */
+input.note-title,
+.explorer input.title {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+input.note-title {
+  display: block;
+  font-size: 30px;
+  font-weight: bold;
+}
+
+/* Settings: one quiet column of labelled rows. */
+.settings {
+  outline: none;
+}
+
+.settings .page {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 24px 16px 40vh;
+}
+
+.settings h1 {
+  margin: 0 0 16px;
+  font-size: 30px;
+  line-height: 1.25;
+}
+
+.settings fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings h2 {
+  margin: 24px 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.setting input,
+.setting select {
+  width: 200px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
 /* Search in Note: a small field floating at the Pane's top right. */
 .search-in-note {
   position: absolute;
@@ -489,6 +562,16 @@ body {
   background: none;
   color: var(--text);
   font: inherit;
+}
+
+.setting input:focus-visible,
+.setting select:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.settings-problem {
+  color: var(--text-muted);
 }
 
 .search-in-note input::placeholder {

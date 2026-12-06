@@ -1,4 +1,4 @@
-import type { EditorState } from '@codemirror/state';
+import { Text, Transaction, type EditorState } from '@codemirror/state';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import {
   useCallback,
@@ -7,19 +7,24 @@ import {
   useReducer,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
 } from 'react';
 import { brokenPath, notesIn, resolve } from '../shared/links';
 import type { Files, Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
-import { commands, type Command, type Context } from './commands';
+import { commands as defaults, rebind, type Command, type Context } from './commands';
 import { Editor, type Jump } from './Editor';
+import { placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
+import { findQuery } from '../shared/search-query';
 import type { Followed } from './links';
 import { reduce, restore, titleOf } from './navigation';
+import { created } from './note';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
+import { SettingsView } from './SettingsView';
 
 const SAVE_PAUSE = 300;
 
@@ -42,8 +47,16 @@ export function App({ saved }: { saved: Opened }) {
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
-  const latest = useRef(nav);
   const [tree, setTree] = useState<Folder | null>(saved.tree);
+  /** New Folder: the Folder its row shows in. */
+  const [draft, setDraft] = useState<string | null>(null);
+  /** New Notes not yet on disk, and those being written. */
+  const [unwritten] = useState(() => new Set<string>());
+  const [writing] = useState(() => new Map<string, Promise<void>>());
+  const latest = useRef({ nav, tree });
+  useEffect(() => {
+    latest.current = { nav, tree };
+  });
   const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
@@ -51,12 +64,36 @@ export function App({ saved }: { saved: Opened }) {
   const [files, setFiles] = useState<Files | null>(null);
   const loadFiles = useCallback(() => window.neuron.files().then(setFiles), []);
   useEffect(() => {
-    latest.current = nav;
     latestPaths.current = paths;
   });
   const [palette, setPalette] = useState(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
+  const [loaded, setLoaded] = useState(saved.settings);
+  const { settings } = loaded;
+  const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
+
+  // The settings file applies the moment it is saved; a renamed special folder leaves the Explorer.
+  useEffect(
+    () =>
+      window.neuron.onSettings((next) => {
+        setLoaded(next);
+        void window.neuron.rescan().then((t) => t && setTree(t));
+      }),
+    [],
+  );
+  useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
+  const saveSettings = (changes: Partial<typeof settings>) =>
+    void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
+
+  // Search in Note for the Search result just opened; dropped once that Note stops showing.
+  const [find, setFind] = useState<{ path: string; query: string }>();
+  if (find && (nav.search || showing !== find.path)) setFind(undefined);
+
+  const refresh = useCallback(async () => {
+    const next = await window.neuron.rescan();
+    if (next) setTree(next);
+  }, []);
 
   // Draw from the saved list at once, then correct it from a fresh read.
   useEffect(() => {
@@ -71,19 +108,106 @@ export function App({ saved }: { saved: Opened }) {
     void loadFiles();
   }, [saved, loadFiles]);
 
+  /** Writes a new Note once its Title or body is typed, then moves its Tab, text and undo to the written path. */
+  const write = useCallback(
+    (from: string, title: string) => {
+      if (writing.has(from)) return;
+      dispatch({ type: 'keep', path: from });
+      const head = created(new Date());
+      const done = (async () => {
+        const text = head + states.get(from)!.doc.toString();
+        let to: string;
+        try {
+          to = await window.neuron.createNote(
+            from.slice(0, Math.max(0, from.lastIndexOf('/'))),
+            title,
+            text,
+          );
+        } catch {
+          setFailed(true); // the text stays in the Tab; the next edit tries again
+          return;
+        } finally {
+          writing.delete(from);
+        }
+        unwritten.delete(from);
+        setFailed(false);
+        dispatch({ type: 'created', from, to });
+        void refresh();
+        const kept = states.get(from);
+        if (!kept) return; // its Tab was closed meanwhile
+        // The Editor kept the latest state, typing included; the Frontmatter goes in above it.
+        const changes = kept.changes({ from: 0, insert: head });
+        const state = kept.update({
+          changes,
+          selection: kept.selection.map(changes, 1), // a cursor at the very start stays in the body
+          annotations: Transaction.addToHistory.of(false),
+          filter: false,
+        }).state;
+        states.delete(from);
+        states.set(to, state);
+        saver.opened(to, Text.of(text.split('\n')));
+        saver.edited(to, state.doc);
+      })();
+      writing.set(from, done);
+    },
+    [states, unwritten, writing, saver, refresh],
+  );
+
+  const onEdit = useCallback(
+    (path: string, doc: Text) => {
+      if (unwritten.has(path)) write(path, titleOf(path));
+      else saver.edited(path, doc);
+    },
+    [unwritten, write, saver],
+  );
+  const onTitle = useCallback((path: string, title: string) => write(path, title), [write]);
+
+  /** New Note (spec section 13). A Command for the palette. */
+  const newNote = useCallback(() => {
+    const { nav, tree } = latest.current;
+    if (!tree) return;
+    const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+    const path = untitled(tree, placeOf(tree, nav.selected, showing));
+    unwritten.add(path);
+    dispatch({ type: 'new', path });
+  }, [unwritten]);
+
+  /** New Folder (spec section 13). A Command for the palette. */
+  const newFolder = useCallback(() => {
+    const { nav, tree } = latest.current;
+    if (!tree) return;
+    const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+    if (showing) dispatch({ type: 'esc' });
+    setDraft(placeOf(tree, nav.selected, showing));
+  }, []);
+
+  const onFolder = useCallback(
+    async (name: string | null) => {
+      if (name === null || draft === null) return setDraft(null);
+      const path = await window.neuron.createFolder(draft, name);
+      await refresh();
+      dispatch({ type: 'select', path });
+      setDraft(null);
+    },
+    [draft, refresh],
+  );
+
   useEffect(() => {
     const onBlur = () => void saver.save();
     window.addEventListener('blur', onBlur);
     const stop = window.neuron.onClosing(async () => {
-      const { tabs, selected } = latest.current;
-      await window.neuron.saveTabs({ tabs, selected });
-      return saver.save();
+      const { tabs, selected, fresh } = latest.current.nav;
+      await Promise.all(writing.values());
+      await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
+      // A typed new Note that could not be written counts as a failed save.
+      const lost = tabs.some((t) => unwritten.has(t) && t !== fresh);
+      return (await saver.save()) && !lost;
     });
     return () => {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver]);
+  }, [saver, unwritten, writing]);
 
   if (showing && recent[0] !== showing)
     setRecent([showing, ...recent.filter((path) => path !== showing)]);
@@ -93,6 +217,8 @@ export function App({ saved }: { saved: Opened }) {
     dispatch,
     togglePalette: () => setPalette((open) => !open),
     save: () => void saver.save(),
+    newNote,
+    newFolder,
   };
   const applies = (c: Command) => !c.when || c.when(nav);
   const run = (c: Command) => {
@@ -111,38 +237,67 @@ export function App({ saved }: { saved: Opened }) {
 
   useEffect(() => {
     const timer = setTimeout(
-      () => void window.neuron.saveTabs({ tabs: nav.tabs, selected: nav.selected }),
+      () =>
+        void window.neuron.saveTabs({
+          tabs: nav.tabs.filter((t) => !unwritten.has(t)),
+          selected: nav.selected,
+        }),
       SAVE_PAUSE,
     );
     return () => clearTimeout(timer);
-  }, [nav.tabs, nav.selected]);
+  }, [nav.tabs, nav.selected, unwritten]);
 
   useEffect(() => {
     for (const path of states.keys()) if (!nav.tabs.includes(path)) states.delete(path);
-  }, [nav.tabs, states]);
+    // A new Note that vanished; one being written settles itself.
+    for (const path of unwritten)
+      if (!nav.tabs.includes(path) && !writing.has(path)) unwritten.delete(path);
+  }, [nav.tabs, states, unwritten, writing]);
 
   const onSelect = useCallback((path: string) => dispatch({ type: 'select', path }), []);
   const onOpen = useCallback((path: string) => dispatch({ type: 'open', path }), []);
+  const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
   const onQuery = useCallback((text: string) => dispatch({ type: 'query', text }), []);
+  const onOpenResult = useCallback(
+    (path: string) => {
+      dispatch({ type: 'openResult', path });
+      const query = findQuery(nav.query);
+      setFind(query ? { path, query } : undefined);
+    },
+    [nav.query],
+  );
   // A Link opens its Note in a Tab; a Broken link first creates it beside the linking Note.
-  const onFollow = useCallback(async (link: Followed, from: string) => {
-    let path = resolve(link.target, from, latestPaths.current);
-    if (!path) {
-      const broken = brokenPath(link.target, from);
-      const slash = broken.lastIndexOf('/');
-      path = await window.neuron.createNote(
-        broken.slice(slash + 1, -'.md'.length),
-        broken.slice(0, Math.max(slash, 0)),
-      );
-      setTree(await window.neuron.rescan());
-    }
-    setJump({ path, heading: link.heading });
-    dispatch({ type: 'open', path });
-  }, []);
+  const onFollow = useCallback(
+    async (link: Followed, from: string) => {
+      let path = resolve(link.target, from, latestPaths.current);
+      if (!path) {
+        const broken = brokenPath(link.target, from);
+        const slash = broken.lastIndexOf('/');
+        path = await window.neuron.createNote(
+          broken.slice(0, Math.max(slash, 0)),
+          broken.slice(slash + 1, -'.md'.length),
+          created(new Date()),
+        );
+        await refresh();
+      }
+      setJump({ path, heading: link.heading });
+      dispatch({ type: 'open', path });
+    },
+    [refresh],
+  );
 
   return (
-    <div className="window">
+    <div
+      className="window"
+      style={
+        {
+          '--font': settings.font,
+          '--text-size': `${settings.textSize}px`,
+          '--editor-width': `${settings.editorWidth}px`,
+        } as CSSProperties
+      }
+    >
       <header className="top-bar">
         <button type="button" aria-label="Favourites" disabled>
           {icon(STAR)}
@@ -150,7 +305,7 @@ export function App({ saved }: { saved: Opened }) {
         <button
           type="button"
           aria-label="Explorer"
-          className={showing === null && !nav.search ? 'lit' : undefined}
+          className={showing === null && !nav.search && !nav.settings ? 'lit' : undefined}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
@@ -160,7 +315,7 @@ export function App({ saved }: { saved: Opened }) {
         <button
           type="button"
           aria-label="Search"
-          className={nav.search ? 'lit' : undefined}
+          className={nav.search && !nav.settings ? 'lit' : undefined}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'search' })}
@@ -179,7 +334,7 @@ export function App({ saved }: { saved: Opened }) {
             void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
           }}
         >
-          {Array.from(saved.name)[0]?.toUpperCase()}
+          {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
         </button>
       </header>
       <main className="pane">
@@ -189,15 +344,21 @@ export function App({ saved }: { saved: Opened }) {
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
-          covered={showing !== null || nav.search}
+          covered={showing !== null || nav.search || nav.settings}
+          draft={draft}
+          onFolder={onFolder}
         />
-        {/* Under Search the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
-        {showing !== null && !nav.search && (
+        {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
+        {showing !== null && !nav.search && !nav.settings && (
           <Editor
             path={showing}
             states={states}
             onUnreadable={onUnreadable}
             saver={saver}
+            find={find}
+            onEdit={onEdit}
+            unwritten={unwritten.has(showing)}
+            onTitle={onTitle}
             notes={paths}
             files={files}
             onAttached={loadFiles}
@@ -205,7 +366,30 @@ export function App({ saved }: { saved: Opened }) {
             onFollow={onFollow}
           />
         )}
-        {nav.search && <Search query={nav.query} onQuery={onQuery} onOpen={onOpen} />}
+        {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
+        {(nav.search || nav.query) && (
+          <Search
+            shown={nav.search && !nav.settings}
+            query={nav.query}
+            onQuery={onQuery}
+            onOpen={onOpenResult}
+          />
+        )}
+        {nav.settings && (
+          <SettingsView
+            loaded={loaded}
+            commands={commands}
+            onSave={saveSettings}
+            onClose={closeSettings}
+          />
+        )}
+        {loaded.problem && !failed && (
+          <output className="save-notice">
+            {loaded.problem === 'invalid'
+              ? 'Settings file isn’t valid JSON; using the defaults.'
+              : 'Settings file is from a newer Neuron; changes aren’t saved.'}
+          </output>
+        )}
         {failed && (
           <output className="save-notice">
             Couldn’t save. Your text is kept and saving will try again as you type.
@@ -253,8 +437,8 @@ export function App({ saved }: { saved: Opened }) {
           onCreate={(title) => {
             setPalette(false);
             // shortcut: a refused Title (one holding : or #) does nothing visible; show why once the quiet line lands (#54).
-            void window.neuron.createNote(title).then(async (path) => {
-              setTree(await window.neuron.rescan());
+            void window.neuron.createNote('', title, created(new Date())).then(async (path) => {
+              await refresh();
               dispatch({ type: 'open', path });
             });
           }}

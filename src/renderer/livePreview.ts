@@ -18,6 +18,7 @@ import {
 import type { SyntaxNodeRef } from '@lezer/common';
 import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
+import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
 import { linkContext } from './links';
 
@@ -48,7 +49,6 @@ const highlight: MarkdownConfig = {
 };
 
 /** `#tag` in the body (spec section 6): after a space or line start, not only digits. */
-export const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
 const tag: MarkdownConfig = {
   defineNodes: ['Tag'],
   parseInline: [

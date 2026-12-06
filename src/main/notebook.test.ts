@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
   attachmentFolder,
+  createFolder,
   createNote,
   inNotebook,
-  openNotebook,
   readFiles,
   readNote,
   readTree,
@@ -25,9 +25,9 @@ afterEach(async () => {
   await rm(notebook, { recursive: true, force: true });
 });
 
-async function put(path: string) {
+async function put(path: string, text = '') {
   await mkdir(join(notebook, path, '..'), { recursive: true });
-  await writeFile(join(notebook, path), '');
+  await writeFile(join(notebook, path), text);
 }
 
 const outline = (items: Item[]): unknown[] =>
@@ -55,6 +55,16 @@ test('reads Folders first, then Notes, both A to Z, skipping dot folders at ever
     'Archive notes',
     'inbox',
   ]);
+});
+
+test('hides the special folders by their Settings names at the root, and only there', async () => {
+  await put('_trash_/Old.md');
+  await put('Attachments/photo.md');
+  await put('Projects/_trash_/Kept.md');
+
+  const tree = await readTree(notebook, ['_trash_', 'Attachments']);
+
+  expect(outline(tree.children)).toEqual([{ Projects: [{ _trash_: ['Kept'] }] }]);
 });
 
 test('gives each item its path inside the Notebook and each Note its modified date', async () => {
@@ -87,22 +97,6 @@ test('refuses paths outside the Notebook and files that are not Notes', async ()
   await expect(readNote(notebook, 'secret.txt')).rejects.toThrow('Not a Note in this Notebook');
 });
 
-test('creates a Note at the Notebook root, its created date with time and offset in Frontmatter', async () => {
-  const path = await createNote(notebook, ' Groceries ');
-  expect(path).toBe('Groceries.md');
-  expect(await readNote(notebook, path)).toMatch(
-    /^---\ncreated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d\n---\n$/,
-  );
-});
-
-test('never overwrites a Note, and refuses a Title with / : # ^ [ ] | or none at all', async () => {
-  await writeFile(join(notebook, 'Plan.md'), 'mine');
-  await expect(createNote(notebook, 'Plan')).rejects.toThrow('EEXIST');
-  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
-  for (const title of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden'])
-    await expect(createNote(notebook, title)).rejects.toThrow(`Not a Title: ${title}`);
-});
-
 test('writeNote replaces the file in one step, leaving nothing beside it', async () => {
   await mkdir(join(notebook, 'Projects'));
   await writeFile(join(notebook, 'Projects/Plan.md'), '# Plan\n');
@@ -126,29 +120,35 @@ test('writeNote refuses paths outside the Notebook and files that are not Notes'
   expect(await readdir(notebook)).toEqual([]);
 });
 
-test('creates a Note in a Folder, making the Folder, and refuses one outside the Notebook', async () => {
-  expect(await createNote(notebook, 'Sync conflicts', 'Ideas/New')).toBe(
+test('createNote writes a new Note in its Folder, appending " 2" on a Title clash and never overwriting', async () => {
+  await put('Projects/Plan.md');
+  expect(await createNote(notebook, 'Projects', 'Plan', 'new')).toBe('Projects/Plan 2.md');
+  expect(await createNote(notebook, 'Projects', 'Plan', 'newer')).toBe('Projects/Plan 3.md');
+  expect(await createNote(notebook, '', ' Inbox ', 'x')).toBe('Inbox.md');
+  // A Broken link may name Folders not made yet.
+  expect(await createNote(notebook, 'Ideas/New', 'Sync conflicts', 'y')).toBe(
     'Ideas/New/Sync conflicts.md',
   );
-  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toMatch(/^---\ncreated: /);
-  await expect(createNote(notebook, 'outside', '..')).rejects.toThrow(
-    'Not a Note in this Notebook',
-  );
+  expect(await readNote(notebook, 'Projects/Plan.md')).toBe('');
+  expect(await readNote(notebook, 'Projects/Plan 2.md')).toBe('new');
+  expect(await readdir(join(notebook, 'Projects'))).toEqual(['Plan 2.md', 'Plan 3.md', 'Plan.md']);
 });
 
-test('opening a Notebook creates the special folders that are missing and touches nothing else', async () => {
-  await put('.obsidian/app.json');
-  await put('.trash/Old.md');
-  await openNotebook(notebook);
-  expect((await readdir(notebook)).sort()).toEqual([
-    '.archive',
-    '.attachment',
-    '.neuron',
-    '.obsidian',
-    '.trash',
-  ]);
-  expect(await readdir(join(notebook, '.trash'))).toEqual(['Old.md']);
-  expect(await readdir(join(notebook, '.obsidian'))).toEqual(['app.json']);
+test('createFolder makes a Folder, appending " 2" on a clash', async () => {
+  await put('Projects/Plan.md');
+  expect(await createFolder(notebook, '', 'Projects')).toBe('Projects 2');
+  expect(await createFolder(notebook, 'Projects', 'Q1')).toBe('Projects/Q1');
+  expect((await stat(join(notebook, 'Projects/Q1'))).isDirectory()).toBe(true);
+});
+
+test('create refuses names with / : # ^ [ ] |, hidden or empty names, and places outside the Notebook', async () => {
+  for (const name of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden']) {
+    await expect(createNote(notebook, '', name, 'x')).rejects.toThrow('Not a name');
+    await expect(createFolder(notebook, '', name)).rejects.toThrow('Not a name');
+  }
+  await expect(createNote(notebook, '..', 'Out', 'x')).rejects.toThrow('Not in this Notebook');
+  await expect(createFolder(notebook, '../..', 'Out')).rejects.toThrow('Not in this Notebook');
+  expect(await readdir(notebook)).toEqual([]);
 });
 
 test("the attachment folder is Obsidian's when .obsidian names one, else .attachment", async () => {
@@ -169,6 +169,14 @@ test("the attachment folder is Obsidian's when .obsidian names one, else .attach
   }
   await writeFile(join(notebook, '.obsidian/app.json'), '{ not json');
   expect(await attachmentFolder(notebook, 'Work/Plan.md')).toBe('.attachment');
+});
+
+test("the folder-name Setting wins over Obsidian's", async () => {
+  await put('.obsidian/app.json', JSON.stringify({ attachmentFolderPath: 'assets' }));
+  expect(await attachmentFolder(notebook, 'Plan.md', 'Files')).toBe('Files');
+  expect(await saveAttachment(notebook, 'Plan.md', 'a.png', new Uint8Array([1]), 'Files')).toBe(
+    'Files/a.png',
+  );
 });
 
 test('an Attachment is saved flat into the attachment folder, numbered on a clash, never overwriting', async () => {

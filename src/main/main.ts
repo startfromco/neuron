@@ -18,9 +18,9 @@ import type { Folder } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
+  createFolder,
   createNote,
   inNotebook,
-  openNotebook,
   readFiles,
   readNote,
   readTree,
@@ -28,6 +28,8 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
+import { notebookSettings } from './settings';
+import { DEFAULTS, type Settings } from '../shared/settings';
 import { searchIndex } from './search';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -39,6 +41,8 @@ const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith
 /** The Notebook each window shows; null while it shows the add-a-Notebook step. */
 const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
+/** Stops each window's watch on its Notebook's settings file. */
+const unwatch = new Map<BrowserWindow, () => void>();
 /** Each open Notebook's link index; rename (its own ticket) reads it. */
 const links = new Map<string, ReturnType<typeof linkIndex>>();
 const linksOf = (notebook: string) => {
@@ -97,12 +101,38 @@ const reindex = (notebook: string, path: string) =>
 
 ipcMain.handle('explorer:load', async (event) => {
   const notebook = notebookOf(event);
-  return notebook && { name: basename(notebook), ...(await stateOf(event)!.load()) };
+  if (!notebook) return null;
+  const window = BrowserWindow.fromWebContents(event.sender)!;
+  const settings = notebookSettings(notebook);
+  const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  unwatch.get(window)?.();
+  unwatch.set(
+    window,
+    settings.watch((loaded) => window.webContents.send('settings:changed', loaded)),
+  );
+  return {
+    name: basename(notebook),
+    settings: loaded,
+    ...(await stateOf(event)!.load()),
+  };
+});
+ipcMain.handle('settings:save', (event, changes: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof changes !== 'object' || changes === null)
+    throw new Error('No Notebook open');
+  // Only the keys v1 knows; the file's other keys are kept by the save itself.
+  const known = Object.entries(changes).filter(([key]) => key in DEFAULTS);
+  return notebookSettings(notebook).save(Object.fromEntries(known) as Partial<Settings>);
 });
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
-  const tree = await readTree(notebook);
+  const { settings } = await notebookSettings(notebook).load();
+  const tree = await readTree(notebook, [
+    settings.attachmentFolder,
+    settings.archiveFolder,
+    settings.trashFolder,
+  ]);
   // The window may have switched Notebook while it read.
   if (notebookOf(event) === notebook) {
     await explorerState(support, notebook).saveTree(tree);
@@ -126,14 +156,6 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
 });
-ipcMain.handle('note:create', async (event, title: unknown, folder: unknown = '') => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof title !== 'string' || typeof folder !== 'string')
-    throw new Error('No Notebook open');
-  const path = await createNote(notebook, title, folder);
-  void reindex(notebook, path);
-  return path;
-});
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string' || typeof text !== 'string')
@@ -144,9 +166,11 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
 });
 ipcMain.handle('notebook:files', async (event) => {
   const notebook = notebookOf(event);
-  return notebook && { root: notebook, files: await readFiles(notebook) };
+  if (!notebook) return null;
+  const { settings } = await notebookSettings(notebook).load();
+  return { root: notebook, files: await readFiles(notebook, settings.attachmentFolder) };
 });
-ipcMain.handle('attachment:save', (event, from: unknown, name: unknown, bytes: unknown) => {
+ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, bytes: unknown) => {
   const notebook = notebookOf(event);
   if (
     !notebook ||
@@ -155,7 +179,8 @@ ipcMain.handle('attachment:save', (event, from: unknown, name: unknown, bytes: u
     !(bytes instanceof Uint8Array)
   )
     throw new Error('No Notebook open');
-  return saveAttachment(notebook, from, name, bytes);
+  const { settings } = await notebookSettings(notebook).load();
+  return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
 });
 ipcMain.handle('attachment:open', (event, path: unknown) => {
   const notebook = notebookOf(event);
@@ -168,6 +193,26 @@ ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
   return notebook && typeof query === 'string' && Number.isInteger(offset)
     ? indexOf(notebook).search(query, offset as number)
     : { hits: [], indexing: null };
+});
+ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
+  const notebook = notebookOf(event);
+  if (
+    !notebook ||
+    typeof folder !== 'string' ||
+    typeof title !== 'string' ||
+    typeof text !== 'string'
+  )
+    throw new Error('No Notebook open');
+  const path = await createNote(notebook, folder, title, text);
+  linksOf(notebook).saved(path, text);
+  void reindex(notebook, path);
+  return path;
+});
+ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof parent !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  return createFolder(notebook, parent, name);
 });
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
@@ -189,7 +234,6 @@ async function saveBounds(window: BrowserWindow) {
 }
 
 async function createWindow(notebook: string | null) {
-  if (notebook) await openNotebook(notebook).catch(() => {}); // a read-only folder still opens
   const bounds = notebook && (await explorerState(support, notebook).loadBounds());
   const window = new BrowserWindow({
     width: 1100,
@@ -230,6 +274,8 @@ async function createWindow(notebook: string | null) {
   });
   window.on('closed', () => {
     shown.delete(window);
+    unwatch.get(window)?.();
+    unwatch.delete(window);
     // The last window to close stays open at quit, so launch brings it back.
     if (!quitting && shown.size > 0) void saveOpen();
   });
@@ -249,7 +295,6 @@ function flush(window: BrowserWindow) {
 async function show(window: BrowserWindow, notebook: string | null) {
   await flush(window); // shortcut: a failed save is dropped on switch, ask first like close does if it bites
   await saveBounds(window);
-  if (notebook) await openNotebook(notebook).catch(() => {});
   shown.set(window, notebook);
   const bounds = notebook && (await explorerState(support, notebook).loadBounds());
   if (bounds) window.setBounds(bounds);
@@ -343,7 +388,11 @@ async function popup(window: BrowserWindow, at?: { x: number; y: number }) {
     { label: 'Add Notebook…', click: () => void add(window) },
     { label: 'Remove Notebook…', enabled: !!shown.get(window), click: () => void remove(window) },
     { type: 'separator' },
-    { label: 'Settings', enabled: false }, // the Settings View is its own ticket
+    {
+      label: 'Settings',
+      enabled: !!shown.get(window),
+      click: () => window.webContents.send('settings:open'),
+    },
   ]);
   // shortcut: from the keyboard it opens near the top bar's right end, not under the Avatar.
   menu.popup({ window, ...(at ?? { x: window.getContentBounds().width - 240, y: 40 }) });

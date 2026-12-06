@@ -5,7 +5,12 @@
  * To add a Command, append one entry to `commands`. If it needs more than the navigation model,
  * add what it needs to `Context` and fill it in where App builds the context.
  */
-import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
+import {
+  hasNonModifierKey,
+  normalizeHotkey,
+  validateHotkey,
+  type RegisterableHotkeyChord,
+} from '@tanstack/react-hotkeys';
 import type { Action, Navigation } from './navigation';
 
 /** What a Command can read and do. */
@@ -15,6 +20,10 @@ export type Context = {
   togglePalette: () => void;
   /** Saves the Notes with changes now, without waiting for autosave's pause. */
   save: () => void;
+  /** A new Note where the user is working, its Title ready to type. */
+  newNote: () => void;
+  /** A new Folder row where the user is working, its name ready to type. */
+  newFolder: () => void;
 };
 
 export type Command = {
@@ -36,11 +45,12 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+E',
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
   },
+  { name: 'Settings', shortcut: 'Mod+,', run: (c) => c.dispatch({ type: 'settings' }) },
   {
     name: 'Put away Note',
     shortcut: 'Escape',
-    // Esc closes Search first, Note or not.
-    when: (nav) => showing(nav) || nav.search,
+    // Esc closes Settings, then Search, Note or not.
+    when: (nav) => showing(nav) || nav.search || nav.settings,
     run: (c) => c.dispatch({ type: 'esc' }),
   },
   {
@@ -55,6 +65,8 @@ export const commands: Command[] = [
     run: (c) => c.dispatch({ type: 'search' }),
   },
   { name: 'Save', shortcut: 'Mod+S', run: (c) => c.save() },
+  { name: 'New Note', shortcut: 'Mod+N', run: (c) => c.newNote() },
+  { name: 'New Folder', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
   {
     name: 'Close other Tabs',
     when: (nav) => showing(nav) && nav.tabs.length > 1,
@@ -83,3 +95,25 @@ export const commands: Command[] = [
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */
 export const isFixed = (hotkey: string) =>
   /^(Escape|Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(hotkey);
+
+/**
+ * The Commands with a Notebook's `shortcuts` overrides applied. An override onto a fixed key, an
+ * unknown Command or a malformed key is ignored. If two Commands land on one key, the override
+ * wins and the other loses its key.
+ */
+export function rebind(list: Command[], overrides: Record<string, string>): Command[] {
+  const names = new Set(list.map((c) => c.name));
+  const taken = new Map<string, string>(); // key → the Command whose override took it
+  for (const [name, key] of Object.entries(overrides)) {
+    if (!names.has(name) || isFixed(key) || !validateHotkey(key).valid) continue;
+    const hotkey = normalizeHotkey(key as RegisterableHotkeyChord, 'mac');
+    if (hasNonModifierKey(hotkey, 'mac')) taken.set(hotkey, name);
+  }
+  const owner = new Map([...taken].map(([key, name]) => [name, key]));
+  return list.map((c) => {
+    const key = owner.get(c.name) ?? (c.shortcut && normalizeHotkey(c.shortcut, 'mac'));
+    const shortcut =
+      key && taken.get(key) !== undefined && taken.get(key) !== c.name ? undefined : key;
+    return { ...c, shortcut: shortcut as RegisterableHotkeyChord | undefined };
+  });
+}
