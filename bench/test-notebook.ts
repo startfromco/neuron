@@ -57,9 +57,11 @@ export function* testNotebook(): Generator<{ path: string; content: string }> {
     if (!body.includes('[[')) body += `See [[${pick(titles)}]].\n`;
 
     const tags = random() < 0.4 ? Array.from({ length: 1 + int(3) }, () => pick(TAGS)) : [];
+    // Every 50th Note is a Favourite; decided without the PRNG, so every other byte stays as it was.
+    const favourite = i % 50 === 0 ? 'favourite: true\n' : '';
     const frontmatter = tags.length
-      ? `---\ncreated: 2026-0${1 + int(9)}-1${int(10)}\ntags:\n${tags.map((t) => `  - ${t}\n`).join('')}---\n\n`
-      : '';
+      ? `---\ncreated: 2026-0${1 + int(9)}-1${int(10)}\ntags:\n${tags.map((t) => `  - ${t}\n`).join('')}${favourite}---\n\n`
+      : favourite && `---\n${favourite}---\n\n`;
     const folder = random() < 0.05 ? '' : pick(folders);
     yield { path: `${folder}${titles[i]}.md`, content: frontmatter + body };
   }
