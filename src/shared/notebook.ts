@@ -1,5 +1,15 @@
 import type { Loaded, Settings } from './settings';
 
+/** A Note's Title: its file name without `.md`. */
+export const titleOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+/** A Note's Title or a Folder's name. */
+export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
+/** The Folder holding `path`; '' at the Notebook root. */
+export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+/** Whether `path` is inside the Folder `folder`, as a Note in the Archive or the Trash. */
+export const isIn = (folder: string, path: string | null | undefined) =>
+  !!path?.startsWith(`${folder}/`);
+
 export type Note = {
   kind: 'note';
   /** The Note's Title. */

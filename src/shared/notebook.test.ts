@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byName, conflicted, type Note } from './notebook';
+import { byName, conflicted, isIn, nameOf, parentOf, titleOf, type Note } from './notebook';
 
 describe('conflicted', () => {
   it("recognises Dropbox's form and Neuron's own", () => {
@@ -27,5 +27,23 @@ describe('byName', () => {
         .sort(byName)
         .map((n) => n.name),
     ).toEqual(['Plan', "Plan (Dev's conflicted copy 2026-12-06)", 'Plan 2', 'Plan B']);
+  });
+});
+
+describe('paths', () => {
+  it('names a Note by its Title, its filename without the extension, and a Folder by its name', () => {
+    expect(titleOf('Projects/Neuron/Walking skeleton.md')).toBe('Walking skeleton');
+    expect(titleOf('Inbox.md')).toBe('Inbox');
+    expect(nameOf('Projects/Neuron')).toBe('Neuron');
+    expect(nameOf('Projects/Plan.md')).toBe('Plan');
+  });
+
+  it('gives the Folder holding a path, and whether a path is inside a Folder', () => {
+    expect(parentOf('Projects/Neuron/Plan.md')).toBe('Projects/Neuron');
+    expect(parentOf('Inbox.md')).toBe('');
+    expect(isIn('.trash', '.trash/Plan.md')).toBe(true);
+    expect(isIn('.trash', '.trashed/Plan.md')).toBe(false);
+    expect(isIn('.trash', '.trash')).toBe(false);
+    expect(isIn('.trash', null)).toBe(false);
   });
 });

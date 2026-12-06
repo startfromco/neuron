@@ -1,15 +1,13 @@
 import { mkdir, readdir, rmdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { movedPath, notesIn, rewriteLinks, undoRewrites, type Edit } from '../shared/links';
-import type { Moved } from '../shared/notebook';
+import { isIn, nameOf, parentOf, type Moved } from '../shared/notebook';
 import type { linkIndex } from './links';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
 
 type Links = ReturnType<typeof linkIndex>;
 
 /** A Note's Title or a Folder's name: the last part of its path. */
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
-const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
 /**
  * Moves the Note or Folder at `path` to `name` in `folder`, then rewrites the Notes `sources` names
@@ -196,7 +194,7 @@ export async function mirror(
       // The mirror's Folders made for it, now empty, go too; a Folder that still holds anything stays.
       if (to)
         for (const [, was] of there.done)
-          for (let p = parentOf(was); p.startsWith(`${to}/`); p = parentOf(p))
+          for (let p = parentOf(was); isIn(to, p); p = parentOf(p))
             if (
               !(await rmdir(join(notebook, p)).then(
                 () => true,

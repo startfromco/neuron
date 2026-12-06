@@ -17,7 +17,11 @@ import {
 import { brokenPath, movedPath, notesIn, resolve } from '../shared/links';
 import {
   conflicted as isConflicted,
+  isIn,
+  nameOf,
   onlineIn,
+  parentOf,
+  titleOf,
   type Files,
   type Folder,
   type Moved,
@@ -43,7 +47,7 @@ import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
-import { panesOf, reducePanes, restore, titleOf, type Action } from './navigation';
+import { panesOf, reducePanes, restore, type Action } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged } from './outside';
@@ -76,7 +80,6 @@ const quietly = { annotations: Transaction.addToHistory.of(false), filter: false
 const NOTHING_UNFOLDED = { unfolded: [] };
 const ignore = () => {};
 /** A Note's Title or a Folder's name. */
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 /** The Settings "Switch appearance" and "Switch theme" choose in the palette. */
 type Look = 'appearance' | 'theme';
 
@@ -275,11 +278,7 @@ export function App({ saved }: { saved: Opened }) {
         const text = head + states.get(from)!.doc.toString();
         let to: string;
         try {
-          to = await window.neuron.createNote(
-            from.slice(0, Math.max(0, from.lastIndexOf('/'))),
-            title,
-            text,
-          );
+          to = await window.neuron.createNote(parentOf(from), title, text);
         } catch {
           setFailed(true); // the text stays in the Tab; the next edit tries again
           return;
@@ -430,7 +429,7 @@ export function App({ saved }: { saved: Opened }) {
         });
         if ('error' in done)
           return setQuiet({ text: `Couldn’t ${op} ${nameOf(path)}: ${done.error}` });
-        const folder = done.to.slice(0, Math.max(0, done.to.lastIndexOf('/'))) || 'Notebook root';
+        const folder = parentOf(done.to) || 'Notebook root';
         const said = {
           archive: `Archived ${nameOf(path)}`,
           unarchive: `Unarchived ${nameOf(done.to)} to ${folder}`,
@@ -643,7 +642,7 @@ export function App({ saved }: { saved: Opened }) {
     },
     undo: () => void undo(),
     archive: () => {
-      const archived = (path: string | null) => !!path?.startsWith(`${settings.archiveFolder}/`);
+      const archived = (path: string | null) => isIn(settings.archiveFolder, path);
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
       if (showing !== null) return void (archived(showing) || mirror(showing, 'archive'));
       // The two lists share the selection: one from the other list stands for the first row, as it shows.
@@ -654,12 +653,12 @@ export function App({ saved }: { saved: Opened }) {
     },
     trash: () => {
       const special = (path: string) =>
-        [settings.archiveFolder, settings.trashFolder].some((f) => path.startsWith(`${f}/`));
+        [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
       const path = showing ?? picked;
       if (path && !special(path)) void mirror(path, 'trash');
     },
     restore: () => {
-      const inTrash = (path: string | null) => !!path?.startsWith(`${settings.trashFolder}/`);
+      const inTrash = (path: string | null) => isIn(settings.trashFolder, path);
       const path = [showing, picked].find(inTrash) ?? trashed?.children[0]?.path;
       if (path) void mirror(path, 'restore');
     },
@@ -746,10 +745,9 @@ export function App({ saved }: { saved: Opened }) {
         resolve(link.target, from, linkable.archived);
       if (!path) {
         const broken = brokenPath(link.target, from);
-        const slash = broken.lastIndexOf('/');
         path = await window.neuron.createNote(
-          broken.slice(0, Math.max(slash, 0)),
-          broken.slice(slash + 1, -'.md'.length),
+          parentOf(broken),
+          titleOf(broken),
           created(new Date()),
         );
         await refresh();
@@ -935,7 +933,7 @@ export function App({ saved }: { saved: Opened }) {
                       onFollow={(link, from) => void onFollow(i, link, from)}
                       online={online.has(shows)}
                       readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
-                        shows.startsWith(`${f}/`),
+                        isIn(f, shows),
                       )}
                     />
                   )}

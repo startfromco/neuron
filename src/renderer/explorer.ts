@@ -1,6 +1,5 @@
 import { movedPath } from '../shared/links';
-import { byName, type Folder, type Item } from '../shared/notebook';
-import { titleOf } from './navigation';
+import { byName, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
@@ -31,7 +30,6 @@ export function neighbour(before: Row[], after: Row[], path: string): string | n
 }
 
 /** The Folder an item sits in, by path; `''` for the Notebook root. */
-export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
 /** Favourites (spec section 8): the Favourite Notes in `tree`, flat and A to Z. */
 export function favouriteRows(tree: Folder, favourites: ReadonlySet<string>): Row[] {

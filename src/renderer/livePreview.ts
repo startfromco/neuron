@@ -19,6 +19,7 @@ import {
 import type { SyntaxNodeRef } from '@lezer/common';
 import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
+import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
 import { follow, followLink, linkContext, type Context } from './links';
@@ -314,7 +315,7 @@ function noteEmbedOf(state: EditorState, text: string): NoteEmbed | null {
   const note = resolve(target, path, notes);
   if (!note && (resolveFile(target, path, files) || /\.pdf$/i.test(target) || IMAGE.test(target)))
     return null;
-  const title = note ? note.slice(note.lastIndexOf('/') + 1, -3) : target;
+  const title = note ? titleOf(note) : target;
   return new NoteEmbed(title, note, heading, note ? texts.get(note) : undefined);
 }
 

@@ -11,7 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { byName, type Folder, type Item } from '../shared/notebook';
+import { byName, parentOf, type Folder, type Item } from '../shared/notebook';
 import { DEFAULTS } from '../shared/settings';
 
 /**
@@ -196,7 +196,7 @@ export async function renameItem(
   notebook: string,
   path: string,
   name: string,
-  parent = path.slice(0, Math.max(0, path.lastIndexOf('/'))),
+  parent = parentOf(path),
 ) {
   name = name.trim();
   const note = path.endsWith('.md');

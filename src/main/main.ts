@@ -17,6 +17,7 @@ import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedPath, notesIn } from '../shared/links';
 import {
+  isIn,
   onlineIn,
   type Choice,
   type Folder,
@@ -116,9 +117,7 @@ const reindex = async (notebook: string, path: string) => {
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   const index = indexOf(notebook);
   // Trashed Notes are never indexed.
-  return (
-    path.startsWith(`${trashFolder}/`) ? Promise.resolve(index.drop(path)) : index.update(path)
-  )
+  return (isIn(trashFolder, path) ? Promise.resolve(index.drop(path)) : index.update(path))
     .then(() => searchChanged(notebook))
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
 };
@@ -445,21 +444,21 @@ for (const [channel, archiving] of [
     if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
     const { archiveFolder } = (await notebookSettings(notebook).load()).settings;
     const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
-    if (!archiving && !path.startsWith(`${archiveFolder}/`)) throw new Error('Not in the Archive');
+    if (!archiving && !isIn(archiveFolder, path)) throw new Error('Not in the Archive');
     return moving(notebook, mirror(notebook, path, from, to, linksOf(notebook)));
   });
 ipcMain.handle('item:trash', async (event, path: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  if (path.startsWith(`${trashFolder}/`)) throw new Error('Already in the Trash');
+  if (isIn(trashFolder, path)) throw new Error('Already in the Trash');
   return moving(notebook, trash(notebook, path, trashFolder, linksOf(notebook), new Date()));
 });
 ipcMain.handle('item:restore', async (event, path: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  if (!path.startsWith(`${trashFolder}/`)) throw new Error('Not in the Trash');
+  if (!isIn(trashFolder, path)) throw new Error('Not in the Trash');
   return moving(notebook, restore(notebook, path, trashFolder, linksOf(notebook)));
 });
 ipcMain.handle('explorer:undo', async (event) => {

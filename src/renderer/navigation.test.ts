@@ -3,7 +3,6 @@ import {
   reduce,
   reducePanes,
   restore,
-  titleOf,
   panesOf,
   type Action,
   type Navigation,
@@ -109,11 +108,6 @@ test('the Explorer icon puts the Note away, or on the Explorer goes back to the 
   expect(showing(s)).toBe(null);
   expect(s.selected).toBe('Projects/B.md');
   expect(reduce(s, { type: 'icon', view: 'explorer' }).selected).toBe(null);
-});
-
-test("a Tab shows the Note's Title, its filename without the extension", () => {
-  expect(titleOf('Projects/Neuron/Walking skeleton.md')).toBe('Walking skeleton');
-  expect(titleOf('Inbox.md')).toBe('Inbox');
 });
 
 test('Settings opens over whatever shows; Esc returns to exactly where you were', () => {

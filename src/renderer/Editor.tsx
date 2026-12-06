@@ -26,7 +26,7 @@ import {
   setEmbeds,
   toggleReadMode,
 } from './livePreview';
-import { titleOf } from './navigation';
+import { titleOf } from '../shared/notebook';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
 const extensions = [

@@ -16,6 +16,7 @@ import {
 import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { linkText, markdownTarget, parseLink, resolveFile } from '../shared/links';
+import { parentOf, titleOf } from '../shared/notebook';
 
 export type Context = {
   /** The Note this state edits. */
@@ -120,8 +121,8 @@ export function suggestTitles(context: CompletionContext): CompletionResult | nu
     from: typed.from + 2,
     validFor: /^[^[\]|#\n]*$/,
     options: notes.map((path) => ({
-      label: path.slice(path.lastIndexOf('/') + 1, -'.md'.length),
-      detail: path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
+      label: titleOf(path),
+      detail: parentOf(path),
       apply: (
         view: { state: EditorState; dispatch: (tr: TransactionSpec) => void },
         _: unknown,

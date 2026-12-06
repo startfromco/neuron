@@ -198,7 +198,6 @@ function step(s: Navigation, a: Action): Navigation {
 }
 
 /** A Note's Title: its filename without the extension. */
-export const titleOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
 
 /**
  * Split view (spec section 15): one or two Panes, each running the navigation model by itself.

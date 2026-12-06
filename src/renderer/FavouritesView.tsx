@@ -1,6 +1,7 @@
 // oxlint-disable jsx-a11y/prefer-tag-over-role -- a styled listbox, as in Search
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import { jump, parentOf, press, type Row } from './explorer';
+import { parentOf } from '../shared/notebook';
+import { jump, press, type Row } from './explorer';
 
 const TYPING_PAUSE = 1000;
 const NONE: ReadonlySet<string> = new Set();

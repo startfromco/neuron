@@ -1,7 +1,13 @@
 // The results are a two-line list that loads more on scroll, which a native select cannot draw.
 /* oxlint-disable jsx-a11y/prefer-tag-over-role */
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { MATCH_END, MATCH_START, type SearchHit, type SearchResults } from '../shared/notebook';
+import {
+  MATCH_END,
+  MATCH_START,
+  parentOf,
+  type SearchHit,
+  type SearchResults,
+} from '../shared/notebook';
 
 const PAGE = 50;
 
@@ -18,8 +24,6 @@ function marked(text: string) {
     );
   });
 }
-
-const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
 // Clicking a row leaves the cursor in the field.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -183,8 +187,8 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
                 <span className="hit-title">{marked(hit.title)}</span>
                 <span className="hit-folder">
                   {i < results.hits.length
-                    ? folderOf(hit.path)
-                    : ['Archive', folderOf(hit.path.slice(hit.path.indexOf('/') + 1))]
+                    ? parentOf(hit.path)
+                    : ['Archive', parentOf(hit.path.slice(hit.path.indexOf('/') + 1))]
                         .filter(Boolean)
                         .join(' · ')}
                 </span>

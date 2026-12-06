@@ -1,5 +1,5 @@
 /** Links (spec section 6): reading, resolving and writing them. Pure; Notes are paths inside the Notebook. */
-import { conflicted, type Folder } from './notebook';
+import { conflicted, titleOf, type Folder } from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -81,8 +81,6 @@ export function targetsIn(text: string, from: string): string[] {
   }
   return out;
 }
-
-const titleOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
 
 /** How Neuron writes a Link to `path`: `[[Title]]`, or `[[Folder/Title|Title]]` when the Title is shared. */
 export function linkText(path: string, notes: readonly string[]) {
