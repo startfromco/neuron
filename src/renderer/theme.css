@@ -1,0 +1,30 @@
+/* Stock Theme, spec section 18. Only the roles in use so far. */
+:root {
+  color-scheme: light dark;
+  --canvas: #fafaf8;
+  --text: #1c1c1a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #1b1b1a;
+    --text: #e4e4df;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--text);
+  font:
+    14px system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+ul {
+  max-width: 640px;
+  margin: 48px auto;
+  padding: 0 24px;
+  list-style: none;
+}
