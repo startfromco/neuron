@@ -8,33 +8,34 @@ Where each check of `docs/spec.md` section 24 stands for v1, and the budget run 
 
 | Check | Measured | Budget |
 |---|---|---|
-| Launch, warm start | 479 ms | 800 ms |
+| Launch, warm start | 480 ms | 800 ms |
 | Unfold a Folder (133 items) | 1.3 ms | 16 ms |
-| Open a Note up to 100 KB | 8.8 ms | 50 ms |
-| Open a 1 MB Note | 11.6 ms | 200 ms |
-| Switch Tab | 6 ms | 50 ms |
-| Command palette per keystroke | 1.2 ms | 50 ms |
+| Open a Note up to 100 KB | 8.6 ms | 50 ms |
+| Open a 1 MB Note | 10.9 ms | 200 ms |
+| Switch Tab | 5.9 ms | 50 ms |
+| Command palette per keystroke | 1.4 ms | 50 ms |
 | Put away with Esc | 1.4 ms | 50 ms |
-| Switch between Explorer, Favourites and Search | 2.3 ms | 50 ms |
-| Search per keystroke | 13.5 ms | 50 ms |
-| Filtered Search per keystroke | 11.4 ms | 50 ms |
-| First open: Explorer usable | 591 ms | 2 s |
-| First open: Search complete | 3,145 ms | 10 s |
-| Keystroke to screen in a 100 KB Note | 3.9 ms | 16 ms |
+| Switch between Explorer, Favourites and Search | 2.1 ms | 50 ms |
+| Search per keystroke | 14.8 ms | 50 ms |
+| Filtered Search per keystroke | 11.8 ms | 50 ms |
+| First open: Explorer usable | 602 ms | 2 s |
+| First open: Search complete | 3,164 ms | 10 s |
+| Keystroke to screen in a 100 KB Note | 4.2 ms | 16 ms |
 | No dropped frames typing or scrolling (120 Hz) | 0 frames | 0 |
-| Type in a 100 KB Note | 13.8 ms | 16 ms |
-| Rename a Note 100 others link to | 2.7 ms | 200 ms |
+| Type in a 100 KB Note | 13.9 ms | 16 ms |
+| Rename a Note 100 others link to | 45 ms | 200 ms |
 | Memory, 10 Open notes, every app process | 355 MB | 400 MB |
 
-See the final bench run on #64 for the numbers after the last change. Found and fixed in this run:
+These are the numbers from the final run, after the last change. Found and fixed during the run:
 
 - **Rename was dropped about two runs in three.** A tree read started after one rename could land after the next and put the old name back, so the selection moved to another row and the open rename field was lost. Now only the latest read applies.
+- **A rename sometimes rewrote no Links.** The Explorer rescans after each rename and rebuilds the link index from the tree it read. A rename that landed during the tree read made that tree stale: the renamed Note dropped out of the index, and later renames found nothing to rewrite (an earlier run's 2.7 ms was this case). A build from a tree read before a move is now dropped. Rename takes 45 ms with all 100 Links rewritten.
 - **One Search keystroke took 1.6 s.** Typing `s` with a 1 MB Note on the results page: FTS5's `snippet()` scores every match against every other. `#work g` took 60 ms for the same reason. Long Notes now get their excerpt without it: `s` takes 14 ms, `#work g` 7 ms. The median hid this, so read the raw runs as well as the verdict.
 
 Still needs the user:
 
 1. **Launch on battery.** Unplug the Mac, check `pmset -g batt` says `Battery Power` (the bench prints it first), then `npm run bench`.
-2. **True cold start.** Either reboot and run `npm run bench` first thing, or run `sudo -v && npm run bench`: the launch check tries `sudo -n purge` and records a true cold start when it works. The run here could not purge: first launch 475 ms, not a true cold start.
+2. **True cold start.** Either reboot and run `npm run bench` first thing, or run `sudo -v && npm run bench`: the launch check tries `sudo -n purge` and records a true cold start when it works. The run here could not purge: first launch 460 ms, not a true cold start.
 
 ## Section 24
 
