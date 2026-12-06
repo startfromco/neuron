@@ -75,10 +75,11 @@ test('[text](note.md) is read as a Link, relative to the linking Note', () => {
   expect(resolve('Work/Plan', 'Work/Inbox.md', notes)).toBe('Work/Plan.md');
 });
 
-test('targetsIn lists every Link target in a Note, without heading or shown text', () => {
+test('targetsIn lists every Link and Embed target in a Note, without heading or shown text', () => {
   expect(targetsIn('[[Roadmap|r]] then [[Plan#Top]] and ![[img.png]]', 'Inbox.md')).toEqual([
     'Roadmap',
     'Plan',
+    'img.png',
   ]);
 });
 
@@ -135,9 +136,20 @@ test('a rename rewrites each Link to the Note, keeping its #Heading and |shown t
   );
 });
 
-test('a rename leaves Embeds, Broken links and Links to other Notes alone', () => {
-  const text = '![[Inbox]] [[Nowhere]] [[Roadmap]]';
+test('a rename leaves images, Broken links and Links to other Notes alone', () => {
+  const text = '![[img.png]] [[Nowhere]] [[Roadmap]]';
   expect(renamed(text, 'Inbox.md', 'Inbox.md', 'Triage.md')).toEqual({ text, edits: [] });
+});
+
+test('a rename rewrites each Embed of the Note, keeping it an Embed', () => {
+  expect(renamed('![[Inbox]]\n![[Inbox#Today]]', 'Plan.md', 'Inbox.md', 'Triage.md').text).toBe(
+    '![[Triage]]\n![[Triage#Today]]',
+  );
+  // A shared Title is written as a path, with no shown text: an Embed shows its Title anyway.
+  const before = ['Notes/Old.md', 'Work/Inbox.md', 'Work/Plan.md'];
+  expect(renamed('![[Old]]', 'Work/Plan.md', 'Notes/Old.md', 'Notes/Inbox.md', before).text).toBe(
+    '![[Notes/Inbox]]',
+  );
 });
 
 test('a new Title that is shared is written as a path with the Title shown', () => {

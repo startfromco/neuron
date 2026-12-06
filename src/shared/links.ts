@@ -68,12 +68,12 @@ export function markdownTarget(url: string, from: string): string | null {
 
 const LINKS = /(!?)\[\[([^\]\n]+)\]\]|(!?)\[[^\]\n]*\]\(([^)\s]+\.md)\)/g;
 
-/** Every Link target in a Note's text, in order. Embeds and images are not Links. */
+/** Every Link and Note Embed target in a Note's text, in order, for rename. Images are not Links. */
 export function targetsIn(text: string, from: string): string[] {
   const out: string[] = [];
   // shortcut: Links inside code are counted too; parse with the markdown tree if that misleads rename.
   for (const m of text.matchAll(LINKS)) {
-    if (m[2] !== undefined && !m[1]) out.push(parseLink(m[2]).target);
+    if (m[2] !== undefined) out.push(parseLink(m[2]).target);
     if (m[4] !== undefined && !m[3]) {
       const target = markdownTarget(m[4], from);
       if (target) out.push(target);
@@ -186,23 +186,23 @@ export function rewriteLinks(
   after: readonly string[],
 ) {
   const edits: Edit[] = [];
-  // shortcut: Embeds of a moved Note are left as they are; rewrite them too if users embed Notes they rename.
   const out = text.replace(
     LINKS,
     (whole, bang: string, inner?: string, mdBang?: string, url?: string) => {
       let next = whole;
-      if (inner !== undefined && !bang) {
+      if (inner !== undefined) {
         const { target, shown } = parseLink(inner);
         const was = resolve(target, at, before);
         const to = was && move(was);
         if (to && resolve(target, now, after) !== to) {
           const written = targetFor(target, to, now, after);
           const i = inner.indexOf(target);
+          // An Embed shows its Title anyway, and its `|` part is not shown text.
           const title =
-            shown === null && written.includes('/') && !target.includes('/')
+            !bang && shown === null && written.includes('/') && !target.includes('/')
               ? `|${titleOf(to)}`
               : '';
-          next = `[[${inner.slice(0, i)}${written}${inner.slice(i + target.length)}${title}]]`;
+          next = `${bang}[[${inner.slice(0, i)}${written}${inner.slice(i + target.length)}${title}]]`;
         }
       }
       if (url !== undefined && !mdBang) {
