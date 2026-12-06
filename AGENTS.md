@@ -17,3 +17,16 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 ## Git workflow
 
 Until v1 ships, commit straight to `main`. Every commit lands on `main`: no feature branches, no PRs.
+
+## Commands
+
+npm, Node 22.12 or later. Run `npm install` first.
+
+- Dev: `npm run dev -- <notebook folder>` (Electron Forge with Vite; the folder is the app's first argument)
+- Test: `npm test` (Vitest; tests sit beside the code as `*.test.ts`)
+- Lint: `npm run lint` (Oxlint)
+- Typecheck: `npm run typecheck` (TypeScript 7, `tsc --noEmit`)
+- Format: `npm run format` to write, `npm run format:check` to check (Oxfmt)
+- Package: `npm run package` (Electron Forge, Apple silicon) → `out/Neuron-darwin-arm64/Neuron.app`
+
+Code layout: `src/main` (main process; the only place that touches files), `src/preload` (exposes `window.neuron`), `src/renderer` (React), `src/shared` (types used by more than one).
