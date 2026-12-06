@@ -14,6 +14,8 @@ export type Navigation = {
   active: number | null;
   /** The row selected in the Explorer, by path; null is the Notebook root. */
   selected: string | null;
+  /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
+  fresh: string | null;
 };
 
 export type Action =
@@ -28,7 +30,13 @@ export type Action =
   | { type: 'close' }
   /** The control on a Tab, or a Note that can no longer be read. */
   | { type: 'closeTab'; path: string }
-  | { type: 'icon'; view: View };
+  | { type: 'icon'; view: View }
+  /** New Note: a Tab for `path`, not yet on disk. */
+  | { type: 'new'; path: string }
+  /** The new Note was typed into, so it is being written and stays. */
+  | { type: 'keep' }
+  /** The new Note was written at `to`. */
+  | { type: 'created'; from: string; to: string };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
 export const restore = (tabs: string[], selected: string | null): Navigation => ({
@@ -36,6 +44,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   tabs,
   active: null,
   selected,
+  fresh: null,
 });
 
 // Leave the Editor for the View the Note was opened from, with its row selected. Only the Explorer exists so far.
@@ -47,7 +56,32 @@ const putAway = (s: Navigation, path: string): Navigation => ({
 });
 
 export function reduce(s: Navigation, a: Action): Navigation {
+  const next = step(s, a);
+  const { fresh, active, tabs } = next;
+  if (fresh === null || (active !== null && tabs[active] === fresh)) return next;
+  // The new Note stopped showing untyped: it vanishes, and the selection stays where it was.
+  const i = tabs.indexOf(fresh);
+  return {
+    ...next,
+    tabs: tabs.filter((t) => t !== fresh),
+    active: active !== null && active > i ? active - 1 : active,
+    selected: next.selected === fresh ? s.selected : next.selected,
+    fresh: null,
+  };
+}
+
+function step(s: Navigation, a: Action): Navigation {
   switch (a.type) {
+    case 'new': {
+      const tabs = [...s.tabs.filter((t) => t !== s.fresh), a.path];
+      return { ...s, tabs, active: tabs.length - 1, fresh: a.path };
+    }
+    case 'keep':
+      return { ...s, fresh: null };
+    case 'created': {
+      const to = (path: string | null) => (path === a.from ? a.to : path);
+      return { ...s, tabs: s.tabs.map((t) => to(t)!), selected: to(s.selected) };
+    }
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
       return { ...s, tabs, active: tabs.indexOf(a.path) };
@@ -72,7 +106,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
     case 'closeTab': {
       const i = s.tabs.indexOf(a.path);
       if (i === -1) return s;
-      if (i === s.active) return reduce(s, { type: 'close' });
+      if (i === s.active) return step(s, { type: 'close' });
       const tabs = s.tabs.filter((t) => t !== a.path);
       const active = s.active !== null && i < s.active ? s.active - 1 : s.active;
       return { ...s, tabs, active };
