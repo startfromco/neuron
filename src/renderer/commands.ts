@@ -11,7 +11,20 @@ import {
   validateHotkey,
   type RegisterableHotkeyChord,
 } from '@tanstack/react-hotkeys';
+import { redo, selectAll, undo } from '@codemirror/commands';
+import type { EditorState, TransactionSpec } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
+import * as format from './formatting';
+import { insertLink } from './links';
+import { readMode, toggleReadMode } from './livePreview';
 import type { Action, Navigation } from './navigation';
+
+/** The Note showing in the Editor. */
+export type OpenNote = {
+  view: EditorView;
+  /** Opens Search in Note and focuses its field. */
+  find: () => void;
+};
 
 /** What a Command can read and do. */
 export type Context = {
@@ -32,12 +45,18 @@ export type Context = {
   undo: () => void;
   /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
   choose: (what: 'appearance' | 'theme') => void;
+  /** Starts Onboarding: choose a folder, see what it holds, pick an Avatar and Theme. */
+  addNotebook: () => void;
+  /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
+  note: OpenNote | null;
 };
 
 /** What a Command's `when` can read of the Notebook besides the navigation model. */
 export type Notebook = {
   /** The Notebook's Theme files by name, the stock Theme left out. */
   themes: string[];
+  /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
+  note: OpenNote | null;
 };
 
 export type Command = {
@@ -53,6 +72,32 @@ export type Command = {
 };
 
 const showing = (nav: Navigation) => nav.active !== null;
+const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
+const inEditMode = (_: Navigation, { note }: Notebook) =>
+  note !== null && !note.view.state.field(readMode);
+
+/** A Command that changes the open Note in Edit mode, as one undoable transaction. */
+const edit = (
+  name: string,
+  transform: (s: EditorState) => TransactionSpec,
+  shortcut?: RegisterableHotkeyChord,
+): Command => ({
+  name,
+  shortcut,
+  when: inEditMode,
+  run: (c) => c.note!.view.dispatch(transform(c.note!.view.state)),
+});
+
+/** Copy, Cut and Paste as the Edit menu does them, on the open Note. */
+const native = (name: string, action: 'copy' | 'cut' | 'paste'): Command => ({
+  name,
+  when: inEditMode,
+  run: (c) => {
+    c.note!.view.focus(); // from the palette, the Note's selection is what the action takes
+    if (action === 'paste') window.neuron.paste(); // the page may not read the clipboard itself
+    else document.execCommand(action);
+  },
+});
 
 export const commands: Command[] = [
   { name: 'Command palette', shortcut: 'Mod+P', run: (c) => c.togglePalette() },
@@ -124,12 +169,66 @@ export const commands: Command[] = [
     when: (nav) => nav.tabs.length > 0,
     run: (c) => c.dispatch({ type: 'step', by: -1 }),
   },
+  {
+    name: 'Switch Read mode and Edit mode',
+    shortcut: 'Mod+E',
+    when: inEditor,
+    run: ({ note }) => {
+      note!.view.dispatch({ effects: toggleReadMode.of(null) });
+      if (!note!.view.state.readOnly) note!.view.focus();
+    },
+  },
+  { name: 'Search in Note', shortcut: 'Mod+F', when: inEditor, run: (c) => c.note!.find() },
+  edit('Format: Bold', format.bold, 'Mod+B'),
+  edit('Format: Italic', format.italic, 'Mod+I'),
+  edit('Format: Strikethrough', format.strikethrough, 'Mod+Shift+X'),
+  edit('Format: Highlight', format.highlight, 'Mod+Shift+H'),
+  edit('Format: Code', format.code, 'Mod+Shift+C'),
+  edit('Format: Clear formatting', format.clearFormatting),
+  edit('Paragraph: Bullet list', format.paragraph('bullet'), 'Mod+Shift+8'),
+  edit('Paragraph: Numbered list', format.paragraph('numbered'), 'Mod+Shift+7'),
+  edit('Paragraph: Task list', format.paragraph('task'), 'Mod+Shift+9'),
+  ...[1, 2, 3, 4, 5, 6].map((n) =>
+    edit(`Paragraph: Heading ${n}`, format.heading(n), `Mod+Alt+${n}` as RegisterableHotkeyChord),
+  ),
+  edit('Paragraph: Body', format.paragraph('body'), 'Mod+Alt+0'),
+  edit('Paragraph: Quote', format.paragraph('quote')),
+  edit('Insert: Table', format.table),
+  edit('Insert: Horizontal rule', format.horizontalRule),
+  edit('Insert: Code block', format.codeBlock),
+  {
+    name: 'Insert: Link',
+    shortcut: 'Mod+K',
+    when: inEditMode,
+    run: (c) => insertLink(c.note!.view),
+  },
+  edit('Insert: External link', format.externalLink),
+  // The standard Mac keys for these stay with the Edit menu and the Editor; the rows serve the palette.
+  { name: 'Editing: Select all', when: inEditMode, run: (c) => selectAll(c.note!.view) },
+  native('Editing: Copy', 'copy'),
+  native('Editing: Cut', 'cut'),
+  native('Editing: Paste', 'paste'),
+  {
+    name: 'Editing: Paste as plain text',
+    shortcut: 'Mod+Shift+V',
+    when: inEditMode,
+    run: ({ note }) =>
+      void navigator.clipboard.readText().then((text) =>
+        note!.view.dispatch(note!.view.state.replaceSelection(text), {
+          userEvent: 'input.paste',
+          scrollIntoView: true,
+        }),
+      ),
+  },
+  { name: 'Editing: Undo', when: inEditMode, run: (c) => undo(c.note!.view) },
+  { name: 'Editing: Redo', when: inEditMode, run: (c) => redo(c.note!.view) },
   { name: 'Switch appearance', run: (c) => c.choose('appearance') },
   {
     name: 'Switch theme',
     when: (_nav, notebook) => notebook.themes.length > 0,
     run: (c) => c.choose('theme'),
   },
+  { name: 'Add Notebook', run: (c) => c.addNotebook() },
 ];
 
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */

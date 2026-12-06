@@ -34,12 +34,19 @@ const api: NeuronApi = {
     save = next;
     return () => void (save = async () => true);
   },
-  addNotebook: () => ipcRenderer.invoke('notebook:add'),
+  chooseFolder: () => ipcRenderer.invoke('notebook:choose'),
+  addNotebook: (choice) => ipcRenderer.invoke('notebook:add', choice),
+  onOnboard: (start) => {
+    const listener = () => start();
+    ipcRenderer.on('notebook:onboard', listener);
+    return () => void ipcRenderer.off('notebook:onboard', listener);
+  },
   notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
   files: () => ipcRenderer.invoke('notebook:files'),
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
   openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
   usable: () => ipcRenderer.send('app:usable'),
+  paste: () => ipcRenderer.send('edit:paste'),
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   onSettings: (changed) => {
     const listener = (_event: unknown, loaded: Loaded) => changed(loaded);
