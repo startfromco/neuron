@@ -3,12 +3,15 @@ import { Compartment, EditorState, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
+import type { Files } from '../shared/notebook';
+import { attachments } from './attachments';
 import type { autosave } from './autosave';
 import { TAG } from '../shared/search-query';
 import { typeName } from './explorer';
 import {
   followLink,
   headingLine,
+  openAttachment,
   linkContext,
   links,
   setLinkContext,
@@ -62,9 +65,24 @@ type Props = {
   find?: { path: string; query: string };
   /** Every Note in the Notebook, by path, which Links resolve against. */
   notes: readonly string[];
+  /** The Notebook's other files, which Embeds resolve against; null until read. */
+  files: Files | null;
+  /** Reads the Notebook's files again, after a paste or drop saved one. */
+  onAttached: () => Promise<unknown>;
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
+};
+
+const contextOf = (path: string, notes: readonly string[], files: Files | null) => ({
+  path,
+  notes,
+  files: files?.files,
+  root: files?.root,
+});
+const stale = (state: EditorState, path: string, notes: readonly string[], files: Files | null) => {
+  const c = state.field(linkContext, false);
+  return c?.notes !== notes || c.files !== files?.files || c.path !== path;
 };
 
 /** A followed Link's Note, opened at its heading, or at the top. */
@@ -112,16 +130,18 @@ export function Editor({
   onTitle,
   find,
   notes,
+  files,
+  onAttached,
   jump,
   onFollow,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const title = useRef<HTMLInputElement>(null);
-  const latest = useRef({ notes, jump, onFollow });
+  const latest = useRef({ notes, files, onAttached, jump, onFollow });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
-    latest.current = { notes, jump, onFollow };
+    latest.current = { notes, files, onAttached, jump, onFollow };
   });
 
   /** Moves to the followed Link's heading, or the top of the body, once per follow. */
@@ -190,15 +210,16 @@ export function Editor({
     const el = host.current!;
     let current = true;
     const show = (state: EditorState) => {
-      const { notes } = latest.current;
-      const context = state.field(linkContext, false);
-      if (context?.notes !== notes || context.path !== path)
-        state = state.update({ effects: setLinkContext.of({ path, notes }) }).state;
+      const { notes, files } = latest.current;
+      if (stale(state, path, notes, files))
+        state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
       v.setState(state);
       liveRef.current = { path, view: v };
       v.dispatch({
         effects: listen.reconfigure([
           followLink.of((link) => latest.current.onFollow(link, path)),
+          openAttachment.of((file) => void window.neuron.openAttachment(file)),
+          attachments(path, () => latest.current.onAttached()),
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return;
             states.set(path, u.state); // kept current, so a new Note is written with its latest text
@@ -242,12 +263,12 @@ export function Editor({
     };
   }, [path, unwritten, states, onUnreadable, saver, liveRef, onEdit, land]);
 
-  // The Notebook changed: Links in the showing Note resolve afresh.
+  // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
     const v = view.current!;
-    if (host.current!.dataset.note === path && v.state.field(linkContext, false)?.notes !== notes)
-      v.dispatch({ effects: setLinkContext.of({ path, notes }) });
-  }, [notes, path]);
+    if (host.current!.dataset.note === path && stale(v.state, path, notes, files))
+      v.dispatch({ effects: setLinkContext.of(contextOf(path, notes, files)) });
+  }, [notes, files, path]);
 
   // A Link to a heading in the Note that already shows.
   useEffect(() => {

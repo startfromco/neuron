@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { brokenPath, linkText, linksTo, parseLink, resolve, targetsIn } from './links';
+import { brokenPath, linkText, linksTo, parseLink, resolve, resolveFile, targetsIn } from './links';
 
 const notes = [
   'Roadmap.md',
@@ -91,4 +91,13 @@ test('linksTo lists the Notes whose Links resolve to a Note', () => {
   expect(linksTo(index, 'Roadmap.md', notes)).toEqual(['Inbox.md']);
   expect(linksTo(index, 'Ideas/Roadmap.md', notes)).toEqual(['Ideas/Other.md']);
   expect(linksTo(index, 'Inbox.md', notes)).toEqual(['Work/Plan.md']);
+});
+
+test("an Embed's file is found by filename anywhere, the linking Note's Folder first, ignoring case", () => {
+  const files = ['.attachment/photo.png', 'Work/photo.png', 'Work/deep/chart.PNG', 'notes.pdf'];
+  expect(resolveFile('photo.png', 'Work/Plan.md', files)).toBe('Work/photo.png');
+  expect(resolveFile('photo.png', 'Plan.md', files)).toBe('Work/photo.png');
+  expect(resolveFile('chart.png', 'Plan.md', files)).toBe('Work/deep/chart.PNG');
+  expect(resolveFile('deep/chart.png', 'Plan.md', files)).toBe('Work/deep/chart.PNG');
+  expect(resolveFile('missing.png', 'Plan.md', files)).toBeNull();
 });

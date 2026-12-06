@@ -12,7 +12,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { brokenPath, notesIn, resolve } from '../shared/links';
-import type { Folder, Opened } from '../shared/notebook';
+import type { Files, Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
 import { commands as defaults, rebind, type Command, type Context } from './commands';
 import { Editor, type Jump } from './Editor';
@@ -65,6 +65,8 @@ export function App({ saved }: { saved: Opened }) {
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const [jump, setJump] = useState<Jump | null>(null);
+  const [files, setFiles] = useState<Files | null>(null);
+  const loadFiles = useCallback(() => window.neuron.files().then(setFiles), []);
   useEffect(() => {
     latestPaths.current = paths;
   });
@@ -107,7 +109,8 @@ export function App({ saved }: { saved: Opened }) {
     };
     draw(saved.tree);
     void window.neuron.rescan().then(draw);
-  }, [saved]);
+    void loadFiles();
+  }, [saved, loadFiles]);
 
   /** Writes a new Note once its Title or body is typed, then moves its Tab, text and undo to the written path. */
   const write = useCallback(
@@ -411,6 +414,8 @@ export function App({ saved }: { saved: Opened }) {
             unwritten={unwritten.has(showing)}
             onTitle={onTitle}
             notes={paths}
+            files={files}
+            onAttached={loadFiles}
             jump={jump}
             onFollow={onFollow}
           />

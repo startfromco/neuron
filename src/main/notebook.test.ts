@@ -1,13 +1,17 @@
-import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
+  attachmentFolder,
   createFolder,
   createNote,
+  inNotebook,
+  readFiles,
   readNote,
   readTree,
+  saveAttachment,
   writeConflictedCopy,
   writeNote,
 } from './notebook';
@@ -22,9 +26,9 @@ afterEach(async () => {
   await rm(notebook, { recursive: true, force: true });
 });
 
-async function put(path: string) {
+async function put(path: string, text = '') {
   await mkdir(join(notebook, path, '..'), { recursive: true });
-  await writeFile(join(notebook, path), '');
+  await writeFile(join(notebook, path), text);
 }
 
 const outline = (items: Item[]): unknown[] =>
@@ -158,4 +162,73 @@ test('create refuses names with / : # ^ [ ] |, hidden or empty names, and places
   await expect(createNote(notebook, '..', 'Out', 'x')).rejects.toThrow('Not in this Notebook');
   await expect(createFolder(notebook, '../..', 'Out')).rejects.toThrow('Not in this Notebook');
   expect(await readdir(notebook)).toEqual([]);
+});
+
+test("the attachment folder is Obsidian's when .obsidian names one, else .attachment", async () => {
+  expect(await attachmentFolder(notebook, 'Work/Plan.md')).toBe('.attachment');
+  await mkdir(join(notebook, '.obsidian'));
+  for (const [setting, folder] of [
+    ['assets/img/', 'assets/img'],
+    ['/', ''],
+    ['./', 'Work'],
+    ['./files', 'Work/files'],
+    ['', '.attachment'],
+  ]) {
+    await writeFile(
+      join(notebook, '.obsidian/app.json'),
+      JSON.stringify({ attachmentFolderPath: setting }),
+    );
+    expect(await attachmentFolder(notebook, 'Work/Plan.md')).toBe(folder);
+  }
+  await writeFile(join(notebook, '.obsidian/app.json'), '{ not json');
+  expect(await attachmentFolder(notebook, 'Work/Plan.md')).toBe('.attachment');
+});
+
+test("the folder-name Setting wins over Obsidian's", async () => {
+  await put('.obsidian/app.json', JSON.stringify({ attachmentFolderPath: 'assets' }));
+  expect(await attachmentFolder(notebook, 'Plan.md', 'Files')).toBe('Files');
+  expect(await saveAttachment(notebook, 'Plan.md', 'a.png', new Uint8Array([1]), 'Files')).toBe(
+    'Files/a.png',
+  );
+});
+
+test('an Attachment is saved flat into the attachment folder, numbered on a clash, never overwriting', async () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  expect(await saveAttachment(notebook, 'Work/Plan.md', 'photo.png', bytes)).toBe(
+    '.attachment/photo.png',
+  );
+  expect(await saveAttachment(notebook, 'Plan.md', 'photo.png', new Uint8Array([9]))).toBe(
+    '.attachment/photo 1.png',
+  );
+  expect(await saveAttachment(notebook, 'Plan.md', 'photo.png', bytes)).toBe(
+    '.attachment/photo 2.png',
+  );
+  // Embeds find files by name anywhere, so a name used in any Folder clashes too.
+  await put('Work/Chart.PNG');
+  expect(await saveAttachment(notebook, 'Plan.md', 'chart.png', bytes)).toBe(
+    '.attachment/chart 1.png',
+  );
+  expect([...(await readFile(join(notebook, '.attachment/photo.png')))]).toEqual([1, 2, 3]);
+  for (const name of ['../x.png', 'a/b.png', '.hidden', '', 'Note.md'])
+    await expect(saveAttachment(notebook, 'Plan.md', name, bytes)).rejects.toThrow(
+      'Not an Attachment name',
+    );
+});
+
+test('the Notebook files are every non-Note file, in the attachment folder too, not in other dot folders', async () => {
+  await put('Plan.md');
+  await put('Work/diagram.png');
+  await put('.attachment/Pasted image 20261206143015.png');
+  await put('.trash/old.png');
+  await put('.obsidian/icon.png');
+  expect((await readFiles(notebook)).sort()).toEqual([
+    '.attachment/Pasted image 20261206143015.png',
+    'Work/diagram.png',
+  ]);
+});
+
+test('inNotebook refuses anything outside the Notebook', () => {
+  expect(inNotebook(notebook, join(notebook, '.attachment/a.png'))).toBe(true);
+  expect(inNotebook(notebook, join(notebook, '../other/a.png'))).toBe(false);
+  expect(inNotebook(notebook, '/etc/passwd')).toBe(false);
 });

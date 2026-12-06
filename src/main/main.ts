@@ -4,12 +4,16 @@ import {
   dialog,
   ipcMain,
   Menu,
+  net,
+  protocol,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron';
+import { execFile } from 'node:child_process';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { notesIn } from '../shared/links';
 import type { Folder, OutsideChanges } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
@@ -17,8 +21,11 @@ import { linkIndex } from './links';
 import {
   createFolder,
   createNote,
+  inNotebook,
+  readFiles,
   readNote,
   readTree,
+  saveAttachment,
   writeConflictedCopy,
   writeNote,
 } from './notebook';
@@ -228,6 +235,30 @@ ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   const copy = await writeConflictedCopy(notebook, path, text);
   void reindex(notebook, copy);
   return copy;
+});
+ipcMain.handle('notebook:files', async (event) => {
+  const notebook = notebookOf(event);
+  if (!notebook) return null;
+  const { settings } = await notebookSettings(notebook).load();
+  return { root: notebook, files: await readFiles(notebook, settings.attachmentFolder) };
+});
+ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, bytes: unknown) => {
+  const notebook = notebookOf(event);
+  if (
+    !notebook ||
+    typeof from !== 'string' ||
+    typeof name !== 'string' ||
+    !(bytes instanceof Uint8Array)
+  )
+    throw new Error('No Notebook open');
+  const { settings } = await notebookSettings(notebook).load();
+  return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
+});
+ipcMain.handle('attachment:open', (event, path: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || !/\.pdf$/i.test(path)) return;
+  const file = resolve(notebook, path);
+  if (inNotebook(notebook, file)) execFile('open', ['-a', 'Preview', file]);
 });
 ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
   const notebook = notebookOf(event);
@@ -457,9 +488,19 @@ async function openAtLaunch() {
   for (const notebook of reopen) await createWindow(notebook);
 }
 
+// Images load from `neuron-file://notebook/<absolute path>`, served only from a Notebook open in a window.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'neuron-file', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+
 const focused = () => BrowserWindow.getFocusedWindow() ?? undefined;
 
 void app.whenReady().then(() => {
+  protocol.handle('neuron-file', (request) => {
+    const file = decodeURIComponent(new URL(request.url).pathname);
+    const open = [...shown.values()].some((notebook) => notebook && inNotebook(notebook, file));
+    return open ? net.fetch(pathToFileURL(file).toString()) : new Response(null, { status: 404 });
+  });
   // The default menu's File > Close Window takes Command+W, which closes a Tab instead.
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([

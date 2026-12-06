@@ -33,6 +33,9 @@ const api: NeuronApi = {
   },
   addNotebook: () => ipcRenderer.invoke('notebook:add'),
   notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
+  files: () => ipcRenderer.invoke('notebook:files'),
+  saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
+  openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
   usable: () => ipcRenderer.send('app:usable'),
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   onSettings: (changed) => {

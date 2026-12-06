@@ -19,8 +19,10 @@ import type { SyntaxNodeRef } from '@lezer/common';
 import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
 import { TAG } from '../shared/search-query';
-import { markdownTarget, parseLink, resolve } from '../shared/links';
+import { markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
 import { linkContext } from './links';
+
+const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
 /** `==text==`: Highlight. */
 const highlightDelim = { resolve: 'Highlight', mark: 'HighlightMark' };
@@ -61,9 +63,9 @@ const tag: MarkdownConfig = {
   ],
 };
 
-/** `[[Title]]`: a Link (spec section 6). `![[...]]` is an Embed, its own ticket. */
+/** `[[Title]]`: a Link, and `![[...]]`: an Embed (spec section 6). */
 const wikiLink: MarkdownConfig = {
-  defineNodes: ['WikiLink'],
+  defineNodes: ['WikiLink', 'Embed'],
   parseInline: [
     {
       name: 'WikiLink',
@@ -75,6 +77,17 @@ const wikiLink: MarkdownConfig = {
         return cx.addElement(cx.elt('WikiLink', pos, pos + end + 2));
       },
       before: 'Link',
+    },
+    {
+      name: 'Embed',
+      parse(cx, next, pos) {
+        if (next !== 33 || cx.char(pos + 1) !== 91 || cx.char(pos + 2) !== 91) return -1;
+        const end = cx.slice(pos, cx.end).search(/\]\]/);
+        const inner = end === -1 ? '' : cx.slice(pos + 3, pos + end);
+        if (!inner.trim() || /[[\]\n]/.test(inner)) return -1;
+        return cx.addElement(cx.elt('Embed', pos, pos + end + 2));
+      },
+      before: 'Image',
     },
   ],
 };
@@ -158,6 +171,64 @@ class Box extends WidgetType {
   ignoreEvent() {
     return true;
   }
+}
+
+/** An image, the column's width (or `width` px) with a hairline border; a click edits its line. */
+class Picture extends WidgetType {
+  name = 'image';
+  constructor(
+    readonly src: string,
+    readonly width: number | null,
+  ) {
+    super();
+  }
+  eq(other: Picture) {
+    return other.src === this.src && other.width === this.width;
+  }
+  toDOM(view: EditorView) {
+    const img = document.createElement('img');
+    img.className = 'md-image';
+    img.src = this.src;
+    img.alt = '';
+    if (this.width) img.style.width = `${this.width}px`;
+    img.addEventListener('load', () => view.requestMeasure());
+    img.addEventListener('mousedown', (e) => {
+      if (view.state.readOnly) return;
+      e.preventDefault();
+      view.dispatch({ selection: { anchor: view.posAtDOM(img) } });
+      view.focus();
+    });
+    return img;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** Where the renderer loads a Notebook file from: main's `neuron-file:` protocol, which serves open Notebooks only. */
+export const fileUrl = (root: string, path: string) =>
+  `neuron-file://notebook${`${root}/${path}`.split('/').map(encodeURIComponent).join('/')}`;
+
+const EMBED_LINE = /^!\[\[([^[\]\n]+)\]\]$/;
+const IMAGE_LINE = /^!\[[^\]\n]*\]\(([^)\s]+)\)$/;
+
+/** The image a line shows, when an image Embed or image link is all it holds; null otherwise. */
+function pictureOf(state: EditorState, text: string): Picture | null {
+  const {
+    path,
+    files = [],
+    root = '',
+  } = state.field(linkContext, false) ?? { path: '', notes: [] };
+  const embed = EMBED_LINE.exec(text);
+  const link = IMAGE_LINE.exec(text);
+  let file: string | null = null;
+  let width: number | null = null;
+  if (embed) {
+    const { target, shown } = parseLink(embed[1]!);
+    file = resolveFile(target, path, files);
+    if (shown && /^\d+$/.test(shown.trim())) width = Number(shown);
+  } else if (link) file = markdownTarget(link[1]!, path); // read as written, not searched for
+  return file && IMAGE.test(file) ? new Picture(fileUrl(root, file), width) : null;
 }
 
 /** Ticks or unticks the task whose `[ ]` starts at `at`. Does nothing in Read mode. */
@@ -252,6 +323,29 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     link(r, marks[0]!.to, marks[1]!.from, target);
     r.mark(marks[1]!.from, n.to);
   },
+  Paragraph(n, r) {
+    // shortcut: only an image alone on its line shows; one beside text stays text. Inline images if asked.
+    for (let pos = n.from; pos <= n.to;) {
+      const line = r.state.doc.lineAt(pos);
+      if (line.text.startsWith('![') && !r.active(line.from)) {
+        const picture = pictureOf(r.state, line.text.trim());
+        if (picture)
+          r.block(Decoration.replace({ widget: picture, block: true }).range(line.from, line.to));
+      }
+      pos = line.to + 1;
+    }
+  },
+  Embed(n, r) {
+    const { target } = parseLink(r.state.sliceDoc(n.from + 3, n.to - 2));
+    const { path, files = [] } = r.state.field(linkContext, false) ?? { path: '', notes: [] };
+    // Images are blocks (Paragraph); Note Embeds are #44's.
+    if (!/\.pdf$/i.test(target) || !resolveFile(target, path, files)) return;
+    const bar = r.state.sliceDoc(n.from, n.to).indexOf('|');
+    const end = bar === -1 ? n.to - 2 : n.from + bar;
+    r.mark(n.from, n.from + 3);
+    r.add(span('md-link').range(n.from + 3, end));
+    r.mark(end, n.to);
+  },
   Blockquote: (n, r) => r.lines(n.from, n.to, 'md-quote'),
   FencedCode: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
   CodeBlock: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
@@ -310,11 +404,15 @@ function blocks(state: EditorState): DecorationSet {
   const block = (range: Range<Decoration>) => out.push(range);
   const body = state.field(bodyStart);
   if (body) block(frontmatter.range(0, state.doc.lineAt(body - 1).to));
+  const spans = activeLines(state);
   run(
     state,
     {
       state,
-      active: () => false,
+      active: (pos) => {
+        const n = state.doc.lineAt(pos).number;
+        return spans.some(([a, b]) => n >= a && n <= b);
+      },
       add: none,
       mark: none,
       block,
@@ -362,6 +460,9 @@ export function inline(
 /** What Read mode leaves out of the text: the Frontmatter, hidden marks, and text a widget replaces. */
 export function hiddenRanges(state: EditorState): { from: number; to: number }[] {
   const out = [{ from: 0, to: state.field(bodyStart) }];
+  state.field(preview).between(0, state.doc.length, (from, to, d) => {
+    if (d.spec.widget) out.push({ from, to });
+  });
   inline(state, [{ from: 0, to: state.doc.length }], []).between(
     0,
     state.doc.length,
@@ -372,11 +473,24 @@ export function hiddenRanges(state: EditorState): { from: number; to: number }[]
   return out;
 }
 
+/** The active lines that may hold an image, as a key: when it changes, images show or hide. */
+function activePictures(state: EditorState) {
+  let key = '';
+  for (const [a, b] of activeLines(state))
+    for (let n = a; n <= b; n++) if (state.doc.line(n).text.startsWith('![')) key += `${n},`;
+  return key;
+}
+
 /** Line heights come from a state field so CodeMirror can measure them before drawing. */
 export const preview = StateField.define<DecorationSet>({
   create: blocks,
   update: (decos, tr) =>
-    tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? blocks(tr.state) : decos,
+    tr.docChanged ||
+    syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
+    tr.state.field(linkContext, false) !== tr.startState.field(linkContext, false) ||
+    activePictures(tr.state) !== activePictures(tr.startState)
+      ? blocks(tr.state)
+      : decos,
   provide: (f) => EditorView.decorations.from(f),
 });
 
@@ -457,6 +571,13 @@ export const livePreview = [
       cursor: 'default',
     },
     '.md-box-done': { background: 'var(--text-muted)' },
+    '.md-image': {
+      display: 'block',
+      width: '100%',
+      maxWidth: '100%',
+      border: '1px solid var(--border)',
+      margin: '.3em 0',
+    },
     '.md-done': { color: 'var(--text-muted)', textDecoration: 'line-through' },
   }),
 ];
