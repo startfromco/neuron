@@ -17,7 +17,14 @@ import {
   setLinkContext,
   type Followed,
 } from './links';
-import { bodyStart, livePreview, readMode, toggleReadMode } from './livePreview';
+import {
+  bodyStart,
+  embedsIn,
+  livePreview,
+  readMode,
+  setEmbeds,
+  toggleReadMode,
+} from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
@@ -206,6 +213,21 @@ export function Editor({
     const v = view.current!;
     const el = host.current!;
     let current = true;
+    const reading = new Set<string>();
+    /** Reads embedded Notes in: an open one's latest text, else the file as saved. */
+    const readEmbeds = (paths: string[]) => {
+      for (const p of paths) {
+        if (reading.has(p)) continue;
+        reading.add(p);
+        Promise.resolve(states.get(p)?.doc.toString() ?? window.neuron.readNote(p)).then(
+          (text) => {
+            reading.delete(p);
+            if (current) v.dispatch({ effects: setEmbeds.of(new Map([[p, text]])) });
+          },
+          () => {}, // unreadable: it shows empty, and is not asked for again until shown again
+        );
+      }
+    };
     const show = (state: EditorState) => {
       const { notes, files } = latest.current;
       if (stale(state, path, notes, files))
@@ -217,12 +239,14 @@ export function Editor({
           openAttachment.of((file) => void window.neuron.openAttachment(file)),
           attachments(path, () => latest.current.onAttached()),
           EditorView.updateListener.of((u) => {
+            readEmbeds(embedsIn(u.state, true));
             if (!u.docChanged) return;
             states.set(path, u.state); // kept current, so a new Note is written with its latest text
             onEdit(path, u.state.doc);
           }),
         ]),
       });
+      readEmbeds(embedsIn(v.state)); // afresh each time it shows: embedded Notes may have been saved since
       sync(state);
       setAdding(false);
       land(v, path);
