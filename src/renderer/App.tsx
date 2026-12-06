@@ -1,10 +1,12 @@
-import type { EditorState } from '@codemirror/state';
+import { Text, Transaction, type EditorState } from '@codemirror/state';
 import { useCallback, useEffect, useReducer, useRef, useState, type MouseEvent } from 'react';
-import type { Opened } from '../shared/notebook';
+import type { Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
 import { Editor } from './Editor';
+import { placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
 import { reduce, restore, titleOf, type Action } from './navigation';
+import { created } from './note';
 
 const SAVE_PAUSE = 300;
 
@@ -39,16 +41,126 @@ export function App({ saved }: { saved: Opened }) {
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
-  const latest = useRef(nav);
+  const [tree, setTree] = useState<Folder | null>(saved.tree);
+  /** New Folder: the Folder its row shows in. */
+  const [draft, setDraft] = useState<string | null>(null);
+  /** New Notes not yet on disk, and those being written. */
+  const [unwritten] = useState(() => new Set<string>());
+  const [writing] = useState(() => new Map<string, Promise<void>>());
+  const latest = useRef({ nav, tree });
   useEffect(() => {
-    latest.current = nav;
+    latest.current = { nav, tree };
   });
+
+  const refresh = useCallback(async () => {
+    const next = await window.neuron.rescan();
+    if (next) setTree(next);
+  }, []);
+
+  // Draw from the saved list at once, then correct it from a fresh read.
+  useEffect(() => {
+    const draw = (next: Folder | null) => {
+      if (!next) return;
+      setTree(next);
+      // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
+      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
+    };
+    draw(saved.tree);
+    void window.neuron.rescan().then(draw);
+  }, [saved]);
+
+  /** Writes a new Note once its Title or body is typed, then moves its Tab, text and undo to the written path. */
+  const write = useCallback(
+    (from: string, title: string) => {
+      if (writing.has(from)) return;
+      dispatch({ type: 'keep', path: from });
+      const head = created(new Date());
+      const done = (async () => {
+        const text = head + states.get(from)!.doc.toString();
+        let to: string;
+        try {
+          to = await window.neuron.createNote(
+            from.slice(0, Math.max(0, from.lastIndexOf('/'))),
+            title,
+            text,
+          );
+        } catch {
+          setFailed(true); // the text stays in the Tab; the next edit tries again
+          return;
+        } finally {
+          writing.delete(from);
+        }
+        unwritten.delete(from);
+        setFailed(false);
+        dispatch({ type: 'created', from, to });
+        void refresh();
+        const kept = states.get(from);
+        if (!kept) return; // its Tab was closed meanwhile
+        // The Editor kept the latest state, typing included; the Frontmatter goes in above it.
+        const state = kept.update({
+          changes: { from: 0, insert: head },
+          annotations: Transaction.addToHistory.of(false),
+        }).state;
+        states.delete(from);
+        states.set(to, state);
+        saver.opened(to, Text.of(text.split('\n')));
+        saver.edited(to, state.doc);
+      })();
+      writing.set(from, done);
+    },
+    [states, unwritten, writing, saver, refresh],
+  );
+
+  const onEdit = useCallback(
+    (path: string, doc: Text) => {
+      if (unwritten.has(path)) write(path, titleOf(path));
+      else saver.edited(path, doc);
+    },
+    [unwritten, write, saver],
+  );
+  const onTitle = useCallback((path: string, title: string) => write(path, title), [write]);
+
+  /** New Note (spec section 13). A Command for the palette. */
+  const newNote = useCallback(() => {
+    const { nav, tree } = latest.current;
+    if (!tree) return;
+    const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+    const path = untitled(tree, placeOf(tree, nav.selected, showing));
+    unwritten.add(path);
+    dispatch({ type: 'new', path });
+  }, [unwritten]);
+
+  /** New Folder (spec section 13). A Command for the palette. */
+  const newFolder = useCallback(() => {
+    const { nav, tree } = latest.current;
+    if (!tree) return;
+    const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+    if (showing) dispatch({ type: 'esc' });
+    setDraft(placeOf(tree, nav.selected, showing));
+  }, []);
+
+  const onFolder = useCallback(
+    async (name: string | null) => {
+      if (name === null || draft === null) return setDraft(null);
+      const path = await window.neuron.createFolder(draft, name);
+      await refresh();
+      dispatch({ type: 'select', path });
+      setDraft(null);
+    },
+    [draft, refresh],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 's') {
         e.preventDefault();
         void saver.save();
+        return;
+      }
+      if (e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        if (e.shiftKey) newFolder();
+        else newNote();
         return;
       }
       const a = e.defaultPrevented ? undefined : action(e); // the Editor or Explorer used it
@@ -60,28 +172,38 @@ export function App({ saved }: { saved: Opened }) {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('blur', onBlur);
     const stop = window.neuron.onClosing(async () => {
-      const { tabs, selected } = latest.current;
-      await window.neuron.saveTabs({ tabs, selected });
-      return saver.save();
+      const { tabs, selected, fresh } = latest.current.nav;
+      await Promise.all(writing.values());
+      await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
+      // A typed new Note that could not be written counts as a failed save.
+      const lost = tabs.some((t) => unwritten.has(t) && t !== fresh);
+      return (await saver.save()) && !lost;
     });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver]);
+  }, [saver, newNote, newFolder, unwritten, writing]);
 
   useEffect(() => {
     const timer = setTimeout(
-      () => void window.neuron.saveTabs({ tabs: nav.tabs, selected: nav.selected }),
+      () =>
+        void window.neuron.saveTabs({
+          tabs: nav.tabs.filter((t) => !unwritten.has(t)),
+          selected: nav.selected,
+        }),
       SAVE_PAUSE,
     );
     return () => clearTimeout(timer);
-  }, [nav.tabs, nav.selected]);
+  }, [nav.tabs, nav.selected, unwritten]);
 
   useEffect(() => {
     for (const path of states.keys()) if (!nav.tabs.includes(path)) states.delete(path);
-  }, [nav.tabs, states]);
+    // A new Note that vanished; one being written settles itself.
+    for (const path of unwritten)
+      if (!nav.tabs.includes(path) && !writing.has(path)) unwritten.delete(path);
+  }, [nav.tabs, states, unwritten, writing]);
 
   const onSelect = useCallback((path: string) => dispatch({ type: 'select', path }), []);
   const onOpen = useCallback((path: string) => dispatch({ type: 'open', path }), []);
@@ -123,14 +245,25 @@ export function App({ saved }: { saved: Opened }) {
       </header>
       <main className="pane">
         <Explorer
-          saved={saved}
+          tree={tree}
+          saved={saved.unfolded}
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
           covered={showing !== null}
+          draft={draft}
+          onFolder={onFolder}
         />
         {showing !== null && (
-          <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
+          <Editor
+            path={showing}
+            states={states}
+            onUnreadable={onUnreadable}
+            saver={saver}
+            onEdit={onEdit}
+            unwritten={unwritten.has(showing)}
+            onTitle={onTitle}
+          />
         )}
         {failed && (
           <output className="save-notice">

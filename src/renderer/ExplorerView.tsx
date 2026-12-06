@@ -1,7 +1,16 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { ExplorerState, Folder } from '../shared/notebook';
-import { jump, press, reveal, visibleRows, type Selection } from './explorer';
+import type { Folder } from '../shared/notebook';
+import {
+  typeName,
+  draftPath,
+  jump,
+  press,
+  reveal,
+  visibleRows,
+  withDraft,
+  type Selection,
+} from './explorer';
 
 const ROW = 30;
 const TYPING_PAUSE = 1000;
@@ -29,57 +38,70 @@ function shortDate(ms: number) {
 }
 
 type Props = {
-  /** The saved list and unfolded Folders, drawn at once. */
-  saved: ExplorerState;
+  tree: Folder | null;
+  /** The unfolded Folders as saved. */
+  saved: string[];
   /** The selected row's path; null is the Notebook root. */
   selected: string | null;
   onSelect: (path: string) => void;
   onOpen: (path: string) => void;
   /** Another View is on top: the Explorer keeps its place but takes no focus. */
   covered: boolean;
+  /** New Folder: the Folder whose new row shows with its name ready to type. */
+  draft: string | null;
+  /** The name typed on Enter, or null on Esc or leaving the row. */
+  onFolder: (name: string | null) => void;
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
-export function Explorer({ saved, selected, onSelect, onOpen, covered }: Props) {
-  const [tree, setTree] = useState<Folder | null>(saved.tree);
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
+export function Explorer({
+  tree,
+  saved,
+  selected,
+  onSelect,
+  onOpen,
+  covered,
+  draft,
+  onFolder,
+}: Props) {
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved));
   const s: Selection = { selected: selected ?? '', unfolded };
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
-
-  // Draw from the saved list at once, then correct it from a fresh read.
-  useEffect(() => {
-    const draw = (next: Folder | null) => {
-      if (!next) return;
-      setTree(next);
-      // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
-      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
-    };
-    draw(saved.tree);
-    void window.neuron.rescan().then(draw);
-  }, [saved]);
 
   // A row selected from outside (put away, launch) shows with its Folders unfolded.
   useLayoutEffect(() => {
     if (selected) setUnfolded((prev) => reveal(prev, selected));
   }, [selected]);
 
+  useLayoutEffect(() => {
+    if (draft !== null) setUnfolded((prev) => reveal(prev, draftPath(draft)));
+  }, [draft]);
+
   useEffect(() => {
     void window.neuron.saveUnfolded([...unfolded]);
   }, [unfolded]);
 
   useEffect(() => {
-    if (!covered) scroller.current?.focus(); // focus is never lost on put away
-  }, [covered]);
+    if (!covered && draft === null) scroller.current?.focus(); // focus is never lost on put away
+  }, [covered, draft]);
 
-  const rows = useMemo(() => (tree ? visibleRows(tree, s.unfolded) : []), [tree, s.unfolded]);
+  const rows = useMemo(() => {
+    const all = tree ? visibleRows(tree, s.unfolded) : [];
+    return draft === null ? all : withDraft(all, draft);
+  }, [tree, s.unfolded, draft]);
   const index = Math.max(
     0,
-    rows.findIndex((row) => row.item.path === s.selected),
+    rows.findIndex((row) => row.item.path === (draft === null ? s.selected : draftPath(draft))),
   );
   const emptyOpen = (i: number) => {
     const item = rows[i]?.item;
-    return item?.kind === 'folder' && item.children.length === 0 && s.unfolded.has(item.path);
+    return (
+      item?.kind === 'folder' &&
+      item.children.length === 0 &&
+      s.unfolded.has(item.path) &&
+      item.path !== draft
+    );
   };
 
   // TanStack Virtual returns fresh functions each render, which the React Compiler cannot memoise; we do not use the compiler.
@@ -131,6 +153,38 @@ export function Explorer({ saved, selected, onSelect, onOpen, covered }: Props) 
       <div className="column" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map(({ index: i, key, start, size }) => {
           const { item, depth } = rows[i]!;
+          if (draft !== null && item.path === draftPath(draft))
+            return (
+              <div
+                key={key}
+                className="slot"
+                style={{ height: size, transform: `translateY(${start}px)` }}
+              >
+                <div
+                  id={`row-${i}`}
+                  className="row selected"
+                  role="treeitem"
+                  aria-level={depth + 1}
+                >
+                  {sidelines(depth)}
+                  <span className="chevron">▸</span>
+                  <input
+                    className="title"
+                    aria-label="New Folder name"
+                    // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
+                    autoFocus
+                    onChange={(e) => typeName(e.currentTarget)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
+                      const name = e.currentTarget.value.trim();
+                      if (e.key === 'Enter' && name) onFolder(name);
+                      else if (e.key === 'Escape') onFolder(null);
+                    }}
+                    onBlur={() => onFolder(null)}
+                  />
+                </div>
+              </div>
+            );
           const open = item.kind === 'folder' && s.unfolded.has(item.path);
           return (
             <div

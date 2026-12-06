@@ -106,11 +106,33 @@ test('a new Note opens in a Tab; leaving it untyped makes it vanish with its Tab
   expect(reduce(s, { type: 'new', path: 'Untitled 2.md' }).tabs).toEqual(['A.md', 'Untitled 2.md']);
 });
 
-test('a typed new Note stays, and takes its written path in its Tab and selection', () => {
-  const s = run(start, { type: 'new', path: 'P/Untitled.md' }, { type: 'keep' }, { type: 'esc' });
+test('a typed new Note stays, takes its written path in its Tab, and its row is selected', () => {
+  const s = run(
+    start,
+    { type: 'new', path: 'P/Untitled.md' },
+    { type: 'keep', path: 'P/Untitled.md' },
+    { type: 'esc' },
+  );
   expect(s.tabs).toEqual(['P/Untitled.md']);
   expect(s.selected).toBe('P/Untitled.md');
   const written = reduce(s, { type: 'created', from: 'P/Untitled.md', to: 'P/Plan.md' });
   expect(written.tabs).toEqual(['P/Plan.md']);
   expect(written.selected).toBe('P/Plan.md');
+  expect(
+    run(
+      start,
+      { type: 'new', path: 'U.md' },
+      { type: 'keep', path: 'U.md' },
+      { type: 'created', from: 'U.md', to: 'Plan.md' },
+    ),
+  ).toMatchObject({ tabs: ['Plan.md'], active: 0, selected: 'Plan.md' });
+});
+
+test('a retried write of an older new Note leaves the new Note showing fresh', () => {
+  const s = run(
+    start,
+    { type: 'new', path: 'Untitled 2.md' },
+    { type: 'keep', path: 'Untitled.md' },
+  );
+  expect(s.fresh).toBe('Untitled 2.md');
 });

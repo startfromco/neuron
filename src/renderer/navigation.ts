@@ -34,7 +34,7 @@ export type Action =
   /** New Note: a Tab for `path`, not yet on disk. */
   | { type: 'new'; path: string }
   /** The new Note was typed into, so it is being written and stays. */
-  | { type: 'keep' }
+  | { type: 'keep'; path: string }
   /** The new Note was written at `to`. */
   | { type: 'created'; from: string; to: string };
 
@@ -77,11 +77,9 @@ function step(s: Navigation, a: Action): Navigation {
       return { ...s, tabs, active: tabs.length - 1, fresh: a.path };
     }
     case 'keep':
-      return { ...s, fresh: null };
-    case 'created': {
-      const to = (path: string | null) => (path === a.from ? a.to : path);
-      return { ...s, tabs: s.tabs.map((t) => to(t)!), selected: to(s.selected) };
-    }
+      return s.fresh === a.path ? { ...s, fresh: null } : s;
+    case 'created':
+      return { ...s, tabs: s.tabs.map((t) => (t === a.from ? a.to : t)), selected: a.to };
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
       return { ...s, tabs, active: tabs.indexOf(a.path) };
