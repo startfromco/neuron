@@ -1,4 +1,5 @@
-import { Text, Transaction, type EditorState } from '@codemirror/state';
+import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import {
   useCallback,
@@ -11,7 +12,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { brokenPath, notesIn, resolve } from '../shared/links';
-import type { Folder, Opened } from '../shared/notebook';
+import type { Files, Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
 import { commands as defaults, rebind, type Command, type Context } from './commands';
 import { Editor, type Jump } from './Editor';
@@ -24,6 +25,7 @@ import type { Followed } from './links';
 import { useLook } from './look';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
+import { diskChanged } from './outside';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
@@ -53,6 +55,8 @@ export function App({ saved }: { saved: Opened }) {
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
+  const live = useRef<{ path: string; view: EditorView } | null>(null);
+  const [conflicted, setConflicted] = useState<string | null>(null);
   const [tree, setTree] = useState<Folder | null>(saved.tree);
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<string | null>(null);
@@ -67,6 +71,8 @@ export function App({ saved }: { saved: Opened }) {
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const [jump, setJump] = useState<Jump | null>(null);
+  const [files, setFiles] = useState<Files | null>(null);
+  const loadFiles = useCallback(() => window.neuron.files().then(setFiles), []);
   useEffect(() => {
     latestPaths.current = paths;
   });
@@ -140,7 +146,8 @@ export function App({ saved }: { saved: Opened }) {
     };
     draw(saved.tree);
     void window.neuron.rescan().then(draw);
-  }, [saved]);
+    void loadFiles();
+  }, [saved, loadFiles]);
 
   /** Writes a new Note once its Title or body is typed, then moves its Tab, text and undo to the written path. */
   const write = useCallback(
@@ -242,6 +249,55 @@ export function App({ saved }: { saved: Opened }) {
       stop();
     };
   }, [saver, unwritten, writing]);
+
+  // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
+  useEffect(() => {
+    const stateOf = (path: string) =>
+      live.current?.path === path ? live.current.view.state : states.get(path);
+    const apply = (path: string, spec: TransactionSpec) => {
+      if (live.current?.path === path) live.current.view.dispatch(spec);
+      else states.set(path, states.get(path)!.update(spec).state);
+      saver.opened(path, stateOf(path)!.doc);
+    };
+    return window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
+      setTree(tree);
+      for (const { from, to } of moved) {
+        const state = stateOf(from);
+        if (state) states.set(to, state);
+        saver.renamed(from, to);
+        dispatch({ type: 'rename', from, to });
+      }
+      for (const path of removed) {
+        const state = stateOf(path);
+        const saved = saver.saved(path);
+        // Unsaved typing keeps the Tab; its next save puts the file back.
+        if (!(state && saved && !state.doc.eq(saved))) dispatch({ type: 'closeTab', path });
+      }
+      for (const path of changed) {
+        if (!stateOf(path)) continue; // not loaded: it reads the new text when shown
+        const disk = await window.neuron.readNote(path).catch(() => null);
+        const state = stateOf(path);
+        const outcome =
+          disk === null || !state ? null : diskChanged(state, saver.saved(path), disk);
+        if (!outcome) continue;
+        if (outcome.conflict !== null) {
+          // shortcut: typing in the moment the copy is written goes with the reload; fine at keyboard speed.
+          const copy = await window.neuron
+            .writeConflictedCopy(path, outcome.conflict)
+            .catch(() => null);
+          if (copy === null) continue; // keep the typing in the Tab rather than lose it
+          setConflicted(copy);
+        }
+        apply(path, diskChanged(stateOf(path)!, saver.saved(path), disk!)?.spec ?? {});
+      }
+    });
+  }, [saver, states]);
+
+  useEffect(() => {
+    if (!conflicted) return;
+    const timer = setTimeout(() => setConflicted(null), 8000);
+    return () => clearTimeout(timer);
+  }, [conflicted]);
 
   if (showing && recent[0] !== showing)
     setRecent([showing, ...recent.filter((path) => path !== showing)]);
@@ -390,11 +446,14 @@ export function App({ saved }: { saved: Opened }) {
             states={states}
             onUnreadable={onUnreadable}
             saver={saver}
+            liveRef={live}
             find={find}
             onEdit={onEdit}
             unwritten={unwritten.has(showing)}
             onTitle={onTitle}
             notes={paths}
+            files={files}
+            onAttached={loadFiles}
             jump={jump}
             onFollow={onFollow}
           />
@@ -427,6 +486,11 @@ export function App({ saved }: { saved: Opened }) {
         {failed && (
           <output className="save-notice">
             Couldn’t save. Your text is kept and saving will try again as you type.
+          </output>
+        )}
+        {conflicted && (
+          <output className="save-notice">
+            Changed elsewhere: your typing is kept in “{titleOf(conflicted)}”.
           </output>
         )}
         <nav className="tab-list" aria-label="Tabs">
