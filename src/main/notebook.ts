@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import type { Folder, Item } from '../shared/notebook';
 
@@ -32,4 +32,31 @@ export async function readNote(notebook: string, path: string): Promise<string> 
   if (!path.endsWith('.md') || relative(notebook, file).split(sep)[0] === '..')
     throw new Error(`Not a Note in this Notebook: ${path}`);
   return readFile(file, 'utf8');
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Local date and time with the timezone offset, ISO 8601: `2026-12-06T14:03:00+05:30`. */
+function localIso(d: Date) {
+  const offset = -d.getTimezoneOffset();
+  const sign = offset < 0 ? '-' : '+';
+  const zone = `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${zone}`;
+}
+
+/**
+ * Writes a new Note at the Notebook root with its `created` date and returns its path.
+ * `title` comes from the renderer: one that is empty, hidden or holds `/ : # ^ [ ] |` is refused,
+ * and an existing file is never overwritten.
+ */
+export async function createNote(notebook: string, title: string): Promise<string> {
+  const name = title.trim();
+  if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
+    throw new Error(`Not a Title: ${title}`);
+  const path = `${name}.md`;
+  await writeFile(join(notebook, path), `---\ncreated: ${localIso(new Date())}\n---\n`, {
+    flag: 'wx',
+  });
+  return path;
 }

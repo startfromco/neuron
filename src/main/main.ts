@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu } from 'electron';
 import { join, resolve } from 'node:path';
 import { explorerState } from './explorer-state';
-import { readNote, readTree } from './notebook';
+import { createNote, readNote, readTree } from './notebook';
 
 // The Notebook is the first app argument: `Neuron.app/Contents/MacOS/Neuron ~/Notes`, or `npm run dev -- ~/Notes`.
 const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-'));
@@ -31,6 +31,10 @@ ipcMain.handle('explorer:save-tabs', async (_event, value: unknown) => {
 ipcMain.handle('note:read', (_event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
+});
+ipcMain.handle('note:create', (_event, title: unknown) => {
+  if (!notebook || typeof title !== 'string') throw new Error('No Notebook open');
+  return createNote(notebook, title);
 });
 ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)

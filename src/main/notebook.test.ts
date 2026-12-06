@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { readNote, readTree } from './notebook';
+import { createNote, readNote, readTree } from './notebook';
 
 let notebook: string;
 
@@ -75,4 +75,20 @@ test('refuses paths outside the Notebook and files that are not Notes', async ()
   await expect(readNote(notebook, '../outside.md')).rejects.toThrow('Not a Note in this Notebook');
   await expect(readNote(notebook, '/etc/hosts.md')).rejects.toThrow('Not a Note in this Notebook');
   await expect(readNote(notebook, 'secret.txt')).rejects.toThrow('Not a Note in this Notebook');
+});
+
+test('creates a Note at the Notebook root, its created date with time and offset in Frontmatter', async () => {
+  const path = await createNote(notebook, ' Groceries ');
+  expect(path).toBe('Groceries.md');
+  expect(await readNote(notebook, path)).toMatch(
+    /^---\ncreated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d\n---\n$/,
+  );
+});
+
+test('never overwrites a Note, and refuses a Title with / : # ^ [ ] | or none at all', async () => {
+  await writeFile(join(notebook, 'Plan.md'), 'mine');
+  await expect(createNote(notebook, 'Plan')).rejects.toThrow('EEXIST');
+  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+  for (const title of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden'])
+    await expect(createNote(notebook, title)).rejects.toThrow(`Not a Title: ${title}`);
 });

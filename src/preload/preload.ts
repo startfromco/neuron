@@ -7,6 +7,7 @@ const api: NeuronApi = {
   saveUnfolded: (paths) => ipcRenderer.invoke('explorer:save-unfolded', paths),
   saveTabs: (tabs) => ipcRenderer.invoke('explorer:save-tabs', tabs),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
+  createNote: (title) => ipcRenderer.invoke('note:create', title),
   usable: () => ipcRenderer.send('app:usable'),
 };
 

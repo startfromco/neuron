@@ -45,6 +45,8 @@ export type NeuronApi = {
   saveTabs: (tabs: Tabs) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
+  /** Makes a Note with this Title at the Notebook root and returns its path. */
+  createNote: (title: string) => Promise<string>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
 };
