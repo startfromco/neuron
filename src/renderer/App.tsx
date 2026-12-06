@@ -949,6 +949,7 @@ export function App({ saved }: { saved: Opened }) {
                         setFind(query ? { path, query } : undefined);
                       }}
                       onBeside={beside}
+                      onClose={() => act({ type: 'esc' })}
                     />
                   )}
                   {p.settings && (

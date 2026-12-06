@@ -34,10 +34,12 @@ type Props = {
   onBeside: (path: string) => void;
   /** Its Pane has focus, so the field may take it. */
   focused: boolean;
+  /** Esc: Search closes and its query clears. */
+  onClose: () => void;
 };
 
 /** The Search View: a field, then the Notes that match, best first. */
-export function Search({ shown, query, onQuery, onOpen, onBeside, focused }: Props) {
+export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClose }: Props) {
   // `archive` holds the Archive's hits once asked for, listed below the others.
   const [results, setResults] = useState<
     SearchResults & { query: string | null; more: boolean; archive: SearchHit[] | null }
@@ -113,6 +115,8 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused }: Pro
     else if (e.key === 'ArrowDown') setSelected(Math.min(index + 1, rows - 1));
     else if (e.key === 'ArrowUp') setSelected(Math.max(index - 1, 0));
     else if (e.key === 'Enter' && index >= 0) choose(index);
+    // An expanded combobox keeps Esc from the page's hotkeys, so the field closes Search itself.
+    else if (e.key === 'Escape') onClose();
     else return;
     e.preventDefault();
   }
