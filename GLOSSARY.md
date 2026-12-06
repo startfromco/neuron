@@ -73,11 +73,15 @@ What fills the window's one centred column: the Explorer, Favourites, the Editor
 _Avoid_: Screen, page, layer
 
 **Explorer**:
-The View that browses a Notebook's Folders and Notes. It is the default View, the bottom one, and where Esc lands.
+The View that browses a Notebook's Folders and Notes as one centred list, in which Folders unfold in place. It is the default View, the bottom one, and where Esc lands.
 _Avoid_: Sidebar, file tree, browser
 
+**Sideline**:
+The thin vertical line in the Explorer that marks one level of nesting under an unfolded Folder.
+_Avoid_: Indent guide, tree line
+
 **Favourites**:
-The View that lists the Notebook's Favourite Notes, in place of the Explorer.
+The View that lists the Notebook's Favourite Notes as a flat list, in place of the Explorer.
 _Avoid_: Starred, pinned
 
 **Editor**:

@@ -1,0 +1,211 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE: Neuron Explorer layout</title>
+<!-- PROTOTYPE, throwaway. Answers the ticket "Explorer layout".
+     Three variants of the Explorer on one page, switched with ?variant=list|columns|outline
+     (or the bar at the bottom, or the [ and ] keys). The star in the top bar shows Favourites. -->
+<style>
+  :root { --bg:#fff; --ink:#1c1c1c; --dim:#66665f; --line:#e2e2de; --hi:#ecece8; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,system-ui,sans-serif; display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+
+  .bar { display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; position:relative; flex:none; }
+  .lights { position:absolute; left:12px; display:flex; gap:6px; } .lights i { width:11px; height:11px; border-radius:50%; background:#cfcfca; }
+  .avatar { position:absolute; right:12px; width:24px; height:24px; border-radius:50%; background:#cfcfca; }
+  .bar button { padding:4px 14px; font-size:16px; border-radius:6px; } .bar button.on { background:var(--hi); }
+
+  .body { flex:1; position:relative; overflow:auto; padding:24px 16px 120px; }
+  /* the Tab list: always visible, left edge (its look is part of this ticket) */
+  .tablist { position:fixed; left:10px; top:64px; width:130px; font-size:12px; color:var(--dim); }
+  .tablist div { padding:2px 6px; border-radius:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tablist b { font-weight:400; display:inline-block; width:14px; }
+  @media (max-width:820px) { .tablist { display:none; } }
+
+  .col { max-width:520px; margin:0 auto; }
+  .crumb { color:var(--dim); padding:0 10px 10px; }
+  .crumb span { color:var(--ink); }
+  .row { display:flex; gap:10px; align-items:baseline; width:100%; text-align:left; padding:5px 10px; border-radius:6px; }
+  .row .g { width:12px; flex:none; color:var(--dim); }
+  .row .t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .m { color:var(--dim); font-size:12px; flex:none; font-variant-numeric:tabular-nums; }
+  .row .p { color:var(--dim); font-size:12px; }
+  .row.sel { background:var(--ink); color:var(--bg); } .row.sel .g, .row.sel .m, .row.sel .p { color:#c9c9c4; }
+  .row.trail { background:var(--hi); }
+  .empty { color:var(--dim); padding:5px 10px; }
+
+  /* variant: outline. Sidelines mark each level, as in the user's reference image */
+  .guides { display:flex; align-self:stretch; margin:-5px -4px -5px 0; }
+  .guides i { width:18px; margin-left:5px; border-left:1px solid var(--line); }
+  .row.sel .guides i { border-color:#555; }
+
+  /* variant: columns */
+  .miller { display:flex; justify-content:center; gap:0; }
+  .miller > div { width:230px; flex:none; padding:0 6px; border-left:1px solid var(--line); min-height:300px; }
+  .miller > div:first-child { border-left:0; }
+  .miller .preview .row { color:var(--dim); }
+
+  /* the prototype switcher: not part of the design */
+  .switch { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; border-radius:999px; padding:6px 8px; display:flex; gap:8px; align-items:center; box-shadow:0 4px 18px rgba(0,0,0,.25); font-size:13px; white-space:nowrap; max-width:calc(100vw - 20px); }
+  .switch button { padding:2px 10px; border-radius:999px; } .switch button:hover { background:#444; }
+  .switch .say { color:#c9c9c4; overflow:hidden; text-overflow:ellipsis; }
+  .help { position:fixed; bottom:54px; left:50%; transform:translateX(-50%); color:var(--dim); font-size:12px; white-space:nowrap; background:var(--bg); padding:2px 8px; border-radius:6px; }
+  kbd { font:11px ui-monospace,monospace; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style>
+
+<div class="bar">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <button id="ifav" title="Favourites">☆</button><button id="iexp" title="Explorer">▤</button><button title="Search">⌕</button>
+  <div class="avatar"></div>
+</div>
+<div class="body">
+  <div class="tablist"><div><b>1</b>Neuron spec</div><div><b>2</b>2026-12-06</div><div><b>3</b>Ideas</div></div>
+  <div id="view"></div>
+</div>
+<div class="help" id="help"></div>
+<div class="switch"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button><span class="say" id="say"></span></div>
+
+<script>
+// ---- sample notebook: folders have kids, notes have a modified date ----
+const F = (name, ...kids) => ({ name, kids });
+const N = (name, mod) => ({ name, mod });
+const ROOT = F('Notebook',
+  F('Projects',
+    F('Neuron', N('Neuron spec', 'today'), N('Roadmap', '3 Dec'), N('Stack research', '28 Nov'), N('Navigation model', 'yesterday'),
+      F('Meetings', N('Kickoff', '12 Nov'), N('Design review', '26 Nov'))),
+    F('Website', N('Copy draft', '14 Oct'), N('Launch checklist', '2 Oct')),
+    N('Project index', '1 Dec')),
+  F('Journal', N('2026-12-06', 'today'), N('2026-12-05', 'yesterday'), N('2026-12-04', '4 Dec'), N('2026-12-03', '3 Dec'), N('2026-12-02', '2 Dec'), N('2026-12-01', '1 Dec'), N('2026-11-30', '30 Nov'), N('2026-11-29', '29 Nov')),
+  F('Reading', N('How to take smart notes', '9 Sep'), N('A pattern language', '21 Aug'), N('The design of everyday things, with a very long title that has to be cut off somewhere', '2 Jul')),
+  F('Recipes'),
+  N('Inbox', 'today'), N('Ideas', '5 Dec'), N('Someday', '11 Nov'), N('Packing list', '4 Jun'));
+const FAVS = [['Ideas'], ['Projects', 'Neuron', 'Neuron spec'], ['Projects', 'Neuron', 'Roadmap'], ['Reading', 'A pattern language']];
+
+const sorted = f => [...f.kids].sort((a, b) => (!!b.kids - !!a.kids) || a.name.localeCompare(b.name)); // folders first, then A to Z
+const at = path => path.reduce((f, n) => f.kids.find(k => k.name === n), ROOT);
+const count = f => f.kids.length;
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---- state ----
+const VARIANTS = { list: 'A (List: one folder at a time)', columns: 'B (Columns: the path side by side)', outline: 'C (Outline: folders unfold in place, with sidelines)' };
+const HELP = {
+  list: '<kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>→</kbd> or <kbd>Enter</kbd> go into a folder · <kbd>←</kbd> go back out · <kbd>Enter</kbd> open a note',
+  columns: '<kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>→</kbd> step into the next column · <kbd>←</kbd> step back · <kbd>Enter</kbd> open a note',
+  outline: '<kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>→</kbd> unfold a folder · <kbd>←</kbd> fold it, or jump to its parent · <kbd>Enter</kbd> open a note',
+  fav: '<kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>Enter</kbd> open a note · click ▤ to go back to the Explorer',
+};
+const keys = Object.keys(VARIANTS);
+const url = new URL(location.href);
+const s = {
+  variant: keys.includes(url.searchParams.get('variant')) ? url.searchParams.get('variant') : 'list',
+  fav: false, favSel: 0,
+  path: [], sel: 0,                 // list and columns: the folder showing, and the selected row in it
+  open: new Set(['Projects', 'Projects/Neuron', 'Projects/Neuron/Meetings']), oSel: 0, // outline: unfolded folders (by joined path) and the selected visible row
+  say: '',
+};
+
+// outline: every visible row, top to bottom
+function visible(f = ROOT, path = [], depth = 0) {
+  return sorted(f).flatMap(k => {
+    const p = [...path, k.name], row = { k, p, depth };
+    return k.kids && s.open.has(p.join('/')) ? [row, ...visible(k, p, depth + 1)] : [row];
+  });
+}
+
+// ---- rendering ----
+const row = (k, cls, i, extra = '') =>
+  `<button class="row ${cls}" data-i="${i}" tabindex="-1" ${extra}><span class="g">${k.kids ? '▸' : ''}</span><span class="t">${esc(k.name)}</span><span class="m">${k.kids ? count(k) : k.mod}</span></button>`;
+
+function render() {
+  const v = document.getElementById('view');
+  if (s.fav) {
+    v.innerHTML = `<div class="col"><div class="crumb"><span>Favourites</span></div>` + FAVS.map((p, i) => {
+      const k = at(p);
+      return `<button class="row ${i === s.favSel ? 'sel' : ''}" data-i="${i}" tabindex="-1"><span class="g">★</span><span class="t">${esc(k.name)} <span class="p">${esc(p.slice(0, -1).join(' / '))}</span></span><span class="m">${k.mod}</span></button>`;
+    }).join('') + `</div>`;
+  } else if (s.variant === 'list') {
+    const kids = sorted(at(s.path));
+    v.innerHTML = `<div class="col"><div class="crumb">${['Notebook', ...s.path].map((n, i, a) => i === a.length - 1 ? `<span>${esc(n)}</span>` : esc(n)).join(' / ')}</div>` +
+      (kids.map((k, i) => row(k, i === s.sel ? 'sel' : '', i)).join('') || `<div class="empty">Empty folder</div>`) + `</div>`;
+  } else if (s.variant === 'columns') {
+    const cols = [];
+    for (let d = 0; d <= s.path.length; d++) {
+      const kids = sorted(at(s.path.slice(0, d))), last = d === s.path.length;
+      cols.push(`<div>` + (kids.map((k, i) => row(k, last ? (i === s.sel ? 'sel' : '') : (k.name === s.path[d] ? 'trail' : ''), i, `data-d="${d}"`)).join('') || `<div class="empty">Empty folder</div>`) + `</div>`);
+    }
+    const cur = sorted(at(s.path))[s.sel];
+    if (cur && cur.kids) cols.push(`<div class="preview">` + (sorted(cur).map((k, i) => row(k, '', i, `data-d="${s.path.length + 1}"`)).join('') || `<div class="empty">Empty folder</div>`) + `</div>`);
+    v.innerHTML = `<div class="miller">${cols.join('')}</div>`;
+  } else {
+    v.innerHTML = `<div class="col">` + visible().map((r, i) =>
+      `<button class="row ${i === s.oSel ? 'sel' : ''}" data-i="${i}" tabindex="-1" >${r.depth ? `<span class="guides">${'<i></i>'.repeat(r.depth)}</span>` : ''}<span class="g">${r.k.kids ? (s.open.has(r.p.join('/')) ? '▾' : '▸') : ''}</span><span class="t">${esc(r.k.name)}</span><span class="m">${r.k.kids ? count(r.k) : r.k.mod}</span></button>`).join('') + `</div>`;
+  }
+  document.getElementById('ifav').className = s.fav ? 'on' : '';
+  document.getElementById('iexp').className = s.fav ? '' : 'on';
+  document.getElementById('label').textContent = VARIANTS[s.variant];
+  document.getElementById('help').innerHTML = HELP[s.fav ? 'fav' : s.variant];
+  document.getElementById('say').textContent = s.say;
+  document.querySelector('.row.sel')?.scrollIntoView({ block: 'nearest' });
+}
+
+// ---- actions ----
+const openNote = k => { s.say = `Opens “${k.name}” in the Editor`; };
+const clamp = (n, len) => Math.max(0, Math.min(len - 1, n));
+
+function key(k) {
+  s.say = '';
+  if (s.fav) {
+    if (k === 'ArrowDown' || k === 'ArrowUp') s.favSel = clamp(s.favSel + (k === 'ArrowDown' ? 1 : -1), FAVS.length);
+    else if (k === 'Enter') openNote(at(FAVS[s.favSel]));
+    else return false;
+  } else if (s.variant === 'outline') {
+    const rows = visible(), r = rows[s.oSel], id = r.p.join('/');
+    if (k === 'ArrowDown' || k === 'ArrowUp') s.oSel = clamp(s.oSel + (k === 'ArrowDown' ? 1 : -1), rows.length);
+    else if (k === 'ArrowRight' && r.k.kids) s.open.has(id) ? (count(r.k) && s.oSel++) : s.open.add(id);
+    else if (k === 'ArrowLeft' && r.k.kids && s.open.has(id)) s.open.delete(id);
+    else if (k === 'ArrowLeft' && r.depth) s.oSel = rows.findIndex(x => x.p.join('/') === r.p.slice(0, -1).join('/'));
+    else if (k === 'Enter') r.k.kids ? (s.open.has(id) ? s.open.delete(id) : s.open.add(id)) : openNote(r.k);
+    else return false;
+  } else {
+    const kids = sorted(at(s.path)), cur = kids[s.sel];
+    if (k === 'ArrowDown' || k === 'ArrowUp') s.sel = clamp(s.sel + (k === 'ArrowDown' ? 1 : -1), kids.length);
+    else if ((k === 'ArrowRight' || k === 'Enter') && cur?.kids) { s.path = [...s.path, cur.name]; s.sel = 0; }
+    else if (k === 'Enter' && cur) openNote(cur);
+    else if ((k === 'ArrowLeft' || k === 'Backspace') && s.path.length) {   // back out, landing on the folder just left
+      const left = s.path.at(-1); s.path = s.path.slice(0, -1);
+      s.sel = sorted(at(s.path)).findIndex(x => x.name === left);
+    } else return false;
+  }
+  return true;
+}
+
+function setVariant(step) {
+  s.variant = keys[(keys.indexOf(s.variant) + step + keys.length) % keys.length];
+  s.fav = false; s.say = '';
+  url.searchParams.set('variant', s.variant); history.replaceState(null, '', url);
+  render();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '[' || e.key === ']') return setVariant(e.key === ']' ? 1 : -1);
+  if (key(e.key)) { e.preventDefault(); render(); }
+});
+document.getElementById('view').addEventListener('click', e => {
+  const b = e.target.closest('.row'); if (!b) return;
+  const i = +b.dataset.i;
+  if (s.fav) s.favSel = i;
+  else if (s.variant === 'outline') s.oSel = i;
+  else if (b.dataset.d !== undefined && +b.dataset.d > s.path.length) { key('ArrowRight'); s.sel = i; }   // click in the preview column
+  else { if (b.dataset.d !== undefined) s.path = s.path.slice(0, +b.dataset.d); s.sel = i; }
+  s.say = ''; render();
+});
+document.getElementById('view').addEventListener('dblclick', e => { if (e.target.closest('.row')) { key('Enter'); render(); } });
+document.getElementById('ifav').onclick = () => { s.fav = true; s.say = ''; render(); };
+document.getElementById('iexp').onclick = () => { s.fav = false; s.say = ''; render(); };
+document.getElementById('prev').onclick = () => setVariant(-1);
+document.getElementById('next').onclick = () => setVariant(1);
+render();
+</script>
