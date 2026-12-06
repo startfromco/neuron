@@ -73,7 +73,7 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Favourites, the Editor or Search. Each Pane shows one View at a time.
+What fills a Pane's centred column: the Explorer, Favourites, the Editor, Search or Settings. Each Pane shows one View at a time.
 _Avoid_: Screen, page, layer
 
 **Explorer**:
@@ -131,3 +131,23 @@ _Avoid_: Put away, dismiss
 **Pane**:
 One of the window's columns. A window has one Pane, or two side by side when split, and each Pane shows its own View. Keys act on the focused Pane; the other is dimmed.
 _Avoid_: Split, column, panel
+
+**Setting**:
+A choice about how a Notebook looks or behaves, such as its theme or text size. Settings belong to a Notebook and travel with it; Neuron has no settings of its own.
+_Avoid_: Preference, option, config
+
+**Settings**:
+The View that shows a Notebook's Settings and lets them be changed.
+_Avoid_: Preferences, options
+
+**Avatar**:
+The one or two characters, or an emoji, that stand for a Notebook in the top bar and wherever Notebooks are listed. It defaults to the first letter of the Notebook's name.
+_Avoid_: Icon, logo, badge
+
+**Registered Notebook**:
+A Notebook this Mac knows about and offers to switch to. Removing one forgets it on this Mac and leaves its folder untouched.
+_Avoid_: Recent, known vault
+
+**Onboarding**:
+The short journey that adds a Notebook: choose a folder, see what Neuron found and will add, pick an Avatar and theme.
+_Avoid_: Setup wizard, tour
