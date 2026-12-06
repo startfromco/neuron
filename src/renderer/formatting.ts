@@ -26,7 +26,14 @@ function holds(mark: string, count: number) {
 
 /** A Format toggle: wraps each selection in `mark`, or takes the mark away if it is there. */
 const toggle = (mark: string) => (state: EditorState) =>
-  state.changeByRange((r) => {
+  state.changeByRange((whole) => {
+    // Space and line breaks at the ends of the selection stay outside the marks.
+    const all = state.sliceDoc(whole.from, whole.to);
+    const r = {
+      from: whole.from + all.length - all.trimStart().length,
+      to: whole.from + all.trimEnd().length,
+    };
+    if (r.to < r.from) r.to = r.from = whole.from;
     const m = mark.length;
     const text = state.sliceDoc(r.from, r.to);
     const ch = mark[0];

@@ -74,6 +74,7 @@ test('Format with no selection writes empty marks, and again removes them', () =
 test('Format applies to each selection, across lines', () => {
   expect(apply(bold, '{one} and {two}')).toBe('**{one}** and **{two}**');
   expect(apply(bold, '{one\ntwo}')).toBe('**{one\ntwo}**');
+  expect(apply(bold, '{ one\ntwo\n}')).toBe(' **{one\ntwo}**\n');
 });
 
 test('Clear formatting strips the marks and keeps Links and the paragraph type', () => {

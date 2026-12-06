@@ -96,6 +96,8 @@ export type NeuronApi = {
   openAttachment: (path: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
+  paste: () => void;
   /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */

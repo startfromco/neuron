@@ -254,6 +254,7 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   const { settings } = await notebookSettings(notebook).load();
   return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
 });
+ipcMain.on('edit:paste', (event) => event.sender.paste());
 ipcMain.handle('attachment:open', (event, path: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string' || !/\.pdf$/i.test(path)) return;

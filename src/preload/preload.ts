@@ -37,6 +37,7 @@ const api: NeuronApi = {
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
   openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
   usable: () => ipcRenderer.send('app:usable'),
+  paste: () => ipcRenderer.send('edit:paste'),
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   onSettings: (changed) => {
     const listener = (_event: unknown, loaded: Loaded) => changed(loaded);

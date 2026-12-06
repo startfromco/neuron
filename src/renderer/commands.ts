@@ -74,7 +74,8 @@ const native = (name: string, action: 'copy' | 'cut' | 'paste'): Command => ({
   when: inEditMode,
   run: (c) => {
     c.note!.view.focus(); // from the palette, the Note's selection is what the action takes
-    document.execCommand(action);
+    if (action === 'paste') window.neuron.paste(); // the page may not read the clipboard itself
+    else document.execCommand(action);
   },
 });
 
