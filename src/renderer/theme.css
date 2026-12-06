@@ -355,6 +355,11 @@ body {
   border-radius: 6px;
 }
 
+.hit-archive {
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
 .hit[aria-selected='true'] {
   background: var(--selection);
 }

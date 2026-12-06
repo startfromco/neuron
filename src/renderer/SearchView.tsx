@@ -1,7 +1,7 @@
 // The results are a two-line list that loads more on scroll, which a native select cannot draw.
 /* oxlint-disable jsx-a11y/prefer-tag-over-role */
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { MATCH_END, MATCH_START, type SearchResults } from '../shared/notebook';
+import { MATCH_END, MATCH_START, type SearchHit, type SearchResults } from '../shared/notebook';
 
 const PAGE = 50;
 
@@ -34,12 +34,10 @@ type Props = {
 
 /** The Search View: a field, then the Notes that match, best first. */
 export function Search({ shown, query, onQuery, onOpen }: Props) {
-  const [results, setResults] = useState<SearchResults & { query: string | null; more: boolean }>({
-    query: null,
-    hits: [],
-    indexing: null,
-    more: false,
-  });
+  // `archive` holds the Archive's hits once asked for, listed below the others.
+  const [results, setResults] = useState<
+    SearchResults & { query: string | null; more: boolean; archive: SearchHit[] | null }
+  >({ query: null, hits: [], indexing: null, archived: 0, more: false, archive: null });
   const [selected, setSelected] = useState(0);
   const [selectedFor, setSelectedFor] = useState(query);
   if (selectedFor !== query) {
@@ -62,7 +60,7 @@ export function Search({ shown, query, onQuery, onOpen }: Props) {
   useEffect(() => {
     let current = true;
     void window.neuron.search(query, 0).then((r) => {
-      if (current) setResults({ ...r, query, more: r.hits.length === PAGE });
+      if (current) setResults({ ...r, query, more: r.hits.length === PAGE, archive: null });
     });
     return () => {
       current = false;
@@ -89,14 +87,26 @@ export function Search({ shown, query, onQuery, onOpen }: Props) {
     });
   }
 
-  const hits = results.hits;
-  const index = Math.min(selected, hits.length - 1);
+  // shortcut: the Archive's hits come in one page of 50; page them like the rest if Archives grow that matchy.
+  function showArchive() {
+    const from = results.query!;
+    void window.neuron.search(from, 0, true).then((r) => {
+      setResults((prev) => (prev.query === from ? { ...prev, archive: r.hits } : prev));
+    });
+  }
+
+  const hits = [...results.hits, ...(results.archive ?? [])];
+  // The last row offers the Archive's matches until they are shown.
+  const offer = !results.more && !results.archive && results.archived > 0;
+  const rows = hits.length + Number(offer);
+  const index = Math.min(selected, rows - 1);
+  const choose = (i: number) => (hits[i] ? onOpen(hits[i].path) : showArchive());
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'ArrowDown') setSelected(Math.min(index + 1, hits.length - 1));
+    if (e.key === 'ArrowDown') setSelected(Math.min(index + 1, rows - 1));
     else if (e.key === 'ArrowUp') setSelected(Math.max(index - 1, 0));
-    else if (e.key === 'Enter' && hits[index]) onOpen(hits[index].path);
+    else if (e.key === 'Enter' && index >= 0) choose(index);
     else return;
     e.preventDefault();
   }
@@ -115,9 +125,9 @@ export function Search({ shown, query, onQuery, onOpen }: Props) {
           type="search"
           role="combobox"
           aria-label="Search"
-          aria-expanded={hits.length > 0}
+          aria-expanded={rows > 0}
           aria-controls="search-results"
-          aria-activedescendant={hits.length ? `hit-${index}` : undefined}
+          aria-activedescendant={rows ? `hit-${index}` : undefined}
           placeholder="Search Notes"
           spellCheck={false}
           value={query}
@@ -135,7 +145,7 @@ export function Search({ shown, query, onQuery, onOpen }: Props) {
         <p className="search-column search-line">
           Type words to find Notes; #tag filters, "quotes" match a phrase
         </p>
-      ) : results.query === query && !hits.length ? (
+      ) : results.query === query && !rows ? (
         <p className="search-column search-line">No matches</p>
       ) : (
         <div
@@ -157,15 +167,36 @@ export function Search({ shown, query, onQuery, onOpen }: Props) {
               aria-selected={i === index}
               className="hit"
               onMouseDown={keepFocus}
-              onClick={() => onOpen(hit.path)}
+              onClick={() => choose(i)}
             >
               <div className="hit-line">
                 <span className="hit-title">{marked(hit.title)}</span>
-                <span className="hit-folder">{folderOf(hit.path)}</span>
+                <span className="hit-folder">
+                  {i < results.hits.length
+                    ? folderOf(hit.path)
+                    : ['Archive', folderOf(hit.path.slice(hit.path.indexOf('/') + 1))]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </span>
               </div>
               <div className="hit-line hit-excerpt">{marked(hit.excerpt)}</div>
             </div>
           ))}
+          {offer && (
+            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
+            <div
+              id={`hit-${hits.length}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={index === hits.length}
+              className="hit hit-archive"
+              onMouseDown={keepFocus}
+              onClick={showArchive}
+            >
+              Show {results.archived.toLocaleString()}{' '}
+              {results.archived === 1 ? 'match' : 'matches'} in Archive
+            </div>
+          )}
         </div>
       )}
     </div>
