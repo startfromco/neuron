@@ -1,0 +1,16 @@
+{
+  "name": "neuron-shell-bench",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway: measures a packaged Electron shell against Neuron's instant budget.",
+  "main": "main.js",
+  "scripts": {
+    "vault": "python3 make-vault.py",
+    "package": "electron-packager . NeuronBench --platform=darwin --arch=arm64 --asar --out=dist --overwrite --ignore='^/(dist|vault|make-vault.py|run.sh)'",
+    "bench": "sh run.sh"
+  },
+  "devDependencies": {
+    "@electron/packager": "*",
+    "electron": "*"
+  }
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'" />
+<title>Neuron bench</title>
+<style>
+  body { font: 14px -apple-system; background: #ecece8; color: #1c1c1c; max-width: 640px; margin: 48px auto; }
+  input { width: 100%; font: inherit; padding: 6px; }
+</style>
+<input id="q" autofocus placeholder="Type to jump" />
+<ul id="rows"></ul>
+<script>
+  bench.list().then((names) => {
+    rows.append(...names.map((n) => Object.assign(document.createElement('li'), { textContent: n })))
+    q.focus()
+    // two frames: the list and the focused input are on screen
+    requestAnimationFrame(() => requestAnimationFrame(() => bench.ready()))
+  })
+</script>
