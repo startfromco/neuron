@@ -28,6 +28,7 @@ function perform(name: string, nav: Navigation, themes: string[] = []) {
   let saved = false;
   let renamed = false;
   let undone = false;
+  let favourited = false;
   let choosing: string | undefined;
   const context: Context = {
     nav,
@@ -38,11 +39,12 @@ function perform(name: string, nav: Navigation, themes: string[] = []) {
     newFolder: () => {},
     rename: () => (renamed = true),
     undo: () => (undone = true),
+    toggleFavourite: () => (favourited = true),
     choose: (what) => (choosing = what),
   };
   if (command.when && !command.when(nav, { themes })) return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone, choosing };
+  return { nav, palette, saved, renamed, undone, choosing, favourited };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -52,6 +54,8 @@ test('each existing Command has its section 12 Shortcut', () => {
   const expected: [string, KeyboardEvent][] = [
     ['Command palette', key('p', { meta: true })],
     ['Explorer', key('E', { meta: true, shift: true })],
+    ['Favourites', key('D', { meta: true, shift: true })],
+    ['Favourite / unfavourite', key('d', { meta: true })],
     ['Settings', key(',', { meta: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
@@ -151,4 +155,19 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
   expect(shortcutOf(list, 'Save')).toBe('Mod+S');
   expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
   expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
+});
+
+test('Command+Shift+D shows Favourites; Command+D favourites the Note that shows or the selected row', () => {
+  expect(perform('Favourites', threeTabs)?.nav.base).toBe('favourites');
+  expect(perform('Favourites', showingB)?.nav).toMatchObject({ active: null, favourite: 'B.md' });
+  expect(perform('Favourite / unfavourite', showingB)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', threeTabs)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', { ...threeTabs, search: true })).toBeNull();
+  expect(perform('Favourite / unfavourite', { ...threeTabs, settings: true })).toBeNull();
+});
+
+test('Rename on Favourites waits for a Note to show: its rows cannot be renamed in place', () => {
+  const favourites = { ...threeTabs, base: 'favourites' as const };
+  expect(perform('Rename', favourites)).toBeNull();
+  expect(perform('Rename', { ...favourites, active: 1 })?.renamed).toBe(true);
 });

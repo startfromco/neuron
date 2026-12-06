@@ -28,6 +28,8 @@ export type Context = {
   rename: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
+  /** Favourite or unfavourite the Note that shows, else the Note selected in the base View. */
+  toggleFavourite: () => void;
   /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
   choose: (what: 'appearance' | 'theme') => void;
 };
@@ -59,6 +61,11 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+E',
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
   },
+  {
+    name: 'Favourites',
+    shortcut: 'Mod+Shift+D',
+    run: (c) => c.dispatch({ type: 'icon', view: 'favourites' }),
+  },
   { name: 'Settings', shortcut: 'Mod+,', run: (c) => c.dispatch({ type: 'settings' }) },
   {
     name: 'Put away Note',
@@ -84,8 +91,15 @@ export const commands: Command[] = [
   {
     name: 'Rename',
     shortcut: 'Mod+Shift+R',
-    when: (nav) => !nav.search && !nav.settings,
+    // Rows are renamed in place in the Explorer only.
+    when: (nav) => !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer'),
     run: (c) => c.rename(),
+  },
+  {
+    name: 'Favourite / unfavourite',
+    shortcut: 'Mod+D',
+    when: (nav) => !nav.search && !nav.settings,
+    run: (c) => c.toggleFavourite(),
   },
   {
     name: 'Undo',

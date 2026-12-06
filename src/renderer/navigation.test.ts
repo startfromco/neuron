@@ -12,6 +12,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     tabs: ['A.md', 'B.md'],
     active: null,
     selected: 'B.md',
+    favourite: null,
     settings: false,
     fresh: null,
     search: false,
@@ -267,4 +268,56 @@ test('a Note moved outside keeps its Tab, its place and the selection under its 
   const moved = reduce(s, { type: 'moved', from: 'A.md', to: 'Archive/A.md' });
   expect(moved).toEqual({ ...s, tabs: ['Archive/A.md', 'B.md'], selected: 'Archive/A.md' });
   expect(reduce(s, { type: 'moved', from: 'C.md', to: 'D.md' })).toEqual(s);
+});
+
+test('the Favourites icon shows Favourites in place of the Explorer, each with its own selected row', () => {
+  const s = run(
+    start,
+    { type: 'select', path: 'Work/Plan.md' },
+    { type: 'icon', view: 'favourites' },
+    { type: 'select', path: 'Ideas.md' },
+  );
+  expect(s.base).toBe('favourites');
+  expect(s.favourite).toBe('Ideas.md');
+  expect(s.selected).toBe('Work/Plan.md');
+  const back = reduce(s, { type: 'icon', view: 'explorer' });
+  expect(back.base).toBe('explorer');
+  expect(back.selected).toBe('Work/Plan.md');
+  expect(reduce(back, { type: 'icon', view: 'favourites' }).favourite).toBe('Ideas.md');
+});
+
+test('Esc from a Note opened from Favourites returns there with its row selected', () => {
+  const s = run(start, { type: 'icon', view: 'favourites' }, open('Work/Plan.md'), { type: 'esc' });
+  expect(showing(s)).toBe(null);
+  expect(s.base).toBe('favourites');
+  expect(s.favourite).toBe('Work/Plan.md');
+  expect(s.selected).toBe(null);
+});
+
+test('a Note shown from the Tab list returns to whichever of Explorer and Favourites was last on', () => {
+  const s = run(start, open('A.md'), { type: 'esc' }, { type: 'icon', view: 'favourites' });
+  const back = run(s, { type: 'switchTo', n: 1 }, { type: 'close' });
+  expect(back.base).toBe('favourites');
+  expect(back.tabs).toEqual([]);
+});
+
+test('a top-bar icon with a Note showing puts it away to that View, with its row selected', () => {
+  const s = run(start, { type: 'icon', view: 'favourites' }, open('Work/Plan.md'));
+  const explorer = reduce(s, { type: 'icon', view: 'explorer' });
+  expect([explorer.base, explorer.selected, showing(explorer)]).toEqual([
+    'explorer',
+    'Work/Plan.md',
+    null,
+  ]);
+  const favourites = run(start, open('Ideas.md'), { type: 'icon', view: 'favourites' });
+  expect([favourites.base, favourites.favourite]).toEqual(['favourites', 'Ideas.md']);
+});
+
+test('a move carries the Favourites selection to the new path', () => {
+  const s = run(
+    start,
+    { type: 'icon', view: 'favourites' },
+    { type: 'select', path: 'Work/Plan.md' },
+  );
+  expect(reduce(s, { type: 'moved', from: 'Work', to: 'Job' }).favourite).toBe('Job/Plan.md');
 });
