@@ -28,6 +28,8 @@ export type Action =
   | { type: 'close' }
   /** The control on a Tab, or a Note that can no longer be read. */
   | { type: 'closeTab'; path: string }
+  /** Close every Tab but the one that shows. */
+  | { type: 'closeOthers' }
   | { type: 'icon'; view: View };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
@@ -77,6 +79,8 @@ export function reduce(s: Navigation, a: Action): Navigation {
       const active = s.active !== null && i < s.active ? s.active - 1 : s.active;
       return { ...s, tabs, active };
     }
+    case 'closeOthers':
+      return s.active === null ? s : { ...s, tabs: [s.tabs[s.active]!], active: 0 };
     case 'icon':
       if (s.active !== null) return putAway(s, s.tabs[s.active]!);
       return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
