@@ -2,10 +2,12 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
+import { livePreview, toggleReadMode } from './livePreview';
 import { titleOf } from './navigation';
 
-// Plain text for now; live preview, autosave and Search in Note add their extensions here.
+// Autosave and Search in Note add their extensions here.
 const extensions = [
+  livePreview,
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
   keymap.of([...defaultKeymap.filter((binding) => binding.key !== 'Escape'), ...historyKeymap]),
@@ -34,7 +36,18 @@ export function Editor({ path, states, onUnreadable }: Props) {
   useEffect(() => {
     const v = new EditorView({ parent: host.current! });
     view.current = v;
-    return () => v.destroy();
+    // shortcut: a plain key handler; the Command palette ticket makes Command+E a Command.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'e') return;
+      e.preventDefault();
+      v.dispatch({ effects: toggleReadMode.of(null) });
+      if (!v.state.readOnly) v.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      v.destroy();
+    };
   }, []);
 
   useEffect(() => {

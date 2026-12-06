@@ -1,0 +1,364 @@
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { syntaxTree } from '@codemirror/language';
+import {
+  EditorState,
+  StateEffect,
+  StateField,
+  type Range,
+  type TransactionSpec,
+} from '@codemirror/state';
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  type DecorationSet,
+  type ViewUpdate,
+} from '@codemirror/view';
+import type { SyntaxNodeRef } from '@lezer/common';
+import type { MarkdownConfig } from '@lezer/markdown';
+
+/** `==text==`: Highlight. */
+const highlightDelim = { resolve: 'Highlight', mark: 'HighlightMark' };
+const highlight: MarkdownConfig = {
+  defineNodes: ['Highlight', 'HighlightMark'],
+  parseInline: [
+    {
+      name: 'Highlight',
+      parse(cx, next, pos) {
+        if (next !== 61 || cx.char(pos + 1) !== 61 || cx.char(pos + 2) === 61) return -1;
+        const before = cx.slice(pos - 1, pos);
+        const after = cx.slice(pos + 2, pos + 3);
+        return cx.addDelimiter(
+          highlightDelim,
+          pos,
+          pos + 2,
+          !/\s|^$/.test(after),
+          !/\s|^$/.test(before),
+        );
+      },
+      after: 'Emphasis',
+    },
+  ],
+};
+
+/** `#tag` in the body (spec section 6): after a space or line start, not only digits. */
+const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
+const tag: MarkdownConfig = {
+  defineNodes: ['Tag'],
+  parseInline: [
+    {
+      name: 'Tag',
+      parse(cx, next, pos) {
+        if (next !== 35 || !/\s|^$/.test(cx.slice(pos - 1, pos))) return -1;
+        const m = TAG.exec(cx.slice(pos + 1, cx.end));
+        return m ? cx.addElement(cx.elt('Tag', pos, pos + 1 + m[0].length)) : -1;
+      },
+    },
+  ],
+};
+
+/** Read mode: rendered, no marks, no cursor. Kept in each Note's EditorState. */
+export const toggleReadMode = StateEffect.define<null>();
+export const readMode = StateField.define<boolean>({
+  create: () => false,
+  update: (on, tr) => tr.effects.reduce((v, e) => (e.is(toggleReadMode) ? !v : v), on),
+  provide: (f) => [
+    EditorView.editable.from(f, (on) => !on),
+    EditorState.readOnly.from(f, (on) => on),
+  ],
+});
+
+class Bullet extends WidgetType {
+  name = 'bullet';
+  eq() {
+    return true;
+  }
+  toDOM() {
+    const el = document.createElement('span');
+    el.className = 'md-bullet';
+    el.textContent = '•';
+    return el;
+  }
+}
+
+class Box extends WidgetType {
+  constructor(readonly done: boolean) {
+    super();
+  }
+  get name() {
+    return this.done ? 'box done' : 'box';
+  }
+  eq(other: Box) {
+    return other.done === this.done;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement('span');
+    el.className = `md-box${this.done ? ' md-box-done' : ''}`;
+    el.setAttribute('role', 'checkbox');
+    el.setAttribute('aria-checked', String(this.done));
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      tickTask(view, view.posAtDOM(el));
+    });
+    return el;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** Ticks or unticks the task whose `[ ]` starts at `at`. Does nothing in Read mode. */
+export function tickTask(
+  view: { state: EditorState; dispatch: (spec: TransactionSpec) => void },
+  at: number,
+) {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const mark = state.sliceDoc(at, at + 3);
+  if (!/^\[[ xX]\]$/.test(mark)) return false;
+  view.dispatch({ changes: { from: at + 1, to: at + 2, insert: mark[1] === ' ' ? 'x' : ' ' } });
+  return true;
+}
+
+/** What a renderer gets for one syntax node. */
+export type Render = {
+  state: EditorState;
+  /** Whether the line at `pos` shows its marks: the cursor is on it, in Edit mode. */
+  active: (pos: number) => boolean;
+  /** Adds an inline decoration (drawn for the visible ranges only). */
+  add: (range: Range<Decoration>) => void;
+  /** Hides a mark, or on an active line shows it in the faint grey. */
+  mark: (from: number, to: number) => void;
+  /** Adds a decoration that changes line heights: a line class or a block widget. */
+  block: (range: Range<Decoration>) => void;
+  /** Puts `cls` on every line from..to. */
+  lines: (from: number, to: number, cls: string) => void;
+};
+
+const hidden = Decoration.replace({});
+const faint = Decoration.mark({ class: 'md-mark' });
+const span = (cls: string) => Decoration.mark({ class: cls });
+
+/**
+ * One renderer per markdown node name. Tables, Links, images and Embeds (later
+ * tickets) add theirs here. Anything that changes line heights goes through
+ * `block`/`lines`, which feed the `preview` state field; the rest through `add`/`mark`.
+ * Renderers run twice: once for the whole Note's block-level nodes (inside a
+ * `LeafBlock` such as a Paragraph only for `add`/`mark`), once for the visible ranges.
+ */
+export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void> = {
+  HeaderMark(node, r) {
+    const spaced = r.state.sliceDoc(node.to, node.to + 1) === ' ';
+    if (node.node.parent?.name.startsWith('ATX')) r.mark(node.from, node.to + (spaced ? 1 : 0));
+    else r.mark(node.from, node.to);
+  },
+  ATXHeading1: (n, r) => r.lines(n.from, n.from, 'md-h1'),
+  ATXHeading2: (n, r) => r.lines(n.from, n.from, 'md-h2'),
+  ATXHeading3: (n, r) => r.lines(n.from, n.from, 'md-h3'),
+  ATXHeading4: (n, r) => r.lines(n.from, n.from, 'md-h3'),
+  ATXHeading5: (n, r) => r.lines(n.from, n.from, 'md-h3'),
+  ATXHeading6: (n, r) => r.lines(n.from, n.from, 'md-h3'),
+  SetextHeading1: (n, r) => r.lines(n.from, n.from, 'md-h1'),
+  SetextHeading2: (n, r) => r.lines(n.from, n.from, 'md-h2'),
+  EmphasisMark: (n, r) => r.mark(n.from, n.to),
+  StrikethroughMark: (n, r) => r.mark(n.from, n.to),
+  HighlightMark: (n, r) => r.mark(n.from, n.to),
+  CodeMark: (n, r) => r.mark(n.from, n.to),
+  CodeInfo: (n, r) => r.mark(n.from, n.to),
+  QuoteMark(n, r) {
+    r.mark(n.from, n.to + (r.state.sliceDoc(n.to, n.to + 1) === ' ' ? 1 : 0));
+  },
+  Emphasis: (n, r) => r.add(span('md-em').range(n.from, n.to)),
+  StrongEmphasis: (n, r) => r.add(span('md-strong').range(n.from, n.to)),
+  Strikethrough: (n, r) => r.add(span('md-strike').range(n.from, n.to)),
+  Highlight: (n, r) => r.add(span('md-highlight').range(n.from, n.to)),
+  InlineCode: (n, r) => r.add(span('md-code').range(n.from, n.to)),
+  Tag: (n, r) => r.add(span('md-tag').range(n.from, n.to)),
+  Blockquote: (n, r) => r.lines(n.from, n.to, 'md-quote'),
+  FencedCode: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
+  CodeBlock: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
+  HorizontalRule(n, r) {
+    r.lines(n.from, n.from, 'md-hr');
+    r.mark(n.from, n.to);
+  },
+  ListMark(n, r) {
+    if (r.active(n.from) || n.node.parent?.parent?.name !== 'BulletList') return;
+    const to = n.to + (r.state.sliceDoc(n.to, n.to + 1) === ' ' ? 1 : 0);
+    const task = n.node.nextSibling?.name === 'Task';
+    r.add((task ? hidden : Decoration.replace({ widget: new Bullet() })).range(n.from, to));
+  },
+  TaskMarker(n, r) {
+    if (r.active(n.from)) return r.add(faint.range(n.from, n.to));
+    const done = r.state.sliceDoc(n.from + 1, n.from + 2) !== ' ';
+    const to = n.to + (r.state.sliceDoc(n.to, n.to + 1) === ' ' ? 1 : 0);
+    r.add(Decoration.replace({ widget: new Box(done) }).range(n.from, to));
+    if (done && to < n.node.parent!.to) r.add(span('md-done').range(to, n.node.parent!.to));
+  },
+};
+
+/** The lines the selection touches, in Edit mode: they show their marks. */
+function activeLines(state: EditorState): [number, number][] {
+  if (state.field(readMode)) return [];
+  return state.selection.ranges.map((r) => [
+    state.doc.lineAt(r.from).number,
+    state.doc.lineAt(r.to).number,
+  ]);
+}
+
+const none = () => {};
+
+function run(
+  state: EditorState,
+  r: Render,
+  ranges: readonly { from: number; to: number }[],
+  blocks: boolean,
+) {
+  const tree = syntaxTree(state);
+  for (const { from, to } of ranges)
+    tree.iterate({
+      from,
+      to,
+      enter: (node) => {
+        renderers[node.name]?.(node, r);
+        if (blocks && node.type.is('LeafBlock')) return false;
+      },
+    });
+}
+
+/** The decorations that change line heights, for the whole Note. */
+function blocks(state: EditorState): DecorationSet {
+  const out: Range<Decoration>[] = [];
+  const block = (range: Range<Decoration>) => out.push(range);
+  run(
+    state,
+    {
+      state,
+      active: () => false,
+      add: none,
+      mark: none,
+      block,
+      lines: (from, to, cls) => {
+        const deco = Decoration.line({ class: cls });
+        for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++)
+          out.push(deco.range(state.doc.line(n).from));
+      },
+    },
+    [{ from: 0, to: state.doc.length }],
+    true,
+  );
+  return Decoration.set(out, true);
+}
+
+/** The inline decorations: marks hidden or faint, styled spans, inline widgets. */
+export function inline(state: EditorState, ranges: readonly { from: number; to: number }[]) {
+  const out: Range<Decoration>[] = [];
+  const spans = activeLines(state);
+  const active = (pos: number) => {
+    const n = state.doc.lineAt(pos).number;
+    return spans.some(([a, b]) => n >= a && n <= b);
+  };
+  run(
+    state,
+    {
+      state,
+      active,
+      add: (range) => out.push(range),
+      mark: (from, to) => {
+        if (to > from) out.push((active(from) ? faint : hidden).range(from, to));
+      },
+      block: none,
+      lines: none,
+    },
+    ranges,
+    false,
+  );
+  return Decoration.set(out, true);
+}
+
+/** Line heights come from a state field so CodeMirror can measure them before drawing. */
+export const preview = StateField.define<DecorationSet>({
+  create: blocks,
+  update: (decos, tr) =>
+    tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? blocks(tr.state) : decos,
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+const marks = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = inline(view.state, view.visibleRanges);
+    }
+    update(u: ViewUpdate) {
+      if (
+        u.docChanged ||
+        u.viewportChanged ||
+        u.selectionSet ||
+        u.transactions.some((tr) => tr.effects.some((e) => e.is(toggleReadMode))) ||
+        syntaxTree(u.state) !== syntaxTree(u.startState)
+      )
+        this.decorations = inline(u.state, u.view.visibleRanges);
+    }
+  },
+  { decorations: (p) => p.decorations },
+);
+
+const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+
+export const livePreview = [
+  markdown({
+    base: markdownLanguage,
+    extensions: [highlight, tag],
+    addKeymap: false,
+    completeHTMLTags: false,
+    pasteURLAsLink: false,
+  }),
+  readMode,
+  preview,
+  marks,
+  EditorView.theme({
+    '.md-mark': { color: 'var(--text-faint)', fontWeight: '400', fontStyle: 'normal' },
+    '.md-h1, .md-h2, .md-h3': { fontWeight: '650', lineHeight: '1.3', paddingTop: '.5em' },
+    '.md-h1': { fontSize: '1.5em' },
+    '.md-h2': { fontSize: '1.22em' },
+    '.md-strong': { fontWeight: '650' },
+    '.md-em': { fontStyle: 'italic' },
+    '.md-strike': { textDecoration: 'line-through' },
+    '.md-highlight': { background: 'var(--selection)', borderRadius: '2px' },
+    '.md-code': {
+      fontFamily: mono,
+      fontSize: '.88em',
+      background: 'var(--code-background)',
+      borderRadius: '4px',
+      padding: '.1em .35em',
+    },
+    '.md-codeblock': {
+      fontFamily: mono,
+      fontSize: '.88em',
+      background: 'var(--code-background)',
+      padding: '0 14px !important',
+    },
+    '.md-quote': {
+      borderLeft: '2px solid var(--text-faint)',
+      paddingLeft: '14px !important',
+      color: 'var(--text-muted)',
+      fontStyle: 'italic',
+    },
+    '.md-hr': { borderBottom: '1px solid var(--border)', lineHeight: '.8' },
+    '.md-tag': { color: 'var(--text-muted)' },
+    '.md-bullet': { color: 'var(--text-muted)', display: 'inline-block', width: '1.2em' },
+    '.md-box': {
+      display: 'inline-block',
+      width: '.85em',
+      height: '.85em',
+      marginRight: '.45em',
+      verticalAlign: '-.1em',
+      border: '1.5px solid var(--text-muted)',
+      borderRadius: '3px',
+      cursor: 'default',
+    },
+    '.md-box-done': { background: 'var(--text-muted)' },
+    '.md-done': { color: 'var(--text-muted)', textDecoration: 'line-through' },
+  }),
+];
