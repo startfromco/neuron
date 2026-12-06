@@ -79,15 +79,23 @@ export function searchIndex(file: string, notebook: string) {
   const removeFile = db.prepare('DELETE FROM files WHERE path = ? RETURNING id');
   const removeText = db.prepare('DELETE FROM notes WHERE rowid = ?');
   const addText = db.prepare('INSERT INTO notes (rowid, title, body, tags) VALUES (?, ?, ?, ?)');
-  // Words in the Title first, then bm25 over Title, body and Tags, then the newer Note.
+  // Words in the Title first, then bm25 over Title, body and Tags, then the newer Note. The page is
+  // picked before snippet() runs, which would otherwise run on every match.
   const select = db.prepare(`
-    SELECT files.path,
+    WITH page AS (
+      SELECT notes.rowid AS id, files.path, files.modified, rank AS score,
+        notes.rowid IN (SELECT rowid FROM notes WHERE notes MATCH :inTitle) AS inTitle
+      FROM notes JOIN files ON files.id = notes.rowid
+      WHERE notes MATCH :match
+      ORDER BY inTitle DESC, score, files.modified DESC
+      LIMIT ${PAGE} OFFSET :offset
+    )
+    SELECT page.path,
       highlight(notes, 0, :start, :end) AS title,
       snippet(notes, 1, :start, :end, '…', 12) AS excerpt
-    FROM notes JOIN files ON files.id = notes.rowid
+    FROM page JOIN notes ON notes.rowid = page.id
     WHERE notes MATCH :match
-    ORDER BY notes.rowid IN (SELECT rowid FROM notes WHERE notes MATCH :inTitle) DESC, rank, files.modified DESC
-    LIMIT ${PAGE} OFFSET :offset
+    ORDER BY page.inTitle DESC, page.score, page.modified DESC
   `);
   let indexing: SearchResults['indexing'] = null;
 
