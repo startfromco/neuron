@@ -1,0 +1,197 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE: Neuron Split view</title>
+<!-- PROTOTYPE, throwaway. Answers the ticket "Split view".
+     Three models of how two Panes fit the Navigation model, switched with ?variant=notes|peek|panes
+     (or the bar at the bottom, or the [ and ] keys). Drag the line between Panes to resize; double-click it to reset.
+     Stand-in keys: \ is "split", Tab is "other pane". The Explorer is a flat list here and Search is left out:
+     Search would behave as the Explorer does in each variant. -->
+<style>
+  :root { --bg:#fff; --ink:#1c1c1c; --dim:#66665f; --line:#e2e2de; --hi:#ecece8; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,system-ui,sans-serif; display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+
+  .bar { display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; position:relative; flex:none; }
+  .lights { position:absolute; left:12px; display:flex; gap:6px; } .lights i { width:11px; height:11px; border-radius:50%; background:#cfcfca; }
+  .avatar { position:absolute; right:12px; width:24px; height:24px; border-radius:50%; background:#cfcfca; }
+  .bar button { padding:4px 14px; font-size:16px; border-radius:6px; } .bar button.on { background:var(--hi); }
+
+  .body { flex:1; min-height:0; display:flex; padding:0 16px 96px 150px; }
+  .tablist { position:fixed; left:10px; top:64px; width:130px; font-size:12px; color:var(--dim); }
+  .tablist div { padding:2px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tablist b { font-weight:400; display:inline-block; width:14px; }
+  .tablist .show { color:var(--ink); } .tablist .focus { font-weight:600; }
+  @media (max-width:820px) { .tablist { display:none; } .body { padding-left:16px; } }
+
+  #view { flex:1; min-width:0; display:flex; }
+  .pane { min-width:0; overflow:auto; padding:24px 12px; }
+  .pane.off { opacity:.5; }
+  .divider { flex:none; width:11px; cursor:col-resize; display:flex; justify-content:center; touch-action:none; }
+  .divider::after { content:''; width:1px; background:var(--line); } .divider:hover::after { background:var(--dim); }
+
+  .col { max-width:520px; margin:0 auto; }
+  .row { display:flex; gap:10px; align-items:baseline; width:100%; text-align:left; padding:5px 10px; border-radius:6px; }
+  .row .t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row.sel { background:var(--ink); color:var(--bg); }
+  .note h1 { font-size:22px; margin:0 0 12px; } .note p { margin:0 0 12px; }
+  .tag { color:var(--dim); font-size:12px; margin-bottom:10px; }
+
+  .switch { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; border-radius:999px; padding:6px 8px; display:flex; gap:8px; align-items:center; box-shadow:0 4px 18px rgba(0,0,0,.25); font-size:13px; white-space:nowrap; max-width:calc(100vw - 20px); }
+  .switch button { padding:2px 10px; border-radius:999px; } .switch button:hover { background:#444; }
+  .switch .say { color:#c9c9c4; overflow:hidden; text-overflow:ellipsis; }
+  .help { position:fixed; bottom:54px; left:50%; transform:translateX(-50%); color:var(--dim); font-size:12px; white-space:nowrap; background:var(--bg); padding:2px 8px; border-radius:6px; }
+  kbd { font:11px ui-monospace,monospace; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style>
+
+<div class="bar">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <button title="Favourites">☆</button><button id="iexp" title="Explorer">▤</button><button title="Search">⌕</button>
+  <div class="avatar"></div>
+</div>
+<div class="body">
+  <div class="tablist" id="tabs"></div>
+  <div id="view"></div>
+</div>
+<div class="help" id="help"></div>
+<div class="switch"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button><span class="say" id="say"></span></div>
+
+<script>
+const NOTES = ['2026-12-06', 'Ideas', 'Inbox', 'Navigation model', 'Neuron spec', 'Roadmap', 'Someday', 'Stack research'];
+const tabs = [4, 0, 1];                       // open notes, in Tab list order
+const openTab = n => { if (!tabs.includes(n)) tabs.push(n); };
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const move = (sel, k) => clamp(sel + (k === 'ArrowDown' ? 1 : -1), 0, NOTES.length - 1);
+const arrow = k => k === 'ArrowDown' || k === 'ArrowUp';
+let ratio = 0.5, say = '';
+
+// Each model answers panes() -> [{ kind:'explorer'|'note'|'peek', note, sel, focused }] and key(k) -> handled?
+const MODELS = {
+  // A: a split is two Notes side by side. The Explorer still takes the whole window.
+  notes: {
+    label: 'A (Two notes: the Explorer covers both)',
+    help: '<kbd>\\</kbd> split or unsplit · <kbd>Tab</kbd> other pane · <kbd>Esc</kbd> Explorer · in the Explorer: <kbd>Enter</kbd> open here, <kbd>\\</kbd> open beside',
+    st: { view: 'editor', panes: [4], focus: 0, sel: 4 },
+    panes() { const s = this.st; return s.view === 'explorer' ? [{ kind: 'explorer', sel: s.sel, focused: true }] : s.panes.map((n, i) => ({ kind: 'note', note: n, focused: i === s.focus })); },
+    key(k) {
+      const s = this.st;
+      if (s.view === 'explorer') {
+        if (arrow(k)) s.sel = move(s.sel, k);
+        else if (k === 'Enter') { s.panes[s.focus] = s.sel; openTab(s.sel); s.view = 'editor'; }
+        else if (k === '\\') { s.focus = s.panes.length === 1 ? 1 : 1 - s.focus; s.panes[s.focus] = s.sel; openTab(s.sel); s.view = 'editor'; }
+        else return false;
+      } else if (k === '\\') {
+        const cur = s.panes[s.focus];
+        if (s.panes.length === 2) { s.panes = [cur]; s.focus = 0; }                  // unsplit keeps the focused Note
+        else s.panes = [cur, tabs.find(t => t !== cur) ?? cur];                      // split shows the next open Tab
+      } else if (k === 'Tab' && s.panes.length === 2) s.focus = 1 - s.focus;
+      else if (k === 'Escape') { s.view = 'explorer'; s.sel = s.panes[s.focus]; }
+      else return false;
+      return true;
+    },
+    click(p, i) { const s = this.st; if (s.view === 'explorer') { if (i != null) s.sel = i; } else s.focus = p; },
+  },
+  // B: the split is a preview beside the Explorer. The Editor is always one Note.
+  peek: {
+    label: 'B (Peek: a preview beside the Explorer)',
+    help: '<kbd>↑</kbd> <kbd>↓</kbd> move, the preview follows · <kbd>\\</kbd> show or hide the preview · <kbd>Enter</kbd> open the note · <kbd>Esc</kbd> Explorer',
+    st: { view: 'explorer', peek: true, sel: 4, note: 4 },
+    panes() { const s = this.st; return s.view === 'editor' ? [{ kind: 'note', note: s.note, focused: true }] : [{ kind: 'explorer', sel: s.sel, focused: true }, ...(s.peek ? [{ kind: 'peek', note: s.sel, focused: false }] : [])]; },
+    key(k) {
+      const s = this.st;
+      if (s.view === 'explorer') {
+        if (arrow(k)) s.sel = move(s.sel, k);
+        else if (k === 'Enter') { s.note = s.sel; openTab(s.sel); s.view = 'editor'; }
+        else if (k === '\\') s.peek = !s.peek;
+        else return false;
+      } else if (k === 'Escape') { s.view = 'explorer'; s.sel = s.note; }
+      else if (k === '\\') say = 'No split in the Editor in this variant';
+      else return false;
+      return true;
+    },
+    click(p, i) { if (i != null) this.st.sel = i; },
+  },
+  // C: each Pane is its own column and runs the whole Navigation model by itself.
+  panes: {
+    label: 'C (Two columns: each Pane has its own Explorer and Editor)',
+    help: '<kbd>\\</kbd> add a pane, or close the focused one · <kbd>Tab</kbd> other pane · <kbd>Enter</kbd> and <kbd>Esc</kbd> act in the focused pane only',
+    st: { focus: 0, panes: [{ view: 'editor', note: 4, sel: 4 }] },
+    panes() { const s = this.st; return s.panes.map((p, i) => p.view === 'explorer' ? { kind: 'explorer', sel: p.sel, focused: i === s.focus } : { kind: 'note', note: p.note, focused: i === s.focus }); },
+    key(k) {
+      const s = this.st, p = s.panes[s.focus];
+      if (k === '\\') {
+        if (s.panes.length === 2) { s.panes = [s.panes[1 - s.focus]]; s.focus = 0; }
+        else { s.panes.push({ view: 'explorer', note: null, sel: p.sel }); s.focus = 1; }   // the new Pane starts on the Explorer
+      } else if (k === 'Tab' && s.panes.length === 2) s.focus = 1 - s.focus;
+      else if (p.view === 'explorer' && arrow(k)) p.sel = move(p.sel, k);
+      else if (p.view === 'explorer' && k === 'Enter') { p.note = p.sel; openTab(p.sel); p.view = 'editor'; }
+      else if (p.view === 'editor' && k === 'Escape') { p.view = 'explorer'; p.sel = p.note; }
+      else return false;
+      return true;
+    },
+    click(p, i) { const s = this.st; s.focus = p; if (i != null && s.panes[p].view === 'explorer') s.panes[p].sel = i; },
+  },
+};
+const keys = Object.keys(MODELS);
+const url = new URL(location.href);
+let variant = keys.includes(url.searchParams.get('variant')) ? url.searchParams.get('variant') : 'notes';
+
+const BODY = '<p>The text of the note sits here in one centred column, and wraps to whatever width its pane has.</p><p>A second paragraph, so there is enough on the page to judge the two panes against each other at different widths.</p>';
+function paneHtml(p, i, n) {
+  const inner = p.kind === 'explorer'
+    ? NOTES.map((name, j) => `<button class="row ${j === p.sel ? 'sel' : ''}" data-i="${j}" tabindex="-1"><span class="t">${name}</span></button>`).join('')
+    : `<div class="note">${p.kind === 'peek' ? '<div class="tag">Preview, read only</div>' : ''}<h1>${NOTES[p.note]}</h1>${BODY}</div>`;
+  const basis = n === 1 ? 100 : (i === 0 ? ratio : 1 - ratio) * 100;
+  return `<div class="pane ${n > 1 && !p.focused && p.kind !== 'peek' ? 'off' : ''}" data-p="${i}" style="flex:${basis} 1 0"><div class="col">${inner}</div></div>`;
+}
+
+function render() {
+  const m = MODELS[variant], ps = m.panes();
+  document.getElementById('view').innerHTML = ps.map((p, i) => paneHtml(p, i, ps.length)).join('<div class="divider" id="div"></div>');
+  const showing = ps.filter(p => p.kind === 'note'), focus = showing.find(p => p.focused);
+  document.getElementById('tabs').innerHTML = tabs.map((n, i) =>
+    `<div class="${showing.some(p => p.note === n) ? 'show' : ''} ${focus?.note === n ? 'focus' : ''}"><b>${i + 1}</b>${NOTES[n]}</div>`).join('');
+  document.getElementById('iexp').className = ps.some(p => p.kind === 'explorer' && p.focused) ? 'on' : '';
+  document.getElementById('label').textContent = m.label;
+  document.getElementById('help').innerHTML = m.help;
+  // surface the state: what each Pane shows, and which has focus
+  document.getElementById('say').textContent = say || ps.map(p => (p.focused && ps.length > 1 ? '●' : '') + (p.kind === 'explorer' ? 'Explorer' : (p.kind === 'peek' ? 'preview of ' : '') + NOTES[p.note])).join('  |  ');
+  document.querySelector('.row.sel')?.scrollIntoView({ block: 'nearest' });
+}
+
+function setVariant(step) {
+  variant = keys[(keys.indexOf(variant) + step + keys.length) % keys.length]; say = '';
+  url.searchParams.set('variant', variant); history.replaceState(null, '', url);
+  render();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '[' || e.key === ']') return setVariant(e.key === ']' ? 1 : -1);
+  say = '';
+  if (MODELS[variant].key(e.key)) { e.preventDefault(); render(); }
+});
+const view = document.getElementById('view');
+view.addEventListener('click', e => {
+  const pane = e.target.closest('.pane'); if (!pane) return;
+  const r = e.target.closest('.row');
+  say = ''; MODELS[variant].click(+pane.dataset.p, r ? +r.dataset.i : null); render();
+});
+view.addEventListener('dblclick', e => {
+  if (e.target.closest('.divider')) { ratio = 0.5; render(); }
+  else if (e.target.closest('.row')) { MODELS[variant].key('Enter'); render(); }
+});
+// adjustable widths: drag the line, each Pane keeps at least a quarter of the window
+view.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.divider')) return;
+  e.preventDefault();
+  const drag = ev => { const b = view.getBoundingClientRect(); ratio = clamp((ev.clientX - b.left) / b.width, 0.25, 0.75); const [a, c] = view.querySelectorAll('.pane'); a.style.flex = `${ratio * 100} 1 0`; c.style.flex = `${(1 - ratio) * 100} 1 0`; };
+  addEventListener('pointermove', drag);
+  addEventListener('pointerup', () => removeEventListener('pointermove', drag), { once: true });
+});
+document.getElementById('prev').onclick = () => setVariant(-1);
+document.getElementById('next').onclick = () => setVariant(1);
+render();
+</script>

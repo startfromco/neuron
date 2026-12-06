@@ -69,7 +69,7 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills the window's one centred column: the Explorer, Favourites, the Editor or Search. Only one View shows at a time.
+What fills a Pane's centred column: the Explorer, Favourites, the Editor or Search. Each Pane shows one View at a time.
 _Avoid_: Screen, page, layer
 
 **Explorer**:
@@ -125,5 +125,5 @@ To remove an Open note from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Pane**:
-One side of the Editor when it is split; there are at most two.
+One of the window's columns. A window has one Pane, or two side by side when split, and each Pane shows its own View. Keys act on the focused Pane; the other is dimmed.
 _Avoid_: Split, column, panel
