@@ -10,7 +10,9 @@ import {
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { explorerState } from './explorer-state';
-import { readNote, readTree, writeNote } from './notebook';
+import { linkIndex } from './links';
+import { createNote, readNote, readTree, writeNote } from './notebook';
+import { notesIn } from '../shared/links';
 import { labels, registry } from './registry';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -22,6 +24,16 @@ const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith
 /** The Notebook each window shows; null while it shows the add-a-Notebook step. */
 const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
+/** Each open Notebook's link index; rename (its own ticket) reads it. */
+const links = new Map<string, ReturnType<typeof linkIndex>>();
+const linksOf = (notebook: string) => {
+  if (!links.has(notebook))
+    links.set(
+      notebook,
+      linkIndex((path) => readNote(notebook, path)),
+    );
+  return links.get(notebook)!;
+};
 
 const notebookOf = (event: IpcMainInvokeEvent) =>
   shown.get(BrowserWindow.fromWebContents(event.sender)!) ?? null;
@@ -40,6 +52,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
   const tree = await readTree(notebook);
   // The window may have switched Notebook while it read.
   if (notebookOf(event) === notebook) await explorerState(support, notebook).saveTree(tree);
+  void linksOf(notebook).build(notesIn(tree)); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -57,11 +70,17 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
 });
-ipcMain.handle('note:write', (event, path: unknown, text: unknown) => {
+ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string' || typeof text !== 'string')
     throw new Error('No Notebook open');
-  return writeNote(notebook, path, text);
+  await writeNote(notebook, path, text);
+  linksOf(notebook).saved(path, text);
+});
+ipcMain.handle('note:create', (event, path: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+  return createNote(notebook, path);
 });
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {

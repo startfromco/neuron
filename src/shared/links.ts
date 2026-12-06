@@ -1,4 +1,5 @@
 /** Links (spec section 6): reading, resolving and writing them. Pure; Notes are paths inside the Notebook. */
+import type { Folder } from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -102,3 +103,7 @@ export function linksTo(
     .filter(([from, targets]) => targets.some((t) => resolve(t, from, notes) === path))
     .map(([from]) => from);
 }
+
+/** Every Note's path in a Folder, at any depth. */
+export const notesIn = (folder: Folder): string[] =>
+  folder.children.flatMap((item) => (item.kind === 'note' ? [item.path] : notesIn(item)));

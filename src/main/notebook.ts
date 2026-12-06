@@ -1,4 +1,4 @@
-import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { Folder, Item } from '../shared/notebook';
 
@@ -46,4 +46,13 @@ export async function writeNote(notebook: string, path: string, text: string): P
   const temp = join(dirname(file), `.${basename(file)}.saving`);
   await writeFile(temp, text);
   await rename(temp, file);
+}
+
+/** Makes an empty Note, and its Folders; a Note already at `path` is left as it is. */
+export async function createNote(notebook: string, path: string): Promise<void> {
+  const file = noteFile(notebook, path);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, '', { flag: 'wx' }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST') throw error;
+  });
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { readNote, readTree, writeNote } from './notebook';
+import { createNote, readNote, readTree, writeNote } from './notebook';
 
 let notebook: string;
 
@@ -98,4 +98,13 @@ test('writeNote refuses paths outside the Notebook and files that are not Notes'
     'Not a Note in this Notebook',
   );
   expect(await readdir(notebook)).toEqual([]);
+});
+
+test('createNote makes an empty Note, with its Folders, and never replaces one', async () => {
+  await createNote(notebook, 'Ideas/New/Sync conflicts.md');
+  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toBe('');
+  await writeNote(notebook, 'Ideas/New/Sync conflicts.md', 'kept');
+  await createNote(notebook, 'Ideas/New/Sync conflicts.md');
+  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toBe('kept');
+  await expect(createNote(notebook, '../outside.md')).rejects.toThrow();
 });
