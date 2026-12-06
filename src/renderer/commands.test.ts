@@ -1,6 +1,6 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { expect, test } from 'vitest';
-import { commands, isFixed, type Context } from './commands';
+import { commands, isFixed, rebind, type Command, type Context } from './commands';
 import { reduce, restore, type Navigation } from './navigation';
 
 /** A keydown as macOS reports it. */
@@ -95,4 +95,22 @@ test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {
     expect([k, isFixed(k)]).toEqual([k, true]);
   for (const k of ['Mod+Enter', 'Mod+P', 'Control+Tab'])
     expect([k, isFixed(k)]).toEqual([k, false]);
+});
+
+const shortcutOf = (list: Command[], name: string) => list.find((c) => c.name === name)?.shortcut;
+
+test('a shortcuts entry overrides the default; on a clash the override wins and the other loses its key', () => {
+  const list = rebind(commands, { Save: 'Mod+J', Explorer: 'meta+p' });
+  expect(shortcutOf(list, 'Save')).toBe('Mod+J');
+  expect(shortcutOf(list, 'Explorer')).toBe('Mod+P');
+  expect(shortcutOf(list, 'Command palette')).toBeUndefined();
+  expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
+  expect(list.map((c) => c.name)).toEqual(commands.map((c) => c.name));
+});
+
+test('an override onto a fixed key, an unknown Command or a malformed key is ignored', () => {
+  const list = rebind(commands, { Save: 'Escape', Nowhere: 'Mod+J', 'Close Note': 'Mod+Ctl+' });
+  expect(shortcutOf(list, 'Save')).toBe('Mod+S');
+  expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
+  expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
 });

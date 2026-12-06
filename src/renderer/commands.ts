@@ -5,7 +5,12 @@
  * To add a Command, append one entry to `commands`. If it needs more than the navigation model,
  * add what it needs to `Context` and fill it in where App builds the context.
  */
-import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
+import {
+  hasNonModifierKey,
+  normalizeHotkey,
+  validateHotkey,
+  type RegisterableHotkeyChord,
+} from '@tanstack/react-hotkeys';
 import type { Action, Navigation } from './navigation';
 
 /** What a Command can read and do. */
@@ -77,3 +82,25 @@ export const commands: Command[] = [
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */
 export const isFixed = (hotkey: string) =>
   /^(Escape|Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(hotkey);
+
+/**
+ * The Commands with a Notebook's `shortcuts` overrides applied. An override onto a fixed key, an
+ * unknown Command or a malformed key is ignored. If two Commands land on one key, the override
+ * wins and the other loses its key.
+ */
+export function rebind(list: Command[], overrides: Record<string, string>): Command[] {
+  const names = new Set(list.map((c) => c.name));
+  const taken = new Map<string, string>(); // key → the Command whose override took it
+  for (const [name, key] of Object.entries(overrides)) {
+    if (!names.has(name) || isFixed(key) || !validateHotkey(key).valid) continue;
+    const hotkey = normalizeHotkey(key as RegisterableHotkeyChord, 'mac');
+    if (hasNonModifierKey(hotkey, 'mac')) taken.set(hotkey, name);
+  }
+  const owner = new Map([...taken].map(([key, name]) => [name, key]));
+  return list.map((c) => {
+    const key = owner.get(c.name) ?? (c.shortcut && normalizeHotkey(c.shortcut, 'mac'));
+    const shortcut =
+      key && taken.get(key) !== undefined && taken.get(key) !== c.name ? undefined : key;
+    return { ...c, shortcut: shortcut as RegisterableHotkeyChord | undefined };
+  });
+}
