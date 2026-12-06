@@ -2,13 +2,16 @@
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checks, verdict } from './budget.ts';
+import { checks, launch, verdict } from './budget.ts';
 
 const app = resolve('out/Neuron-darwin-arm64/Neuron.app/Contents/MacOS/Neuron');
 const notebook = resolve(process.argv[2] ?? join(tmpdir(), 'neuron-test-notebook'));
 if (!existsSync(app)) throw new Error(`No packaged app at ${app}; run npm run package`);
 if (!existsSync(notebook))
   throw new Error(`No test Notebook at ${notebook}; run npm run bench:notebook`);
+
+// The warm checks assume a settled Notebook: an index still building in main slows every open.
+await launch({ app, notebook }, 'indexed');
 
 let failed = false;
 for (const check of checks) {

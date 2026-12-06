@@ -37,6 +37,20 @@ export type Context = {
   newNote: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;
+  /** Rename the selected row in place, or the Title of the Note that shows. */
+  rename: () => void;
+  /** Undo the last rename, one step only. */
+  undo: () => void;
+  /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
+  choose: (what: 'appearance' | 'theme') => void;
+  /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
+  note: OpenNote | null;
+};
+
+/** What a Command's `when` can read of the Notebook besides the navigation model. */
+export type Notebook = {
+  /** The Notebook's Theme files by name, the stock Theme left out. */
+  themes: string[];
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
 };
@@ -47,13 +61,15 @@ export type Command = {
   /** The default Shortcut, in TanStack Hotkeys form (`Mod` is Command on a Mac). */
   shortcut?: RegisterableHotkeyChord;
   /** Where the Command applies; it runs anywhere when left out. */
-  when?: (nav: Navigation, note: OpenNote | null) => boolean;
+  when?: (nav: Navigation, notebook: Notebook) => boolean;
+  /** The Shortcut stays with text fields when one has focus, even with Command held. */
+  leaveFields?: true;
   run: (c: Context) => void;
 };
 
 const showing = (nav: Navigation) => nav.active !== null;
-const inEditor = (_: Navigation, note: OpenNote | null) => note !== null;
-const inEditMode = (_: Navigation, note: OpenNote | null) =>
+const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
+const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
 
 /** A Command that changes the open Note in Edit mode, as one undoable transaction. */
@@ -108,6 +124,19 @@ export const commands: Command[] = [
   { name: 'Save', shortcut: 'Mod+S', run: (c) => c.save() },
   { name: 'New Note', shortcut: 'Mod+N', run: (c) => c.newNote() },
   { name: 'New Folder', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
+  {
+    name: 'Rename',
+    shortcut: 'Mod+Shift+R',
+    when: (nav) => !nav.search && !nav.settings,
+    run: (c) => c.rename(),
+  },
+  {
+    name: 'Undo',
+    shortcut: 'Mod+Z',
+    when: (nav) => !showing(nav) && !nav.search && !nav.settings,
+    leaveFields: true,
+    run: (c) => c.undo(),
+  },
   {
     name: 'Close other Tabs',
     when: (nav) => showing(nav) && nav.tabs.length > 1,
@@ -184,6 +213,12 @@ export const commands: Command[] = [
   },
   { name: 'Editing: Undo', when: inEditMode, run: (c) => undo(c.note!.view) },
   { name: 'Editing: Redo', when: inEditMode, run: (c) => redo(c.note!.view) },
+  { name: 'Switch appearance', run: (c) => c.choose('appearance') },
+  {
+    name: 'Switch theme',
+    when: (_nav, notebook) => notebook.themes.length > 0,
+    run: (c) => c.choose('theme'),
+  },
 ];
 
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */

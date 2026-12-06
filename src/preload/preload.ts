@@ -27,6 +27,8 @@ const api: NeuronApi = {
   },
   createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
   createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),
+  rename: (path, name) => ipcRenderer.invoke('item:rename', path, name),
+  undo: () => ipcRenderer.invoke('explorer:undo'),
   onClosing: (next) => {
     save = next;
     return () => void (save = async () => true);
@@ -43,6 +45,11 @@ const api: NeuronApi = {
     const listener = (_event: unknown, loaded: Loaded) => changed(loaded);
     ipcRenderer.on('settings:changed', listener);
     return () => void ipcRenderer.off('settings:changed', listener);
+  },
+  onThemes: (changed) => {
+    const listener = (_event: unknown, themes: Record<string, string>) => changed(themes);
+    ipcRenderer.on('themes:changed', listener);
+    return () => void ipcRenderer.off('themes:changed', listener);
   },
   onOpenSettings: (open) => {
     const listener = () => open();

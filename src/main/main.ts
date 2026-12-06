@@ -14,8 +14,8 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { notesIn } from '../shared/links';
-import type { Folder, OutsideChanges } from '../shared/notebook';
+import { movedPath, notesIn } from '../shared/links';
+import type { Folder, Moved, OutsideChanges } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
@@ -30,9 +30,11 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
+import { rename, why } from './rename';
 import { notebookSettings } from './settings';
 import { DEFAULTS, type Settings } from '../shared/settings';
 import { searchIndex } from './search';
+import { notebookThemes } from './themes';
 import { changeDetector } from './watch';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -44,7 +46,7 @@ const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith
 /** The Notebook each window shows; null while it shows the add-a-Notebook step. */
 const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
-/** Stops each window's watch on its Notebook's settings file. */
+/** Stops each window's watch on its Notebook's settings and Theme files. */
 const unwatch = new Map<BrowserWindow, () => void>();
 /** Each open Notebook's link index; rename (its own ticket) reads it. */
 const links = new Map<string, ReturnType<typeof linkIndex>>();
@@ -174,14 +176,17 @@ ipcMain.handle('explorer:load', async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  const themes = notebookThemes(notebook);
   unwatch.get(window)?.();
-  unwatch.set(
-    window,
+  const stops = [
     settings.watch((loaded) => window.webContents.send('settings:changed', loaded)),
-  );
+    themes.watch((files) => window.webContents.send('themes:changed', files)),
+  ];
+  unwatch.set(window, () => stops.forEach((stop) => stop()));
   return {
     name: basename(notebook),
     settings: loaded,
+    themes: await themes.read(),
     ...(await stateOf(event)!.load()),
   };
 });
@@ -286,6 +291,43 @@ ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
   if (!notebook || typeof parent !== 'string' || typeof name !== 'string')
     throw new Error('No Notebook open');
   return createFolder(notebook, parent, name);
+});
+/** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
+const undos = new Map<string, () => Promise<Moved>>();
+/** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
+const reindexMoved = (notebook: string, done: Moved) =>
+  Promise.all([
+    ...done.notes.flatMap((note) => [
+      reindex(notebook, note),
+      reindex(notebook, movedPath(note, done.from, done.to)),
+    ]),
+    ...Object.keys(done.written).map((path) => reindex(notebook, path)),
+  ]);
+ipcMain.handle('item:rename', async (event, path: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  try {
+    const { undo, ...done } = await rename(notebook, path, name, linksOf(notebook));
+    undos.set(notebook, undo);
+    await reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
+});
+ipcMain.handle('explorer:undo', async (event) => {
+  const notebook = notebookOf(event);
+  const undo = notebook && undos.get(notebook);
+  if (!undo) return null;
+  undos.delete(notebook);
+  try {
+    const done = await undo();
+    await reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
 });
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
@@ -531,7 +573,20 @@ void app.whenReady().then(() => {
         ],
       },
       { role: 'editMenu' },
-      { role: 'viewMenu' },
+      // The stock View menu's Force Reload takes Command+Shift+R, which is Rename.
+      {
+        label: 'View',
+        submenu: [
+          { role: 'reload' },
+          { role: 'toggleDevTools' },
+          { type: 'separator' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { type: 'separator' },
+          { role: 'togglefullscreen' },
+        ],
+      },
       { role: 'windowMenu' },
     ]),
   );

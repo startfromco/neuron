@@ -64,7 +64,7 @@ type Props = {
   onEdit: (path: string, doc: Text) => void;
   /** A new Note not yet written: it starts empty, with its Title ready to type. */
   unwritten: boolean;
-  /** A Title typed for the new Note, on Enter, Esc or leaving the Title. */
+  /** A Title typed, on Enter or leaving the Title (and Esc for a new Note): it writes a new Note and renames a written one. */
   onTitle: (path: string, title: string) => void;
   /** Opens Search in Note filled with `query` when `path` is shown; a new object each time (Search uses this). */
   find?: { path: string; query: string };
@@ -219,7 +219,7 @@ export function Editor({
       sync(state);
       setAdding(false);
       land(v, path);
-      if (title.current) title.current.select();
+      if (unwritten && title.current) title.current.select();
       else v.focus();
       el.dataset.note = path; // the budget harness waits for this
       setShown(path);
@@ -283,26 +283,29 @@ export function Editor({
     <>
       <div className="editor">
         <div className="page">
-          {unwritten ? (
-            <input
-              ref={title}
-              key={path}
-              className="note-title"
-              aria-label="Title"
-              defaultValue={titleOf(path)}
-              onChange={(e) => typeName(e.currentTarget)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') commitTitle(e.currentTarget); // and Esc puts the Note away
-                if (e.key !== 'Enter') return;
+          <input
+            ref={title}
+            key={path}
+            className="note-title"
+            aria-label="Title"
+            defaultValue={titleOf(path)}
+            onChange={(e) => typeName(e.currentTarget)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !unwritten) {
+                // Esc takes back what was typed in a written Note's Title, and the Note stays.
                 e.preventDefault();
-                commitTitle(e.currentTarget);
+                e.currentTarget.value = titleOf(path);
                 view.current!.focus();
-              }}
-              onBlur={(e) => commitTitle(e.currentTarget)}
-            />
-          ) : (
-            <h1 className="note-title">{titleOf(path)}</h1>
-          )}
+                return;
+              }
+              if (e.key === 'Escape') commitTitle(e.currentTarget); // and Esc puts the Note away
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              commitTitle(e.currentTarget);
+              view.current!.focus();
+            }}
+            onBlur={(e) => commitTitle(e.currentTarget)}
+          />
           {/* A new Note gets its Frontmatter once written, so tags wait until then. */}
           {!unwritten && (
             <div className="tag-row">

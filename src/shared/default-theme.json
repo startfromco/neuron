@@ -1,0 +1,32 @@
+{
+  "name": "Default",
+  "version": 1,
+  "light": {
+    "canvas": "#fafaf8",
+    "surface": "#ffffff",
+    "text": "#1c1c1a",
+    "textMuted": "#66665f",
+    "textFaint": "#8e8e87",
+    "border": "#e2e2de",
+    "selection": "#e6e6e1",
+    "focus": "#1c1c1a",
+    "accent": "#1c1c1a",
+    "codeBackground": "#f0f0ec",
+    "searchMatch": "#d9d9d2",
+    "error": "#3a3a37"
+  },
+  "dark": {
+    "canvas": "#1b1b1a",
+    "surface": "#232322",
+    "text": "#e4e4df",
+    "textMuted": "#a1a19a",
+    "textFaint": "#73736d",
+    "border": "#30302e",
+    "selection": "#3a3a37",
+    "focus": "#e4e4df",
+    "accent": "#e4e4df",
+    "codeBackground": "#252524",
+    "searchMatch": "#50504b",
+    "error": "#c9c9c4"
+  }
+}

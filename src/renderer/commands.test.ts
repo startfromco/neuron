@@ -30,11 +30,18 @@ const named = (name: string) => {
 };
 
 /** Runs a Command against the navigation model, as the window does; null when it does not apply. */
-function perform(name: string, nav: Navigation, note: OpenNote | null = null) {
+function perform(
+  name: string,
+  nav: Navigation,
+  themes: string[] = [],
+  note: OpenNote | null = null,
+) {
   const command = named(name);
-  if (command.when && !command.when(nav, note)) return null;
   let palette = false;
   let saved = false;
+  let renamed = false;
+  let undone = false;
+  let choosing: string | undefined;
   const context: Context = {
     nav,
     dispatch: (a) => (nav = reduce(nav, a)),
@@ -42,10 +49,14 @@ function perform(name: string, nav: Navigation, note: OpenNote | null = null) {
     save: () => (saved = true),
     newNote: () => {},
     newFolder: () => {},
+    rename: () => (renamed = true),
+    undo: () => (undone = true),
+    choose: (what) => (choosing = what),
     note,
   };
+  if (command.when && !command.when(nav, { themes, note })) return null;
   command.run(context);
-  return { nav, palette, saved };
+  return { nav, palette, saved, renamed, undone, choosing };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -65,6 +76,8 @@ test('each existing Command has its section 12 Shortcut', () => {
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),
     ]),
+    ['Rename', key('R', { meta: true, shift: true })],
+    ['Undo', key('z', { meta: true })],
     ['Next Tab', key('Tab', { ctrl: true })],
     ['Previous Tab', key('Tab', { ctrl: true, shift: true })],
     ['Switch Read mode and Edit mode', key('e', { meta: true })],
@@ -150,16 +163,37 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   );
   const note = open('word');
   for (const c of formatting) {
-    expect([c.name, c.when?.(showingB, null)]).toEqual([c.name, false]);
-    expect([c.name, c.when?.(showingB, note)]).toEqual([c.name, true]);
+    expect([c.name, c.when?.(showingB, { themes: [], note: null })]).toEqual([c.name, false]);
+    expect([c.name, c.when?.(showingB, { themes: [], note })]).toEqual([c.name, true]);
   }
-  perform('Format: Bold', showingB, note);
+  perform('Format: Bold', showingB, [], note);
   expect(note.view.state.doc.toString()).toBe('**word**');
-  perform('Editing: Undo', showingB, note);
+  perform('Editing: Undo', showingB, [], note);
   expect(note.view.state.doc.toString()).toBe('word');
   note.view.dispatch({ effects: toggleReadMode.of(null) });
-  expect(perform('Format: Bold', showingB, note)).toBeNull();
-  expect(perform('Switch Read mode and Edit mode', showingB, note)).not.toBeNull();
+  expect(perform('Format: Bold', showingB, [], note)).toBeNull();
+  expect(perform('Switch Read mode and Edit mode', showingB, [], note)).not.toBeNull();
+});
+
+test('Rename works in the Explorer and the Editor; Undo only in the Explorer', () => {
+  const searching = { ...threeTabs, search: true };
+  expect(perform('Rename', threeTabs)?.renamed).toBe(true);
+  expect(perform('Rename', showingB)?.renamed).toBe(true);
+  expect(perform('Rename', searching)).toBeNull();
+  expect(perform('Undo', threeTabs)?.undone).toBe(true);
+  // The Editor and Search keep Command+Z for their own text.
+  expect(perform('Undo', showingB)).toBeNull();
+  expect(perform('Undo', searching)).toBeNull();
+  const inSettings = { ...threeTabs, settings: true };
+  expect(perform('Rename', inSettings)).toBeNull();
+  expect(perform('Undo', inSettings)).toBeNull();
+  expect(named('Undo').leaveFields).toBe(true);
+});
+
+test('Switch appearance always applies; Switch theme only when the Notebook has a Theme file', () => {
+  expect(perform('Switch appearance', threeTabs)?.choosing).toBe('appearance');
+  expect(perform('Switch theme', threeTabs)).toBeNull();
+  expect(perform('Switch theme', threeTabs, ['Sepia'])?.choosing).toBe('theme');
 });
 
 test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {
