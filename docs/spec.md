@@ -1,0 +1,716 @@
+# Neuron v1 spec
+
+Neuron is a macOS, local-first markdown notes app for people and AI. A Notebook is a plain folder of markdown files. A person works in it through Neuron; an outside agent works in it by reading and writing the same files. There is no AI inside the app.
+
+This document is assembled from the closed tickets of [Map: Neuron v1 spec and stack](https://github.com/startfromco/neuron/issues/1). It decides nothing new. Each section names the tickets that hold the detail and the reasoning. Words with a capital letter (Note, Notebook, Tab, View) are defined in [`GLOSSARY.md`](../GLOSSARY.md).
+
+Sections 1 to 20 are the **v1 core**. Section 21 is the **later tier**. Section 22 lists what is left out of both.
+
+## 1. Principles
+
+Every build decision is judged against these.
+
+- **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
+- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no right-click menu, no banners, no prompts except Empty Trash and quitting with a failed save.
+- **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
+- **One centred column.** The Explorer, the Editor and Search share it. One shows at a time.
+- **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
+- **Config first.** All Settings are JSON inside the Notebook, editable by hand or by an agent, and they sync with the folder.
+
+Fixed limits: macOS only, Apple silicon only. No accounts, no server, no sync engine. Sync is whatever Dropbox does to the folder. iCloud Drive is untested and not supported in v1.
+
+## 2. Stack
+
+From [Confirm the stack](https://github.com/startfromco/neuron/issues/13); reasons in `docs/adr/0001-electron-over-tauri.md` and `docs/adr/0002-codemirror-over-rich-text-editors.md`.
+
+| Area | Choice |
+|---|---|
+| Desktop shell | Electron 45.x |
+| Editor engine | CodeMirror 6, with the live-preview layer built by hand |
+| Search index | SQLite FTS5 through Electron's built-in SQLite (`node:sqlite`). Fallback: `better-sqlite3` with the same schema and queries |
+| UI | React 19 on Vite |
+| Libraries | TanStack Virtual; TanStack Hotkeys (beta, pinned to an exact version) |
+| Left out until needed | TanStack Query, Router, Store, DB, Form |
+| Tooling | TypeScript 7, Oxlint, Oxfmt (beta), Vitest |
+| Packaging | Electron Forge |
+
+## 3. Performance budgets
+
+From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron/issues/17), amended by [Confirm the stack](https://github.com/startfromco/neuron/issues/13).
+
+| What | Budget |
+|---|---|
+| Launch, warm start, from process start to an Explorer you can type in, Tab list restored | 800 ms |
+| Open a Note up to 100 KB, rendered and ready to type | 50 ms |
+| Open a 1 MB Note | 200 ms |
+| Keystroke to screen in a 100 KB Note; no dropped frames typing or scrolling | 16 ms |
+| Search and Command palette results per keystroke, across all 10,000 Notes | 50 ms |
+| Switch Tab, put away with Esc, switch between Explorer, Favourites and Search | 50 ms |
+| Unfold a Folder | 16 ms |
+| First open of a Notebook: Explorer usable | 2 s |
+| First open of a Notebook: Search complete | 10 s |
+| Rename: shown at once; up to 100 linking Notes rewritten in the background | 200 ms |
+| Memory with the test Notebook and 10 Open notes, as Activity Monitor shows it (a ceiling) | 400 MB |
+
+How it is measured:
+
+- **Test Notebook**: generated, 10,000 Notes, shaped like the user's own (Folder depth, Link and Tag density), median Note about 1 KB, a few up to 1 MB.
+- **Reference Mac**: MacBookPro18,1, Apple M1 Pro, 16 GB, on battery, packaged app.
+- **Enforcement**: automated checks that fail when a number is missed by more than 20%, run on the reference Mac before each release. Not on every commit. A true cold start is recorded but does not block a release.
+
+Rules that follow:
+
+- Launch shows the Explorer from a saved list and corrects it in the background. It never waits for a rescan.
+- Saving, indexing and link tracking never hold up a keystroke.
+- During first-time indexing the app is never blocked: a quiet progress line shows and Search returns what it has so far.
+
+## 4. Notebook on disk
+
+From [Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19), [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) and [Agent skill in .agents](https://github.com/startfromco/neuron/issues/28).
+
+Adding a folder as a Notebook creates whichever of these are missing and changes nothing else (`.obsidian` is left alone):
+
+| Path | Holds | Name |
+|---|---|---|
+| `.neuron/` | `settings.json` and `themes/` | fixed |
+| `.agents/` | the Agent skill at `skills/neuron/SKILL.md` | fixed |
+| `.attachment/` | Attachments | can be changed in Settings |
+| `.archive/` | archived Notes, mirroring their Folder path | can be changed in Settings |
+| `.trash/` | trashed Notes, mirroring their Folder path | can be changed in Settings |
+| `AGENTS.md` | a few lines pointing to the Agent skill | fixed |
+
+- Every other dot folder (`.git`, `.obsidian`, system folders) is ignored and never indexed, at every depth. The app enforces this; there is no Setting for it.
+- A renamed special folder (for example `_attachments_`) is hidden from the Explorer too.
+- Changing a folder name in Settings points Neuron at a different folder and creates it if missing. Neuron never moves the old folder's contents.
+
+Kept on each Mac under `~/Library/Application Support/Neuron/`, never synced:
+
+- The list of Registered Notebooks.
+- Per Notebook: open Tabs, the selected Note, unfolded Folders, split width, window size and position.
+- Per Notebook: one Search index database. It is disposable; Neuron rebuilds it from the files.
+
+## 5. Note file format
+
+From [Note file format](https://github.com/startfromco/neuron/issues/14), amended by [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) and [Agent skill in .agents](https://github.com/startfromco/neuron/issues/28).
+
+**What is a Note.** Only `.md` files are Notes. The one exception is the root `AGENTS.md`, which is hidden from the Explorer and Search. Everything else is an Attachment or is ignored.
+
+**Title.**
+
+- The Title is the filename without `.md`. Neuron never reads a Title from a first heading or a `title` Property.
+- Editing the Title renames the file on Enter or blur.
+- `/ : # ^ [ ] |` cannot be typed in a Title. Existing files that contain them still open.
+- The same Title may exist in different Folders. A clash inside one Folder gets " 2" appended. New Notes are named "Untitled", then "Untitled 2".
+
+**Properties Neuron owns**: `created`, `tags`, `favourite`, `trashed`. It writes nothing else.
+
+- `created`: written when Neuron creates a Note, as date, time and timezone offset (ISO 8601). Existing date-only values are read as they are and never rewritten. A Note with no `created` shows the file's creation date.
+- Modified is not stored; it is the file's date on disk.
+- `favourite: true` marks a Favourite; the line is removed on unfavourite.
+- `trashed`: written only while a Note is in the Trash (section 14).
+- `author` is never written; if present it is kept and shown.
+
+**Frontmatter is added lazily.** Opening a Note or editing its body never adds Frontmatter. It is added only when the user adds a Tag or favourites the Note, or when the Note is trashed.
+
+**Unknown Properties** are kept exactly as written. Neuron changes only the lines it owns and never reorders or reformats the block. Unknown Properties are hidden; there is no property editor.
+
+**Tags.**
+
+- The tag row under the Title reads and writes the Frontmatter `tags` list.
+- A `#tag` typed in the body stays as body text, is shown as a Tag, and counts as one for Search.
+- `work/hiring` is one plain Tag; no hierarchy.
+- Reading accepts a block list, an inline list and a single string. Writing keeps the shape the Note already has; a Note with no `tags` gets a block list.
+
+## 6. Links, Embeds and Attachments
+
+From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/issues/16), [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) and [Tables and note embeds in live preview](https://github.com/startfromco/neuron/issues/24).
+
+**Writing Links.** Neuron writes `[[Title]]`, never standard markdown links, though it reads `[text](note.md)`. It writes `[[Folder/Title|Title]]` only when the Title is shared.
+
+**Resolving.**
+
+- `[[Title]]` opens the Note with that Title anywhere in the Notebook, ignoring case. `[[Folder/Title]]` opens that exact Note.
+- When a Title is shared and the Link has no path: the Note in the same Folder as the linking Note wins, then the shortest path.
+- `[[Title|shown text]]` shows only the text after the bar. `[[Title#Heading]]` scrolls to the heading. `[[Title#^id]]` opens the Note at the top.
+- Links never resolve to a Conflicted copy.
+
+**Rename and move.**
+
+- Renaming or moving a Note or Folder inside Neuron rewrites every Link to it, in all other Notes, with no prompt.
+- A rename made outside Neuron is not repaired; those Links become Broken links.
+- Neuron tracks which Notes link where, because rename needs it. There is no backlinks panel.
+
+**Broken links** are dashed and muted. Click or Enter creates the Note in the same Folder as the current Note and opens it.
+
+**Archived and trashed targets.** Links stay untouched in the text. A Link to an archived Note opens it in the Archive, read-only. A Link to a trashed Note shows as a Broken link and works again once the Note is restored.
+
+**Embeds.**
+
+- `![[image.png]]` shows inline; `![[image.png|300]]` sets the width.
+- `![[file.pdf]]` shows as a link that opens the PDF in Preview.
+- `![[Title]]` on its own line shows the whole Note in place, behind a thin line on the left, with its Title above as a Link. The embedded text is read-only. Clicking the Title opens that Note in a Tab. Clicking anywhere else, or arrowing onto it, shows the `![[Title]]` line for editing.
+- Embeds go one level deep: an embedded Note's own Embeds show as plain Links.
+- An Embed whose Note does not exist shows a dashed, muted "No Note called ..." line.
+
+**Attachments.**
+
+- An Embed's file is found by filename anywhere in the Notebook. Standard image links with a relative path are read as written. No existing file is moved.
+- A pasted image is saved flat into the attachment folder as `Pasted image 20261206143015.png` and written as `![[filename.png]]`. A dropped file keeps its name, with a number added on a clash. No subfolders per Note.
+- The attachment folder is read from Obsidian's setting when present.
+- Attachments stay where they are when their Note is archived or trashed. Unused Attachments are not cleaned up.
+
+## 7. Window and navigation
+
+From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
+
+**Top bar.** Traffic lights on the left. Three centred icons: Favourites, Explorer, Search, with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+
+**Views.** Each Pane shows one View at a time in one centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash.
+
+- The Explorer is the base and the default. Favourites takes its place when chosen.
+- The Editor opens on top of it. Search opens on top of either.
+- With a Note showing, no top-bar icon is lit; the active Tab shows where you are.
+
+**Tab list.** Every opened Note becomes a Tab in a vertical list on the left edge, always visible.
+
+- Plain dim text, number then Title, no border or background. The active Tab is in full ink. The close control shows on hover only.
+- Tabs are numbered in opening order and close up when one is closed. There is no limit on Open notes.
+
+**Esc.**
+
+- Esc peels one layer per press: the Command palette, then Search (back to what was under it), then the Editor. On the Explorer it does nothing.
+- Esc from the Editor puts the Note away: the Explorer shows with that Note's Folders unfolded and its row selected and focused. The Tab stays. Focus is never lost.
+- Close is separate: Command+W, or the control on the Tab. Closing the Note that is showing lands on the Explorer the same way, minus the Tab.
+
+**Icons.**
+
+- Explorer icon with a Note showing: same as Esc. On the Explorer: back to the Notebook root.
+- Search icon: opens Search, and closes it if it is open.
+
+## 8. Explorer and Favourites
+
+From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20).
+
+- One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
+- **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders. No other icons, no preview text, no Tags.
+- **Order**: Folders first, then Notes, both A to Z. No sort control.
+- **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
+- **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
+- **Empty Folder**: the dim words "Empty folder" under it when unfolded.
+- **Conflicted copies** sit beside their original with a muted "conflicted copy" label.
+- **Online-only Notes** are listed by filename.
+- Unfolded Folders are remembered between launches, on each Mac.
+- **Favourites**: a flat list of Favourite Notes, A to Z, each with its Folder path in dim text. Same column, same keys, no Folders. An unfavourited Note leaves the list at once.
+
+## 9. Editor
+
+From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [Tables and note embeds in live preview](https://github.com/startfromco/neuron/issues/24) and [Formatting Commands](https://github.com/startfromco/neuron/issues/30).
+
+**Layout (the Page variant).**
+
+- A 680 px column, 15 px body text at 1.65 line height, in the system font. Width, text size and font are Settings; these are the defaults.
+- The Title sits on its own line at 30 px, bold.
+- The tag row is directly under it: each Tag as a plain `#tag` word in muted grey, then a faint "+ tag". At its right end sit the quiet labels "Favourite" and "Read mode" when they apply.
+- Headings are sized by level (1.5, 1.22 and 1 times body size), all at the same weight.
+
+**Rendering.**
+
+- Links are underlined in the text colour. A `#tag` in the body is muted grey.
+- Tables are hairline rows with a heavier line under the header, no outer box and no stripes.
+- Task boxes are grey outlines; a done task is filled, struck through and muted. A click ticks the box in Edit mode and does nothing in Read mode.
+- Inline code and code blocks sit on `codeBackground` in the system monospace font.
+- Quotes are italic and muted with a thin line on the left.
+- Highlight (`==text==`) is a grey tint.
+- Images fill the column width with a hairline border.
+- A Callout shows as a Quote and a Footnote as its plain text. The file is never changed.
+
+**Edit mode and Read mode.**
+
+- In Edit mode, markdown marks show only on the line the cursor is in, in the faint grey. Every other line is rendered.
+- Read mode renders the same, never shows marks or a cursor, and hides the "+ tag".
+- Command+E switches between them. Notes in the Archive and Trash open in Read mode only.
+
+**Tables.**
+
+- A table shows as a rendered grid. While the cursor is inside it, it shows as its raw pipe text. Leaving it renders the grid again.
+- Clicking a cell puts the cursor in that cell's text. Arrow keys walk into the table from the line above or below.
+- Neuron never rewrites or lines up pipe text the user did not touch.
+
+**Search in Note.** A small floating field at the top right of the Pane, showing "2 of 9" or "No matches". Enter goes to the next match, Shift+Enter to the previous, Esc closes it. Matches are tinted with `searchMatch` and the current one is ringed.
+
+**Build notes from the prototype.** Decorations that change line heights (tables, Embeds) must come from a CodeMirror state field, not a view plugin. Arrow keys skip rendered blocks by default; walking in must count wrapped screen lines, not file lines.
+
+## 10. Formatting Commands
+
+From [Formatting Commands](https://github.com/startfromco/neuron/issues/30). Shortcuts are in section 12.
+
+| Group | Commands |
+|---|---|
+| Format | Bold, Italic, Strikethrough, Highlight, Code, Clear formatting |
+| Paragraph | Bullet list, Numbered list, Task list, Heading 1 to 6, Body, Quote |
+| Insert | Table, Horizontal rule, Code block, Link, External link |
+| Editing | Select all, Copy, Cut, Paste, Paste as plain text, Undo, Redo |
+
+- Palette names carry the group first: "Format: Bold", "Paragraph: Heading 2", "Insert: Table". They appear only when a Note is open in Edit mode.
+- **Format** Commands are toggles. With a selection they wrap it, and again removes the marks. With no selection they write empty marks with the cursor between.
+- **Clear formatting** strips bold, italic, strikethrough, highlight and code marks from the selection. Links and the paragraph type stay.
+- **Paragraph** Commands change every line the selection touches, or the cursor's line. The same Command again returns the lines to Body. A new Heading level replaces the old one.
+- **Table**: two columns, two rows, cursor in the first header cell.
+- **Horizontal rule**: `---` on its own line.
+- **Code block**: an empty fenced block with the cursor inside, or the selection wrapped.
+- **Link**: `[[]]` with the cursor inside and Note Titles suggested while typing.
+- **External link**: `[selection]()` with the cursor in the brackets for the address.
+
+## 11. Search
+
+From [Search experience](https://github.com/startfromco/neuron/issues/26) and [Search index for instant vault search](https://github.com/startfromco/neuron/issues/4).
+
+**What matches.**
+
+- Every word typed must be in the Note, in any order. The last word matches as a beginning (`proj` finds "project"). Quotes match an exact phrase. Case and accents are ignored.
+- No typo tolerance, no word stemming, no mid-word matching.
+- Searched: Title, body and Tags. Unknown Properties and Attachment filenames are not.
+- Not searched: trashed Notes (never indexed) and online-only Notes until downloaded.
+
+**Ranking.** Notes with the words in the Title come first, then Notes ranked by how well the body matches. The more recently modified Note wins a tie. No sort switch.
+
+**Filters.** `#work` anywhere in the query limits results to Notes with that Tag; two Tags mean both. `#work` alone lists every Note with that Tag, newest first. No Folder or date filter.
+
+**Archived Notes.** Indexed, but shown only on request: when the Archive has matches, the last row reads "Show 12 matches in Archive". Choosing it adds them below, each marked "Archive".
+
+**Result list.**
+
+- One row per Note. First line: Title, with the Folder path in dim text. Second line: a one-line excerpt around the best match. Matched words carry the `searchMatch` tint. No date, no match count.
+- The cursor stays in the field. The first result is selected; Up and Down move the selection; Enter opens it. The list shows the best 50 and loads more on scroll.
+- Empty query: the field and one dim hint line (`#tag` to filter, quotes for a phrase).
+- No results: one line, "No matches", plus the Archive row if the Archive has any. Search does not offer to create a Note.
+
+**Opening a result.**
+
+- The Note opens in a Tab, scrolled to its first match, with Search in Note open and filled with the query.
+- Opening a result does not close Search. Command+Shift+F brings back the same query, results and selection. Only Esc inside Search clears the query.
+
+## 12. Command palette and Shortcuts
+
+From [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20), with the Commands added by later tickets folded in.
+
+**Palette.**
+
+- Command+P opens it. It matches Note Titles and Commands, fuzzily.
+- One list: Notes first with their Folder path in dim text, then Commands marked with `>` and showing their Shortcut on the right. Typing `>` first shows Commands only.
+- With nothing typed, the list shows recently opened Notes.
+- The last row is always "Search Notes for '…'", which hands the typed text to Search. If no Note matches, a row offers "Create Note '…'".
+- Archived and trashed Notes do not appear.
+- Esc closes it and returns focus to exactly where it was. Running a Command or opening a Note closes it. Command+P while open closes it.
+
+**Commands with a default Shortcut.**
+
+| Command | Shortcut |
+|---|---|
+| Command palette | Command+P |
+| Search | Command+Shift+F |
+| Explorer | Command+Shift+E |
+| Favourites | Command+Shift+D |
+| Settings | Command+, |
+| Switch Notebook | Command+O |
+| New Note | Command+N |
+| New Folder | Command+Shift+N |
+| Put away Note | Esc |
+| Close Note | Command+W |
+| Go to Tab 1 to 9 | Command+1 to 9 |
+| Next / previous Tab | Control+Tab / Control+Shift+Tab |
+| Switch Read mode and Edit mode | Command+E |
+| Favourite / unfavourite | Command+D |
+| Rename | Command+Shift+R |
+| Archive; Unarchive in the Archive View | Command+Shift+A |
+| Trash | Command+Backspace (Explorer only) |
+| Undo the last rename, move, archive or trash | Command+Z (Explorer only) |
+| Search in Note | Command+F |
+| Save now | Command+S |
+| Split (add or close a Pane) | Command+\ |
+| Switch Pane | Command+Shift+\ |
+| Open in other Pane | Command+Enter (Explorer, Search, palette) |
+| Format: Bold | Command+B |
+| Format: Italic | Command+I |
+| Format: Strikethrough | Command+Shift+X |
+| Format: Highlight | Command+Shift+H |
+| Format: Code | Command+Shift+C |
+| Paragraph: Heading 1 to 6 | Command+Option+1 to 6 |
+| Paragraph: Body | Command+Option+0 |
+| Paragraph: Numbered list | Command+Shift+7 |
+| Paragraph: Bullet list | Command+Shift+8 |
+| Paragraph: Task list | Command+Shift+9 |
+| Insert: Link | Command+K |
+| Editing: Paste as plain text | Command+Shift+V |
+| Editing: Select all, Copy, Cut, Paste, Undo, Redo | the standard Mac keys |
+
+**Palette only, no Shortcut.**
+
+- Notes: Move, Restore, Close other Tabs.
+- Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
+- Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
+- Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
+- Look: Switch appearance; Switch theme (only when the Notebook has a Theme file).
+- App: Check for updates.
+
+**Rules.**
+
+- Command+number shows that Tab in the focused Pane. Command+9 is the ninth Tab, not the last.
+- Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
+- Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
+- Esc, arrows and Enter are fixed. If two Commands land on one key, the override wins and the other loses its key.
+
+## 13. Everyday flows
+
+From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note or Folder at a time.
+
+**New Note.**
+
+- In the Explorer it lands in the selected Folder, or beside the selected Note. From the Editor it lands in the Folder of the Note showing. Otherwise at the Notebook root.
+- It opens at once in the Editor with "Untitled" selected. Typing replaces it and Enter moves to the body. The body starts empty.
+- The file is written only once a Title or any body text is typed. A new Note left without typing vanishes.
+
+**New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
+
+**Rename.** In the Explorer the selected row's Title becomes editable in place; Enter confirms, Esc cancels. In the Editor the cursor goes to the Title with all of it selected. Folders rename the same way.
+
+**Move.** A Folder picker that looks like the Command palette: type to narrow, Enter moves. "Notebook root" is always the first row; "Create Folder '…'" appears when nothing matches. It moves a Folder as well as a Note. No drag and drop.
+
+**Favourite.** Command+D toggles. Explorer rows show no mark.
+
+**Feedback and undo.**
+
+- After a rename, move, archive or trash, a quiet line at the bottom of the column says what happened for five seconds, for example "Trashed Plan · Undo".
+- Command+Z in the Explorer undoes the last such action, one step only.
+- If an action fails (file not downloaded, or locked by another app), nothing changes and the quiet line says why.
+
+**Selection and Tabs.**
+
+- After an archive or trash, the next row is selected, or the previous one if it was last.
+- After a rename or move, the same Note stays selected at its new place, with its Folders unfolded.
+- An Open note that is renamed or moved keeps its Tab with the new Title. One that is archived or trashed loses its Tab, and the Pane lands on the Explorer with the next row selected.
+
+## 14. Archive and Trash
+
+From [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) and [Everyday flows](https://github.com/startfromco/neuron/issues/27).
+
+**Archive.**
+
+- A straight mirror: `Projects/Plan.md` archives to `.archive/Projects/Plan.md`. Unarchiving moves it back and recreates `Projects` if it has gone.
+- If a Note with that name is already at the destination, the incoming one gets a number added (`Plan 2.md`). Nothing is overwritten.
+
+**Trash.**
+
+- The same mirror into `.trash/`.
+- Trashing writes a `trashed:` Property into the Note's Frontmatter, so the retention clock survives sync. Restoring removes it.
+- At launch Neuron reviews the Trash and deletes Notes trashed longer ago than the Setting `trashRetentionDays` (default 30; 0 means never).
+- Deleted Notes go to the macOS Trash, as one last way back.
+- Empty Trash asks once before it runs. A single Note cannot be deleted from the Trash.
+
+**Whole Folders.** A Folder can be archived, trashed and restored as one unit, non-markdown files included. A Folder left empty because its last Note was archived stays in place.
+
+**No confirmation.** A Note or a whole Folder leaves at once. Only Empty Trash asks.
+
+**The Archive and Trash Views.**
+
+- Two more Views in the centred column, reached from the Command palette, with the Explorer's list layout and no icon in the top bar.
+- Notes there open in Read mode only.
+- The selected row shows a quiet "Unarchive" or "Restore" label on the right. After the action the row leaves, the next is selected, and the quiet line says where it went ("Restored to Projects").
+- Archived and trashed Notes do not appear in the Explorer, Favourites, the tag lists or the Command palette's Note results.
+
+## 15. Split view
+
+From [Split view](https://github.com/startfromco/neuron/issues/11).
+
+- A split is two Panes side by side, at most. Each Pane runs the whole navigation model by itself: its own Explorer, Editor and Search.
+- **Opening**: Split adds a second Pane, which starts on the Explorer and takes focus.
+- **Closing**: Split closes the focused Pane; the other fills the window.
+- **Focus**: keys act on the focused Pane only. Esc puts away the focused Pane's Note to that Pane's Explorer. The unfocused Pane is dimmed, with no border or header. Switch Pane or a click moves focus.
+- **Tab list**: one list for the window. Both visible Notes are in full ink, the focused one in bold.
+- **Widths**: drag the line between Panes. Each keeps at least a quarter of the window. Double-click resets to half. The width is remembered per Notebook, on each Mac.
+- **Same Note twice**: allowed, as two views of one Tab. Edits appear in both.
+
+## 16. Saving, outside changes and conflicts
+
+From [External changes, autosave and sync conflicts](https://github.com/startfromco/neuron/issues/18) and [Test a notebook folder on iCloud Drive and Dropbox across two devices](https://github.com/startfromco/neuron/issues/23).
+
+**Autosave.**
+
+- Neuron saves one second after typing stops, and at once on switching Tab, pressing Esc, leaving the window or quitting. Command+S saves immediately and shows nothing.
+- No save step and no unsaved marker. No recovery file.
+- Neuron writes only when the text has really changed. Opening or reading a Note never alters its file or date.
+- Each save replaces the file in one step, so sync or an agent never sees a half-written Note.
+
+**Detecting a change.**
+
+- A Note counts as changed when its contents differ, not because a file event fired. Dropbox fires several events per file with no change, and delivers incoming changes as `rename` events with a swapped-in file.
+- Notes that sync or an agent adds, changes or removes show in the Explorer and Search within about a second, with no refresh action. Settings and Theme files are re-read the same way.
+
+**An Open note changes on disk.**
+
+- No unsaved typing: the Note reloads in place, silently, keeping cursor and scroll position as near as possible.
+- Unsaved typing: the version on disk keeps the Note's name. The unsaved text is saved beside it as `Note (conflicted copy 2026-12-06).md`, with a quiet one-line notice. Nothing is merged and nothing is lost.
+
+**Conflicted copies.**
+
+- A Conflicted copy, whether made by Dropbox or by Neuron, is an ordinary Note beside its original with a muted "conflicted copy" label. Dropbox's form is `<name> (<account>'s conflicted copy <date>).<ext>`.
+- No merge tool: read both, keep what you want, trash the other. A Command lists every Conflicted copy in the Notebook.
+
+**An Open note is renamed, moved or deleted outside Neuron.**
+
+- The Tab follows a rename or move when Neuron can tell it is the same Note, and closes when the Note is deleted.
+- If there was unsaved typing when it was deleted, the Tab stays and the next save puts the file back.
+
+**Notes that are not downloaded.**
+
+- An online-only Note is listed by filename, shows "Downloading…" when opened, and is left out of Search until downloaded. Dropbox marks such a file with the macOS `dataless` flag, which can be read without triggering a download.
+- Neuron never forces the whole Notebook to download. Onboarding suggests marking the folder "available offline" in Dropbox when it sees online-only files.
+
+**A save that fails.** The text stays in the Tab with a quiet notice until a retry succeeds. Neuron retries on the next edit and never discards the text. Quitting in that state asks once.
+
+## 17. Notebooks, Onboarding and Settings
+
+From [Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19).
+
+**Onboarding.** Adding a Notebook is three steps, the same on first run and after: choose a folder; Neuron shows how many Notes it found and which folders it will add; pick an Avatar and theme, or copy the Settings of another Notebook. Then the Explorer opens. No tour, no sample Notes. A new Notebook is the same action pointed at an empty folder.
+
+**Removing.** Removing a Notebook takes it off this Mac's list and forgets its remembered state. The folder and its files are untouched.
+
+**Switching and windows.**
+
+- One Notebook per window. Switch Notebook replaces the Notebook in the current window; a separate Command opens it in a new window.
+- A Notebook is open in at most one window, so picking an open one brings its window forward.
+- Launch reopens the windows open at quit.
+- A Notebook whose folder is missing stays listed, marked missing. Picking it offers locate or remove. Locating keeps its remembered state.
+
+**Name and Avatar.**
+
+- The Notebook's name is its folder's name. Notebooks with the same name show their paths in the menu.
+- The Avatar defaults to the first letter of the name in a monochrome circle, and can be changed to one or two characters or an emoji. No image avatars.
+
+**Settings.**
+
+- Every Setting is per Notebook. There are no app-wide Settings. A new Notebook starts from Neuron's defaults.
+- The Settings: `theme`, `appearance`, font, text size, editor width, Avatar, the attachment, archive and trash folder names, `trashRetentionDays`, `shortcuts`, and a `version` number reserved for later changes to the file's shape. Key names not written here in code form are left to the build.
+- `.neuron/settings.json` is the source of truth, meant to be edited by hand or by an agent. Neuron applies a change when the file is saved. Unknown keys are kept.
+- If the file is not valid JSON, Neuron runs on defaults, says so quietly and never overwrites it.
+- When two Macs change Settings at once, the last save wins. Conflicted copies in `.neuron` are ignored; Settings are never merged.
+- Settings is a View in the centred column; Esc returns to where you were. It also shows the quiet "update available" line (section 20).
+
+## 18. Themes
+
+From [Theming model](https://github.com/startfromco/neuron/issues/21) and [Editor look and feel](https://github.com/startfromco/neuron/issues/12).
+
+**Appearance.** One Setting, `appearance`, takes `system`, `light` or `dark` and defaults to `system`, which follows the Mac.
+
+**A Theme is colours only**: twelve named roles. Font, text size and editor width stay separate Settings.
+
+| Role | Used for | Light | Dark |
+|---|---|---|---|
+| `canvas` | the window, top bar and Tab list: one flat colour, no translucency | `#fafaf8` | `#1b1b1a` |
+| `surface` | the Command palette and menus | `#ffffff` | `#232322` |
+| `text` | body text | `#1c1c1a` | `#e4e4df` |
+| `textMuted` | dates, counts, Tags | `#66665f` | `#a1a19a` |
+| `textFaint` | placeholders and markdown marks; never body text | `#8e8e87` | `#73736d` |
+| `border` | Sidelines and dividers | `#e2e2de` | `#30302e` |
+| `selection` | selected rows and selected text | `#e6e6e1` | `#3a3a37` |
+| `focus` | the keyboard focus ring | `#1c1c1a` | `#e4e4df` |
+| `accent` | Links; the same as `text` in the stock Theme | `#1c1c1a` | `#e4e4df` |
+| `codeBackground` | code blocks and inline code | `#f0f0ec` | `#252524` |
+| `searchMatch` | highlighted matches | `#d9d9d2` | `#50504b` |
+| `error` | error messages | `#3a3a37` | `#c9c9c4` |
+
+**Monochrome.** The stock Theme is greys with no colour. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Body text must meet 4.5 to 1 contrast.
+
+**Theme files.**
+
+- A Theme file placed by hand at `.neuron/themes/<name>.json` works in v1 and travels with the Notebook. The `theme` Setting names the file.
+- File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing roles fall back to the stock Theme. A Theme with only one list stays in that appearance whatever `appearance` says.
+- The stock Theme is built as a file of the same shape.
+- If the file is broken or missing, Neuron uses the stock Theme and says so quietly.
+- No custom CSS and no palettes generated from seed colours, ever.
+
+**Commands.** "Switch appearance" lists System, Light and Dark. "Switch theme" lists Default plus any Theme files and only appears when the Notebook has one. Both preview while arrowing; Enter keeps the choice, Esc puts back the old one.
+
+## 19. Agent skill
+
+From [Agent skill in .agents](https://github.com/startfromco/neuron/issues/28).
+
+- One file, `.agents/skills/neuron/SKILL.md`, in the standard skill shape, about one screen long. The text is the same in every Notebook.
+- A root `AGENTS.md` of a few lines points to it. If the user already has an `AGENTS.md`, Neuron owns only a marked block inside it.
+- Written on adding a Notebook and checked each time a Notebook opens. A deleted skill or pointer comes back on the next open.
+- The skill records the Neuron version that wrote it. Neuron writes only when its own version is newer and never downgrades.
+- Neuron owns `SKILL.md` outright and overwrites edits; the first line says so. The user's own rules go in their own skill folder beside it, or outside the marked block. No off switch.
+
+What the skill tells an agent:
+
+- Only `.md` files are Notes; the Title is the filename.
+- Neuron owns `created`, `tags`, `favourite` and `trashed`. Leave every other Property as found. Add Frontmatter only when needed.
+- Write Links as `[[Title]]`. An agent that renames or moves a Note must rewrite the Links to it.
+- To archive or trash, move the Note to the same Folder path inside the archive or trash folder. Trashing also writes `trashed:` with today's date. Restoring reverses both.
+- Never delete a Note; trash it.
+- Attachments go flat into the attachment folder.
+- Read the real attachment, archive and trash folder names from `.neuron/settings.json`.
+- Never touch Conflicted copies, the Agent skill itself, or anything in `.neuron` unless the user asks for a Settings or Theme change.
+- Replace a Note's file in one step. Writing while Neuron is open is safe, but if the user is typing in the same Note their text lands in a Conflicted copy.
+
+The skill's exact text and the marker lines in `AGENTS.md` are written during the build, from this spec. Per the repo's `AGENTS.md`, any later change to a rule above changes the skill in the same commit.
+
+## 20. Distribution
+
+From [Distribution](https://github.com/startfromco/neuron/issues/25).
+
+**Now: unsigned, through Homebrew.**
+
+- Neuron ships unsigned through the user's own Homebrew tap. Install with `brew install --cask`, update with `brew upgrade --cask`.
+- Each release is a zip on a GitHub Release; the cask points at it. No DMG.
+- The cask strips the macOS quarantine mark after install.
+- Neuron cannot update itself while unsigned. It checks GitHub once at launch and shows a quiet "update available" line in Settings. Check for updates is a Command.
+
+**At the v1 release: signed.** This waits on [Get an Apple Developer ID for signing](https://github.com/startfromco/neuron/issues/31).
+
+- Signed with an individual Developer ID Application certificate and notarised. No Mac App Store.
+- Electron's built-in updater is switched on against the free update service. Updates download quietly and apply at the next start. Brew stays as a second way to install.
+
+**Both stages.** Apple silicon only. Builds are made on the user's Mac with one release command, which also updates the cask's version and checksum in the tap repo. One release channel, plain version numbers, no beta track.
+
+## 21. Later tier
+
+Decided, but built after v1. From [Later-tier features](https://github.com/startfromco/neuron/issues/29) unless noted. v1 reserves only the `version` number in Settings and Theme files for these; no hidden Commands or empty screens.
+
+**Bundle.**
+
+- A plain `.zip` of the Notebook folder: Notes, Attachments, the Archive, `.neuron` and `.agents`. The Trash and the search index are left out.
+- The recipient unzips it and adds the folder through Onboarding. No "Open bundle" Command.
+- Whole Notebook only.
+
+**Export to PDF.**
+
+- One Note at a time, the Open note.
+- Always Read mode in the stock light Theme.
+- Title at the top; no tag row, no Frontmatter. Images, tables and embedded Notes included. Links as plain text. Paper size from the Mac's region. No headers, footers, page numbers or options.
+
+**Shortcuts screen.** A list in Settings of every Command with its Shortcut. Select a row and press the new keys. Warns when the keys are taken; offers a reset to the default. Writes the `shortcuts` entry v1 already reads. No two-step key sequences, no Shortcuts that differ by View.
+
+**Themes screen.** Copy a Theme, name it, change its twelve colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
+
+**Also later tier.**
+
+- Typing straight into table grid cells, with adding and removing columns ([Tables and note embeds in live preview](https://github.com/startfromco/neuron/issues/24)).
+- Selecting several rows in the Explorer ([Everyday flows](https://github.com/startfromco/neuron/issues/27)).
+- Coloured highlights, Maths and Maths block, Comment, Footnote, Callout ([Formatting Commands](https://github.com/startfromco/neuron/issues/30)).
+- Importing VS Code themes and code highlighting colours ([Theming model](https://github.com/startfromco/neuron/issues/21)).
+
+## 22. Left out
+
+Not in v1 and not promised for the later tier.
+
+- AI inside the app; a plugin system; accounts, a server or a sync engine; Windows, Linux, mobile and Intel Macs; the Mac App Store.
+- iCloud Drive support.
+- A right-click menu; drag and drop; duplicating a Note; revealing a Note in Finder.
+- A backlinks panel; block links (`[[Title#^id]]` opens the Note at the top).
+- A property editor; Tag hierarchy; a sort control in the Explorer.
+- Typo tolerance, stemming and mid-word matching in Search; Folder and date filters; search history.
+- A merge tool for Conflicted copies; a recovery file; cleaning up unused Attachments.
+- Image avatars; app-wide Settings; custom CSS in Themes.
+- Bundling one Folder or one Note; exporting a Folder or Notebook to PDF.
+
+## 23. Where tickets disagreed
+
+The later ticket wins in each case; the sections above already say the later thing.
+
+| Earlier | Later, and now the rule |
+|---|---|
+| "Vault" ([Vocabulary](https://github.com/startfromco/neuron/issues/8)) | "Notebook" ([Navigation model](https://github.com/startfromco/neuron/issues/9)) |
+| "Open note (not tab)" ([Vocabulary](https://github.com/startfromco/neuron/issues/8)) | Tab and Tab list are terms ([Navigation model](https://github.com/startfromco/neuron/issues/9)) |
+| Launch in 500 ms from a cold start ([Performance budgets](https://github.com/startfromco/neuron/issues/17)) | 800 ms, warm start ([Confirm the stack](https://github.com/startfromco/neuron/issues/13)) |
+| Neuron writes only `created`, `tags`, `favourite` ([Note file format](https://github.com/startfromco/neuron/issues/14)) | Also `trashed`, while in the Trash ([Notebook layout on disk](https://github.com/startfromco/neuron/issues/15)) |
+| Every `.md` file is a Note ([Note file format](https://github.com/startfromco/neuron/issues/14)) | The root `AGENTS.md` is not ([Agent skill](https://github.com/startfromco/neuron/issues/28)) |
+| Adding creates four dot folders ([Notebook registry](https://github.com/startfromco/neuron/issues/19)) | Also `.agents`, with a fixed name ([Agent skill](https://github.com/startfromco/neuron/issues/28)) |
+| Broken links are "dimmed" ([Links](https://github.com/startfromco/neuron/issues/16)) | Dashed and muted ([Editor look and feel](https://github.com/startfromco/neuron/issues/12)) |
+| Closing Search clears its query ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | Opening a result keeps it; only Esc inside Search clears ([Search experience](https://github.com/startfromco/neuron/issues/26)) |
+| One "Switch theme" Command ([Command palette](https://github.com/startfromco/neuron/issues/20)) | "Switch appearance" and "Switch theme" ([Theming model](https://github.com/startfromco/neuron/issues/21)) |
+| "Move Note" ([Command palette](https://github.com/startfromco/neuron/issues/20)) | "Move", for Folders too ([Everyday flows](https://github.com/startfromco/neuron/issues/27)) |
+| Settings and Theme files have no version ([Notebook registry](https://github.com/startfromco/neuron/issues/19), [Theming model](https://github.com/startfromco/neuron/issues/21)) | Both carry a `version` number ([Later-tier features](https://github.com/startfromco/neuron/issues/29)) |
+| "Two stock Themes" ([Theming model](https://github.com/startfromco/neuron/issues/21)) | One stock Theme with a light and a dark list, as the file shape and the glossary have it |
+
+## 24. Readings the user did not confirm
+
+These were the agent's own readings or calls, recorded in the tickets as unconfirmed. They stand unless the user says otherwise.
+
+- Favourites is a View that takes the Explorer's place at the base; Esc from a Note still lands on the Explorer, not Favourites.
+- With a Note showing, no top-bar icon is lit.
+- In a split, the lit top-bar icon follows the focused Pane. No ticket decided this; it is the natural reading of the two rules above.
+- A Note with no `tags` gets a block list when its first Tag is added.
+- `trashed` uses the same date form as `created`.
+- The Trash is reviewed at launch only, so a Mac left running for weeks empties late.
+- A Note in the trash folder with no readable `trashed` date is given today's date when Neuron first sees it and is never deleted on the spot.
+- Non-markdown files in a trashed Folder are removed when the last Note in that Folder is deleted. A Conflicted copy of a trashed Note is deleted with it.
+- A Conflicted copy is recognised by the words `conflicted copy` in the filename's trailing brackets.
+- "The same Note" after an outside rename means a file with identical contents appearing as the old one disappears.
+
+## 25. Checks for the build
+
+Each ticket's unverified points, as things to test once the app exists.
+
+**Shell and performance**
+
+- Whether `node:sqlite` is still flagged experimental, and its speed against the 50 ms Search budget (the research measured `better-sqlite3`).
+- A true cold start, launch on battery, and launch of a signed and notarised build.
+- Memory with 10 Open notes in the real Editor.
+- The oldest macOS version Electron 45 supports.
+
+**Keys**
+
+- Every default Shortcut against keys macOS and common apps reserve, in a running app. Command+\ is taken system-wide by some password managers.
+- Whether Command+Z in the Explorer can be kept apart from the Editor's own undo when focus moves between them.
+
+**Editor**
+
+- Typing feel, arrow keys across wrapped lines and marks appearing mid-word in CodeMirror (the look was prototyped in plain HTML).
+- Tables and Embeds in Read mode; long tables; tables wider than the column; an Embed of a heading (`![[Note#Heading]]`); speed with many tables or Embeds in one Note.
+- How Title suggestions inside `[[]]` look.
+- `surface` in light is pure white, which bends the "no pure white" rule for the palette and menus. `selection`, `searchMatch` and `border` were judged by eye.
+- The Explorer with a very large Folder, nesting deeper than the column width, and in dark. Search and the Explorer inside a narrow Pane.
+
+**Search**
+
+- Whether Archive matches can be counted within 50 ms on 10,000 Notes.
+- How a quoted phrase or a `#tag` carries into Search in Note when a result is opened.
+
+**Files and sync**
+
+- Whether undoing a rename or move puts every rewritten Link back exactly.
+- Whether Dropbox handles a move into a dot folder cleanly when the other device is offline.
+- Trashing rewrites Frontmatter, so a restored Note sorts as recently changed.
+- Opening an online-only Note: the wait behind "Downloading…".
+- Whether an outside rename or delete can always be told apart from Dropbox's file swaps.
+- Two real Macs both offline; deletes and renames arriving from the other device; a conflict on a Note open in the Editor.
+- Attachments in `.attachment` do not show when the same Notebook is opened in Obsidian; the folder name Setting is the way out.
+- What v1 does with a Settings or Theme file whose `version` is newer than it knows.
+
+**Agent skill**
+
+- Which agents read a root `AGENTS.md` or look in `.agents/skills/` today.
+- What an older Neuron does beside a skill written by a newer one.
+
+**Distribution**
+
+- A quarantine-stripping cask on the user's Mac, and whether unsigned casks in a personal tap stay supported by Homebrew.
+- Whether the built-in updater can be fully silent without extra code.
+- Whether an installed unsigned copy updates cleanly to the first signed build, or needs one reinstall.
+
+**Later tier**
+
+- Whether Electron's PDF output renders embedded Notes and tables as Read mode shows them.
+
+## 26. Prototypes
+
+Throwaway, kept for reference; none is app code.
+
+- `prototypes/navigation-model.html`: the Views, Tab list and Esc. The `reduce` function in its first script block is the model.
+- `prototypes/explorer-layout.html?variant=outline`: the Explorer.
+- `prototypes/split-view.html?variant=panes`: split view.
+- `prototypes/editor-look-and-feel.html`: the Page variant, light and dark, Read mode, Search in Note.
+- `prototypes/tables-and-embeds.html`: tables and embedded Notes in a real CodeMirror 6 editor.
+- `prototypes/electron-shell-bench`: the packaged shell used for the launch measurement.
