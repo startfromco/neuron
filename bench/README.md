@@ -14,9 +14,13 @@ A check FAILs when its number misses the budget by more than 20%. Anything a che
 
 ## Launch
 
-The renderer calls `window.neuron.usable()` two frames after it has painted the loaded Notes list. When `NEURON_BENCH=1` is set, main then prints `neuron:usable <ms since process start>` to stdout, and `launch()` in `budget.ts` reads it. When the Explorer replaces the list, move the `usable()` call there.
+The renderer calls `window.neuron.usable()` two frames after it has painted the Explorer. When `NEURON_BENCH=1` is set, main then prints `neuron:usable <ms since process start>` to stdout, and `launch()` in `budget.ts` reads it.
 
 A true cold start needs the disk cache purged with `sudo purge`. The harness tries `sudo -n purge` and otherwise records the first launch, noting that it was not a true cold start.
+
+## Unfold a Folder
+
+`inPage()` launches the app with `--remote-debugging-port=0`, waits for `neuron:usable`, and evaluates a script in the window over the DevTools protocol. The unfold check clicks the top-level Folder with the most items, then times Right from the keydown until React has committed and the new rows are laid out (not painted), 15 times, and reports the median.
 
 ## Adding a check
 
@@ -26,4 +30,4 @@ Append one entry to `checks` in `budget.ts`:
 { name: 'Open a 1 MB Note', budgetMs: 200, async measure({ app, notebook }) { return { ms } } },
 ```
 
-`measure` launches the app however it needs (reuse `launch()` or add a signal next to `neuron:usable`) and returns the measured ms.
+`measure` launches the app however it needs (reuse `launch()`, drive the window with `inPage()`, or add a signal next to `neuron:usable`) and returns the measured ms.
