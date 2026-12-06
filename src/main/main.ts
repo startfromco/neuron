@@ -50,7 +50,8 @@ import { latestRelease } from './update';
 import { repository } from '../../package.json';
 import { changeDetector } from './watch';
 
-const support = join(app.getPath('appData'), 'Neuron');
+// `~/Library/Application Support/Neuron`; `--user-data-dir` moves it, as the bench does.
+const support = app.getPath('userData');
 const notebooks = registry(support);
 
 // A Notebook given as the first app argument opens alone: `Neuron.app/Contents/MacOS/Neuron ~/Notes`, or `npm run dev -- ~/Notes`.

@@ -1,15 +1,18 @@
 // Runs every budget check against the packaged app. Usage: npm run bench -- [notebook folder]
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checks, launch, verdict } from './budget.ts';
+import { checks, launch, SUPPORT, verdict } from './budget.ts';
 
 const app = resolve('out/Neuron-darwin-arm64/Neuron.app/Contents/MacOS/Neuron');
 const notebook = resolve(process.argv[2] ?? join(tmpdir(), 'neuron-test-notebook'));
 if (!existsSync(app)) throw new Error(`No packaged app at ${app}; run npm run package`);
 if (!existsSync(notebook))
   throw new Error(`No test Notebook at ${notebook}; run npm run bench:notebook`);
+
+// Everything the app registered and kept for this run goes with its support folder.
+process.on('exit', () => rmSync(SUPPORT, { recursive: true, force: true }));
 
 // The warm checks assume a settled Notebook: an index still building in main slows every open.
 await launch({ app, notebook }, 'indexed');

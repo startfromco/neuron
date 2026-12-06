@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
 
@@ -30,7 +30,9 @@ const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(li
  */
 export function launch({ app, notebook }: Run, signal = 'usable'): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn(app, [notebook], { env: { ...process.env, NEURON_BENCH: '1' } });
+    const child = spawn(app, [notebook, `--user-data-dir=${SUPPORT}`], {
+      env: { ...process.env, NEURON_BENCH: '1' },
+    });
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error(`the app did not report ${signal} within 30 s`));
@@ -57,9 +59,13 @@ export function inPage(
   after = (value: unknown, _pid: number): unknown => value,
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = spawn(app, [notebook, '--remote-debugging-port=0'], {
-      env: { ...process.env, NEURON_BENCH: '1' },
-    });
+    const child = spawn(
+      app,
+      [notebook, `--user-data-dir=${SUPPORT}`, '--remote-debugging-port=0'],
+      {
+        env: { ...process.env, NEURON_BENCH: '1' },
+      },
+    );
     const fail = (error: Error) => {
       clearTimeout(timer);
       child.kill();
@@ -156,7 +162,8 @@ function notesUpTo(notebook: string, bytes: number) {
   return [notes.at(-1)!, notes.at(-2)!];
 }
 
-const SUPPORT = join(homedir(), 'Library/Application Support/Neuron');
+/** The app's support folder for this run, so the bench never touches the user's Notebooks, Tabs or index; run.ts removes it. */
+export const SUPPORT = join(tmpdir(), `neuron-bench-support-${process.pid}`); // made on first use
 
 /** Forgets everything this Mac keeps for the Notebook (saved list, Tabs, Search index), as on its first open. */
 const forget = (notebook: string) =>

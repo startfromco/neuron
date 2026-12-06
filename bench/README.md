@@ -26,7 +26,7 @@ A true cold start needs the disk cache purged with `sudo purge`. The harness tri
 
 ## Open a Note, switch Tab, put away
 
-These checks first write the Tabs and selected row the app restores at launch (`tabs.json` under `~/Library/Application Support/Neuron`, through `explorerState`), then drive the window with `inPage()`. The Editor sets `data-note` on its host once a Note's text is in CodeMirror; a check times from the keydown until that holds and layout is done.
+These checks first write the Tabs and selected row the app restores at launch (`tabs.json` in the run's own support folder, through `explorerState`), then drive the window with `inPage()`. The Editor sets `data-note` on its host once a Note's text is in CodeMirror; a check times from the keydown until that holds and layout is done.
 
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
 - **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
@@ -41,7 +41,7 @@ Before the checks, the runner launches the app once and waits for `neuron:indexe
 
 - **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+F opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
 - **Filtered Search per keystroke**: the same, typing `#work garden plan` and `summer #home #idea`, so most keystrokes carry a Tag filter and some are Tags alone.
-- **First open of a Notebook**: each run first deletes the Notebook's folder under `~/Library/Application Support/Neuron/Notebooks`, including its `search.db`. One check times process start to `neuron:usable`, the other process start to `neuron:indexed`.
+- **First open of a Notebook**: each run first deletes the Notebook's folder under the run's support folder, including its `search.db`. One check times process start to `neuron:usable`, the other process start to `neuron:indexed`.
 
 ## Command palette
 
