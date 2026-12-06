@@ -7,6 +7,10 @@ const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith
 const notebook = arg ? resolve(arg) : undefined;
 
 ipcMain.handle('notebook:list-notes', () => (notebook ? listNotes(notebook) : []));
+ipcMain.once('app:usable', () => {
+  if (process.env.NEURON_BENCH)
+    console.log(`neuron:usable ${Date.now() - process.getCreationTime()!}`);
+});
 
 function createWindow() {
   const window = new BrowserWindow({

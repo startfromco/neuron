@@ -12,7 +12,11 @@ declare global {
 function NoteList() {
   const [notes, setNotes] = useState<Note[]>([]);
   useEffect(() => {
-    void window.neuron.listNotes().then(setNotes);
+    void window.neuron.listNotes().then((loaded) => {
+      setNotes(loaded);
+      // Two frames: the loaded list is painted before the app counts as usable.
+      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
+    });
   }, []);
   return (
     <ul>
