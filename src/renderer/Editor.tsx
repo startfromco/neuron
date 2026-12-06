@@ -4,7 +4,8 @@ import { EditorView, keymap } from '@codemirror/view';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
 import type { autosave } from './autosave';
-import { bodyStart, livePreview, readMode, TAG, toggleReadMode } from './livePreview';
+import { TAG } from '../shared/search-query';
+import { bodyStart, livePreview, readMode, toggleReadMode } from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
