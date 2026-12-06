@@ -17,7 +17,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { linkText, markdownTarget, parseLink, resolveFile } from '../shared/links';
 
-type Context = {
+export type Context = {
   /** The Note this state edits. */
   path: string;
   /** Every Note in the Notebook, by path. */
