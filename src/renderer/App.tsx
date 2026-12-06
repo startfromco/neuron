@@ -12,7 +12,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { brokenPath, notesIn, resolve } from '../shared/links';
-import type { Files, Folder, Opened } from '../shared/notebook';
+import type { Files, Folder, Opened, Survey } from '../shared/notebook';
 import { autosave } from './autosave';
 import { commands as defaults, rebind, type Command, type Context } from './commands';
 import { Editor, type Jump } from './Editor';
@@ -26,6 +26,7 @@ import { useLook } from './look';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
 import { diskChanged } from './outside';
+import { Onboarding } from './OnboardingView';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
@@ -124,6 +125,7 @@ export function App({ saved }: { saved: Opened }) {
     [],
   );
   useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
+  const [onboarding, addNotebook, stopOnboarding] = useOnboarding();
   const saveSettings = (changes: Partial<typeof settings>) =>
     void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
 
@@ -310,6 +312,7 @@ export function App({ saved }: { saved: Opened }) {
     newNote,
     newFolder,
     choose: setPalette,
+    addNotebook,
   };
   const applies = (c: Command) => !c.when || c.when(nav, { themes: themeNames });
   const run = (c: Command) => {
@@ -320,7 +323,13 @@ export function App({ saved }: { saved: Opened }) {
   useHotkeys(
     commands.flatMap((c) =>
       c.shortcut
-        ? [{ hotkey: c.shortcut, callback: () => run(c), options: { enabled: applies(c) } }]
+        ? [
+            {
+              hotkey: c.shortcut,
+              callback: () => run(c),
+              options: { enabled: applies(c) && !onboarding },
+            },
+          ]
         : [],
     ),
     { ignoreDefaultPrevented: true },
@@ -476,6 +485,7 @@ export function App({ saved }: { saved: Opened }) {
             onClose={closeSettings}
           />
         )}
+        {onboarding && <Onboarding survey={onboarding} onClose={stopOnboarding} />}
         {loaded.problem && !failed && (
           <output className="save-notice">
             {loaded.problem === 'invalid'
@@ -569,18 +579,37 @@ export function App({ saved }: { saved: Opened }) {
   );
 }
 
-/** A window with no Notebook yet: the add-a-Notebook step. Onboarding (#52) grows it to three steps. */
+/** Onboarding's folder choice, once surveyed; starting it shows the folder picker. Menus start it too. */
+function useOnboarding() {
+  const [survey, setSurvey] = useState<Survey | null>(null);
+  const start = useCallback(
+    () => void window.neuron.chooseFolder().then((found) => found && setSurvey(found)),
+    [],
+  );
+  const stop = useCallback(() => setSurvey(null), []);
+  useEffect(() => window.neuron.onOnboard(start), [start]);
+  return [survey, start, stop] as const;
+}
+
+/** A window with no Notebook yet: Onboarding's first step, choosing a folder. */
 export function AddNotebook() {
   useLook(STOCK, 'system');
+  const [survey, start, stop] = useOnboarding();
   return (
     <div className="window">
       <header className="top-bar" />
-      <main className="add-notebook">
-        <p>Choose a folder of Notes to open as a Notebook.</p>
-        <button type="button" onClick={() => void window.neuron.addNotebook()}>
-          Choose a folder…
-        </button>
-      </main>
+      {survey ? (
+        <main className="pane">
+          <Onboarding survey={survey} onClose={stop} />
+        </main>
+      ) : (
+        <main className="add-notebook">
+          <p>Choose a folder of Notes to open as a Notebook, or an empty folder to start one.</p>
+          <button type="button" onClick={start}>
+            Choose a folder…
+          </button>
+        </main>
+      )}
     </div>
   );
 }

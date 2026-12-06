@@ -564,3 +564,15 @@ input.note-title {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* Onboarding: the Settings column, with its two buttons at the foot. */
+.onboarding .page {
+  color: var(--text);
+}
+
+.onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}

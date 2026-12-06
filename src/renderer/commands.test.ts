@@ -27,6 +27,7 @@ function perform(name: string, nav: Navigation, themes: string[] = []) {
   let palette = false;
   let saved = false;
   let choosing: string | undefined;
+  let adding = false;
   const context: Context = {
     nav,
     dispatch: (a) => (nav = reduce(nav, a)),
@@ -35,10 +36,11 @@ function perform(name: string, nav: Navigation, themes: string[] = []) {
     newNote: () => {},
     newFolder: () => {},
     choose: (what) => (choosing = what),
+    addNotebook: () => (adding = true),
   };
   if (command.when && !command.when(nav, { themes })) return null;
   command.run(context);
-  return { nav, palette, saved, choosing };
+  return { nav, palette, saved, choosing, adding };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -130,4 +132,8 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
   expect(shortcutOf(list, 'Save')).toBe('Mod+S');
   expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
   expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
+});
+
+test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
+  expect(perform('Add Notebook', showingB)?.adding).toBe(true);
 });

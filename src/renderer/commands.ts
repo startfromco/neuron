@@ -26,6 +26,8 @@ export type Context = {
   newFolder: () => void;
   /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
   choose: (what: 'appearance' | 'theme') => void;
+  /** Starts Onboarding: choose a folder, see what it holds, pick an Avatar and Theme. */
+  addNotebook: () => void;
 };
 
 /** What a Command's `when` can read of the Notebook besides the navigation model. */
@@ -104,6 +106,7 @@ export const commands: Command[] = [
     when: (_nav, notebook) => notebook.themes.length > 0,
     run: (c) => c.choose('theme'),
   },
+  { name: 'Add Notebook', run: (c) => c.addNotebook() },
 ];
 
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */
