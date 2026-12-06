@@ -156,3 +156,27 @@ test('a keystroke in a 100 KB Note redraws the preview well inside a frame', () 
   times.sort((a, b) => a - b);
   expect(times[15]).toBeLessThan(8);
 });
+
+test('Frontmatter is never shown, in either mode, and the body renders as usual', () => {
+  for (const read of [false, true]) {
+    let s = note('---\ntags:\n  - a\ntitle: x\n---\n# Body|');
+    if (read) s = s.update({ effects: toggleReadMode.of(null) }).state;
+    const hide = [] as [number, number][];
+    drawn(s).between(0, s.doc.length, (f, t, d) => {
+      if (d.spec.block && t > f) hide.push([f, t]);
+    });
+    expect(hide).toEqual([[0, textAt(s, '# Body') - 1]]);
+    for (const n of [1, 2, 3, 4, 5]) expect(lineClasses(s, n)).toEqual([]);
+    expect(lineClasses(s, 6)).toEqual(['md-h1']);
+  }
+});
+
+test('typing cannot change Frontmatter; the tag row can', () => {
+  const s = note('---\na: 1\n---\n|Body');
+  expect(s.update({ changes: { from: 4, insert: 'x' } }).state.doc.toString()).toBe(
+    '---\na: 1\n---\nBody',
+  );
+  expect(s.update({ changes: { from: 4, insert: 'x' }, filter: false }).state.sliceDoc(0, 5)).toBe(
+    '---\nx',
+  );
+});

@@ -17,6 +17,7 @@ import {
 } from '@codemirror/view';
 import type { SyntaxNodeRef } from '@lezer/common';
 import type { MarkdownConfig } from '@lezer/markdown';
+import { frontmatterEnd } from '../shared/frontmatter';
 
 /** `==text==`: Highlight. */
 const highlightDelim = { resolve: 'Highlight', mark: 'HighlightMark' };
@@ -68,6 +69,37 @@ export const readMode = StateField.define<boolean>({
     EditorState.readOnly.from(f, (on) => on),
   ],
 });
+
+/** Where the body starts: past the Frontmatter, or 0 when the Note has none. */
+export const bodyStart = StateField.define<number>({
+  create: (state) => start(state),
+  update: (at, tr) => (tr.docChanged ? start(tr.state) : at),
+  provide: (f) => {
+    // `preview` hides the block; the cursor skips it, and only the tag row (`filter: false`) edits it.
+    const hidden = (state: EditorState) => {
+      const at = state.field(f);
+      return at ? frontmatter.range(0, state.doc.lineAt(at - 1).to) : undefined;
+    };
+    return [
+      EditorView.atomicRanges.of((view) => {
+        const range = hidden(view.state);
+        return range ? Decoration.set(range) : Decoration.none;
+      }),
+      EditorState.changeFilter.of((tr) => {
+        const range = hidden(tr.startState);
+        return range ? [range.from, range.to] : true;
+      }),
+    ];
+  },
+});
+
+const frontmatter = Decoration.replace({ block: true });
+
+function start(state: EditorState) {
+  const { doc } = state;
+  // Only a Note that opens with `---` pays for the whole text.
+  return doc.sliceString(0, 4) === '---\n' ? Math.max(frontmatterEnd(doc.toString()), 0) : 0;
+}
 
 class Bullet extends WidgetType {
   name = 'bullet';
@@ -215,9 +247,10 @@ function run(
   blocks: boolean,
 ) {
   const tree = syntaxTree(state);
+  const body = state.field(bodyStart);
   for (const { from, to } of ranges)
     tree.iterate({
-      from,
+      from: Math.max(from, body),
       to,
       enter: (node) => {
         renderers[node.name]?.(node, r);
@@ -230,6 +263,8 @@ function run(
 function blocks(state: EditorState): DecorationSet {
   const out: Range<Decoration>[] = [];
   const block = (range: Range<Decoration>) => out.push(range);
+  const body = state.field(bodyStart);
+  if (body) block(frontmatter.range(0, state.doc.lineAt(body - 1).to));
   run(
     state,
     {
@@ -315,6 +350,7 @@ export const livePreview = [
     pasteURLAsLink: false,
   }),
   readMode,
+  bodyStart,
   preview,
   marks,
   EditorView.theme({
