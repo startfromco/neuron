@@ -212,3 +212,24 @@ test('a saved Note drops the Tags it no longer has', async () => {
   expect(paths('#work')).toEqual([]);
   expect(paths('#home')).toEqual(['Plan.md']);
 });
+
+test('leaves online-only Notes out until they are downloaded, and never reads them', async () => {
+  await put('Local.md', 'harbour');
+  await put('Cloud.md', 'harbour');
+  index = searchIndex(file, notebook);
+  await index.sync(await readTree(notebook));
+  expect(paths('harbour').sort()).toEqual(['Cloud.md', 'Local.md']);
+
+  // Dropbox made it online-only: the tree marks it, and its file is not there to read.
+  const tree = await readTree(notebook);
+  const cloud = tree.children.find((item) => item.path === 'Cloud.md')!;
+  Object.assign(cloud, { online: true });
+  await rm(join(notebook, 'Cloud.md'));
+  await index.sync(tree);
+  expect(paths('harbour')).toEqual(['Local.md']);
+  expect(index.hashOf('Cloud.md')).toBeUndefined();
+
+  await put('Cloud.md', 'harbour');
+  await index.sync(await readTree(notebook));
+  expect(paths('harbour').sort()).toEqual(['Cloud.md', 'Local.md']);
+});

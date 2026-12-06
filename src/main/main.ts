@@ -21,6 +21,7 @@ import { linkIndex } from './links';
 import {
   createFolder,
   createNote,
+  dataless,
   inNotebook,
   readFiles,
   readNote,
@@ -104,6 +105,12 @@ const reindex = (notebook: string, path: string) =>
     .then(() => searchChanged(notebook))
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
 
+/** The online-only Notes in a Folder, at any depth. */
+const onlineIn = (folder: Folder): string[] =>
+  folder.children.flatMap((item) =>
+    item.kind === 'folder' ? onlineIn(item) : item.online ? [item.path] : [],
+  );
+
 /** The Notebook as the Explorer shows it, without the special folders Settings names. */
 async function explorerTree(notebook: string) {
   const { settings } = await notebookSettings(notebook).load();
@@ -135,6 +142,7 @@ function watchNotebook(notebook: string) {
           (folder) => notesIn(folder),
           () => [], // not a Folder, or gone
         ),
+      online: (paths) => dataless(notebook, paths),
     },
     {
       hashOf: (path) => indexOf(notebook).hashOf(path),
@@ -155,6 +163,11 @@ function watchNotebook(notebook: string) {
         await indexOf(notebook).update(path);
         // A Note gone from disk keeps no Links.
         linksOf(notebook).saved(path, await readNote(notebook, path).catch(() => ''));
+      }
+      // Gone online-only: out of Search and link tracking until downloaded, and never read.
+      for (const path of changes.online) {
+        indexOf(notebook).drop(path);
+        linksOf(notebook).saved(path, '');
       }
       searchChanged(notebook);
       await explorerState(support, notebook).saveTree(tree);
@@ -207,7 +220,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
     await explorerState(support, notebook).saveTree(tree);
     indexInBackground(notebook, tree);
   }
-  void linksOf(notebook).build(notesIn(tree)); // in the background
+  void linksOf(notebook).build(notesIn(tree), new Set(onlineIn(tree))); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
