@@ -44,6 +44,7 @@ test('each existing Command has its section 12 Shortcut', () => {
   const expected: [string, KeyboardEvent][] = [
     ['Command palette', key('p', { meta: true })],
     ['Explorer', key('E', { meta: true, shift: true })],
+    ['Settings', key(',', { meta: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
     ['Save', key('s', { meta: true })],
@@ -78,6 +79,10 @@ test('Commands drive the navigation model', () => {
   expect(perform('Explorer', showingB)?.nav.active).toBe(null);
   expect(perform('Command palette', threeTabs)?.palette).toBe(true);
   expect(perform('Save', showingB)?.saved).toBe(true);
+  const settings = perform('Settings', showingB)!.nav;
+  expect(settings.settings).toBe(true);
+  expect(perform('Put away Note', settings)?.nav).toEqual(showingB);
+  expect(perform('Put away Note', perform('Settings', threeTabs)!.nav)?.nav).toEqual(threeTabs);
 });
 
 test('a Command applies only where it can act', () => {

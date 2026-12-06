@@ -14,6 +14,8 @@ export type Navigation = {
   active: number | null;
   /** The row selected in the Explorer, by path; null is the Notebook root. */
   selected: string | null;
+  /** The Settings View shows over the rest of the Pane. */
+  settings: boolean;
 };
 
 export type Action =
@@ -30,7 +32,9 @@ export type Action =
   | { type: 'closeTab'; path: string }
   /** Close every Tab but the one that shows. */
   | { type: 'closeOthers' }
-  | { type: 'icon'; view: View };
+  | { type: 'icon'; view: View }
+  /** Command+, or the Avatar menu's Settings item. */
+  | { type: 'settings' };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
 export const restore = (tabs: string[], selected: string | null): Navigation => ({
@@ -38,6 +42,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   tabs,
   active: null,
   selected,
+  settings: false,
 });
 
 // Leave the Editor for the View the Note was opened from, with its row selected. Only the Explorer exists so far.
@@ -49,7 +54,14 @@ const putAway = (s: Navigation, path: string): Navigation => ({
 });
 
 export function reduce(s: Navigation, a: Action): Navigation {
+  // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
+  if (s.settings && a.type !== 'settings') {
+    if (a.type === 'esc') return { ...s, settings: false };
+    s = { ...s, settings: false };
+  }
   switch (a.type) {
+    case 'settings':
+      return { ...s, settings: true };
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
       return { ...s, tabs, active: tabs.indexOf(a.path) };

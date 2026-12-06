@@ -41,10 +41,12 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+E',
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
   },
+  { name: 'Settings', shortcut: 'Mod+,', run: (c) => c.dispatch({ type: 'settings' }) },
   {
+    // Esc also peels the Settings View (spec section 17).
     name: 'Put away Note',
     shortcut: 'Escape',
-    when: showing,
+    when: (nav) => showing(nav) || nav.settings,
     run: (c) => c.dispatch({ type: 'esc' }),
   },
   {

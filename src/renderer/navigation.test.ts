@@ -12,6 +12,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     tabs: ['A.md', 'B.md'],
     active: null,
     selected: 'B.md',
+    settings: false,
   });
 });
 
@@ -99,4 +100,18 @@ test('the Explorer icon puts the Note away, or on the Explorer goes back to the 
 test("a Tab shows the Note's Title, its filename without the extension", () => {
   expect(titleOf('Projects/Neuron/Walking skeleton.md')).toBe('Walking skeleton');
   expect(titleOf('Inbox.md')).toBe('Inbox');
+});
+
+test('Settings opens over whatever shows; Esc returns to exactly where you were', () => {
+  const onNote = run(start, open('A.md'));
+  const s = run(onNote, { type: 'settings' });
+  expect(s.settings).toBe(true);
+  expect(run(s, { type: 'esc' })).toEqual(onNote);
+  expect(run(start, { type: 'settings' }, { type: 'esc' })).toEqual(start);
+});
+
+test('opening a Note or a top-bar icon leaves Settings', () => {
+  const s = run(start, { type: 'settings' });
+  expect(run(s, open('A.md'))).toMatchObject({ settings: false, active: 0 });
+  expect(run(s, { type: 'icon', view: 'explorer' }).settings).toBe(false);
 });
