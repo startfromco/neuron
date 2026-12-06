@@ -179,7 +179,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - Esc peels one layer per press: the Command palette, then Search (back to what was under it), then the Editor. On the Explorer it does nothing.
 - Esc from the Editor puts the Note away and returns to the View it was opened from, with that Note's row selected and focused. From the Explorer, its Folders are unfolded as needed. From Favourites, the Archive or the Trash, that list shows. From Search, the results show as they were left. The Tab stays. Focus is never lost.
 - A Note opened from the Command palette, the Tab list or a Link returns to the Explorer or Favourites, whichever the Pane was last on.
-- Close is separate: Command+W, or the control on the Tab. Closing the Note that is showing lands on the Explorer the same way, minus the Tab.
+- Close is separate: Command+W, or the control on the Tab. Closing the Note that is showing lands where Esc would, minus the Tab.
 
 **Icons.**
 
