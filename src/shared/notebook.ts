@@ -156,6 +156,14 @@ export type NeuronApi = {
   unarchive: (path: string) => Promise<Moved | { error: string }>;
   /** The Archive folder as read now, or null when it does not exist. */
   archiveTree: () => Promise<Folder | null>;
+  /** Moves a Note or Folder to the same place in the Trash, dating its Notes `trashed`. */
+  trash: (path: string) => Promise<Moved | { error: string }>;
+  /** Moves a Note or Folder from the Trash back to its place, without its `trashed` dates. */
+  restore: (path: string) => Promise<Moved | { error: string }>;
+  /** The trash folder as read after the launch review, or null when it does not exist. */
+  trashTree: () => Promise<Folder | null>;
+  /** Asks once, then sends the whole Trash to the macOS Trash; true when it did. */
+  emptyTrash: () => Promise<boolean>;
   /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
   undo: () => Promise<Moved | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */

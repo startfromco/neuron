@@ -119,6 +119,8 @@ export function App({ saved }: { saved: Opened }) {
   const [tree, setTree] = useState<Folder | null>(saved.tree);
   /** The Archive folder, for the Archive View and Links to archived Notes; null when there is none. */
   const [archive, setArchive] = useState<Folder | null>(null);
+  /** The trash folder, for the Trash View; null when there is none. */
+  const [trashed, setTrashed] = useState<Folder | null>(null);
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<string | null>(null);
   /** New Notes not yet on disk, and those being written. */
@@ -226,12 +228,14 @@ export function App({ saved }: { saved: Opened }) {
   if (find && (nav.search || showing !== find.path)) setFind(undefined);
 
   const refresh = useCallback(async () => {
-    const [next, archived] = await Promise.all([
+    const [next, archived, inTrash] = await Promise.all([
       window.neuron.rescan(),
       window.neuron.archiveTree(),
+      window.neuron.trashTree(),
     ]);
     if (next) setTree(next);
     setArchive(archived);
+    setTrashed(inTrash);
   }, []);
 
   // Draw from the saved list at once, then correct it from a fresh read.
@@ -245,6 +249,7 @@ export function App({ saved }: { saved: Opened }) {
     draw(saved.tree);
     void window.neuron.rescan().then(draw);
     void window.neuron.archiveTree().then(setArchive);
+    void window.neuron.trashTree().then(setTrashed);
     void loadFiles();
   }, [saved, loadFiles]);
 
@@ -394,18 +399,16 @@ export function App({ saved }: { saved: Opened }) {
   }, [saver, followMove]);
 
   /**
-   * Archive (spec section 14): the row or Note mirrors into the Archive folder, or back out of it,
-   * with an Undo on the quiet line. Its Tabs close and the selection passes to the next row.
+   * Archive and Trash (spec section 14): the row or Note mirrors into the Archive or trash folder, or
+   * back out of it, with an Undo on the quiet line. Its Tabs close and the selection passes to the next row.
    */
-  const toArchive = useCallback(
-    async (path: string, back: boolean) => {
+  const mirror = useCallback(
+    async (path: string, op: 'archive' | 'unarchive' | 'trash' | 'restore') => {
       if (moving.current) return;
       moving.current = true;
       try {
         const done = await saver.exclusive(async () => {
-          const done = back
-            ? await window.neuron.unarchive(path)
-            : await window.neuron.archive(path);
+          const done = await window.neuron[op](path);
           if (!('error' in done)) {
             dispatch({ type: 'gone', path });
             saver.moved(done.from, done.to);
@@ -413,16 +416,15 @@ export function App({ saved }: { saved: Opened }) {
           return done;
         });
         if ('error' in done)
-          return setQuiet({
-            text: `Couldn’t ${back ? 'unarchive' : 'archive'} ${nameOf(path)}: ${done.error}`,
-          });
-        const folder = done.to.slice(0, Math.max(0, done.to.lastIndexOf('/')));
-        setQuiet({
-          text: back
-            ? `Unarchived ${nameOf(done.to)} to ${folder || 'Notebook root'}`
-            : `Archived ${nameOf(path)}`,
-          undo: true,
-        });
+          return setQuiet({ text: `Couldn’t ${op} ${nameOf(path)}: ${done.error}` });
+        const folder = done.to.slice(0, Math.max(0, done.to.lastIndexOf('/'))) || 'Notebook root';
+        const said = {
+          archive: `Archived ${nameOf(path)}`,
+          unarchive: `Unarchived ${nameOf(done.to)} to ${folder}`,
+          trash: `Trashed ${nameOf(path)}`,
+          restore: `Restored to ${folder}`,
+        };
+        setQuiet({ text: said[op], undo: true });
         await refresh();
       } finally {
         moving.current = false;
@@ -620,13 +622,30 @@ export function App({ saved }: { saved: Opened }) {
     archive: () => {
       const archived = (path: string | null) => !!path?.startsWith(`${settings.archiveFolder}/`);
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
-      if (showing !== null) return void (archived(showing) || toArchive(showing, false));
+      if (showing !== null) return void (archived(showing) || mirror(showing, 'archive'));
       // The two lists share the selection: one from the other list stands for the first row, as it shows.
       const back = nav.base === 'archive';
       const row =
         (archived(picked) === back ? picked : null) ?? (back ? archive : tree)?.children[0]?.path;
-      if (row) void toArchive(row, back);
+      if (row) void mirror(row, back ? 'unarchive' : 'archive');
     },
+    trash: () => {
+      const special = (path: string) =>
+        [settings.archiveFolder, settings.trashFolder].some((f) => path.startsWith(`${f}/`));
+      const path = showing ?? picked;
+      if (path && !special(path)) void mirror(path, 'trash');
+    },
+    restore: () => {
+      const inTrash = (path: string | null) => !!path?.startsWith(`${settings.trashFolder}/`);
+      const path = [showing, picked].find(inTrash) ?? trashed?.children[0]?.path;
+      if (path) void mirror(path, 'restore');
+    },
+    emptyTrash: () =>
+      void window.neuron.emptyTrash().then((emptied) => {
+        if (!emptied) return;
+        setQuiet({ text: 'Emptied the Trash' });
+        void refresh();
+      }),
     choose: setPalette,
     toggleFavourite: () => void favourite(),
     move: () => {
@@ -662,7 +681,10 @@ export function App({ saved }: { saved: Opened }) {
             {
               hotkey: c.shortcut,
               callback: () => run(c),
-              options: { enabled: () => applies(c) && !onboarding, ignoreInputs: c.leaveFields },
+              options: {
+                enabled: () => applies(c) && (!c.keyWhen || c.keyWhen(nav)) && !onboarding,
+                ignoreInputs: c.leaveFields,
+              },
             },
           ]
         : [],
@@ -839,10 +861,11 @@ export function App({ saved }: { saved: Opened }) {
                     onRename={onRename}
                     onUnfolded={window.neuron.saveUnfolded}
                   />
-                  {p.base === 'archive' && (
+                  {(p.base === 'archive' || p.base === 'trash') && (
                     <div className="archive">
                       <Explorer
-                        tree={archive}
+                        key={p.base}
+                        tree={p.base === 'archive' ? archive : trashed}
                         saved={NOTHING_UNFOLDED}
                         selected={p.selected}
                         onSelect={(path) => act({ type: 'select', path })}
@@ -853,8 +876,8 @@ export function App({ saved }: { saved: Opened }) {
                         onFolder={ignore}
                         renaming={null}
                         onRename={ignore}
-                        label="Archive"
-                        action="Unarchive"
+                        label={p.base === 'archive' ? 'Archive' : 'Trash'}
+                        action={p.base === 'archive' ? 'Unarchive' : 'Restore'}
                       />
                     </div>
                   )}
@@ -887,7 +910,9 @@ export function App({ saved }: { saved: Opened }) {
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
                       online={online.has(shows)}
-                      readOnly={shows.startsWith(`${settings.archiveFolder}/`)}
+                      readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
+                        shows.startsWith(`${f}/`),
+                      )}
                     />
                   )}
                   {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}

@@ -6,6 +6,7 @@ import {
   Menu,
   net,
   protocol,
+  shell,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron';
@@ -44,6 +45,7 @@ import { DEFAULTS, isAvatar, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { searchIndex } from './search';
 import { notebookThemes } from './themes';
+import { restore, review, trash } from './trash';
 import { latestRelease } from './update';
 import { repository } from '../../package.json';
 import { changeDetector } from './watch';
@@ -109,11 +111,16 @@ function indexInBackground(notebook: string, tree: Folder) {
     .finally(() => syncing.delete(notebook));
 }
 /** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`; the change detector then knows it as Neuron's own. */
-const reindex = (notebook: string, path: string) =>
-  indexOf(notebook)
-    .update(path)
+const reindex = async (notebook: string, path: string) => {
+  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const index = indexOf(notebook);
+  // Trashed Notes are never indexed.
+  return (
+    path.startsWith(`${trashFolder}/`) ? Promise.resolve(index.drop(path)) : index.update(path)
+  )
     .then(() => searchChanged(notebook))
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
+};
 
 /** The Notebook as the Explorer shows it, without the special folders Settings names. */
 async function explorerTree(notebook: string) {
@@ -128,6 +135,30 @@ async function explorerTree(notebook: string) {
 async function archiveTree(notebook: string) {
   const { settings } = await notebookSettings(notebook).load();
   return readTree(notebook, [], settings.archiveFolder).catch(() => null);
+}
+
+/** Each Notebook's retention review, run once per launch when it first shows (spec section 14). */
+const reviews = new Map<string, Promise<void>>();
+const reviewTrash = (notebook: string) => {
+  if (!reviews.has(notebook))
+    reviews.set(
+      notebook,
+      notebookSettings(notebook)
+        .load()
+        .then(({ settings }) =>
+          review(notebook, settings.trashFolder, settings.trashRetentionDays, new Date(), (path) =>
+            shell.trashItem(path),
+          ),
+        )
+        .catch(() => {}),
+    );
+  return reviews.get(notebook)!;
+};
+/** The trash folder as read after the review, or null when it does not exist. */
+async function trashTree(notebook: string) {
+  await reviewTrash(notebook);
+  const { settings } = await notebookSettings(notebook).load();
+  return readTree(notebook, [], settings.trashFolder).catch(() => null);
 }
 
 /** Watches each shown Notebook for changes made outside Neuron (spec section 16). */
@@ -198,6 +229,7 @@ ipcMain.handle('explorer:load', async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  void reviewTrash(notebook);
   const themes = notebookThemes(notebook);
   unwatch.get(window)?.();
   const stops = [
@@ -316,6 +348,27 @@ ipcMain.handle('archive:read', (event) => {
   const notebook = notebookOf(event);
   return notebook ? archiveTree(notebook) : null;
 });
+ipcMain.handle('trash:read', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? trashTree(notebook) : null;
+});
+ipcMain.handle('trash:empty', async (event) => {
+  const notebook = notebookOf(event);
+  if (!notebook || !(await trashTree(notebook))?.children.length) return false;
+  const { response } = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender)!, {
+    type: 'warning',
+    message: 'Empty the Trash?',
+    detail: 'Every Note in it goes to the macOS Trash.',
+    buttons: ['Empty Trash', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response !== 0) return false;
+  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  await shell.trashItem(join(notebook, trashFolder));
+  undos.delete(notebook); // a trash it would undo is gone
+  return true;
+});
 ipcMain.handle('favourites:list', (event) => {
   const notebook = notebookOf(event);
   return notebook ? indexOf(notebook).favourites() : [];
@@ -386,6 +439,20 @@ for (const [channel, archiving] of [
     if (!archiving && !path.startsWith(`${archiveFolder}/`)) throw new Error('Not in the Archive');
     return moving(notebook, mirror(notebook, path, from, to, linksOf(notebook)));
   });
+ipcMain.handle('item:trash', async (event, path: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  if (path.startsWith(`${trashFolder}/`)) throw new Error('Already in the Trash');
+  return moving(notebook, trash(notebook, path, trashFolder, linksOf(notebook), new Date()));
+});
+ipcMain.handle('item:restore', async (event, path: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  if (!path.startsWith(`${trashFolder}/`)) throw new Error('Not in the Trash');
+  return moving(notebook, restore(notebook, path, trashFolder, linksOf(notebook)));
+});
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);
   const undo = notebook && undos.get(notebook);

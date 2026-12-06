@@ -5,8 +5,8 @@
 
 import { movedPath } from '../shared/links';
 
-/** The bottom View of the Pane: the Explorer, or Favourites or the Archive in its place. */
-export type View = 'explorer' | 'favourites' | 'archive';
+/** The bottom View of the Pane: the Explorer, or Favourites, the Archive or the Trash in its place. */
+export type View = 'explorer' | 'favourites' | 'archive' | 'trash';
 
 export type Navigation = {
   base: View;

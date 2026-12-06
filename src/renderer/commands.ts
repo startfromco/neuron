@@ -47,6 +47,12 @@ export type Context = {
   move: () => void;
   /** Archive the selected row or the Note that shows; in the Archive View, unarchive the selected row. */
   archive: () => void;
+  /** Trash the selected row or the Note that shows. */
+  trash: () => void;
+  /** Restore the Note that shows or the row selected in the Trash View. */
+  restore: () => void;
+  /** Asks once, then empties the Trash. */
+  emptyTrash: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
   /** Favourite or unfavourite the Note that shows, else the Note selected in the base View. */
@@ -78,6 +84,8 @@ export type Command = {
   shortcut?: RegisterableHotkeyChord;
   /** Where the Command applies; it runs anywhere when left out. */
   when?: (nav: Navigation, notebook: Notebook) => boolean;
+  /** Where the Shortcut works, when narrower than `when`. */
+  keyWhen?: (nav: Navigation) => boolean;
   /** The Shortcut stays with text fields when one has focus, even with Command held. */
   leaveFields?: true;
   run: (c: Context) => void;
@@ -169,10 +177,35 @@ export const commands: Command[] = [
   {
     name: 'Archive',
     shortcut: 'Mod+Shift+A',
-    when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
+    when: (nav) =>
+      (showing(nav) || nav.selected !== null) &&
+      nav.base !== 'trash' &&
+      !nav.search &&
+      !nav.settings,
     run: (c) => c.archive(),
   },
   { name: 'Show Archive', run: (c) => c.dispatch({ type: 'icon', view: 'archive' }) },
+  {
+    name: 'Trash',
+    shortcut: 'Mod+Backspace',
+    // A single Note cannot be deleted from the Trash.
+    when: (nav) =>
+      (showing(nav) || nav.selected !== null) &&
+      nav.base !== 'trash' &&
+      !nav.search &&
+      !nav.settings,
+    // Command+Backspace in the Editor deletes to the start of the line.
+    keyWhen: (nav) => !showing(nav),
+    leaveFields: true,
+    run: (c) => c.trash(),
+  },
+  {
+    name: 'Restore',
+    when: (nav) => nav.base === 'trash' && !nav.search && !nav.settings,
+    run: (c) => c.restore(),
+  },
+  { name: 'Show Trash', run: (c) => c.dispatch({ type: 'icon', view: 'trash' }) },
+  { name: 'Empty Trash', run: (c) => c.emptyTrash() },
   {
     name: 'Undo',
     shortcut: 'Mod+Z',

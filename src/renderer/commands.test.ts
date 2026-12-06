@@ -47,6 +47,9 @@ function perform(
   let choosing: string | undefined;
   let adding = false;
   let archiving = false;
+  let trashing = false;
+  let restoring = false;
+  let emptying = false;
   let checking = false;
   const context: Context = {
     nav: w.panes[w.focus]!,
@@ -63,6 +66,9 @@ function perform(
     note,
     addNotebook: () => (adding = true),
     archive: () => (archiving = true),
+    trash: () => (trashing = true),
+    restore: () => (restoring = true),
+    emptyTrash: () => (emptying = true),
     checkForUpdates: () => (checking = true),
   };
   if (command.when && !command.when(context.nav, { themes, note, split: w.panes.length > 1 }))
@@ -81,6 +87,9 @@ function perform(
     favourited,
     checking,
     archiving,
+    trashing,
+    restoring,
+    emptying,
   };
 }
 
@@ -100,6 +109,7 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['New Note', key('n', { meta: true })],
     ['New Folder', key('N', { meta: true, shift: true })],
     ['Archive', key('A', { meta: true, shift: true })],
+    ['Trash', key('Backspace', { meta: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),
@@ -327,4 +337,26 @@ test('Archive acts on the selected row or the Note that shows, and Show Archive 
 
 test('Check for updates runs from the palette, wherever the window is', () => {
   expect(perform('Check for updates', showingB)?.checking).toBe(true);
+});
+
+test('Trash acts on the selected row or the Note that shows, its Shortcut in the Explorer only', () => {
+  const trash = named('Trash');
+  expect(perform('Trash', { ...threeTabs, selected: 'A.md' })?.trashing).toBe(true);
+  expect(perform('Trash', showingB)?.trashing).toBe(true); // from the palette
+  expect(trash.keyWhen?.({ ...threeTabs, selected: 'A.md' })).toBe(true);
+  expect(trash.keyWhen?.(showingB)).toBe(false); // Command+Backspace stays with the Editor
+  expect(perform('Trash', threeTabs)).toBeNull();
+  // A single Note cannot be deleted from the Trash.
+  expect(perform('Trash', { ...threeTabs, base: 'trash', selected: '.trash/A.md' })).toBeNull();
+  expect(perform('Archive', { ...threeTabs, base: 'trash', selected: '.trash/A.md' })).toBeNull();
+});
+
+test('Restore works in the Trash View; Show Trash and Empty Trash run from the palette', () => {
+  const inTrash = { ...threeTabs, base: 'trash' as const, selected: '.trash/A.md' };
+  expect(perform('Restore', inTrash)?.restoring).toBe(true);
+  expect(perform('Restore', { ...threeTabs, selected: 'A.md' })).toBeNull();
+  expect(perform('Show Trash', showingB)?.nav).toMatchObject({ base: 'trash', active: null });
+  expect(perform('Empty Trash', showingB)?.emptying).toBe(true);
+  for (const name of ['Restore', 'Show Trash', 'Empty Trash'])
+    expect(named(name).shortcut).toBeUndefined();
 });
