@@ -96,6 +96,10 @@ _Avoid_: Preview, reader, canvas
 The View that finds Notes by their contents. It opens on top of whichever View is showing.
 _Avoid_: Find, global search
 
+**Search in Note**:
+The small field that finds text inside the Open note and steps through the matches.
+_Avoid_: Find, find in page
+
 **Command palette**:
 The overlay that jumps to a Note by Title and runs commands.
 _Avoid_: Command centre, quick switcher, launcher
