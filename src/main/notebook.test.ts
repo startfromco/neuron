@@ -47,6 +47,16 @@ test('reads Folders first, then Notes, both A to Z, skipping dot folders at ever
   ]);
 });
 
+test('hides the special folders by their Settings names at the root, and only there', async () => {
+  await put('_trash_/Old.md');
+  await put('Attachments/photo.md');
+  await put('Projects/_trash_/Kept.md');
+
+  const tree = await readTree(notebook, ['_trash_', 'Attachments']);
+
+  expect(outline(tree.children)).toEqual([{ Projects: [{ _trash_: ['Kept'] }] }]);
+});
+
 test('gives each item its path inside the Notebook and each Note its modified date', async () => {
   await put('Projects/Plan.md');
   const when = new Date('2026-11-03T10:00:00Z');
