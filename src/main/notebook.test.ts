@@ -1,8 +1,15 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { execFile } from 'node:child_process';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
+
+// The real `execFile`, watched, to see how `dataless` splits its `find` calls.
+vi.mock('node:child_process', async (actual) => {
+  const real = await actual<typeof import('node:child_process')>();
+  return { ...real, execFile: vi.fn<typeof real.execFile>(real.execFile) };
+});
 import {
   attachmentFolder,
   createFolder,
@@ -277,4 +284,15 @@ test('finds no online-only Notes in a folder that is all on disk, and lists them
   expect(await dataless(notebook, ['Plan.md', 'Gone.md'])).toEqual(new Set());
   const tree = await readTree(notebook);
   expect(JSON.stringify(tree)).not.toContain('online');
+});
+
+test('asks about thousands of long paths in several finds, each well under the argument limit', async () => {
+  const paths = Array.from({ length: 5000 }, (_, i) => `${'Long folder name '.repeat(12)}/${i}.md`);
+  vi.mocked(execFile).mockClear();
+  expect(await dataless(notebook, [...paths, 'Plan.md'])).toEqual(new Set());
+  const calls = vi.mocked(execFile).mock.calls;
+  expect(calls.length).toBeGreaterThan(1);
+  for (const [, args] of calls) expect(Buffer.byteLength(args!.join(' '))).toBeLessThan(300 * 1024);
+  const asked = calls.flatMap(([, args]) => args!.filter((a) => a.startsWith('./')));
+  expect(asked).toHaveLength(5001);
 });

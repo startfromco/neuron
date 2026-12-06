@@ -66,10 +66,19 @@ function markOnline(folder: Folder, online: ReadonlySet<string>) {
  */
 export async function dataless(notebook: string, paths?: readonly string[]): Promise<Set<string>> {
   if (paths?.length === 0) return new Set();
+  // Well under macOS's 1 MB argument limit, which also counts the environment.
+  let bytes = 0;
+  const cut = paths?.findIndex((p) => (bytes += Buffer.byteLength(p) + 3) > 256 * 1024) ?? -1;
+  if (paths && cut > 0) {
+    const [head, rest] = await Promise.all([
+      dataless(notebook, paths.slice(0, cut)),
+      dataless(notebook, paths.slice(cut)),
+    ]);
+    return new Set([...head, ...rest]);
+  }
   const args = paths
     ? [...paths.map((p) => `./${p}`), '-maxdepth', '0'] // `./` so a name starting `-` is not an option
     : ['.', '-mindepth', '1', '-name', '.*', '-prune', '-o'];
-  // shortcut: thousands of `paths` could pass the argument limit; batch them if a Folder that big moves.
   const stdout = await new Promise<string>((done) =>
     execFile(
       '/usr/bin/find',
