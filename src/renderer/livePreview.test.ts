@@ -12,11 +12,14 @@ import {
   suggestTitles,
 } from './links';
 import {
+  embedState,
+  embedsIn,
   hiddenRanges,
   inline,
   livePreview,
   preview,
   readMode,
+  setEmbeds,
   TableWidget,
   tickTask,
   toggleReadMode,
@@ -437,10 +440,75 @@ test('a standard image link is read as written, relative to the Note', () => {
   expect(shown(s, 3)).toBe('![web](https://x.org/a.png)');
 });
 
-test('![[file.pdf]] shows as a Link; ![[Note]] is left for Note Embeds', () => {
+test('![[file.pdf]] shows as a Link; ![[Note]] beside text stays text', () => {
   const s = note('|\n![[notes.pdf]] and ![[Roadmap]]');
   expect(shown(s, 2)).toBe('notes.pdf and ![[Roadmap]]');
   expect(classesAt(s, textAt(s, 'notes.pdf'), textAt(s, 'notes.pdf') + 9)).toEqual(['md-link']);
   expect(attachmentAt(s, textAt(s, 'notes.pdf'))).toBe('notes.pdf');
   expect(attachmentAt(s, textAt(s, 'Roadmap'))).toBeNull();
+});
+
+/** The Note Embeds drawn, as [title, text, missing]. */
+function embedsDrawn(state: EditorState) {
+  const out: [string, string | undefined, boolean][] = [];
+  state.field(preview).between(0, state.doc.length, (_f, _t, d) => {
+    const w = d.spec.widget;
+    if (w?.name === 'embed' || w?.name === 'missing embed')
+      out.push([w.title, w.text, w.name === 'missing embed']);
+  });
+  return out;
+}
+
+test('![[Title]] on its own line shows the whole Note, its Title above; the cursor line shows the text', () => {
+  let s = note('|\n![[Roadmap]]\n\n![[Nope]]');
+  expect(embedsIn(s)).toEqual(['Roadmap.md']);
+  s = s.update({ effects: setEmbeds.of(new Map([['Roadmap.md', '# Q1\nShip it']])) }).state;
+  expect(embedsIn(s, true)).toEqual([]);
+  expect(embedsIn(s)).toEqual(['Roadmap.md']);
+  expect(shown(s, 2)).toBe('[embed]');
+  expect(embedsDrawn(s)).toEqual([
+    ['Roadmap', '# Q1\nShip it', false],
+    ['Nope', undefined, true],
+  ]);
+  s = s.update({ selection: { anchor: textAt(s, 'Roadmap') } }).state;
+  expect(embedsDrawn(s)).toEqual([['Nope', undefined, true]]);
+  expect(shown(s, 2)).toBe('![[Roadmap]]');
+});
+
+test('Embeds render in Read mode, even on the cursor line', () => {
+  let s = note('![[Roadmap]]|');
+  s = s.update({ effects: toggleReadMode.of(null) }).state;
+  expect(embedsDrawn(s)).toEqual([['Roadmap', undefined, false]]);
+});
+
+test('the Embed updates when the embedded Note is saved', () => {
+  let s = note('|\n![[Roadmap]]');
+  s = s.update({ effects: setEmbeds.of(new Map([['Roadmap.md', 'old']])) }).state;
+  s = s.update({ effects: setEmbeds.of(new Map([['Roadmap.md', 'new']])) }).state;
+  expect(embedsDrawn(s)).toEqual([['Roadmap', 'new', false]]);
+});
+
+test("an embedded Note's own Embeds show as plain Links", () => {
+  const s = embedState('Roadmap.md', 'Intro\n![[Plan]]\n![[Nope]]', {
+    path: 'Work/Plan.md',
+    notes: NOTES,
+    files: FILES,
+  });
+  expect(s.field(readMode)).toBe(true);
+  expect(embedsDrawn(s)).toEqual([]);
+  expect(shown(s, 2)).toBe('Plan');
+  expect(classesAt(s, textAt(s, 'Plan'), textAt(s, 'Plan') + 4)).toEqual(['md-link']);
+  expect(classesAt(s, textAt(s, 'Nope'), textAt(s, 'Nope') + 4)).toEqual([
+    'md-link',
+    'md-link-broken',
+  ]);
+});
+
+test('an arrow key that would pass over an Embed lands on its line instead', () => {
+  const s = note('one\n![[Roadmap]]\nthree\nfour');
+  const [one, embed, three, four] = [1, 2, 3, 4].map((n) => s.doc.line(n).from);
+  expect(walkIn(s, one, three)).toBe(embed);
+  expect(walkIn(s, four - 1, one)).toBe(embed);
+  expect(walkIn(s, three, four)).toBeNull();
+  expect(walkIn(s, one, one + 2)).toBeNull(); // a wrapped screen line inside the same line
 });

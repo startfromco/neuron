@@ -21,6 +21,10 @@ export type Folder = {
 
 export type Item = Folder | Note;
 
+/** Explorer order: Folders first, then Notes, both A to Z. */
+export const byName = (a: Item, b: Item) =>
+  a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
+
 /** The Open notes and the selected row, which come back at launch. */
 export type Tabs = {
   /** Paths of the Open notes, in Tab order. */
@@ -47,6 +51,15 @@ export type Opened = ExplorerState & {
   themes: Record<string, string>;
 };
 
+/** What a rename did: the Note or Folder at `from` is at `to`. Move, Archive and Trash reuse it. */
+export type Moved = {
+  from: string;
+  to: string;
+  /** The Notes that moved, by their paths before. */
+  notes: string[];
+  /** The Notes whose Links were rewritten, by their paths now, with their new text. */
+  written: Record<string, string>;
+};
 /** Notes and Settings changed outside Neuron, with the Notebook as now read. */
 export type OutsideChanges = {
   tree: Folder;
@@ -104,6 +117,10 @@ export type NeuronApi = {
   createNote: (folder: string, title: string, text: string) => Promise<string>;
   /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
   createFolder: (parent: string, name: string) => Promise<string>;
+  /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
+  rename: (path: string, name: string) => Promise<Moved | { error: string }>;
+  /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
+  undo: () => Promise<Moved | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */
@@ -122,6 +139,8 @@ export type NeuronApi = {
   openAttachment: (path: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
+  paste: () => void;
   /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */

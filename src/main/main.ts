@@ -14,8 +14,8 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { notesIn } from '../shared/links';
-import type { Choice, Folder, OutsideChanges, Survey } from '../shared/notebook';
+import { movedPath, notesIn } from '../shared/links';
+import type { Choice, Folder, Moved, OutsideChanges, Survey } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
@@ -30,6 +30,7 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
+import { rename, why } from './rename';
 import { notebookSettings } from './settings';
 import { DEFAULTS, isAvatar, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
@@ -259,6 +260,7 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   const { settings } = await notebookSettings(notebook).load();
   return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
 });
+ipcMain.on('edit:paste', (event) => event.sender.paste());
 ipcMain.handle('attachment:open', (event, path: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string' || !/\.pdf$/i.test(path)) return;
@@ -290,6 +292,43 @@ ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
   if (!notebook || typeof parent !== 'string' || typeof name !== 'string')
     throw new Error('No Notebook open');
   return createFolder(notebook, parent, name);
+});
+/** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
+const undos = new Map<string, () => Promise<Moved>>();
+/** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
+const reindexMoved = (notebook: string, done: Moved) =>
+  Promise.all([
+    ...done.notes.flatMap((note) => [
+      reindex(notebook, note),
+      reindex(notebook, movedPath(note, done.from, done.to)),
+    ]),
+    ...Object.keys(done.written).map((path) => reindex(notebook, path)),
+  ]);
+ipcMain.handle('item:rename', async (event, path: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  try {
+    const { undo, ...done } = await rename(notebook, path, name, linksOf(notebook));
+    undos.set(notebook, undo);
+    await reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
+});
+ipcMain.handle('explorer:undo', async (event) => {
+  const notebook = notebookOf(event);
+  const undo = notebook && undos.get(notebook);
+  if (!undo) return null;
+  undos.delete(notebook);
+  try {
+    const done = await undo();
+    await reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
 });
 ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:add', async (event, choice: unknown) => {
@@ -576,7 +615,20 @@ void app.whenReady().then(() => {
         ],
       },
       { role: 'editMenu' },
-      { role: 'viewMenu' },
+      // The stock View menu's Force Reload takes Command+Shift+R, which is Rename.
+      {
+        label: 'View',
+        submenu: [
+          { role: 'reload' },
+          { role: 'toggleDevTools' },
+          { type: 'separator' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { type: 'separator' },
+          { role: 'togglefullscreen' },
+        ],
+      },
       { role: 'windowMenu' },
     ]),
   );

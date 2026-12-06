@@ -27,6 +27,8 @@ const api: NeuronApi = {
   },
   createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
   createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),
+  rename: (path, name) => ipcRenderer.invoke('item:rename', path, name),
+  undo: () => ipcRenderer.invoke('explorer:undo'),
   onClosing: (next) => {
     save = next;
     return () => void (save = async () => true);
@@ -43,6 +45,7 @@ const api: NeuronApi = {
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
   openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
   usable: () => ipcRenderer.send('app:usable'),
+  paste: () => ipcRenderer.send('edit:paste'),
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   onSettings: (changed) => {
     const listener = (_event: unknown, loaded: Loaded) => changed(loaded);

@@ -3,6 +3,8 @@
  * prototypes/navigation-model.html. Pure: the window renders whatever it returns.
  */
 
+import { movedPath } from '../shared/links';
+
 /** The bottom View of the Pane. Favourites joins it with its ticket. */
 export type View = 'explorer';
 
@@ -42,8 +44,6 @@ export type Action =
   | { type: 'closeTab'; path: string }
   /** Close every Tab but the one that shows. */
   | { type: 'closeOthers' }
-  /** A Note renamed or moved outside Neuron: its Tab follows it. */
-  | { type: 'rename'; from: string; to: string }
   | { type: 'icon'; view: View | 'search' }
   /** Command+Shift+F. */
   | { type: 'search' }
@@ -56,7 +56,9 @@ export type Action =
   /** The new Note was typed into, so it is being written and stays. */
   | { type: 'keep'; path: string }
   /** The new Note was written at `to`. */
-  | { type: 'created'; from: string; to: string };
+  | { type: 'created'; from: string; to: string }
+  /** A Note or Folder was renamed or moved, by Neuron or outside it: everything under it moves too. */
+  | { type: 'moved'; from: string; to: string };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
 export const restore = (tabs: string[], selected: string | null): Navigation => ({
@@ -109,6 +111,15 @@ function step(s: Navigation, a: Action): Navigation {
       return s.fresh === a.path ? { ...s, fresh: null } : s;
     case 'created':
       return { ...s, tabs: s.tabs.map((t) => (t === a.from ? a.to : t)), selected: a.to };
+    case 'moved': {
+      const move = (p: string) => movedPath(p, a.from, a.to);
+      return {
+        ...s,
+        tabs: s.tabs.map(move),
+        selected: s.selected === null ? null : move(s.selected),
+        fresh: s.fresh === null ? null : move(s.fresh),
+      };
+    }
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
       return { ...s, tabs, active: tabs.indexOf(a.path), search: false, fromSearch: false };
@@ -146,13 +157,6 @@ function step(s: Navigation, a: Action): Navigation {
     }
     case 'closeOthers':
       return s.active === null ? s : { ...s, tabs: [s.tabs[s.active]!], active: 0 };
-    case 'rename':
-      if (!s.tabs.includes(a.from)) return s;
-      return {
-        ...s,
-        tabs: s.tabs.map((t) => (t === a.from ? a.to : t)),
-        selected: s.selected === a.from ? a.to : s.selected,
-      };
     case 'icon':
       if (a.view === 'search') return { ...s, search: !s.search };
       if (s.active !== null)

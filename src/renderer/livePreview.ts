@@ -12,8 +12,8 @@ import {
   EditorView,
   ViewPlugin,
   WidgetType,
-  type DecorationSet,
   keymap,
+  type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
 import type { SyntaxNodeRef } from '@lezer/common';
@@ -21,7 +21,7 @@ import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
 import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
-import { follow, linkContext } from './links';
+import { follow, followLink, linkContext, type Context } from './links';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
@@ -232,6 +232,119 @@ function pictureOf(state: EditorState, text: string): Picture | null {
   return file && IMAGE.test(file) ? new Picture(fileUrl(root, file), width) : null;
 }
 
+/** The texts of embedded Notes, by path, as last read; the Editor reads them in (`embedsIn`, `setEmbeds`). */
+export const setEmbeds = StateEffect.define<ReadonlyMap<string, string>>();
+const embeds = StateField.define<ReadonlyMap<string, string>>({
+  create: () => new Map(),
+  update: (m, tr) =>
+    tr.effects.reduce((v, e) => (e.is(setEmbeds) ? new Map([...v, ...e.value]) : v), m),
+});
+
+/** A Note shown in place, read-only, behind a thin line, its Title above as a Link; or a "No Note called" line. */
+class NoteEmbed extends WidgetType {
+  constructor(
+    readonly title: string,
+    /** The Note's path; null when there is none. */
+    readonly path: string | null,
+    readonly heading: string | null,
+    /** Its text; undefined until read. */
+    readonly text: string | undefined,
+  ) {
+    super();
+  }
+  get name() {
+    return this.path ? 'embed' : 'missing embed';
+  }
+  eq(other: NoteEmbed) {
+    return (
+      other.title === this.title &&
+      other.path === this.path &&
+      other.heading === this.heading &&
+      other.text === this.text
+    );
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement('div');
+    wrap.className = this.path ? 'md-embed' : 'md-embed md-embed-missing';
+    if (!this.path) wrap.textContent = `No Note called “${this.title}”`;
+    else {
+      const title = wrap.appendChild(document.createElement('div'));
+      title.className = 'md-embed-title';
+      title.textContent = this.title;
+      const context = view.state.field(linkContext, false) ?? { path: '', notes: [] };
+      new EditorView({ state: embedState(this.path, this.text ?? '', context), parent: wrap });
+      view.requestMeasure();
+    }
+    // Captured, so the embedded editor never takes the click.
+    wrap.addEventListener(
+      'mousedown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.target instanceof Element && e.target.closest('.md-embed-title'))
+          view.state.facet(followLink)?.({
+            target: this.path!.slice(0, -3),
+            heading: this.heading,
+          });
+        else if (!view.state.readOnly) {
+          view.dispatch({ selection: { anchor: view.posAtDOM(wrap) + 3 } });
+          view.focus();
+        }
+      },
+      true,
+    );
+    return wrap;
+  }
+  destroy(dom: HTMLElement) {
+    const inner = dom.querySelector('.cm-editor');
+    if (inner) EditorView.findFromDOM(inner as HTMLElement)?.destroy();
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** The Note Embed a line shows, when `![[Title]]` is all it holds; null otherwise, or when Embeds don't show here. */
+function noteEmbedOf(state: EditorState, text: string): NoteEmbed | null {
+  const texts = state.field(embeds, false);
+  const embed = EMBED_LINE.exec(text);
+  if (!texts || !embed) return null;
+  const { path, notes, files = [] } = state.field(linkContext, false) ?? { path: '', notes: [] };
+  const { target, heading } = parseLink(embed[1]!);
+  const note = resolve(target, path, notes);
+  if (!note && (resolveFile(target, path, files) || /\.pdf$/i.test(target) || IMAGE.test(target)))
+    return null;
+  const title = note ? note.slice(note.lastIndexOf('/') + 1, -3) : target;
+  return new NoteEmbed(title, note, heading, note ? texts.get(note) : undefined);
+}
+
+/** The Notes the drawn Embeds show (only those not yet read, with `unread`), which the Editor reads in. */
+export function embedsIn(state: EditorState, unread = false) {
+  const out = new Set<string>();
+  state.field(preview).between(0, state.doc.length, (_f, _t, d) => {
+    const w = d.spec.widget;
+    if (w instanceof NoteEmbed && w.path && !(unread && w.text !== undefined)) out.add(w.path);
+  });
+  return [...out];
+}
+
+/** The state of an embedded Note: rendered read-only, its own Embeds as plain Links. */
+export function embedState(path: string, text: string, context: Context) {
+  return EditorState.create({
+    doc: text,
+    extensions: [
+      rendering,
+      readMode.init(() => true),
+      linkContext.init(() => ({ ...context, path })),
+      EditorView.lineWrapping,
+      EditorView.theme({
+        '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
+        '.cm-content, .cm-line': { padding: '0' },
+      }),
+    ],
+  });
+}
+
 /** Ticks or unticks the task whose `[ ]` starts at `at`. Does nothing in Read mode. */
 export function tickTask(
   view: { state: EditorState; dispatch: (spec: TransactionSpec) => void },
@@ -379,20 +492,21 @@ function rawTables(state: EditorState) {
 
 /**
  * Where the cursor lands when a vertical move from `head` to `target` would pass
- * over a grid: the grid's first line going down, its last line going up. Null otherwise.
+ * over a grid or a Note Embed: its first line going down, its last line going up. Null otherwise.
  */
 export function walkIn(state: EditorState, head: number, target: number): number | null {
   let out: number | null = null;
   const down = target > head;
   state.field(preview).between(Math.min(head, target), Math.max(head, target), (from, to, d) => {
-    if (!(d.spec.widget instanceof TableWidget) || (out !== null && down)) return;
+    const w = d.spec.widget;
+    if (!(w instanceof TableWidget || w instanceof NoteEmbed) || (out !== null && down)) return;
     if (down ? from > head && from <= target : to < head && to >= target)
       out = down ? from : state.doc.lineAt(to).from;
   });
   return out;
 }
 
-// CodeMirror's own move counts wrapped screen lines; this only stops it jumping a grid.
+// CodeMirror's own move counts wrapped screen lines; this only stops it jumping a grid or an Embed.
 const walk = (forward: boolean) => (view: EditorView) => {
   const sel = view.state.selection.main;
   if (!sel.empty) return false;
@@ -487,8 +601,8 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
       const line = r.state.doc.lineAt(pos);
       if (line.text.startsWith('![') && !r.active(line.from)) {
         const picture = pictureOf(r.state, line.text.trim());
-        if (picture)
-          r.block(Decoration.replace({ widget: picture, block: true }).range(line.from, line.to));
+        const widget = picture ?? noteEmbedOf(r.state, line.text.trim());
+        if (widget) r.block(Decoration.replace({ widget, block: true }).range(line.from, line.to));
       }
       pos = line.to + 1;
     }
@@ -496,12 +610,15 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   Embed(n, r) {
     const { target } = parseLink(r.state.sliceDoc(n.from + 3, n.to - 2));
     const { path, files = [] } = r.state.field(linkContext, false) ?? { path: '', notes: [] };
-    // Images are blocks (Paragraph); Note Embeds are #44's.
-    if (!/\.pdf$/i.test(target) || !resolveFile(target, path, files)) return;
+    // Images are blocks (Paragraph); a PDF is a Link to its file; inside an embedded Note, a Note Embed is a Link.
+    const file = resolveFile(target, path, files);
+    if (file ? !/\.pdf$/i.test(file) : /\.pdf$/i.test(target) || IMAGE.test(target)) return;
+    if (!file && r.state.field(embeds, false)) return; // a Note Embed beside text stays text
     const bar = r.state.sliceDoc(n.from, n.to).indexOf('|');
     const end = bar === -1 ? n.to - 2 : n.from + bar;
     r.mark(n.from, n.from + 3);
-    r.add(span('md-link').range(n.from + 3, end));
+    if (file) r.add(span('md-link').range(n.from + 3, end));
+    else link(r, n.from + 3, end, target);
     r.mark(end, n.to);
   },
   Blockquote: (n, r) => r.lines(n.from, n.to, 'md-quote'),
@@ -658,6 +775,7 @@ export const preview = StateField.define<DecorationSet>({
     tr.docChanged ||
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
     tr.state.field(linkContext, false) !== tr.startState.field(linkContext, false) ||
+    tr.state.field(embeds, false) !== tr.startState.field(embeds, false) ||
     activePictures(tr.state) !== activePictures(tr.startState) ||
     rawTables(tr.state) !== rawTables(tr.startState)
       ? blocks(tr.state)
@@ -688,7 +806,8 @@ const marks = ViewPlugin.fromClass(
 
 const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
-export const livePreview = [
+/** Everything that draws a Note; an embedded Note gets only this. */
+const rendering = [
   markdown({
     base: markdownLanguage,
     extensions: [highlight, tag, wikiLink],
@@ -773,5 +892,20 @@ export const livePreview = [
     '.md-table th': { fontWeight: '650', borderBottomColor: 'var(--text-faint)' },
     '.md-table-raw': { fontFamily: mono, fontSize: '.88em', color: 'var(--text-muted)' },
     '.md-done': { color: 'var(--text-muted)', textDecoration: 'line-through' },
+    '.md-embed': {
+      borderLeft: '2px solid var(--border)',
+      padding: '2px 0 2px 14px',
+      margin: '.3em 0',
+    },
+    '.md-embed-title': {
+      fontSize: '12px',
+      color: 'var(--text-muted)',
+      textDecoration: 'underline',
+      textUnderlineOffset: '3px',
+      cursor: 'pointer',
+    },
+    '.md-embed-missing': { borderLeftStyle: 'dashed', color: 'var(--text-muted)' },
   }),
 ];
+
+export const livePreview = [rendering, embeds];

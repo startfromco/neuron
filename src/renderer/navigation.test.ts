@@ -241,9 +241,30 @@ test('the Explorer icon closes Search, putting away a Note under it, and keeps t
   expect(overEditor).toEqual({ ...start, tabs: ['B.md'], selected: 'B.md' });
 });
 
+test('a rename moves the Tab, the selection and the new Note to the new path', () => {
+  const s = run(start, open('Work/Plan.md'), open('a.md'), {
+    type: 'select',
+    path: 'Work/Plan.md',
+  });
+  const moved = run(s, { type: 'moved', from: 'Work/Plan.md', to: 'Work/Goals.md' });
+  expect(moved.tabs).toEqual(['Work/Goals.md', 'a.md']);
+  expect(moved.selected).toBe('Work/Goals.md');
+  expect(showing(moved)).toBe('a.md');
+});
+
+test('a Folder rename moves every Tab under it', () => {
+  const s = run(start, open('Work/Plan.md'), open('Work/Old/b.md'), open('Workshop.md'), {
+    type: 'select',
+    path: 'Work',
+  });
+  const moved = run(s, { type: 'moved', from: 'Work', to: 'Job' });
+  expect(moved.tabs).toEqual(['Job/Plan.md', 'Job/Old/b.md', 'Workshop.md']);
+  expect(moved.selected).toBe('Job');
+});
+
 test('a Note moved outside keeps its Tab, its place and the selection under its new path', () => {
   const s = run(start, open('A.md'), open('B.md'), { type: 'select', path: 'A.md' });
-  const moved = reduce(s, { type: 'rename', from: 'A.md', to: 'Archive/A.md' });
+  const moved = reduce(s, { type: 'moved', from: 'A.md', to: 'Archive/A.md' });
   expect(moved).toEqual({ ...s, tabs: ['Archive/A.md', 'B.md'], selected: 'Archive/A.md' });
-  expect(reduce(s, { type: 'rename', from: 'C.md', to: 'D.md' })).toBe(s);
+  expect(reduce(s, { type: 'moved', from: 'C.md', to: 'D.md' })).toEqual(s);
 });

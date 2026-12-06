@@ -405,6 +405,17 @@ body {
   color: var(--error);
 }
 
+/* Undo on the quiet line: a plain word, underlined. */
+.quiet-undo {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* The tag row under the Title: plain muted `#tag` words, then a faint "+ tag". */
 .tag-row {
   display: flex;
@@ -451,7 +462,7 @@ body {
   color: var(--text-faint);
 }
 
-/* The Title of a new Note and the name of a new Folder, typed where the text will sit. */
+/* A Note's Title and the name of a new or renamed row, typed where the text will sit. */
 input.note-title,
 .explorer input.title {
   width: 100%;

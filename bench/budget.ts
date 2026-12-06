@@ -378,6 +378,49 @@ async function timeTyping(run: Run) {
   }
 }
 
+/**
+ * Runs in the window: renames the selected Note in place, Plan to Goals and back, 11 times, each
+ * timed from Enter until the quiet line says it was renamed: every Link to it is rewritten by then.
+ */
+const RENAME = `(async () => {
+  ${HELPERS}
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const runs = [];
+  for (let i = 0; i < 11; i++) {
+    const name = i % 2 ? 'Plan' : 'Goals';
+    document.querySelector('[role=tree]').focus();
+    key('R', { metaKey: true, shiftKey: true });
+    await until(() => document.activeElement?.matches('.explorer input.title'));
+    setValue.call(document.activeElement, name);
+    runs.push(await timed(() => key('Enter'), () => document.querySelector('.save-notice')?.textContent.startsWith('Renamed ' + name)));
+  }
+  return runs;
+})()`;
+
+/** Renames a Note that 100 others link to, in its own Notebook, and checks every Link was rewritten. */
+async function timeRename(run: Run) {
+  const notebook = mkdtempSync(join(tmpdir(), 'neuron-rename-'));
+  writeFileSync(join(notebook, 'Plan.md'), 'The plan.\n');
+  for (let i = 1; i <= 100; i++)
+    writeFileSync(join(notebook, `Note ${i}.md`), `Note ${i} follows [[Plan#Steps|the plan]].\n`);
+  try {
+    await restoreAtLaunch(notebook, [], 'Plan.md');
+    const runs = (await inPage({ ...run, notebook }, RENAME)) as number[];
+    for (let i = 1; i <= 100; i++)
+      if (
+        !(await readFile(join(notebook, `Note ${i}.md`), 'utf8')).includes(
+          '[[Goals#Steps|the plan]]',
+        )
+      )
+        throw new Error(`Note ${i} still links to Plan`);
+    const { ms, runs: all } = summary(runs);
+    return { ms, recorded: `100 linking Notes; runs ${all} ms` };
+  } finally {
+    forget(notebook);
+    rmSync(notebook, { recursive: true, force: true });
+  }
+}
+
 export const checks: Check[] = [
   {
     name: 'Launch, warm start: process start to a usable list',
@@ -509,5 +552,10 @@ export const checks: Check[] = [
     name: 'Type in a 100 KB Note: keystroke to the text on screen',
     budgetMs: 16,
     measure: timeTyping,
+  },
+  {
+    name: 'Rename a Note 100 others link to: Enter to every Link rewritten',
+    budgetMs: 200,
+    measure: timeRename,
   },
 ];

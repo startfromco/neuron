@@ -1,18 +1,26 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { expect, test } from 'vitest';
-import { commands, isFixed, rebind, type Command, type Context } from './commands';
+import { history } from '@codemirror/commands';
+import { EditorState, Transaction, type TransactionSpec } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
+import { commands, isFixed, rebind, type Command, type Context, type OpenNote } from './commands';
+import { livePreview, toggleReadMode } from './livePreview';
 import { reduce, restore, type Navigation } from './navigation';
 
 /** A keydown as macOS reports it. */
-const key = (key: string, mods: { meta?: true; ctrl?: true; shift?: true } = {}) =>
+const key = (
+  key: string,
+  mods: { meta?: true; ctrl?: true; shift?: true; alt?: true } = {},
+  code = '',
+) =>
   ({
     type: 'keydown',
     key,
-    code: '',
+    code,
     metaKey: !!mods.meta,
     ctrlKey: !!mods.ctrl,
     shiftKey: !!mods.shift,
-    altKey: false,
+    altKey: !!mods.alt,
   }) as KeyboardEvent;
 
 const named = (name: string) => {
@@ -22,10 +30,17 @@ const named = (name: string) => {
 };
 
 /** Runs a Command against the navigation model, as the window does; null when it does not apply. */
-function perform(name: string, nav: Navigation, themes: string[] = []) {
+function perform(
+  name: string,
+  nav: Navigation,
+  themes: string[] = [],
+  note: OpenNote | null = null,
+) {
   const command = named(name);
   let palette = false;
   let saved = false;
+  let renamed = false;
+  let undone = false;
   let choosing: string | undefined;
   let adding = false;
   const context: Context = {
@@ -35,12 +50,15 @@ function perform(name: string, nav: Navigation, themes: string[] = []) {
     save: () => (saved = true),
     newNote: () => {},
     newFolder: () => {},
+    rename: () => (renamed = true),
+    undo: () => (undone = true),
     choose: (what) => (choosing = what),
+    note,
     addNotebook: () => (adding = true),
   };
-  if (command.when && !command.when(nav, { themes })) return null;
+  if (command.when && !command.when(nav, { themes, note })) return null;
   command.run(context);
-  return { nav, palette, saved, choosing, adding };
+  return { nav, palette, saved, renamed, undone, choosing, adding };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -60,8 +78,27 @@ test('each existing Command has its section 12 Shortcut', () => {
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),
     ]),
+    ['Rename', key('R', { meta: true, shift: true })],
+    ['Undo', key('z', { meta: true })],
     ['Next Tab', key('Tab', { ctrl: true })],
     ['Previous Tab', key('Tab', { ctrl: true, shift: true })],
+    ['Switch Read mode and Edit mode', key('e', { meta: true })],
+    ['Search in Note', key('f', { meta: true })],
+    ['Format: Bold', key('b', { meta: true })],
+    ['Format: Italic', key('i', { meta: true })],
+    ['Format: Strikethrough', key('x', { meta: true, shift: true })],
+    ['Format: Highlight', key('h', { meta: true, shift: true })],
+    ['Format: Code', key('c', { meta: true, shift: true })],
+    ...[1, 2, 3, 4, 5, 6].map((n): [string, KeyboardEvent] => [
+      `Paragraph: Heading ${n}`,
+      key('¡™£¢∞§'[n - 1], { meta: true, alt: true }, `Digit${n}`),
+    ]),
+    ['Paragraph: Body', key('º', { meta: true, alt: true }, 'Digit0')],
+    ['Paragraph: Numbered list', key('&', { meta: true, shift: true }, 'Digit7')],
+    ['Paragraph: Bullet list', key('*', { meta: true, shift: true }, 'Digit8')],
+    ['Paragraph: Task list', key('(', { meta: true, shift: true }, 'Digit9')],
+    ['Insert: Link', key('k', { meta: true })],
+    ['Editing: Paste as plain text', key('v', { meta: true, shift: true })],
   ];
   for (const [name, event] of expected) {
     const { shortcut } = named(name);
@@ -101,6 +138,58 @@ test('a Command applies only where it can act', () => {
   expect(perform('Go to Tab 4', threeTabs)).toBeNull();
   expect(perform('Next Tab', none)).toBeNull();
   expect(perform('Explorer', none)).not.toBeNull();
+});
+
+/** A Note open in the Editor, showing `doc` with `doc` selected (the parts of a view Commands use). */
+function open(doc: string): OpenNote {
+  let state = EditorState.create({
+    doc,
+    selection: { anchor: 0, head: doc.length },
+    extensions: [livePreview, history()],
+  });
+  const view = {
+    get state() {
+      return state;
+    },
+    dispatch: (tr: TransactionSpec | Transaction) =>
+      (state = tr instanceof Transaction ? tr.state : state.update(tr).state),
+    focus: () => {},
+  };
+  return { view: view as unknown as EditorView, find: () => {} };
+}
+
+test('Formatting Commands carry their group and apply only to a Note open in Edit mode', () => {
+  const formatting = commands.filter((c) => /^(Format|Paragraph|Insert|Editing): /.test(c.name));
+  expect(formatting.map((c) => c.name.split(':')[0])).toEqual(
+    expect.arrayContaining(['Format', 'Paragraph', 'Insert', 'Editing']),
+  );
+  const note = open('word');
+  for (const c of formatting) {
+    expect([c.name, c.when?.(showingB, { themes: [], note: null })]).toEqual([c.name, false]);
+    expect([c.name, c.when?.(showingB, { themes: [], note })]).toEqual([c.name, true]);
+  }
+  perform('Format: Bold', showingB, [], note);
+  expect(note.view.state.doc.toString()).toBe('**word**');
+  perform('Editing: Undo', showingB, [], note);
+  expect(note.view.state.doc.toString()).toBe('word');
+  note.view.dispatch({ effects: toggleReadMode.of(null) });
+  expect(perform('Format: Bold', showingB, [], note)).toBeNull();
+  expect(perform('Switch Read mode and Edit mode', showingB, [], note)).not.toBeNull();
+});
+
+test('Rename works in the Explorer and the Editor; Undo only in the Explorer', () => {
+  const searching = { ...threeTabs, search: true };
+  expect(perform('Rename', threeTabs)?.renamed).toBe(true);
+  expect(perform('Rename', showingB)?.renamed).toBe(true);
+  expect(perform('Rename', searching)).toBeNull();
+  expect(perform('Undo', threeTabs)?.undone).toBe(true);
+  // The Editor and Search keep Command+Z for their own text.
+  expect(perform('Undo', showingB)).toBeNull();
+  expect(perform('Undo', searching)).toBeNull();
+  const inSettings = { ...threeTabs, settings: true };
+  expect(perform('Rename', inSettings)).toBeNull();
+  expect(perform('Undo', inSettings)).toBeNull();
+  expect(named('Undo').leaveFields).toBe(true);
 });
 
 test('Switch appearance always applies; Switch theme only when the Notebook has a Theme file', () => {
