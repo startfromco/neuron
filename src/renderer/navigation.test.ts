@@ -12,6 +12,8 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     tabs: ['A.md', 'B.md'],
     active: null,
     selected: 'B.md',
+    search: false,
+    query: '',
   });
 });
 
@@ -99,4 +101,44 @@ test('the Explorer icon puts the Note away, or on the Explorer goes back to the 
 test("a Tab shows the Note's Title, its filename without the extension", () => {
   expect(titleOf('Projects/Neuron/Walking skeleton.md')).toBe('Walking skeleton');
   expect(titleOf('Inbox.md')).toBe('Inbox');
+});
+
+const search: Action = { type: 'search' };
+const typed = (text: string): Action => ({ type: 'query', text });
+
+test('Search opens on top of the Explorer or the Editor; Esc returns to what was under it and clears the query', () => {
+  const onExplorer = run(start, { type: 'select', path: 'A.md' }, search, typed('plan'));
+  expect(onExplorer.search).toBe(true);
+  expect(run(onExplorer, { type: 'esc' })).toEqual({ ...start, selected: 'A.md' });
+
+  const onEditor = run(start, open('A.md'), search, typed('plan'), { type: 'esc' });
+  expect(onEditor.search).toBe(false);
+  expect(onEditor.query).toBe('');
+  expect(showing(onEditor)).toBe('A.md');
+});
+
+test('the Search icon opens Search and closes it again, keeping the query', () => {
+  const s = run(start, open('A.md'), { type: 'icon', view: 'search' }, typed('plan'));
+  expect(s.search).toBe(true);
+  const closed = run(s, { type: 'icon', view: 'search' });
+  expect(closed.search).toBe(false);
+  expect(closed.query).toBe('plan');
+  expect(showing(closed)).toBe('A.md');
+});
+
+test('opening a result shows the Note in a Tab', () => {
+  const s = run(start, search, typed('plan'), open('Projects/Plan.md'));
+  expect(s.search).toBe(false);
+  expect(s.tabs).toEqual(['Projects/Plan.md']);
+  expect(showing(s)).toBe('Projects/Plan.md');
+});
+
+test('the Explorer icon closes Search, putting away a Note under it, and keeps the selection', () => {
+  const overExplorer = run(start, { type: 'select', path: 'A.md' }, search, {
+    type: 'icon',
+    view: 'explorer',
+  });
+  expect(overExplorer).toEqual({ ...start, selected: 'A.md' });
+  const overEditor = run(start, open('B.md'), search, { type: 'icon', view: 'explorer' });
+  expect(overEditor).toEqual({ ...start, tabs: ['B.md'], selected: 'B.md' });
 });

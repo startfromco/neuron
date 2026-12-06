@@ -17,6 +17,7 @@ import { Explorer } from './ExplorerView';
 import { reduce, restore, titleOf } from './navigation';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
+import { Search } from './SearchView';
 
 const SAVE_PAUSE = 300;
 
@@ -32,7 +33,7 @@ const STAR = 'M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.
 const LIST = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 
-/** The window: top bar, Tab list, and the Pane with the Explorer and the Editor on top of it. */
+/** The window: top bar, Tab list, and the Pane with the Explorer, the Editor on top of it and Search on top of either. */
 export function App({ saved }: { saved: Opened }) {
   const [nav, dispatch] = useReducer(reduce, saved, (s) => restore(s.tabs, s.selected));
   const [states] = useState(() => new Map<string, EditorState>());
@@ -114,6 +115,7 @@ export function App({ saved }: { saved: Opened }) {
   const onSelect = useCallback((path: string) => dispatch({ type: 'select', path }), []);
   const onOpen = useCallback((path: string) => dispatch({ type: 'open', path }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
+  const onQuery = useCallback((text: string) => dispatch({ type: 'query', text }), []);
 
   return (
     <div className="window">
@@ -124,14 +126,21 @@ export function App({ saved }: { saved: Opened }) {
         <button
           type="button"
           aria-label="Explorer"
-          className={showing === null ? 'lit' : undefined}
+          className={showing === null && !nav.search ? 'lit' : undefined}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
         >
           {icon(LIST)}
         </button>
-        <button type="button" aria-label="Search" disabled>
+        <button
+          type="button"
+          aria-label="Search"
+          className={nav.search ? 'lit' : undefined}
+          tabIndex={-1}
+          onMouseDown={keepFocus}
+          onClick={() => dispatch({ type: 'icon', view: 'search' })}
+        >
           {icon(LENS)}
         </button>
         <button
@@ -156,11 +165,13 @@ export function App({ saved }: { saved: Opened }) {
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
-          covered={showing !== null}
+          covered={showing !== null || nav.search}
         />
-        {showing !== null && (
+        {/* Under Search the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
+        {showing !== null && !nav.search && (
           <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
         )}
+        {nav.search && <Search query={nav.query} onQuery={onQuery} onOpen={onOpen} />}
         {failed && (
           <output className="save-notice">
             Couldn’t save. Your text is kept and saving will try again as you type.
@@ -212,6 +223,11 @@ export function App({ saved }: { saved: Opened }) {
               setTree(await window.neuron.rescan());
               dispatch({ type: 'open', path });
             });
+          }}
+          onSearch={(text) => {
+            setPalette(false);
+            dispatch({ type: 'search' });
+            dispatch({ type: 'query', text });
           }}
           onClose={() => setPalette(false)}
         />
