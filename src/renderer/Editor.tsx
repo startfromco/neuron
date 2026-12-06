@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
 import type { autosave } from './autosave';
 import { bodyStart, livePreview, readMode, TAG, toggleReadMode } from './livePreview';
@@ -29,6 +29,8 @@ type Props = {
   states: Map<string, EditorState>;
   onUnreadable: (path: string) => void;
   saver: ReturnType<typeof autosave>;
+  /** The Note that shows and its view, for changes from outside; null while none shows. */
+  liveRef: RefObject<{ path: string; view: EditorView } | null>;
 };
 
 type Row = { tags: string[]; read: boolean };
@@ -40,7 +42,7 @@ function rowOf(state: EditorState): Row {
 const sameRow = (a: Row, b: Row) => a.read === b.read && a.tags.join('\n') === b.tags.join('\n');
 
 /** The Editor View: the Title on its own line, the tag row, then the Note in CodeMirror. */
-export function Editor({ path, states, onUnreadable, saver }: Props) {
+export function Editor({ path, states, onUnreadable, saver, liveRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const [row, setRow] = useState<Row>({ tags: [], read: false });
@@ -90,6 +92,7 @@ export function Editor({ path, states, onUnreadable, saver }: Props) {
     let current = true;
     const show = (state: EditorState) => {
       v.setState(state);
+      liveRef.current = { path, view: v };
       sync(state);
       setAdding(false);
       v.focus();
@@ -107,7 +110,8 @@ export function Editor({ path, states, onUnreadable, saver }: Props) {
             extensions: [
               extensions,
               EditorView.updateListener.of((u) => {
-                if (u.docChanged) saver.edited(path, u.state.doc);
+                // The live path: the Note may have been renamed outside since.
+                if (u.docChanged) saver.edited(liveRef.current?.path ?? path, u.state.doc);
               }),
             ],
           });
@@ -120,10 +124,11 @@ export function Editor({ path, states, onUnreadable, saver }: Props) {
     return () => {
       current = false;
       if (el.dataset.note === path) states.set(path, v.state);
+      if (liveRef.current?.path === path) liveRef.current = null;
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, states, onUnreadable, saver]);
+  }, [path, states, onUnreadable, saver, liveRef]);
 
   return (
     <div className="editor">

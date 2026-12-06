@@ -1,4 +1,5 @@
-import type { EditorState } from '@codemirror/state';
+import type { EditorState, TransactionSpec } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import {
   useCallback,
@@ -15,6 +16,7 @@ import { commands, type Command, type Context } from './commands';
 import { Editor } from './Editor';
 import { Explorer } from './ExplorerView';
 import { reduce, restore, titleOf } from './navigation';
+import { diskChanged } from './outside';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
@@ -40,6 +42,8 @@ export function App({ saved }: { saved: Opened }) {
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
+  const live = useRef<{ path: string; view: EditorView } | null>(null);
+  const [conflicted, setConflicted] = useState<string | null>(null);
   const latest = useRef(nav);
   useEffect(() => {
     latest.current = nav;
@@ -75,6 +79,55 @@ export function App({ saved }: { saved: Opened }) {
       stop();
     };
   }, [saver]);
+
+  // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
+  useEffect(() => {
+    const stateOf = (path: string) =>
+      live.current?.path === path ? live.current.view.state : states.get(path);
+    const apply = (path: string, spec: TransactionSpec) => {
+      if (live.current?.path === path) live.current.view.dispatch(spec);
+      else states.set(path, states.get(path)!.update(spec).state);
+      saver.opened(path, stateOf(path)!.doc);
+    };
+    return window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
+      setTree(tree);
+      for (const { from, to } of moved) {
+        const state = stateOf(from);
+        if (state) states.set(to, state);
+        saver.renamed(from, to);
+        dispatch({ type: 'rename', from, to });
+      }
+      for (const path of removed) {
+        const state = stateOf(path);
+        const saved = saver.saved(path);
+        // Unsaved typing keeps the Tab; its next save puts the file back.
+        if (!(state && saved && !state.doc.eq(saved))) dispatch({ type: 'closeTab', path });
+      }
+      for (const path of changed) {
+        if (!stateOf(path)) continue; // not loaded: it reads the new text when shown
+        const disk = await window.neuron.readNote(path).catch(() => null);
+        const state = stateOf(path);
+        const outcome =
+          disk === null || !state ? null : diskChanged(state, saver.saved(path), disk);
+        if (!outcome) continue;
+        if (outcome.conflict !== null) {
+          // shortcut: typing in the moment the copy is written goes with the reload; fine at keyboard speed.
+          const copy = await window.neuron
+            .writeConflictedCopy(path, outcome.conflict)
+            .catch(() => null);
+          if (copy === null) continue; // keep the typing in the Tab rather than lose it
+          setConflicted(copy);
+        }
+        apply(path, diskChanged(stateOf(path)!, saver.saved(path), disk!)?.spec ?? {});
+      }
+    });
+  }, [saver, states]);
+
+  useEffect(() => {
+    if (!conflicted) return;
+    const timer = setTimeout(() => setConflicted(null), 8000);
+    return () => clearTimeout(timer);
+  }, [conflicted]);
 
   if (showing && recent[0] !== showing)
     setRecent([showing, ...recent.filter((path) => path !== showing)]);
@@ -169,12 +222,23 @@ export function App({ saved }: { saved: Opened }) {
         />
         {/* Under Search the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
         {showing !== null && !nav.search && (
-          <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
+          <Editor
+            path={showing}
+            states={states}
+            onUnreadable={onUnreadable}
+            saver={saver}
+            liveRef={live}
+          />
         )}
         {nav.search && <Search query={nav.query} onQuery={onQuery} onOpen={onOpen} />}
         {failed && (
           <output className="save-notice">
             Couldn’t save. Your text is kept and saving will try again as you type.
+          </output>
+        )}
+        {conflicted && (
+          <output className="save-notice">
+            Changed elsewhere: your typing is kept in “{titleOf(conflicted)}”.
           </output>
         )}
         <nav className="tab-list" aria-label="Tabs">

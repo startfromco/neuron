@@ -41,6 +41,18 @@ export type Opened = ExplorerState & {
   name: string;
 };
 
+/** Notes and Settings changed outside Neuron, with the Notebook as now read. */
+export type OutsideChanges = {
+  tree: Folder;
+  /** Notes added or changed. */
+  changed: string[];
+  removed: string[];
+  /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
+  moved: { from: string; to: string }[];
+  /** Settings and Theme files under `.neuron/` that changed. */
+  settings: string[];
+};
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -59,6 +71,10 @@ export type NeuronApi = {
   createNote: (title: string) => Promise<string>;
   /** Replaces a Note's file with `text` in one step. */
   writeNote: (path: string, text: string) => Promise<void>;
+  /** Saves `text` beside the Note as its Conflicted copy and returns the copy's path. */
+  writeConflictedCopy: (path: string, text: string) => Promise<string>;
+  /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
+  onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Asks for a folder and opens it as a Registered Notebook in this window. */

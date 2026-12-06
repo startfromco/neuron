@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { NeuronApi } from '../shared/notebook';
+import type { NeuronApi, OutsideChanges } from '../shared/notebook';
 
 // The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
 let save = async () => true;
@@ -19,6 +19,12 @@ const api: NeuronApi = {
   },
   createNote: (title) => ipcRenderer.invoke('note:create', title),
   writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
+  writeConflictedCopy: (path, text) => ipcRenderer.invoke('note:conflict', path, text),
+  onOutsideChanges: (listener) => {
+    const handler = (_event: unknown, changes: OutsideChanges) => listener(changes);
+    ipcRenderer.on('notebook:changed', handler);
+    return () => void ipcRenderer.off('notebook:changed', handler);
+  },
   onClosing: (next) => {
     save = next;
     return () => void (save = async () => true);

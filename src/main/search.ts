@@ -44,7 +44,8 @@ function open(file: string, retry = true): DatabaseSync {
   }
 }
 
-function notesIn(folder: Folder): Note[] {
+/** Every Note in a Folder, at any depth. */
+export function notesIn(folder: Folder): Note[] {
   return folder.children.flatMap((item) => (item.kind === 'note' ? [item] : notesIn(item)));
 }
 

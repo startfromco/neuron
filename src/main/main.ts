@@ -7,13 +7,15 @@ import {
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron';
-import { existsSync } from 'node:fs';
+import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import type { Folder } from '../shared/notebook';
+import type { Folder, OutsideChanges } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import { createNote, readNote, readTree, writeNote } from './notebook';
+import { createNote, readNote, readTree, writeConflictedCopy, writeNote } from './notebook';
 import { labels, registry } from './registry';
-import { searchIndex } from './search';
+import { notesIn, searchIndex } from './search';
+import { changeDetector } from './watch';
 
 const support = join(app.getPath('appData'), 'Neuron');
 const notebooks = registry(support);
@@ -63,12 +65,58 @@ function indexInBackground(notebook: string, tree: Folder) {
     .catch(() => {}) // the index was closed mid-sync: its Notebook was removed or located
     .finally(() => syncing.delete(notebook));
 }
-/** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`. */
+/** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`; the change detector then knows it as Neuron's own. */
 const reindex = (notebook: string, path: string) =>
   indexOf(notebook)
     .update(path)
     .then(() => searchChanged(notebook))
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
+
+/** Watches each shown Notebook for changes made outside Neuron (spec section 16). */
+const watchers = new Map<string, FSWatcher>();
+function watchShown() {
+  const showing = new Set(shown.values());
+  for (const [notebook, watcher] of watchers)
+    if (!showing.has(notebook)) {
+      watcher.close();
+      watchers.delete(notebook);
+    }
+  for (const notebook of showing)
+    if (notebook && !watchers.has(notebook)) watchers.set(notebook, watchNotebook(notebook));
+}
+function watchNotebook(notebook: string) {
+  const detector = changeDetector(
+    {
+      read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
+      notesUnder: (dir) =>
+        readTree(notebook, dir).then(
+          (folder) => notesIn(folder).map((note) => note.path),
+          () => [], // not a Folder, or gone
+        ),
+    },
+    {
+      hashOf: (path) => indexOf(notebook).hashOf(path),
+      under: (dir) => indexOf(notebook).under(dir),
+    },
+    async (changes) => {
+      if (!watchers.has(notebook)) return; // no longer shown
+      const { changed, removed, moved } = changes;
+      for (const path of [...changed, ...removed, ...moved.flatMap((m) => [m.from, m.to])])
+        await indexOf(notebook).update(path);
+      searchChanged(notebook);
+      const tree = await readTree(notebook);
+      await explorerState(support, notebook).saveTree(tree);
+      const message: OutsideChanges = { ...changes, tree };
+      for (const [window, n] of shown)
+        if (n === notebook) window.webContents.send('notebook:changed', message);
+    },
+  );
+  const watcher = watch(notebook, { recursive: true }, (_type, file) => {
+    if (file) detector.event(file);
+  });
+  watcher.on('error', () => {}); // the folder went away; the Avatar menu shows it missing
+  return watcher;
+}
 
 ipcMain.handle('explorer:load', async (event) => {
   const notebook = notebookOf(event);
@@ -114,6 +162,14 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   await writeNote(notebook, path, text);
   void reindex(notebook, path);
 });
+ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof text !== 'string')
+    throw new Error('No Notebook open');
+  const copy = await writeConflictedCopy(notebook, path, text);
+  void reindex(notebook, copy);
+  return copy;
+});
 ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
   const notebook = notebookOf(event);
   return notebook && typeof query === 'string' && Number.isInteger(offset)
@@ -152,6 +208,7 @@ async function createWindow(notebook: string | null) {
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
   shown.set(window, notebook);
+  watchShown();
   void saveOpen();
   // Closing waits for the page to save every Note (spec section 16), asks once if a save failed, then saves the window's bounds.
   let closing = false;
@@ -180,6 +237,7 @@ async function createWindow(notebook: string | null) {
   });
   window.on('closed', () => {
     shown.delete(window);
+    watchShown();
     // The last window to close stays open at quit, so launch brings it back.
     if (!quitting && shown.size > 0) void saveOpen();
   });
@@ -200,6 +258,7 @@ async function show(window: BrowserWindow, notebook: string | null) {
   await flush(window); // shortcut: a failed save is dropped on switch, ask first like close does if it bites
   await saveBounds(window);
   shown.set(window, notebook);
+  watchShown();
   const bounds = notebook && (await explorerState(support, notebook).loadBounds());
   if (bounds) window.setBounds(bounds);
   window.setTitle(notebook ? basename(notebook) : 'Neuron');
