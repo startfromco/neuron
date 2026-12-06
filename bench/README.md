@@ -29,6 +29,17 @@ These checks first write the Tabs and selected row the app restores at launch (`
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
 - **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
 
+## Search
+
+Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
+
+- **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+F opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
+- **First open of a Notebook**: each run first deletes the Notebook's folder under `~/Library/Application Support/Neuron/Notebooks`, including its `search.db`. One check times process start to `neuron:usable`, the other process start to `neuron:indexed`.
+
+## Command palette
+
+Command+P opens the palette; the check then types "notes in index" one letter at a time, setting the field and firing `input` as typing does, and times each keystroke until React has committed the results and they are laid out. Each keystroke matches across every Note, so it reports the median keystroke.
+
 ## Keystroke in a 100 KB Note
 
 The test Notebook has no Note near 100 KB, so this check writes its own Notebook to the OS temp dir with one Note of about 100 KB that uses every style live preview renders, and restores it as Tab 1. It types with `document.execCommand('insertText')`, the browser's own input path, at the end of the first body line, and times each character until the line holds it and layout is done, 40 times. It then records the longest frame gap while typing one character per frame and while scrolling 40 px per frame; a gap over one frame is a dropped frame.

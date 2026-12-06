@@ -1,7 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
 import type { autosave } from './autosave';
 import {
   followLink,
@@ -11,12 +12,13 @@ import {
   setLinkContext,
   type Followed,
 } from './links';
-import { livePreview, toggleReadMode } from './livePreview';
+import { bodyStart, livePreview, readMode, TAG, toggleReadMode } from './livePreview';
 import { titleOf } from './navigation';
+import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
-// Search in Note adds its extensions here.
 const extensions = [
   livePreview,
+  searchInNote,
   links,
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
@@ -37,6 +39,8 @@ type Props = {
   states: Map<string, EditorState>;
   onUnreadable: (path: string) => void;
   saver: ReturnType<typeof autosave>;
+  /** Opens Search in Note filled with `query` when `path` is shown; a new object each time (Search uses this). */
+  find?: { path: string; query: string };
   /** Every Note in the Notebook, by path, which Links resolve against. */
   notes: readonly string[];
   /** Where the last followed Link lands. */
@@ -47,8 +51,38 @@ type Props = {
 /** A followed Link's Note, opened at its heading, or at the top. */
 export type Jump = { path: string; heading: string | null };
 
-/** The Editor View: the Title on its own line, then the Note in CodeMirror. */
-export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollow }: Props) {
+/** What React shows for `state`: the tag row, and Search in Note's field (null when closed). */
+type Row = { tags: string[]; read: boolean; search: { query: string; count: string } | null };
+
+function rowOf(state: EditorState): Row {
+  const found = findIn(state);
+  return {
+    tags: tags(state.sliceDoc(0, state.field(bodyStart))),
+    read: state.field(readMode),
+    search: found && {
+      query: found.query,
+      count: !found.query
+        ? ''
+        : found.matches.length
+          ? `${found.current + 1} of ${found.matches.length}`
+          : 'No matches',
+    },
+  };
+}
+const sameRow = (a: Row, b: Row) =>
+  a.read === b.read &&
+  a.tags.join('\n') === b.tags.join('\n') &&
+  a.search?.query === b.search?.query &&
+  a.search?.count === b.search?.count;
+
+/** Opens Search in Note (keeping its query if already open, unless given one) and focuses its field. */
+function openSearch(v: EditorView, field: RefObject<HTMLInputElement | null>, query?: string) {
+  goSearch(v, setSearch.of(query ?? findIn(v.state)?.query ?? ''));
+  requestAnimationFrame(() => field.current?.select());
+}
+
+/** The Editor View: the Title on its own line, the tag row, then the Note in CodeMirror. */
+export function Editor({ path, states, onUnreadable, saver, find, notes, jump, onFollow }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const latest = useRef({ notes, jump, onFollow });
@@ -57,28 +91,59 @@ export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollo
     latest.current = { notes, jump, onFollow };
   });
 
-  /** Moves to the followed Link's heading, or the top, once per follow. */
+  /** Moves to the followed Link's heading, or the top of the body, once per follow. */
   const land = useCallback((v: EditorView, path: string) => {
     const j = latest.current.jump;
     if (!j || j === landed.current || j.path !== path) return;
     landed.current = j;
     const line = j.heading === null ? null : headingLine(v.state, j.heading);
-    const at = line === null ? 0 : v.state.doc.line(line).from;
+    const at = line === null ? v.state.field(bodyStart) : v.state.doc.line(line).from;
     v.dispatch({
       selection: { anchor: at },
       effects: EditorView.scrollIntoView(at, { y: 'start' }),
     });
   }, []);
+  const field = useRef<HTMLInputElement>(null);
+  const [shown, setShown] = useState<string | null>(null);
+  const found = useRef<Props['find']>(undefined);
+  const [row, setRow] = useState<Row>({ tags: [], read: false, search: null });
+  const [adding, setAdding] = useState(false);
+  const sync = (state: EditorState) =>
+    setRow((was) => {
+      const next = rowOf(state);
+      return sameRow(was, next) ? was : next;
+    });
+
+  /** Rewrites only the Frontmatter, as one undoable change past the filter that guards it. */
+  const editTags = (edit: (head: string) => string) => {
+    const v = view.current!;
+    const end = v.state.field(bodyStart);
+    v.dispatch({
+      changes: { from: 0, to: end, insert: edit(v.state.sliceDoc(0, end)) },
+      filter: false,
+    });
+  };
 
   useEffect(() => {
-    const v = new EditorView({ parent: host.current! });
+    const v = new EditorView({
+      parent: host.current!,
+      dispatchTransactions(trs, view) {
+        view.update(trs);
+        sync(view.state);
+      },
+    });
     view.current = v;
-    // shortcut: a plain key handler; the Command palette ticket makes Command+E a Command.
+    // shortcut: a plain key handler; the Command palette ticket makes Command+E and Command+F Commands.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'e') return;
-      e.preventDefault();
-      v.dispatch({ effects: toggleReadMode.of(null) });
-      if (!v.state.readOnly) v.focus();
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.key === 'e') {
+        e.preventDefault();
+        v.dispatch({ effects: toggleReadMode.of(null) });
+        if (!v.state.readOnly) v.focus();
+      } else if (e.key === 'f') {
+        e.preventDefault();
+        openSearch(v, field);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -96,9 +161,12 @@ export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollo
       if (state.field(linkContext, false)?.notes !== notes)
         state = state.update({ effects: setLinkContext.of({ path, notes }) }).state;
       v.setState(state);
+      sync(state);
+      setAdding(false);
       land(v, path);
       v.focus();
       el.dataset.note = path; // the budget harness waits for this
+      setShown(path);
     };
     const kept = states.get(path);
     if (kept) show(kept);
@@ -108,6 +176,7 @@ export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollo
           if (!current) return;
           const state = EditorState.create({
             doc,
+            selection: { anchor: Math.max(frontmatterEnd(doc), 0) },
             extensions: [
               extensions,
               linkContext.init(() => ({ path, notes: latest.current.notes })),
@@ -125,6 +194,7 @@ export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollo
       );
     return () => {
       current = false;
+      setShown(null);
       if (el.dataset.note === path) states.set(path, v.state);
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
@@ -143,12 +213,83 @@ export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollo
     if (jump && host.current!.dataset.note === jump.path) land(view.current!, jump.path);
   }, [jump, land]);
 
+  // Opens Search in Note for `find` once, as soon as its Note is shown.
+  useEffect(() => {
+    if (!find || find === found.current || shown !== find.path) return;
+    found.current = find;
+    openSearch(view.current!, field, find.query);
+  }, [find, shown]);
+
   return (
-    <div className="editor">
-      <div className="page">
-        <h1 className="note-title">{titleOf(path)}</h1>
-        <div ref={host} />
+    <>
+      <div className="editor">
+        <div className="page">
+          <h1 className="note-title">{titleOf(path)}</h1>
+          <div className="tag-row">
+            {row.tags.map((t) => (
+              <span key={t} className="tag">
+                #{t}
+                {!row.read && (
+                  <button
+                    type="button"
+                    className="tag-remove"
+                    aria-label={`Remove tag ${t}`}
+                    onClick={() => editTags((head) => removeTag(head, t))}
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
+            {!row.read &&
+              (adding ? (
+                <input
+                  className="tag-input"
+                  aria-label="New tag"
+                  ref={(el) => el?.focus()}
+                  onBlur={() => setAdding(false)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                    e.preventDefault(); // Esc closes the field, not the Note
+                    const t = e.currentTarget.value.trim().replace(/^#/, '');
+                    if (e.key === 'Enter' && TAG.exec(t)?.[0] === t)
+                      editTags((head) => addTag(head, t));
+                    setAdding(false);
+                    view.current!.focus();
+                  }}
+                />
+              ) : (
+                <button type="button" className="tag-add" onClick={() => setAdding(true)}>
+                  + tag
+                </button>
+              ))}
+            {row.read && <span className="read-flag">Read mode</span>}
+          </div>
+          <div ref={host} />
+        </div>
       </div>
-    </div>
+      {row.search && (
+        <div className="search-in-note">
+          <input
+            ref={field}
+            aria-label="Search in Note"
+            placeholder="Search in Note"
+            value={row.search.query}
+            onChange={(e) => goSearch(view.current!, setSearch.of(e.currentTarget.value))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                goSearch(view.current!, stepSearch.of(e.shiftKey ? -1 : 1));
+              } else if (e.key === 'Escape') {
+                e.preventDefault(); // Esc closes Search in Note, not the Note
+                view.current!.dispatch({ effects: setSearch.of(null) });
+                view.current!.focus();
+              }
+            }}
+          />
+          <output>{row.search.count}</output>
+        </div>
+      )}
+    </>
   );
 }

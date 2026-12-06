@@ -51,10 +51,14 @@ export type NeuronApi = {
   saveTabs: (tabs: Tabs) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
+  /** The best 50 Notes for what was typed in Search, from `offset`. */
+  search: (query: string, offset: number) => Promise<SearchResults>;
+  /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
+  onSearchChanged: (listener: () => void) => () => void;
+  /** Makes a Note with this Title in `folder` (the Notebook root by default) and returns its path. */
+  createNote: (title: string, folder?: string) => Promise<string>;
   /** Replaces a Note's file with `text` in one step. */
   writeNote: (path: string, text: string) => Promise<void>;
-  /** Makes an empty Note, and its Folders; an existing Note is left as it is. */
-  createNote: (path: string) => Promise<void>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Asks for a folder and opens it as a Registered Notebook in this window. */
@@ -63,4 +67,22 @@ export type NeuronApi = {
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+};
+
+/** Wrap the matched words in a search hit's `title` and `excerpt`. */
+export const MATCH_START = '\u0002';
+export const MATCH_END = '\u0003';
+
+export type SearchHit = {
+  path: string;
+  /** The Title, matched words wrapped in MATCH_START and MATCH_END. */
+  title: string;
+  /** A few words of the body around the best match, marked the same way. */
+  excerpt: string;
+};
+
+export type SearchResults = {
+  hits: SearchHit[];
+  /** How far the background indexing has got, or null when the index is complete. */
+  indexing: { done: number; total: number } | null;
 };

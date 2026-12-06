@@ -1,0 +1,91 @@
+/** What the Command palette lists (spec section 12). Pure, so it can be timed and tested alone. */
+import type { Folder } from '../shared/notebook';
+
+/** A Note as the palette shows it: Title, then its Folder path in dim text. */
+export type Entry = { title: string; path: string; folder: string; key: string };
+
+export type Result<C> =
+  | { kind: 'note'; note: Entry }
+  | { kind: 'command'; command: C }
+  | { kind: 'create'; text: string }
+  | { kind: 'search'; text: string };
+
+/** The most Notes listed for one query; a longer list is not read, only typed further. */
+const MOST_NOTES = 50;
+
+/** Every Note in the Notebook, in Explorer order. */
+export function notesOf(tree: Folder): Entry[] {
+  const entries: Entry[] = [];
+  const walk = (folder: Folder) => {
+    for (const item of folder.children)
+      if (item.kind === 'folder') walk(item);
+      else
+        entries.push({
+          title: item.name,
+          path: item.path,
+          folder: folder.path,
+          key: item.name.toLowerCase(),
+        });
+  };
+  walk(tree);
+  return entries;
+}
+
+/**
+ * How well `query` (lower case) matches `text` (lower case): its letters in order, anywhere.
+ * Letters in a run and letters that begin a word count more. -1 when it does not match.
+ */
+export function fuzzy(text: string, query: string): number {
+  let score = 0;
+  let last = -2;
+  let q = 0;
+  for (let i = 0; i < text.length && q < query.length; i++) {
+    if (text[i] !== query[q]) continue;
+    score += 1 + (i === last + 1 ? 5 : 0) + (i === 0 || text[i - 1] === ' ' ? 3 : 0);
+    last = i;
+    q++;
+  }
+  return q === query.length ? score : -1;
+}
+
+/** The best matches first; a tie goes to the shorter text, then to the order given. No query keeps the order. */
+function ranked<T>(items: T[], text: (item: T) => string, query: string): T[] {
+  if (!query) return items;
+  const scored: { item: T; score: number; length: number }[] = [];
+  for (const item of items) {
+    const t = text(item);
+    const score = fuzzy(t, query);
+    if (score >= 0) scored.push({ item, score, length: t.length });
+  }
+  return scored.sort((a, b) => b.score - a.score || a.length - b.length).map((s) => s.item);
+}
+
+/**
+ * One list: Notes first, then Commands, then "Search Notes for '…'". `>` first lists Commands only.
+ * With nothing typed, the recently opened Notes (paths, newest first). When no Note matches, "Create Note '…'".
+ */
+export function results<C extends { name: string }>(
+  query: string,
+  notes: Entry[],
+  commands: C[],
+  recent: string[],
+): Result<C>[] {
+  const onlyCommands = query.startsWith('>');
+  const text = (onlyCommands ? query.slice(1) : query).trim();
+  const q = text.toLowerCase();
+  const search: Result<C> = { kind: 'search', text };
+  const commandRows = ranked(commands, (c) => c.name.toLowerCase(), q).map(
+    (command): Result<C> => ({ kind: 'command', command }),
+  );
+  if (onlyCommands) return [...commandRows, search];
+  if (!q) {
+    const byPath = new Map(notes.map((note) => [note.path, note]));
+    const known = recent.flatMap((path) => byPath.get(path) ?? []);
+    return [...known.map((note): Result<C> => ({ kind: 'note', note })), search];
+  }
+  const noteRows = ranked(notes, (n) => n.key, q)
+    .slice(0, MOST_NOTES)
+    .map((note): Result<C> => ({ kind: 'note', note }));
+  const create: Result<C>[] = noteRows.length ? [] : [{ kind: 'create', text }];
+  return [...noteRows, ...commandRows, ...create, search];
+}

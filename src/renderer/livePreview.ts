@@ -17,6 +17,7 @@ import {
 } from '@codemirror/view';
 import type { SyntaxNodeRef } from '@lezer/common';
 import type { MarkdownConfig } from '@lezer/markdown';
+import { frontmatterEnd } from '../shared/frontmatter';
 import { markdownTarget, parseLink, resolve } from '../shared/links';
 import { linkContext } from './links';
 
@@ -45,7 +46,7 @@ const highlight: MarkdownConfig = {
 };
 
 /** `#tag` in the body (spec section 6): after a space or line start, not only digits. */
-const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
+export const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
 const tag: MarkdownConfig = {
   defineNodes: ['Tag'],
   parseInline: [
@@ -88,6 +89,37 @@ export const readMode = StateField.define<boolean>({
     EditorState.readOnly.from(f, (on) => on),
   ],
 });
+
+/** Where the body starts: past the Frontmatter, or 0 when the Note has none. */
+export const bodyStart = StateField.define<number>({
+  create: (state) => start(state),
+  update: (at, tr) => (tr.docChanged ? start(tr.state) : at),
+  provide: (f) => {
+    // `preview` hides the block; the cursor skips it, and only the tag row (`filter: false`) edits it.
+    const hidden = (state: EditorState) => {
+      const at = state.field(f);
+      return at ? frontmatter.range(0, state.doc.lineAt(at - 1).to) : undefined;
+    };
+    return [
+      EditorView.atomicRanges.of((view) => {
+        const range = hidden(view.state);
+        return range ? Decoration.set(range) : Decoration.none;
+      }),
+      EditorState.changeFilter.of((tr) => {
+        const range = hidden(tr.startState);
+        return range ? [range.from, range.to] : true;
+      }),
+    ];
+  },
+});
+
+const frontmatter = Decoration.replace({ block: true });
+
+function start(state: EditorState) {
+  const { doc } = state;
+  // Only a Note that opens with `---` pays for the whole text.
+  return doc.sliceString(0, 4) === '---\n' ? Math.max(frontmatterEnd(doc.toString()), 0) : 0;
+}
 
 class Bullet extends WidgetType {
   name = 'bullet';
@@ -260,9 +292,10 @@ function run(
   blocks: boolean,
 ) {
   const tree = syntaxTree(state);
+  const body = state.field(bodyStart);
   for (const { from, to } of ranges)
     tree.iterate({
-      from,
+      from: Math.max(from, body),
       to,
       enter: (node) => {
         renderers[node.name]?.(node, r);
@@ -275,6 +308,8 @@ function run(
 function blocks(state: EditorState): DecorationSet {
   const out: Range<Decoration>[] = [];
   const block = (range: Range<Decoration>) => out.push(range);
+  const body = state.field(bodyStart);
+  if (body) block(frontmatter.range(0, state.doc.lineAt(body - 1).to));
   run(
     state,
     {
@@ -296,9 +331,12 @@ function blocks(state: EditorState): DecorationSet {
 }
 
 /** The inline decorations: marks hidden or faint, styled spans, inline widgets. */
-export function inline(state: EditorState, ranges: readonly { from: number; to: number }[]) {
+export function inline(
+  state: EditorState,
+  ranges: readonly { from: number; to: number }[],
+  spans = activeLines(state),
+) {
   const out: Range<Decoration>[] = [];
-  const spans = activeLines(state);
   const active = (pos: number) => {
     const n = state.doc.lineAt(pos).number;
     return spans.some(([a, b]) => n >= a && n <= b);
@@ -319,6 +357,19 @@ export function inline(state: EditorState, ranges: readonly { from: number; to: 
     false,
   );
   return Decoration.set(out, true);
+}
+
+/** What Read mode leaves out of the text: the Frontmatter, hidden marks, and text a widget replaces. */
+export function hiddenRanges(state: EditorState): { from: number; to: number }[] {
+  const out = [{ from: 0, to: state.field(bodyStart) }];
+  inline(state, [{ from: 0, to: state.doc.length }], []).between(
+    0,
+    state.doc.length,
+    (from, to, d) => {
+      if (d.point) out.push({ from, to });
+    },
+  );
+  return out;
 }
 
 /** Line heights come from a state field so CodeMirror can measure them before drawing. */
@@ -361,6 +412,7 @@ export const livePreview = [
     pasteURLAsLink: false,
   }),
   readMode,
+  bodyStart,
   preview,
   marks,
   EditorView.theme({

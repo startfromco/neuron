@@ -77,6 +77,22 @@ test('refuses paths outside the Notebook and files that are not Notes', async ()
   await expect(readNote(notebook, 'secret.txt')).rejects.toThrow('Not a Note in this Notebook');
 });
 
+test('creates a Note at the Notebook root, its created date with time and offset in Frontmatter', async () => {
+  const path = await createNote(notebook, ' Groceries ');
+  expect(path).toBe('Groceries.md');
+  expect(await readNote(notebook, path)).toMatch(
+    /^---\ncreated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d\n---\n$/,
+  );
+});
+
+test('never overwrites a Note, and refuses a Title with / : # ^ [ ] | or none at all', async () => {
+  await writeFile(join(notebook, 'Plan.md'), 'mine');
+  await expect(createNote(notebook, 'Plan')).rejects.toThrow('EEXIST');
+  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+  for (const title of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden'])
+    await expect(createNote(notebook, title)).rejects.toThrow(`Not a Title: ${title}`);
+});
+
 test('writeNote replaces the file in one step, leaving nothing beside it', async () => {
   await mkdir(join(notebook, 'Projects'));
   await writeFile(join(notebook, 'Projects/Plan.md'), '# Plan\n');
@@ -100,13 +116,12 @@ test('writeNote refuses paths outside the Notebook and files that are not Notes'
   expect(await readdir(notebook)).toEqual([]);
 });
 
-test('createNote makes an empty Note, with its Folders, and never replaces one', async () => {
-  await createNote(notebook, 'Ideas/New/Sync conflicts.md');
-  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toBe('');
-  await writeNote(notebook, 'Ideas/New/Sync conflicts.md', 'kept');
-  await createNote(notebook, 'Ideas/New/Sync conflicts.md');
-  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toBe('kept');
-  await expect(createNote(notebook, '../outside.md')).rejects.toThrow(
+test('creates a Note in a Folder, making the Folder, and refuses one outside the Notebook', async () => {
+  expect(await createNote(notebook, 'Sync conflicts', 'Ideas/New')).toBe(
+    'Ideas/New/Sync conflicts.md',
+  );
+  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toMatch(/^---\ncreated: /);
+  await expect(createNote(notebook, 'outside', '..')).rejects.toThrow(
     'Not a Note in this Notebook',
   );
 });

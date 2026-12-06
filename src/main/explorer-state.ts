@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Rectangle } from 'electron';
 import type { ExplorerState, Folder, Tabs } from '../shared/notebook';
 
-/** Where one Notebook's remembered state lives under `support`. */
+/** Where this Mac keeps one Notebook's own files under `support`: its remembered state and Search index. */
 export const stateDir = (support: string, notebook: string) =>
   join(support, 'Notebooks', createHash('sha256').update(notebook).digest('hex').slice(0, 16));
 

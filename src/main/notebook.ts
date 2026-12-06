@@ -48,11 +48,29 @@ export async function writeNote(notebook: string, path: string, text: string): P
   await rename(temp, file);
 }
 
-/** Makes an empty Note, and its Folders; a Note already at `path` is left as it is. */
-export async function createNote(notebook: string, path: string): Promise<void> {
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Local date and time with the timezone offset, ISO 8601: `2026-12-06T14:03:00+05:30`. */
+function localIso(d: Date) {
+  const offset = -d.getTimezoneOffset();
+  const sign = offset < 0 ? '-' : '+';
+  const zone = `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${zone}`;
+}
+
+/**
+ * Writes a new Note in `folder` (the root by default), making the Folder if need be, with its `created` date, and returns its path.
+ * `title` and `folder` come from the renderer: a Title that is empty, hidden or holds `/ : # ^ [ ] |` is refused,
+ * as is a Folder outside the Notebook, and an existing file is never overwritten.
+ */
+export async function createNote(notebook: string, title: string, folder = ''): Promise<string> {
+  const name = title.trim();
+  if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
+    throw new Error(`Not a Title: ${title}`);
+  const path = folder ? `${folder}/${name}.md` : `${name}.md`;
   const file = noteFile(notebook, path);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, '', { flag: 'wx' }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'EEXIST') throw error;
-  });
+  await writeFile(file, `---\ncreated: ${localIso(new Date())}\n---\n`, { flag: 'wx' });
+  return path;
 }

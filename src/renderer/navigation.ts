@@ -14,6 +14,10 @@ export type Navigation = {
   active: number | null;
   /** The row selected in the Explorer, by path; null is the Notebook root. */
   selected: string | null;
+  /** Search is open on top of whatever shows. */
+  search: boolean;
+  /** What is typed in Search; kept while it is closed by its icon, cleared by Esc. */
+  query: string;
 };
 
 export type Action =
@@ -28,7 +32,12 @@ export type Action =
   | { type: 'close' }
   /** The control on a Tab, or a Note that can no longer be read. */
   | { type: 'closeTab'; path: string }
-  | { type: 'icon'; view: View };
+  /** Close every Tab but the one that shows. */
+  | { type: 'closeOthers' }
+  | { type: 'icon'; view: View | 'search' }
+  /** Command+Shift+F. */
+  | { type: 'search' }
+  | { type: 'query'; text: string };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
 export const restore = (tabs: string[], selected: string | null): Navigation => ({
@@ -36,6 +45,8 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   tabs,
   active: null,
   selected,
+  search: false,
+  query: '',
 });
 
 // Leave the Editor for the View the Note was opened from, with its row selected. Only the Explorer exists so far.
@@ -50,22 +61,23 @@ export function reduce(s: Navigation, a: Action): Navigation {
   switch (a.type) {
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
-      return { ...s, tabs, active: tabs.indexOf(a.path) };
+      return { ...s, tabs, active: tabs.indexOf(a.path), search: false };
     }
     case 'select':
       return { ...s, selected: a.path };
     case 'switchTo':
-      return a.n >= 1 && a.n <= s.tabs.length ? { ...s, active: a.n - 1 } : s;
+      return a.n >= 1 && a.n <= s.tabs.length ? { ...s, active: a.n - 1, search: false } : s;
     case 'step': {
       const n = s.tabs.length;
       if (!n) return s;
       const from = s.active ?? (a.by === 1 ? -1 : n);
-      return { ...s, active: (from + a.by + n) % n };
+      return { ...s, active: (from + a.by + n) % n, search: false };
     }
     case 'esc':
+      if (s.search) return { ...s, search: false, query: '' };
       return s.active === null ? s : putAway(s, s.tabs[s.active]!);
     case 'close': {
-      if (s.active === null) return s;
+      if (s.active === null || s.search) return s;
       const path = s.tabs[s.active]!;
       return putAway({ ...s, tabs: s.tabs.filter((t) => t !== path) }, path);
     }
@@ -77,9 +89,17 @@ export function reduce(s: Navigation, a: Action): Navigation {
       const active = s.active !== null && i < s.active ? s.active - 1 : s.active;
       return { ...s, tabs, active };
     }
+    case 'closeOthers':
+      return s.active === null ? s : { ...s, tabs: [s.tabs[s.active]!], active: 0 };
     case 'icon':
-      if (s.active !== null) return putAway(s, s.tabs[s.active]!);
+      if (a.view === 'search') return { ...s, search: !s.search };
+      if (s.active !== null) return putAway({ ...s, search: false }, s.tabs[s.active]!);
+      if (s.search) return { ...s, search: false, base: a.view };
       return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
+    case 'search':
+      return { ...s, search: true };
+    case 'query':
+      return { ...s, query: a.text };
   }
 }
 

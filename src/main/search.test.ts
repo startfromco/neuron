@@ -1,0 +1,161 @@
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { MATCH_END, MATCH_START } from '../shared/notebook';
+import { readTree } from './notebook';
+import { searchIndex } from './search';
+
+let notebook: string;
+let file: string;
+let index: ReturnType<typeof searchIndex>;
+
+beforeEach(async () => {
+  notebook = await mkdtemp(join(tmpdir(), 'neuron-notebook-'));
+  file = join(await mkdtemp(join(tmpdir(), 'neuron-support-')), 'search.db');
+});
+
+afterEach(async () => {
+  index?.close();
+  await rm(notebook, { recursive: true, force: true });
+  await rm(join(file, '..'), { recursive: true, force: true });
+});
+
+async function put(path: string, content: string, modified?: Date) {
+  await mkdir(join(notebook, path, '..'), { recursive: true });
+  await writeFile(join(notebook, path), content);
+  if (modified) await utimes(join(notebook, path), modified, modified);
+}
+
+async function indexed() {
+  index = searchIndex(file, notebook);
+  await index.sync(await readTree(notebook));
+  return index;
+}
+
+const paths = (query: string) => index.search(query, 0).hits.map((hit) => hit.path);
+
+test('finds Notes by Title, body and Tags, but not by unknown Properties', async () => {
+  await put('Garden plan.md', 'Nothing else.');
+  await put('Projects/Notes.md', 'The river runs past the window.');
+  await put(
+    'Block.md',
+    '---\ncreated: 2026-01-01\ntags:\n  - travel\n  - work/hiring\n---\n\nText.',
+  );
+  await put('Inline.md', '---\ntags: [lantern, orbit]\n---\nText.');
+  await put('Single.md', '---\ntags: harbour\nauthor: secretauthor\n---\nText.');
+  await indexed();
+
+  expect(paths('garden')).toEqual(['Garden plan.md']);
+  expect(paths('river window')).toEqual(['Projects/Notes.md']);
+  expect(paths('hiring')).toEqual(['Block.md']);
+  expect(paths('orbit')).toEqual(['Inline.md']);
+  expect(paths('harbour')).toEqual(['Single.md']);
+  expect(paths('secretauthor')).toEqual([]);
+  expect(paths('created')).toEqual([]);
+});
+
+test('ignores case and accents; no mid-word matching or stemming; the last word is a beginning', async () => {
+  await put('Café.md', 'Planning the RÉSUMÉ.');
+  await indexed();
+
+  expect(paths('cafe resume')).toEqual(['Café.md']);
+  expect(paths('plann')).toEqual(['Café.md']);
+  expect(paths('plan resume')).toEqual([]); // "plan" is not the last word, so it must be whole
+  expect(paths('lanning')).toEqual([]);
+  expect(paths('"planning the"')).toEqual(['Café.md']);
+  expect(paths('"the planning"')).toEqual([]);
+});
+
+test('ranks Notes with the words in the Title first, then by body match, newer first on a tie', async () => {
+  await put('Old body.md', 'signal', new Date('2026-01-01'));
+  await put('New body.md', 'signal', new Date('2026-06-01'));
+  await put('Signal.md', 'nothing', new Date('2025-01-01'));
+  await put('Dense.md', 'signal signal signal signal', new Date('2025-01-01'));
+  await indexed();
+
+  expect(paths('signal')).toEqual(['Signal.md', 'Dense.md', 'New body.md', 'Old body.md']);
+});
+
+test('marks matched words in the Title and in a one-line excerpt around the best match', async () => {
+  await put(
+    'Quiet harbour.md',
+    `${'filler '.repeat(40)}the quiet lantern glows${' filler'.repeat(40)}`,
+  );
+  await indexed();
+
+  const [hit] = index.search('lantern', 0).hits;
+  expect(hit!.title).toBe('Quiet harbour');
+  expect(hit!.excerpt).toContain(`the quiet ${MATCH_START}lantern${MATCH_END} glows`);
+  expect(hit!.excerpt.length).toBeLessThan(200);
+  expect(index.search('quiet', 0).hits[0]!.title).toBe(`${MATCH_START}Quiet${MATCH_END} harbour`);
+});
+
+test('gives the best 50, then the next ones from an offset', async () => {
+  for (let i = 0; i < 60; i++) await put(`Note ${i}.md`, 'paper');
+  await indexed();
+
+  expect(index.search('paper', 0).hits).toHaveLength(50);
+  expect(index.search('paper', 50).hits).toHaveLength(10);
+  expect(index.search('', 0).hits).toEqual([]);
+});
+
+test('keeps a Note current when Neuron saves, creates or removes it', async () => {
+  await put('Plan.md', 'meeting');
+  await indexed();
+
+  await put('Plan.md', 'review');
+  await index.update('Plan.md');
+  expect(paths('meeting')).toEqual([]);
+  expect(paths('review')).toEqual(['Plan.md']);
+
+  await put('New.md', 'review');
+  await index.update('New.md');
+  expect(paths('review').sort()).toEqual(['New.md', 'Plan.md']);
+
+  await rm(join(notebook, 'Plan.md'));
+  await index.update('Plan.md');
+  expect(paths('review')).toEqual(['New.md']);
+});
+
+test('a later sync drops Notes that are gone and picks up changed ones', async () => {
+  await put('Gone.md', 'budget');
+  await put('Changed.md', 'budget', new Date('2026-01-01'));
+  await indexed();
+  index.close();
+
+  await rm(join(notebook, 'Gone.md'));
+  await put('Changed.md', 'sketch', new Date('2026-02-01'));
+  await indexed();
+
+  expect(paths('budget')).toEqual([]);
+  expect(paths('sketch')).toEqual(['Changed.md']);
+});
+
+test('rebuilds cleanly from the files when the database is deleted or broken', async () => {
+  await put('Plan.md', 'meeting');
+  await indexed();
+  index.close();
+
+  await rm(file);
+  await indexed();
+  expect(paths('meeting')).toEqual(['Plan.md']);
+  index.close();
+
+  await writeFile(file, 'not a database at all, just some text that is long enough');
+  await indexed();
+  expect(paths('meeting')).toEqual(['Plan.md']);
+});
+
+test('answers with what it has so far while the first indexing runs', async () => {
+  for (let i = 0; i < 450; i++) await put(`Note ${i}.md`, 'window');
+  index = searchIndex(file, notebook);
+  const seen: unknown[] = [];
+  await index.sync(await readTree(notebook), () => {
+    const { indexing } = index.search('window', 0);
+    seen.push(indexing && indexing.done < indexing.total);
+  });
+
+  expect(seen.filter(Boolean).length).toBeGreaterThan(0);
+  expect(index.search('window', 0).indexing).toBeNull();
+});

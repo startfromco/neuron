@@ -29,10 +29,10 @@ function shortDate(ms: number) {
 }
 
 type Props = {
-  /** The saved unfolded Folders. */
-  saved: ExplorerState;
-  /** The Notebook as last read. */
+  /** The Notebook, or null before the first read. */
   tree: Folder | null;
+  /** The Folders unfolded at launch. */
+  saved: ExplorerState;
   /** The selected row's path; null is the Notebook root. */
   selected: string | null;
   onSelect: (path: string) => void;
@@ -42,7 +42,7 @@ type Props = {
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
-export function Explorer({ saved, tree, selected, onSelect, onOpen, covered }: Props) {
+export function Explorer({ tree, saved, selected, onSelect, onOpen, covered }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = { selected: selected ?? '', unfolded };
   const typed = useRef({ text: '', at: 0 });

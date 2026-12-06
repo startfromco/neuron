@@ -1,10 +1,10 @@
 /** The budget checks of docs/spec.md section 3. See bench/README.md to add one. */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
-import { explorerState } from '../src/main/explorer-state.ts';
+import { explorerState, stateDir } from '../src/main/explorer-state.ts';
 
 /** What a check gets: the packaged app's executable and the test Notebook folder. */
 export type Run = { app: string; notebook: string };
@@ -22,18 +22,19 @@ export const verdict = (ms: number, budgetMs: number) => (ms <= budgetMs * 1.2 ?
 const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
 /**
- * Launches the app on the Notebook and resolves with the ms from process start to "usable":
- * the app prints `neuron:usable <ms>` once the renderer has painted the loaded list (NEURON_BENCH=1).
+ * Launches the app on the Notebook and resolves with the ms from process start to `signal`. With
+ * NEURON_BENCH=1 the app prints `neuron:usable <ms>` once the renderer has painted the loaded list,
+ * and `neuron:indexed <ms>` once the Search index is complete.
  */
-export function launch({ app, notebook }: Run): Promise<number> {
+export function launch({ app, notebook }: Run, signal = 'usable'): Promise<number> {
   return new Promise((resolve, reject) => {
     const child = spawn(app, [notebook], { env: { ...process.env, NEURON_BENCH: '1' } });
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error('the app did not report usable within 30 s'));
+      reject(new Error(`the app did not report ${signal} within 30 s`));
     }, 30_000);
     child.stdout.on('data', (data: Buffer) => {
-      const match = /neuron:usable (\d+)/.exec(data.toString());
+      const match = new RegExp(`neuron:${signal} (\\d+)`).exec(data.toString());
       if (!match) return;
       clearTimeout(timer);
       child.once('exit', () => resolve(Number(match[1])));
@@ -146,9 +147,15 @@ function notesUpTo(notebook: string, bytes: number) {
   return [notes.at(-1)!, notes.at(-2)!];
 }
 
+const SUPPORT = join(homedir(), 'Library/Application Support/Neuron');
+
+/** Forgets everything this Mac keeps for the Notebook (saved list, Tabs, Search index), as on its first open. */
+const forget = (notebook: string) =>
+  rmSync(stateDir(SUPPORT, notebook), { recursive: true, force: true });
+
 /** Sets the Tabs and selected row the app restores at its next launch on the Notebook, as the app keeps them. */
 const restoreAtLaunch = (notebook: string, tabs: string[], selected: string) =>
-  explorerState(join(homedir(), 'Library/Application Support/Neuron'), notebook).saveTabs({
+  explorerState(SUPPORT, notebook).saveTabs({
     tabs,
     selected,
   });
@@ -209,6 +216,55 @@ const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
     await until(showing(paths[n - 1]));
   }
   return { switches, putAways };
+})()`;
+
+/**
+ * Runs in the window: opens Search, waits for a complete index, then types each query a letter at a
+ * time and times every keystroke until its results are laid out. Returns each run in ms.
+ */
+const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
+  ${HELPERS}
+  key('f', { metaKey: true, shiftKey: true });
+  await until(() => document.activeElement?.classList.contains('search-field'));
+  const field = document.activeElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const type = (text) => { setValue.call(field, text); field.dispatchEvent(new Event('input', { bubbles: true })); };
+  const shown = (text) => () => document.querySelector('.search')?.dataset.query === text;
+  type('index');
+  await until(() => shown('index')() && !('indexing' in document.querySelector('.search').dataset));
+  const runs = [];
+  for (const query of ${JSON.stringify(queries)}) {
+    type('');
+    await until(shown(''));
+    for (let i = 1; i <= query.length; i++)
+      runs.push(await timed(() => type(query.slice(0, i)), shown(query.slice(0, i))));
+  }
+  return runs;
+})()`;
+
+/**
+ * Runs in the window: Command+P, then types `text` one letter at a time and times each keystroke
+ * from the input event to the new results committed and laid out (not painted). Every keystroke
+ * matches across all Notes.
+ */
+const PALETTE = (text: string) => `(async () => {
+  ${HELPERS}
+  key('p', { metaKey: true });
+  await until(() => document.activeElement?.getAttribute('aria-label') === 'Command palette');
+  const field = document.activeElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const runs = [];
+  for (const typed of ${JSON.stringify(text)}.split('').map((_, i, all) => all.slice(0, i + 1).join(''))) {
+    await frame();
+    const start = performance.now();
+    setValue.call(field, typed);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((committed) => setTimeout(committed)); // React commits in a microtask
+    document.body.getBoundingClientRect();
+    runs.push(performance.now() - start);
+    if (!document.querySelector('#palette-list').textContent.includes(typed.trim())) throw new Error('no results for ' + typed);
+  }
+  return runs;
 })()`;
 
 /**
@@ -369,11 +425,46 @@ export const checks: Check[] = [
     },
   },
   {
+    name: 'Command palette: results per keystroke',
+    budgetMs: 50,
+    async measure(run) {
+      const { ms, runs } = summary((await inPage(run, PALETTE('notes in index'))) as number[]);
+      return { ms, recorded: `typing "notes in index"; runs ${runs} ms` };
+    },
+  },
+  {
     name: 'Put away with Esc: keydown to the Explorer focused',
     budgetMs: 50,
     async measure(run) {
       const { ms, runs } = summary((await switchAndPutAway(run)).putAways);
       return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Search results per keystroke: typing to the results laid out',
+    budgetMs: 50,
+    async measure(run) {
+      await launch(run, 'indexed'); // the index is complete before this launch types
+      const { ms, runs } = summary(
+        (await inPage(run, TYPE_IN_SEARCH(['garden plan', 'quiet "summer market']))) as number[],
+      );
+      return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'First open of a Notebook: process start to a usable Explorer',
+    budgetMs: 2000,
+    async measure(run) {
+      forget(run.notebook);
+      return { ms: await launch(run) };
+    },
+  },
+  {
+    name: 'First open of a Notebook: process start to Search complete',
+    budgetMs: 10_000,
+    async measure(run) {
+      forget(run.notebook);
+      return { ms: await launch(run, 'indexed') };
     },
   },
   {
