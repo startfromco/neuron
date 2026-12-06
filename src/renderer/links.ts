@@ -22,6 +22,8 @@ export type Context = {
   path: string;
   /** Every Note in the Notebook, by path. */
   notes: readonly string[];
+  /** The Notes in the Archive, by path: Links to them still resolve, but they are not suggested. */
+  archived?: readonly string[];
   /** Every other file in the Notebook, by path, which Embeds resolve against. */
   files?: readonly string[];
   /** The Notebook folder's absolute path, which image addresses start from. */

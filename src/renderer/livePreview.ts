@@ -533,8 +533,12 @@ export type Render = {
 
 /** Underlines `from..to`, dashed and muted when `target` is a Broken link. */
 function link(r: Render, from: number, to: number, target: string) {
-  const { path, notes } = r.state.field(linkContext, false) ?? { path: '', notes: [] };
-  const broken = !resolve(target, path, notes);
+  const {
+    path,
+    notes,
+    archived = [],
+  } = r.state.field(linkContext, false) ?? { path: '', notes: [] };
+  const broken = !resolve(target, path, notes) && !resolve(target, path, archived);
   if (to > from) r.add(span(broken ? 'md-link md-link-broken' : 'md-link').range(from, to));
 }
 

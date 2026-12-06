@@ -101,6 +101,10 @@ export function App({ saved }: { saved: Opened }) {
   const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
+  const linkable = useMemo(
+    () => ({ notes: paths, archived: archive ? notesIn(archive) : [] }),
+    [paths, archive],
+  );
   const [jump, setJump] = useState<Jump | null>(null);
   /** The row whose name is being edited in place. */
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -520,12 +524,15 @@ export function App({ saved }: { saved: Opened }) {
     },
     undo: () => void undo(),
     archive: () => {
-      const path = showing ?? nav.selected;
-      if (!path) return;
-      const archived = path.startsWith(`${settings.archiveFolder}/`);
+      const archived = (path: string | null) => !!path?.startsWith(`${settings.archiveFolder}/`);
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
-      if (archived && showing === null) void toArchive(path, true);
-      else if (!archived) void toArchive(path, false);
+      if (showing !== null) return void (archived(showing) || toArchive(showing, false));
+      // The two lists share the selection: one from the other list stands for the first row, as it shows.
+      const back = nav.base === 'archive';
+      const row =
+        (archived(nav.selected) === back ? nav.selected : null) ??
+        (back ? archive : tree)?.children[0]?.path;
+      if (row) void toArchive(row, back);
     },
     choose: setPalette,
     move: () => {
@@ -598,7 +605,7 @@ export function App({ saved }: { saved: Opened }) {
       // A Link to an archived Note is left as written and opens it in the Archive.
       let path =
         resolve(link.target, from, latestPaths.current) ??
-        resolve(link.target, from, archive ? notesIn(archive) : []);
+        resolve(link.target, from, linkable.archived);
       if (!path) {
         const broken = brokenPath(link.target, from);
         const slash = broken.lastIndexOf('/');
@@ -612,7 +619,7 @@ export function App({ saved }: { saved: Opened }) {
       setJump({ path, heading: link.heading });
       dispatch({ type: 'open', path });
     },
-    [refresh, archive],
+    [refresh, linkable],
   );
 
   return (
@@ -709,7 +716,7 @@ export function App({ saved }: { saved: Opened }) {
             onEdit={onEdit}
             unwritten={unwritten.has(showing)}
             onTitle={onTitle}
-            notes={paths}
+            notes={linkable}
             files={files}
             onAttached={loadFiles}
             jump={jump}

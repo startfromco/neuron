@@ -77,8 +77,8 @@ type Props = {
   onTitle: (path: string, title: string) => void;
   /** Opens Search in Note filled with `query` when `path` is shown; a new object each time (Search uses this). */
   find?: { path: string; query: string };
-  /** Every Note in the Notebook, by path, which Links resolve against. */
-  notes: readonly string[];
+  /** Every Note in the Notebook and in the Archive, by path, which Links resolve against. */
+  notes: Notes;
   /** The Notebook's other files, which Embeds resolve against; null until read. */
   files: Files | null;
   /** Reads the Notebook's files again, after a paste or drop saved one. */
@@ -88,15 +88,24 @@ type Props = {
   onFollow: (link: Followed, from: string) => void;
 };
 
-const contextOf = (path: string, notes: readonly string[], files: Files | null) => ({
+type Notes = { notes: readonly string[]; archived: readonly string[] };
+const contextOf = (path: string, { notes, archived }: Notes, files: Files | null) => ({
   path,
   notes,
+  archived,
   files: files?.files,
   root: files?.root,
 });
-const stale = (state: EditorState, path: string, notes: readonly string[], files: Files | null) => {
+const stale = (
+  state: EditorState,
+  path: string,
+  { notes, archived }: Notes,
+  files: Files | null,
+) => {
   const c = state.field(linkContext, false);
-  return c?.notes !== notes || c.files !== files?.files || c.path !== path;
+  return (
+    c?.notes !== notes || c.archived !== archived || c.files !== files?.files || c.path !== path
+  );
 };
 
 /** A followed Link's Note, opened at its heading, or at the top. */
