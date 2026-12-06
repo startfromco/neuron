@@ -1,0 +1,292 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PROTOTYPE: Neuron navigation model</title>
+<!-- PROTOTYPE, throwaway. Answers the ticket "Navigation model: Explorer, Editor and Search layering". -->
+<style>
+  :root { --bg:#f4f4f2; --panel:#fff; --ink:#1c1c1c; --dim:#66665f; --line:#e2e2de; --hi:#e6e6e2; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 16px 60px; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,system-ui,sans-serif; }
+  main { max-width:1040px; margin:0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:28px 0 8px; }
+  p { margin:0 0 10px; max-width:70ch; } .dim { color:var(--dim); }
+  button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; }
+  button:hover { background:var(--hi); } button:disabled { opacity:.4; cursor:default; }
+  kbd { font:12px ui-monospace,monospace; border:1px solid var(--line); border-radius:4px; padding:0 4px; background:var(--panel); }
+  .cols { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:20px; align-items:start; }
+  @media (max-width:800px) { .cols { grid-template-columns:1fr; } }
+
+  /* the mock window */
+  .win { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; height:420px; display:flex; flex-direction:column; position:relative; }
+  .bar { display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; position:relative; }
+  .bar .lights { position:absolute; left:12px; display:flex; gap:6px; } .bar .lights i { width:11px; height:11px; border-radius:50%; background:#cfcfca; }
+  .bar .avatar { position:absolute; right:12px; width:24px; height:24px; border-radius:50%; background:#cfcfca; }
+  .bar button { border:0; background:none; padding:4px 14px; font-size:16px; } .bar button.on { background:var(--hi); }
+  .body { flex:1; position:relative; overflow:auto; }
+  /* the one centred column: Explorer, Editor and Search all sit in it */
+  .col { max-width:340px; margin:0 auto; padding:18px 0; }
+  .layer { position:absolute; inset:0; background:var(--panel); overflow:auto; }
+  .row { display:block; width:100%; text-align:left; border:0; border-radius:6px; padding:5px 8px; }
+  .row.sel { background:var(--hi); } .row:focus { outline:2px solid var(--ink); outline-offset:-2px; }
+  .crumb { color:var(--dim); margin-bottom:8px; padding:0 8px; }
+  input { font:inherit; width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; margin-bottom:8px; }
+  .col h3 { font-size:22px; margin:0 0 8px; }
+  /* the Tab list: always visible, left edge */
+  .tabs-list { position:absolute; left:8px; top:56px; width:118px; display:flex; flex-direction:column; gap:2px; font-size:12px; z-index:2; }
+  .tabs-list div { display:flex; border-radius:5px; color:var(--dim); } .tabs-list div.on { color:var(--ink); background:var(--hi); }
+  .tabs-list button { border:0; background:none; padding:2px 6px; font-size:12px; text-align:left; }
+  .tabs-list button:first-child { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .palette { position:absolute; inset:0; background:rgba(0,0,0,.12); z-index:3; }
+  .palette > div { background:var(--panel); border:1px solid var(--line); border-radius:10px; width:320px; margin:56px auto 0; padding:10px; }
+
+  .state { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .state dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; } .state dt { color:var(--dim); } .state dd { margin:0; }
+  .changed { background:#fff3c4; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .step { display:flex; gap:10px; align-items:baseline; margin:6px 0; } .step.done { opacity:.45; } .step.next button { border-color:var(--ink); }
+</style>
+
+<main>
+  <h1>Neuron navigation model <span class="dim">(prototype, round 2)</span></h1>
+  <p><b>The question:</b> how do the Explorer, the Editor and Search layer over each other in one window? What do the three top-bar icons do from each state, what does Esc do at each layer, where do open notes sit, and how does a note open on top of the Explorer?</p>
+  <p class="dim">The model on trial: the Explorer is the base and the default. A note opens in the Editor on top of it. Search opens on top of either. Only one of the three shows at a time, in the same centred column. Every opened note becomes a tab in the list on the left and stays there until it is closed. Esc puts a note away and lands on the Explorer with that note selected and focused, so Enter reopens it. In this page <kbd>Option</kbd> stands in for <kbd>Command</kbd>: <kbd>⌥1</kbd>–<kbd>⌥9</kbd> switch tabs, <kbd>⌥K</kbd> opens the palette, <kbd>⌥W</kbd> closes the note.</p>
+
+  <div class="cols">
+    <div>
+      <h2>The window</h2>
+      <div class="win" id="win"></div>
+    </div>
+    <div>
+      <h2>Current state</h2>
+      <div class="state" id="state"></div>
+      <h2>Free play</h2>
+      <div class="btns" id="free"></div>
+    </div>
+  </div>
+
+  <h2>Guided walkthroughs</h2>
+  <div class="btns tabs" id="tabs"></div>
+  <div id="walk" style="margin-top:12px"></div>
+</main>
+
+<!-- ============ THE MODEL: pure, no DOM. This is the part worth keeping. ============ -->
+<script>
+const NOTEBOOK = {
+  notes: ['Inbox', 'Ideas'],
+  folders: {
+    Projects: { notes: ['Neuron spec', 'Roadmap'], folders: {} },
+    Journal: { notes: ['2026-12-05', '2026-12-06'], folders: {} },
+  },
+};
+const FAVOURITES = ['Ideas', 'Neuron spec'];
+
+const initial = () => ({
+  base: 'explorer',   // the bottom layer: explorer | favourites
+  folder: [],         // where the Explorer is, as a path
+  selected: null,     // the note selected and focused in the Explorer
+  open: [],           // open notes (the Tab list), in the order they were opened
+  active: null,       // index into open of the note showing in the Editor, or null
+  search: false,      // is Search on top
+  query: '',
+  palette: false,
+});
+
+function allNotes(f = NOTEBOOK) {
+  return [...f.notes, ...Object.values(f.folders).flatMap(allNotes)];
+}
+function folderAt(path) {
+  return path.reduce((f, name) => f.folders[name], NOTEBOOK);
+}
+function pathOf(title, f = NOTEBOOK, path = []) {
+  if (f.notes.includes(title)) return path;
+  for (const [name, sub] of Object.entries(f.folders)) {
+    const found = pathOf(title, sub, [...path, name]);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Leave the Editor for the Explorer, with that note revealed, selected and focused.
+function reveal(s, title) {
+  return { ...s, active: null, search: false, query: '', base: 'explorer', folder: pathOf(title), selected: title };
+}
+
+function reduce(s, a) {
+  switch (a.type) {
+    case 'openNote': {
+      const open = s.open.includes(a.title) ? s.open : [...s.open, a.title];
+      return { ...s, open, active: open.indexOf(a.title), search: false, query: '', palette: false };
+    }
+    case 'switchTo':
+      return a.n <= s.open.length ? { ...s, active: a.n - 1, search: false, query: '', palette: false } : s;
+    case 'esc': {
+      if (s.palette) return { ...s, palette: false };
+      if (s.search) return { ...s, search: false, query: '' };       // back to whatever was under it
+      if (s.active !== null) return reveal(s, s.open[s.active]);     // put the note away; it stays a tab
+      return s;
+    }
+    case 'close': {                                                  // Command+W: close the note showing
+      if (s.active === null || s.search || s.palette) return s;
+      const title = s.open[s.active];
+      return reveal({ ...s, open: s.open.filter(t => t !== title) }, title);
+    }
+    case 'closeTab': {                                               // the x on a tab
+      if (a.n - 1 === s.active) return reduce({ ...s, search: false, palette: false }, { type: 'close' });
+      const open = s.open.filter((_, i) => i !== a.n - 1);
+      const active = s.active !== null && a.n - 1 < s.active ? s.active - 1 : s.active;
+      return a.n <= s.open.length ? { ...s, open, active } : s;
+    }
+    case 'icon': {
+      if (s.palette) s = { ...s, palette: false };
+      if (a.view === 'search') return { ...s, search: !s.search, query: '' };
+      if (s.active !== null && a.view === 'explorer') return reveal(s, s.open[s.active]);
+      const onTop = s.search || s.active !== null;
+      s = { ...s, search: false, query: '', active: null };
+      if (!onTop && s.base === 'explorer' && a.view === 'explorer') return { ...s, folder: [], selected: null }; // already there: back to the top
+      return { ...s, base: a.view };
+    }
+    case 'enterFolder': return { ...s, folder: [...s.folder, a.name], selected: null };
+    case 'upFolder': return { ...s, folder: s.folder.slice(0, -1), selected: null };
+    case 'setQuery': return { ...s, query: a.query };
+    case 'palette': return { ...s, palette: !s.palette };
+  }
+  return s;
+}
+
+function showing(s) {
+  if (s.search) return 'Search' + (s.query ? ` for "${s.query}"` : '');
+  if (s.active !== null) return `Editor: ${s.open[s.active]}`;
+  if (s.base === 'favourites') return 'Favourites';
+  return 'Explorer at Notebook' + s.folder.map(n => ' / ' + n).join('');
+}
+function escMeans(s) {
+  if (s.palette) return 'Close the command palette';
+  if (s.search) return 'Close Search and show ' + showing({ ...s, search: false, query: '' });
+  if (s.active !== null) return `Put "${s.open[s.active]}" away (it stays a tab) and show the Explorer with it selected`;
+  return 'Nothing';
+}
+</script>
+
+<!-- ============ THE PAGE: throwaway shell over the model. ============ -->
+<script>
+let state = initial(), prev = state, tab = 0, step = 0;
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const act = a => `onclick='dispatch(${JSON.stringify(a)})'`;
+
+function dispatch(a) { prev = state; state = reduce(state, a); render(); }
+
+const WALKS = [
+  { name: 'Open a note and put it away',
+    about: 'A note opens on top of the Explorer and becomes tab 1. Esc puts it away: you land on the Explorer, in its folder, with the note selected and focused. Enter reopens it. The tab never leaves.',
+    steps: [
+      ['Go into the Projects folder', { type: 'enterFolder', name: 'Projects' }],
+      ['Open "Neuron spec"', { type: 'openNote', title: 'Neuron spec' }],
+      ['Press Esc', { type: 'esc' }],
+      ['Press Enter on the selected note', { type: 'openNote', title: 'Neuron spec' }],
+    ] },
+  { name: 'Search on top of a note',
+    about: 'Search opens over the note you are reading. Opening a result adds a second tab. Watch where Esc lands: on the Explorer in the folder of the note you just left, not the folder you started in.',
+    steps: [
+      ['Open "Inbox"', { type: 'openNote', title: 'Inbox' }],
+      ['Click the Search icon', { type: 'icon', view: 'search' }],
+      ['Type "road"', { type: 'setQuery', query: 'road' }],
+      ['Open "Roadmap" from the results', { type: 'openNote', title: 'Roadmap' }],
+      ['Press Esc', { type: 'esc' }],
+      ['Press ⌘1 (Inbox)', { type: 'switchTo', n: 1 }],
+    ] },
+  { name: 'The Esc ladder, closing, and things that do nothing',
+    about: 'Esc peels one layer per press: Search, then the note, then nothing. Closing is separate from Esc: only ⌘W or the × on a tab removes a tab.',
+    steps: [
+      ['Open "Ideas"', { type: 'openNote', title: 'Ideas' }],
+      ['Click the Search icon', { type: 'icon', view: 'search' }],
+      ['Press Esc (Search closes, the note is still showing)', { type: 'esc' }],
+      ['Press Esc (the note is put away)', { type: 'esc' }],
+      ['Press Esc again (nothing)', { type: 'esc' }],
+      ['Press ⌘W with no note showing (nothing)', { type: 'close' }],
+      ['Press ⌘5 with only one tab (nothing)', { type: 'switchTo', n: 5 }],
+      ['Click × on tab 1', { type: 'closeTab', n: 1 }],
+    ] },
+];
+
+function renderWindow(s) {
+  const lit = s.search ? 'search' : s.active !== null ? '' : s.base;
+  const icon = (v, glyph, label) =>
+    `<button class="${lit === v ? 'on' : ''}" title="${label}" ${act({ type: 'icon', view: v })}>${glyph}</button>`;
+  const note = t => `<button class="row ${s.selected === t && !s.search ? 'sel' : ''}" ${act({ type: 'openNote', title: t })}>${esc(t)}</button>`;
+  let base;
+  if (s.base === 'explorer') {
+    const f = folderAt(s.folder);
+    base = `<div class="crumb">Notebook${s.folder.map(n => ' / ' + esc(n)).join('')}</div>` +
+      (s.folder.length ? `<button class="row dim" ${act({ type: 'upFolder' })}>↑ up</button>` : '') +
+      Object.keys(f.folders).map(n => `<button class="row" ${act({ type: 'enterFolder', name: n })}>▸ ${esc(n)}</button>`).join('') +
+      f.notes.map(note).join('');
+  } else {
+    base = `<div class="crumb">Favourites</div>` + FAVOURITES.map(note).join('');
+  }
+  const editor = s.active === null ? '' :
+    `<div class="layer"><div class="col"><h3>${esc(s.open[s.active])}</h3><p class="dim">The note, in the Editor. The Explorer is underneath, in this same column.</p></div></div>`;
+  const hits = s.query ? allNotes().filter(t => t.toLowerCase().includes(s.query.toLowerCase())) : [];
+  const search = !s.search ? '' :
+    `<div class="layer"><div class="col"><input id="q" placeholder="Search notes" value="${esc(s.query)}" oninput='dispatch({type:"setQuery",query:this.value})'>` +
+    (s.query ? hits.map(note).join('') || '<div class="dim">No notes match.</div>' : '<div class="dim">Type to search. (Here it matches titles only.)</div>') + '</div></div>';
+  const tabs = `<div class="tabs-list">` + s.open.map((t, i) =>
+    `<div class="${i === s.active ? 'on' : ''}"><button ${act({ type: 'switchTo', n: i + 1 })}>${i + 1} ${esc(t)}</button><button title="Close" ${act({ type: 'closeTab', n: i + 1 })}>×</button></div>`).join('') + '</div>';
+  const palette = !s.palette ? '' :
+    `<div class="palette"><div><input id="pq" placeholder="Jump to a note…" oninput="filterPalette(this.value)"><div id="pl">${allNotes().map(note).join('')}</div></div></div>`;
+  $('win').innerHTML =
+    `<div class="bar"><span class="lights"><i></i><i></i><i></i></span>${icon('favourites', '☆', 'Favourites')}${icon('explorer', '▤', 'Explorer')}${icon('search', '⌕', 'Search')}<span class="avatar"></span></div>` +
+    `<div class="body"><div class="col">${base}</div>${editor}${search}</div>${tabs}${palette}`;
+  if (s.palette) $('pq').focus();
+  else if (s.search) { const q = $('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  else if (s.active === null) document.querySelector('.row.sel')?.focus();   // focus is not lost on Esc
+}
+function filterPalette(text) {
+  for (const b of $('pl').children) b.hidden = !b.textContent.toLowerCase().includes(text.toLowerCase());
+}
+
+function renderState(s) {
+  const fields = x => [
+    x.palette ? 'Command palette, over ' + showing(x) : showing(x),
+    x.open.length ? x.open.map((t, i) => `⌘${i + 1} ${t}`).join(', ') : 'None',
+    x.selected || 'Nothing',
+    escMeans(x),
+  ];
+  const labels = ['Showing', 'Tabs (open notes)', 'Selected in Explorer', 'Esc would'];
+  const now = fields(s), before = fields(prev);
+  $('state').innerHTML = '<dl>' + labels.map((k, i) =>
+    `<dt>${k}</dt><dd class="${before[i] !== now[i] ? 'changed' : ''}">${esc(now[i])}</dd>`).join('') + '</dl>' +
+    (prev === s ? '<p class="dim" style="margin:8px 0 0">That did nothing.</p>' : '');
+}
+
+function renderFree() {
+  const b = (label, a) => `<button ${act(a)}>${label}</button>`;
+  $('free').innerHTML = [
+    b('Esc', { type: 'esc' }), b('⌘K palette', { type: 'palette' }), b('⌘W close note', { type: 'close' }),
+    b('☆ Favourites', { type: 'icon', view: 'favourites' }), b('▤ Explorer', { type: 'icon', view: 'explorer' }), b('⌕ Search', { type: 'icon', view: 'search' }),
+    ...[1, 2, 3, 4].map(n => b('⌘' + n, { type: 'switchTo', n })),
+    ...allNotes().map(t => b('Open ' + esc(t), { type: 'openNote', title: t })),
+    `<button onclick="startWalk(tab)">Start over</button>`,
+  ].join('');
+}
+
+function renderWalk() {
+  $('tabs').innerHTML = WALKS.map((w, i) => `<button class="${i === tab ? 'on' : ''}" onclick="startWalk(${i})">${w.name}</button>`).join('');
+  const w = WALKS[tab];
+  $('walk').innerHTML = `<p>${w.about}</p>` + w.steps.map(([label], i) =>
+    `<div class="step ${i < step ? 'done' : i === step ? 'next' : ''}"><span class="dim">${i + 1}.</span><button ${i === step ? '' : 'disabled'} onclick="doStep()">${label}</button></div>`).join('') +
+    `<p style="margin-top:10px"><button onclick="startWalk(${tab})">Restart this walkthrough</button></p>`;
+}
+function startWalk(i) { tab = i; step = 0; state = initial(); prev = state; render(); }
+function doStep() { const a = WALKS[tab].steps[step][1]; step++; dispatch(a); }
+
+function render() { renderWindow(state); renderState(state); renderFree(); renderWalk(); }
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); dispatch({ type: 'esc' }); }
+  else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); dispatch({ type: 'switchTo', n: +e.code.slice(5) }); }
+  else if (e.altKey && e.code === 'KeyK') { e.preventDefault(); dispatch({ type: 'palette' }); }
+  else if (e.altKey && e.code === 'KeyW') { e.preventDefault(); dispatch({ type: 'close' }); }
+});
+render();
+</script>

@@ -4,18 +4,18 @@ Neuron is a macOS, local-first markdown notes app. This glossary fixes the one w
 
 ## Language
 
-### Vault and its contents
+### Notebook and its contents
 
-**Vault**:
+**Notebook**:
 The one top-level folder Neuron opens in a window; everything the app shows lives inside it.
-_Avoid_: Notebook, workspace, library
+_Avoid_: Vault, workspace, library
 
 **Folder**:
-A directory inside a Vault that holds Notes and other Folders, and appears in the Explorer.
+A directory inside a Notebook that holds Notes and other Folders, and appears in the Explorer.
 _Avoid_: Directory, group, collection
 
 **Note**:
-One markdown file in a Vault. "File" is used only when talking about what is on disk.
+One markdown file in a Notebook. "File" is used only when talking about what is on disk.
 _Avoid_: Page, document, doc, file
 
 **Title**:
@@ -23,7 +23,7 @@ A Note's name, which is its filename without the extension.
 _Avoid_: Name, heading
 
 **Attachment**:
-A non-markdown file, such as an image or PDF, kept in a Vault so Notes can show it.
+A non-markdown file, such as an image or PDF, kept in a Notebook so Notes can show it.
 _Avoid_: Asset, media, upload
 
 ### Inside a note
@@ -69,24 +69,28 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-One of the three full-window screens reached from the top bar: Favourites, Explorer and Search. A View is never a Note.
-_Avoid_: Screen, page, tab
+What fills the window's one centred column: the Explorer, Favourites, the Editor or Search. Only one View shows at a time.
+_Avoid_: Screen, page, layer
 
 **Explorer**:
-The View that browses a Vault's Folders and Notes; the default View.
+The View that browses a Notebook's Folders and Notes. It is the default View, the bottom one, and where Esc lands.
 _Avoid_: Sidebar, file tree, browser
 
+**Favourites**:
+The View that lists the Notebook's Favourite Notes, in place of the Explorer.
+_Avoid_: Starred, pinned
+
+**Editor**:
+The View that shows an Open note, on top of the Explorer, in either mode.
+_Avoid_: Preview, reader, canvas
+
 **Search**:
-The View that finds Notes by their contents.
+The View that finds Notes by their contents. It opens on top of whichever View is showing.
 _Avoid_: Find, global search
 
 **Command palette**:
 The overlay that jumps to a Note by Title and runs commands.
 _Avoid_: Command centre, quick switcher, launcher
-
-**Editor**:
-What shows an open Note, on top of a View, in either mode.
-_Avoid_: Preview, reader, canvas
 
 **Edit mode**:
 The state of an open Note in which it can be changed.
@@ -97,8 +101,24 @@ The state of an open Note in which it renders the same but cannot be changed.
 _Avoid_: Read-only mode, preview, view mode
 
 **Open note**:
-A Note currently held open in the window, switchable by number. There is no visible strip of them.
-_Avoid_: Tab, buffer
+A Note that has been opened in the window and not yet closed. It stays open while another View is showing.
+_Avoid_: Buffer, document
+
+**Tab**:
+An Open note's entry in the Tab list, numbered by the order it was opened.
+_Avoid_: Buffer, item
+
+**Tab list**:
+The vertical list of Tabs on the left edge of the window. It is always visible.
+_Avoid_: Sidebar, tab bar, strip, rail
+
+**Put away**:
+To leave an Open note for the Explorer without closing it; the Note stays in the Tab list and is selected and focused in the Explorer.
+_Avoid_: Dismiss, hide, minimise
+
+**Close**:
+To remove an Open note from the Tab list.
+_Avoid_: Put away, dismiss
 
 **Pane**:
 One side of the Editor when it is split; there are at most two.
