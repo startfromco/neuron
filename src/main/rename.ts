@@ -113,7 +113,6 @@ export const rename = (notebook: string, path: string, name: string, links: Link
   move(notebook, path, parentOf(path), links, name);
 
 /** What an archive or unarchive did, with each moved Note's path now; Trash and Restore reuse it. */
-export type Mirrored = Moved & { after: string[] };
 
 /**
  * Moves each `[path, dest]` to `dest`, making Folders as needed. A Folder already at `dest` takes in
@@ -156,7 +155,7 @@ export async function mirror(
   from: string,
   to: string,
   links: Links,
-): Promise<Mirrored & { undo: () => Promise<Mirrored> }> {
+): Promise<Moved & { undo: () => Promise<Moved> }> {
   const rest = from ? path.slice(from.length + 1) : path;
   const dest = to ? `${to}/${rest}` : rest;
   const notes = path.endsWith('.md') ? [path] : notesIn(await readTree(notebook, [], path));

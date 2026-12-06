@@ -174,7 +174,7 @@ test('a Folder archives as one unit, other files included, and merges into its m
   const done = await mirror(notebook, 'Work', '', '.archive', links);
   expect(done).toMatchObject({ from: 'Work', to: '.archive/Work' });
   expect(done.notes.sort()).toEqual(['Work/Daily.md', 'Work/Other.md']);
-  expect(done.after.sort()).toEqual(['.archive/Work/Daily.md', '.archive/Work/Other.md']);
+  expect(done.after?.sort()).toEqual(['.archive/Work/Daily.md', '.archive/Work/Other.md']);
   expect((await readdir(join(notebook, '.archive/Work'))).sort()).toEqual([
     'Daily.md',
     'Old.md',

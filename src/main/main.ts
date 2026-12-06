@@ -30,7 +30,7 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import { move, rename, why, type Renamed } from './rename';
+import { mirror, move, rename, why, type Renamed } from './rename';
 import { notebookSettings } from './settings';
 import { DEFAULTS, isAvatar, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
@@ -113,6 +113,11 @@ async function explorerTree(notebook: string) {
     settings.archiveFolder,
     settings.trashFolder,
   ]);
+}
+/** The Archive folder as read now, or null when it does not exist. */
+async function archiveTree(notebook: string) {
+  const { settings } = await notebookSettings(notebook).load();
+  return readTree(notebook, [], settings.archiveFolder).catch(() => null);
 }
 
 /** Watches each shown Notebook for changes made outside Neuron (spec section 16). */
@@ -206,7 +211,12 @@ ipcMain.handle('explorer:rescan', async (event) => {
   // The window may have switched Notebook while it read.
   if (notebookOf(event) === notebook) {
     await explorerState(support, notebook).saveTree(tree);
-    indexInBackground(notebook, tree);
+    // Search keeps the Archive too, shown only on request.
+    const archive = await archiveTree(notebook);
+    indexInBackground(
+      notebook,
+      archive ? { ...tree, children: [...tree.children, archive] } : tree,
+    );
   }
   void linksOf(notebook).build(notesIn(tree)); // in the background
   return tree;
@@ -267,11 +277,24 @@ ipcMain.handle('attachment:open', (event, path: unknown) => {
   const file = resolve(notebook, path);
   if (inNotebook(notebook, file)) execFile('open', ['-a', 'Preview', file]);
 });
-ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
+ipcMain.handle(
+  'search:query',
+  async (event, query: unknown, offset: unknown, archived: unknown) => {
+    const notebook = notebookOf(event);
+    if (!notebook || typeof query !== 'string' || !Number.isInteger(offset))
+      return { hits: [], indexing: null, archived: 0 };
+    const { settings } = await notebookSettings(notebook).load();
+    return indexOf(notebook).search(
+      query,
+      offset as number,
+      settings.archiveFolder,
+      archived === true,
+    );
+  },
+);
+ipcMain.handle('archive:read', (event) => {
   const notebook = notebookOf(event);
-  return notebook && typeof query === 'string' && Number.isInteger(offset)
-    ? indexOf(notebook).search(query, offset as number)
-    : { hits: [], indexing: null };
+  return notebook ? archiveTree(notebook) : null;
 });
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = notebookOf(event);
@@ -298,9 +321,9 @@ const undos = new Map<string, () => Promise<Moved>>();
 /** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
 const reindexMoved = (notebook: string, done: Moved) =>
   Promise.all([
-    ...done.notes.flatMap((note) => [
+    ...done.notes.flatMap((note, i) => [
       reindex(notebook, note),
-      reindex(notebook, movedPath(note, done.from, done.to)),
+      reindex(notebook, done.after?.[i] ?? movedPath(note, done.from, done.to)),
     ]),
     ...Object.keys(done.written).map((path) => reindex(notebook, path)),
   ]);
@@ -327,6 +350,18 @@ ipcMain.handle('item:move', (event, path: unknown, folder: unknown) => {
     throw new Error('No Notebook open');
   return moving(notebook, move(notebook, path, folder, linksOf(notebook)));
 });
+for (const [channel, archiving] of [
+  ['item:archive', true],
+  ['item:unarchive', false],
+] as const)
+  ipcMain.handle(channel, async (event, path: unknown) => {
+    const notebook = notebookOf(event);
+    if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+    const { archiveFolder } = (await notebookSettings(notebook).load()).settings;
+    const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
+    if (!archiving && !path.startsWith(`${archiveFolder}/`)) throw new Error('Not in the Archive');
+    return moving(notebook, mirror(notebook, path, from, to, linksOf(notebook)));
+  });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);
   const undo = notebook && undos.get(notebook);

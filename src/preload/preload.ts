@@ -12,7 +12,7 @@ const api: NeuronApi = {
   saveUnfolded: (paths) => ipcRenderer.invoke('explorer:save-unfolded', paths),
   saveTabs: (tabs) => ipcRenderer.invoke('explorer:save-tabs', tabs),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
-  search: (query, offset) => ipcRenderer.invoke('search:query', query, offset),
+  search: (query, offset, archived) => ipcRenderer.invoke('search:query', query, offset, archived),
   onSearchChanged: (listener) => {
     const handler = () => listener();
     ipcRenderer.on('search:changed', handler);
@@ -29,6 +29,9 @@ const api: NeuronApi = {
   createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),
   rename: (path, name) => ipcRenderer.invoke('item:rename', path, name),
   move: (path, folder) => ipcRenderer.invoke('item:move', path, folder),
+  archive: (path) => ipcRenderer.invoke('item:archive', path),
+  unarchive: (path) => ipcRenderer.invoke('item:unarchive', path),
+  archiveTree: () => ipcRenderer.invoke('archive:read'),
   undo: () => ipcRenderer.invoke('explorer:undo'),
   onClosing: (next) => {
     save = next;

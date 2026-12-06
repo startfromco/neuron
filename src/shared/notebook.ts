@@ -59,6 +59,8 @@ export type Moved = {
   notes: string[];
   /** The Notes whose Links were rewritten, by their paths now, with their new text. */
   written: Record<string, string>;
+  /** The Notes by their paths now, when a clash renamed some inside a Folder that merged. */
+  after?: string[];
 };
 /** Notes and Settings changed outside Neuron, with the Notebook as now read. */
 export type OutsideChanges = {
@@ -121,6 +123,12 @@ export type NeuronApi = {
   rename: (path: string, name: string) => Promise<Moved | { error: string }>;
   /** Moves a Note or Folder into `folder` ('' is the Notebook root) and rewrites the Links it changes; a clash gets " 2" appended. */
   move: (path: string, folder: string) => Promise<Moved | { error: string }>;
+  /** Moves a Note or Folder to the same place in the Archive; a clash gets " 2" appended, Links are left alone. */
+  archive: (path: string) => Promise<Moved | { error: string }>;
+  /** Moves a Note or Folder from the Archive back to its place, making its Folders again if they have gone. */
+  unarchive: (path: string) => Promise<Moved | { error: string }>;
+  /** The Archive folder as read now, or null when it does not exist. */
+  archiveTree: () => Promise<Folder | null>;
   /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
   undo: () => Promise<Moved | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
