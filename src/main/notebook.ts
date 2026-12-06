@@ -1,4 +1,4 @@
-import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { Folder, Item } from '../shared/notebook';
 
@@ -68,17 +68,17 @@ function localIso(d: Date) {
 }
 
 /**
- * Writes a new Note at the Notebook root with its `created` date and returns its path.
- * `title` comes from the renderer: one that is empty, hidden or holds `/ : # ^ [ ] |` is refused,
- * and an existing file is never overwritten.
+ * Writes a new Note in `folder` (the root by default), making the Folder if need be, with its `created` date, and returns its path.
+ * `title` and `folder` come from the renderer: a Title that is empty, hidden or holds `/ : # ^ [ ] |` is refused,
+ * as is a Folder outside the Notebook, and an existing file is never overwritten.
  */
-export async function createNote(notebook: string, title: string): Promise<string> {
+export async function createNote(notebook: string, title: string, folder = ''): Promise<string> {
   const name = title.trim();
   if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
     throw new Error(`Not a Title: ${title}`);
-  const path = `${name}.md`;
-  await writeFile(join(notebook, path), `---\ncreated: ${localIso(new Date())}\n---\n`, {
-    flag: 'wx',
-  });
+  const path = folder ? `${folder}/${name}.md` : `${name}.md`;
+  const file = noteFile(notebook, path);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, `---\ncreated: ${localIso(new Date())}\n---\n`, { flag: 'wx' });
   return path;
 }

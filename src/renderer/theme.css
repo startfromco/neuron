@@ -7,6 +7,7 @@
   --text-faint: #8e8e87;
   --border: #e2e2de;
   --selection: #e6e6e1;
+  --search-match: #d9d9d2;
   --surface: #ffffff;
   --code-background: #f0f0ec;
 }
@@ -19,6 +20,7 @@
     --text-faint: #73736d;
     --border: #30302e;
     --selection: #3a3a37;
+    --search-match: #50504b;
     --surface: #232322;
     --code-background: #252524;
   }
@@ -312,6 +314,99 @@ body {
   font-family: inherit;
 }
 
+/* Search: on top of the Explorer or the Editor, the field above the results in one centred column. */
+.search {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+
+.search-column {
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 24px 16px 0;
+  box-sizing: border-box;
+}
+
+.search-field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.search-line {
+  margin: 0;
+  padding-top: 10px;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.search-column + .search-column {
+  padding-top: 6px;
+}
+
+.search-results {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 12px max(16px, calc(50% - 284px)) 24px;
+  list-style: none;
+  cursor: default;
+}
+
+.hit {
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.hit[aria-selected='true'] {
+  background: var(--selection);
+}
+
+.hit-line {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hit-title {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hit-folder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
+}
+
+.hit-excerpt {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.search mark {
+  background: var(--search-match);
+  color: inherit;
+  border-radius: 2px;
+}
+
 /* A save that failed: quiet, out of the text's way, gone once a retry succeeds. */
 .save-notice {
   display: block;
@@ -420,6 +515,34 @@ body {
   font: inherit;
 }
 
+/* Search in Note: a small field floating at the Pane's top right. */
+.search-in-note {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  width: 280px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 8%);
+  font-size: 13px;
+}
+
+.search-in-note input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+
 .setting input:focus-visible,
 .setting select:focus-visible {
   outline: 2px solid var(--text);
@@ -428,4 +551,13 @@ body {
 
 .settings-problem {
   color: var(--text-muted);
+}
+
+.search-in-note input::placeholder {
+  color: var(--text-faint);
+}
+
+.search-in-note output {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }

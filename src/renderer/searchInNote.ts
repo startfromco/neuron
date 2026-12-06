@@ -1,0 +1,99 @@
+import { StateEffect, StateField, type EditorState } from '@codemirror/state';
+import { ensureSyntaxTree } from '@codemirror/language';
+import { Decoration, EditorView, keymap } from '@codemirror/view';
+import { hiddenRanges } from './livePreview';
+
+type Match = { from: number; to: number };
+/** Search in Note for one Note: the query, its matches, and which one is current. Null when closed. */
+export type Found = { query: string; matches: Match[]; current: number } | null;
+
+/** Opens Search in Note with a query, or closes it with null. */
+export const setSearch = StateEffect.define<string | null>();
+/** Steps to the next (1) or previous (-1) match, wrapping round. */
+export const stepSearch = StateEffect.define<1 | -1>();
+
+function matchesOf(state: EditorState, query: string): Match[] {
+  if (!query) return [];
+  const re = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+  ensureSyntaxTree(state, state.doc.length, 200); // marks come from the parse, so finish it if quick
+  const hidden = hiddenRanges(state);
+  const out: Match[] = [];
+  for (const m of state.doc.toString().matchAll(re)) {
+    const at = { from: m.index, to: m.index + m[0].length };
+    if (!hidden.some((h) => h.from < at.to && at.from < h.to)) out.push(at);
+  }
+  return out;
+}
+
+/** The first match at or after `pos`, else the first. */
+const from = (matches: Match[], pos: number) =>
+  Math.max(
+    0,
+    matches.findIndex((m) => m.from >= pos),
+  );
+
+const field = StateField.define<Found>({
+  create: () => null,
+  update(found, tr) {
+    for (const e of tr.effects) {
+      if (e.is(setSearch)) {
+        if (e.value === null) found = null;
+        else {
+          const matches = matchesOf(tr.state, e.value);
+          found = { query: e.value, matches, current: from(matches, tr.state.selection.main.from) };
+        }
+      } else if (e.is(stepSearch) && found?.matches.length) {
+        const n = found.matches.length;
+        found = { ...found, current: (found.current + e.value + n) % n };
+      }
+    }
+    if (found && tr.docChanged && !tr.effects.some((e) => e.is(setSearch))) {
+      const was = found.matches[found.current];
+      const matches = matchesOf(tr.state, found.query);
+      found = { ...found, matches, current: from(matches, was ? tr.changes.mapPos(was.from) : 0) };
+    }
+    return found;
+  },
+  provide: (f) =>
+    EditorView.decorations.from(f, (found) =>
+      found
+        ? Decoration.set(
+            found.matches.map((m, i) =>
+              (i === found.current ? current : match).range(m.from, m.to),
+            ),
+          )
+        : Decoration.none,
+    ),
+});
+
+const match = Decoration.mark({ class: 'cm-search-match' });
+const current = Decoration.mark({ class: 'cm-search-match cm-search-current' });
+
+export const findIn = (state: EditorState) => state.field(field, false) ?? null;
+
+export const searchInNote = [
+  field,
+  // In the text, Esc closes Search in Note first; the next Esc puts the Note away.
+  keymap.of([
+    {
+      key: 'Escape',
+      run: (view) => !!findIn(view.state) && (view.dispatch({ effects: setSearch.of(null) }), true),
+    },
+  ]),
+  EditorView.theme({
+    '.cm-search-match': { background: 'var(--search-match)', borderRadius: '2px' },
+    '.cm-search-current': { outline: '1.5px solid var(--text)' },
+  }),
+];
+
+/** Applies a Search in Note effect, then selects the current match and scrolls it into view. */
+export function goSearch(view: EditorView, effect: StateEffect<unknown>) {
+  view.dispatch({ effects: effect });
+  const found = findIn(view.state);
+  const m = found?.matches[found.current];
+  if (m)
+    view.dispatch({
+      selection: { anchor: m.from, head: m.to },
+      effects: EditorView.scrollIntoView(m.from, { y: 'center' }),
+    });
+}

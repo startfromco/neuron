@@ -125,3 +125,13 @@ test('writeNote refuses paths outside the Notebook and files that are not Notes'
   );
   expect(await readdir(notebook)).toEqual([]);
 });
+
+test('creates a Note in a Folder, making the Folder, and refuses one outside the Notebook', async () => {
+  expect(await createNote(notebook, 'Sync conflicts', 'Ideas/New')).toBe(
+    'Ideas/New/Sync conflicts.md',
+  );
+  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toMatch(/^---\ncreated: /);
+  await expect(createNote(notebook, 'outside', '..')).rejects.toThrow(
+    'Not a Note in this Notebook',
+  );
+});

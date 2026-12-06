@@ -43,10 +43,10 @@ export const commands: Command[] = [
   },
   { name: 'Settings', shortcut: 'Mod+,', run: (c) => c.dispatch({ type: 'settings' }) },
   {
-    // Esc also peels the Settings View (spec section 17).
     name: 'Put away Note',
     shortcut: 'Escape',
-    when: (nav) => showing(nav) || nav.settings,
+    // Esc closes Settings, then Search, Note or not.
+    when: (nav) => showing(nav) || nav.search || nav.settings,
     run: (c) => c.dispatch({ type: 'esc' }),
   },
   {
@@ -54,6 +54,11 @@ export const commands: Command[] = [
     shortcut: 'Mod+W',
     when: showing,
     run: (c) => c.dispatch({ type: 'close' }),
+  },
+  {
+    name: 'Search',
+    shortcut: 'Mod+Shift+F',
+    run: (c) => c.dispatch({ type: 'search' }),
   },
   { name: 'Save', shortcut: 'Mod+S', run: (c) => c.save() },
   {

@@ -9,11 +9,15 @@ import {
 } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { explorerState } from './explorer-state';
+import { notesIn } from '../shared/links';
+import type { Folder } from '../shared/notebook';
+import { explorerState, stateDir } from './explorer-state';
+import { linkIndex } from './links';
 import { createNote, readNote, readTree, writeNote } from './notebook';
 import { labels, registry } from './registry';
 import { notebookSettings } from './settings';
 import { DEFAULTS, type Settings } from '../shared/settings';
+import { searchIndex } from './search';
 
 const support = join(app.getPath('appData'), 'Neuron');
 const notebooks = registry(support);
@@ -26,6 +30,16 @@ const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
 /** Stops each window's watch on its Notebook's settings file. */
 const unwatch = new Map<BrowserWindow, () => void>();
+/** Each open Notebook's link index; rename (its own ticket) reads it. */
+const links = new Map<string, ReturnType<typeof linkIndex>>();
+const linksOf = (notebook: string) => {
+  if (!links.has(notebook))
+    links.set(
+      notebook,
+      linkIndex((path) => readNote(notebook, path)),
+    );
+  return links.get(notebook)!;
+};
 
 const notebookOf = (event: IpcMainInvokeEvent) =>
   shown.get(BrowserWindow.fromWebContents(event.sender)!) ?? null;
@@ -33,6 +47,44 @@ const stateOf = (event: IpcMainInvokeEvent) => {
   const notebook = notebookOf(event);
   return notebook ? explorerState(support, notebook) : undefined;
 };
+
+/** Each Notebook's Search index, opened the first time it is needed. */
+const indexes = new Map<string, ReturnType<typeof searchIndex>>();
+const indexOf = (notebook: string) => {
+  let index = indexes.get(notebook);
+  if (!index) {
+    index = searchIndex(join(stateDir(support, notebook), 'search.db'), notebook);
+    indexes.set(notebook, index);
+  }
+  return index;
+};
+/** Closes a Notebook's index before its state folder is removed or moved. */
+const closeIndex = (notebook: string) => {
+  indexes.get(notebook)?.close();
+  indexes.delete(notebook);
+};
+const searchChanged = (notebook: string) => {
+  for (const [window, n] of shown) if (n === notebook) window.webContents.send('search:changed');
+};
+const syncing = new Set<string>();
+function indexInBackground(notebook: string, tree: Folder) {
+  if (syncing.has(notebook)) return;
+  syncing.add(notebook);
+  indexOf(notebook)
+    .sync(tree, () => searchChanged(notebook))
+    .then(() => {
+      if (process.env.NEURON_BENCH)
+        console.log(`neuron:indexed ${Date.now() - process.getCreationTime()!}`);
+    })
+    .catch(() => {}) // the index was closed mid-sync: its Notebook was removed or located
+    .finally(() => syncing.delete(notebook));
+}
+/** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`. */
+const reindex = (notebook: string, path: string) =>
+  indexOf(notebook)
+    .update(path)
+    .then(() => searchChanged(notebook))
+    .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
 
 ipcMain.handle('explorer:load', async (event) => {
   const notebook = notebookOf(event);
@@ -69,7 +121,11 @@ ipcMain.handle('explorer:rescan', async (event) => {
     settings.trashFolder,
   ]);
   // The window may have switched Notebook while it read.
-  if (notebookOf(event) === notebook) await explorerState(support, notebook).saveTree(tree);
+  if (notebookOf(event) === notebook) {
+    await explorerState(support, notebook).saveTree(tree);
+    indexInBackground(notebook, tree);
+  }
+  void linksOf(notebook).build(notesIn(tree)); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -87,16 +143,27 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
 });
-ipcMain.handle('note:create', (event, title: unknown) => {
+ipcMain.handle('note:create', async (event, title: unknown, folder: unknown = '') => {
   const notebook = notebookOf(event);
-  if (!notebook || typeof title !== 'string') throw new Error('No Notebook open');
-  return createNote(notebook, title);
+  if (!notebook || typeof title !== 'string' || typeof folder !== 'string')
+    throw new Error('No Notebook open');
+  const path = await createNote(notebook, title, folder);
+  void reindex(notebook, path);
+  return path;
 });
-ipcMain.handle('note:write', (event, path: unknown, text: unknown) => {
+ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string' || typeof text !== 'string')
     throw new Error('No Notebook open');
-  return writeNote(notebook, path, text);
+  await writeNote(notebook, path, text);
+  linksOf(notebook).saved(path, text);
+  void reindex(notebook, path);
+});
+ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
+  const notebook = notebookOf(event);
+  return notebook && typeof query === 'string' && Number.isInteger(offset)
+    ? indexOf(notebook).search(query, offset as number)
+    : { hits: [], indexing: null };
 });
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
@@ -211,6 +278,7 @@ async function missing(notebook: string, from: BrowserWindow | undefined, replac
   if (response !== 0) return;
   const folder = await chooseFolder(from, 'Locate');
   if (!folder) return;
+  closeIndex(notebook);
   await notebooks.locate(notebook, folder);
   await pick(folder, from, replace);
 }
@@ -247,6 +315,7 @@ async function remove(window: BrowserWindow | undefined) {
   });
   if (response !== 0) return;
   await show(window, null); // before forgetting, so the old page saves nothing more
+  closeIndex(notebook);
   await notebooks.remove(notebook);
 }
 

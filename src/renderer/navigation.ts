@@ -16,6 +16,10 @@ export type Navigation = {
   selected: string | null;
   /** The Settings View shows over the rest of the Pane. */
   settings: boolean;
+  /** Search is open on top of whatever shows. */
+  search: boolean;
+  /** What is typed in Search; kept while it is closed by its icon, cleared by Esc. */
+  query: string;
 };
 
 export type Action =
@@ -32,7 +36,10 @@ export type Action =
   | { type: 'closeTab'; path: string }
   /** Close every Tab but the one that shows. */
   | { type: 'closeOthers' }
-  | { type: 'icon'; view: View }
+  | { type: 'icon'; view: View | 'search' }
+  /** Command+Shift+F. */
+  | { type: 'search' }
+  | { type: 'query'; text: string }
   /** Command+, or the Avatar menu's Settings item. */
   | { type: 'settings' };
 
@@ -43,6 +50,8 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   active: null,
   selected,
   settings: false,
+  search: false,
+  query: '',
 });
 
 // Leave the Editor for the View the Note was opened from, with its row selected. Only the Explorer exists so far.
@@ -64,22 +73,23 @@ export function reduce(s: Navigation, a: Action): Navigation {
       return { ...s, settings: true };
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
-      return { ...s, tabs, active: tabs.indexOf(a.path) };
+      return { ...s, tabs, active: tabs.indexOf(a.path), search: false };
     }
     case 'select':
       return { ...s, selected: a.path };
     case 'switchTo':
-      return a.n >= 1 && a.n <= s.tabs.length ? { ...s, active: a.n - 1 } : s;
+      return a.n >= 1 && a.n <= s.tabs.length ? { ...s, active: a.n - 1, search: false } : s;
     case 'step': {
       const n = s.tabs.length;
       if (!n) return s;
       const from = s.active ?? (a.by === 1 ? -1 : n);
-      return { ...s, active: (from + a.by + n) % n };
+      return { ...s, active: (from + a.by + n) % n, search: false };
     }
     case 'esc':
+      if (s.search) return { ...s, search: false, query: '' };
       return s.active === null ? s : putAway(s, s.tabs[s.active]!);
     case 'close': {
-      if (s.active === null) return s;
+      if (s.active === null || s.search) return s;
       const path = s.tabs[s.active]!;
       return putAway({ ...s, tabs: s.tabs.filter((t) => t !== path) }, path);
     }
@@ -94,8 +104,14 @@ export function reduce(s: Navigation, a: Action): Navigation {
     case 'closeOthers':
       return s.active === null ? s : { ...s, tabs: [s.tabs[s.active]!], active: 0 };
     case 'icon':
-      if (s.active !== null) return putAway(s, s.tabs[s.active]!);
+      if (a.view === 'search') return { ...s, search: !s.search };
+      if (s.active !== null) return putAway({ ...s, search: false }, s.tabs[s.active]!);
+      if (s.search) return { ...s, search: false, base: a.view };
       return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
+    case 'search':
+      return { ...s, search: true };
+    case 'query':
+      return { ...s, query: a.text };
   }
 }
 
