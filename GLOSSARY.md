@@ -96,6 +96,10 @@ _Avoid_: Preview, reader, canvas
 The View that finds Notes by their contents. It opens on top of whichever View is showing.
 _Avoid_: Find, global search
 
+**Conflicted copy**:
+A second version of a Note, kept beside the original when two changes to it clashed. It is an ordinary Note that Links never point to.
+_Avoid_: Conflict file, duplicate
+
 **Search in Note**:
 The small field that finds text inside the Open note and steps through the matches.
 _Avoid_: Find, find in page
