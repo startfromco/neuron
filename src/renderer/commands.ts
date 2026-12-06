@@ -153,7 +153,7 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+F',
     run: (c) => c.dispatch({ type: 'search' }),
   },
-  { name: 'Save', shortcut: 'Mod+S', run: (c) => c.save() },
+  { name: 'Save now', shortcut: 'Mod+S', run: (c) => c.save() },
   { name: 'New Note', shortcut: 'Mod+N', run: (c) => c.newNote() },
   { name: 'New Folder', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
   {
@@ -318,6 +318,9 @@ export const commands: Command[] = [
 export const isFixed = (hotkey: string) =>
   /^(Escape|Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(hotkey);
 
+/** Names the build used before they matched spec section 12; a `shortcuts` entry written under one still applies. */
+const renamed: Record<string, string> = { Save: 'Save now' };
+
 /**
  * The Commands with a Notebook's `shortcuts` overrides applied. An override onto a fixed key, an
  * unknown Command or a malformed key is ignored. If two Commands land on one key, the override
@@ -326,7 +329,8 @@ export const isFixed = (hotkey: string) =>
 export function rebind(list: Command[], overrides: Record<string, string>): Command[] {
   const names = new Set(list.map((c) => c.name));
   const taken = new Map<string, string>(); // key → the Command whose override took it
-  for (const [name, key] of Object.entries(overrides)) {
+  for (const [written, key] of Object.entries(overrides)) {
+    const name = renamed[written] ?? written;
     if (!names.has(name) || isFixed(key) || !validateHotkey(key).valid) continue;
     const hotkey = normalizeHotkey(key as RegisterableHotkeyChord, 'mac');
     if (hasNonModifierKey(hotkey, 'mac')) taken.set(hotkey, name);

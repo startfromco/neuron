@@ -105,7 +105,7 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Settings', key(',', { meta: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
-    ['Save', key('s', { meta: true })],
+    ['Save now', key('s', { meta: true })],
     ['New Note', key('n', { meta: true })],
     ['New Folder', key('N', { meta: true, shift: true })],
     ['Archive', key('A', { meta: true, shift: true })],
@@ -162,7 +162,7 @@ test('Commands drive the navigation model', () => {
   expect(perform('Put away Note', showingB)?.nav).toMatchObject({ active: null, selected: 'B.md' });
   expect(perform('Explorer', showingB)?.nav.active).toBe(null);
   expect(perform('Command palette', threeTabs)?.palette).toBe(true);
-  expect(perform('Save', showingB)?.saved).toBe(true);
+  expect(perform('Save now', showingB)?.saved).toBe(true);
   const settings = perform('Settings', showingB)!.nav;
   expect(settings.settings).toBe(true);
   expect(perform('Put away Note', settings)?.nav).toEqual(showingB);
@@ -266,8 +266,8 @@ test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {
 const shortcutOf = (list: Command[], name: string) => list.find((c) => c.name === name)?.shortcut;
 
 test('a shortcuts entry overrides the default; on a clash the override wins and the other loses its key', () => {
-  const list = rebind(commands, { Save: 'Mod+J', Explorer: 'meta+p' });
-  expect(shortcutOf(list, 'Save')).toBe('Mod+J');
+  const list = rebind(commands, { 'Save now': 'Mod+J', Explorer: 'meta+p' });
+  expect(shortcutOf(list, 'Save now')).toBe('Mod+J');
   expect(shortcutOf(list, 'Explorer')).toBe('Mod+P');
   expect(shortcutOf(list, 'Command palette')).toBeUndefined();
   expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
@@ -275,10 +275,59 @@ test('a shortcuts entry overrides the default; on a clash the override wins and 
 });
 
 test('an override onto a fixed key, an unknown Command or a malformed key is ignored', () => {
-  const list = rebind(commands, { Save: 'Escape', Nowhere: 'Mod+J', 'Close Note': 'Mod+Ctl+' });
-  expect(shortcutOf(list, 'Save')).toBe('Mod+S');
+  const list = rebind(commands, {
+    'Save now': 'Escape',
+    Nowhere: 'Mod+J',
+    'Close Note': 'Mod+Ctl+',
+  });
+  expect(shortcutOf(list, 'Save now')).toBe('Mod+S');
   expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
   expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
+});
+
+test('every Command named in spec section 12 is there by that name', () => {
+  const names = new Set(commands.map((c) => c.name));
+  for (const name of [
+    'Command palette',
+    'Search',
+    'Explorer',
+    'Favourites',
+    'Settings',
+    'New Note',
+    'New Folder',
+    'Put away Note',
+    'Close Note',
+    'Go to Tab 1',
+    'Go to Tab 9',
+    'Next Tab',
+    'Previous Tab',
+    'Switch Read mode and Edit mode',
+    'Favourite / unfavourite',
+    'Rename',
+    'Archive',
+    'Trash',
+    'Undo',
+    'Search in Note',
+    'Save now',
+    'Split',
+    'Switch Pane',
+    'Open in other Pane',
+    'Move',
+    'Restore',
+    'Close other Tabs',
+    'Show Archive',
+    'Show Trash',
+    'Empty Trash',
+    'Add Notebook',
+    'Switch appearance',
+    'Switch theme',
+    'Check for updates',
+  ])
+    expect([name, names.has(name)]).toEqual([name, true]);
+});
+
+test('a shortcuts entry under a name the build used before still applies', () => {
+  expect(shortcutOf(rebind(commands, { Save: 'Mod+J' }), 'Save now')).toBe('Mod+J');
 });
 
 test('Split adds and closes a Pane; Switch Pane applies only to a split window', () => {
