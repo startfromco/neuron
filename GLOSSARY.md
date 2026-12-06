@@ -81,7 +81,7 @@ What fills a Pane's centred column: the Explorer, Favourites, the Editor, Search
 _Avoid_: Screen, page, layer
 
 **Explorer**:
-The View that browses a Notebook's Folders and Notes as one centred list, in which Folders unfold in place. It is the default View, the bottom one, and where Esc lands.
+The View that browses a Notebook's Folders and Notes as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
 _Avoid_: Sidebar, file tree, browser
 
 **Sideline**:
@@ -141,7 +141,7 @@ The vertical list of Tabs on the left edge of the window. It is always visible.
 _Avoid_: Sidebar, tab bar, strip, rail
 
 **Put away**:
-To leave an Open note for the Explorer without closing it; the Note stays in the Tab list and is selected and focused in the Explorer.
+To leave an Open note for the View it was opened from without closing it; the Note stays in the Tab list and is selected and focused in that View.
 _Avoid_: Dismiss, hide, minimise
 
 **Close**:

@@ -177,12 +177,13 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 **Esc.**
 
 - Esc peels one layer per press: the Command palette, then Search (back to what was under it), then the Editor. On the Explorer it does nothing.
-- Esc from the Editor puts the Note away: the Explorer shows with that Note's Folders unfolded and its row selected and focused. The Tab stays. Focus is never lost.
+- Esc from the Editor puts the Note away and returns to the View it was opened from, with that Note's row selected and focused. From the Explorer, its Folders are unfolded as needed. From Favourites, the Archive or the Trash, that list shows. From Search, the results show as they were left. The Tab stays. Focus is never lost.
+- A Note opened from the Command palette, the Tab list or a Link returns to the Explorer or Favourites, whichever the Pane was last on.
 - Close is separate: Command+W, or the control on the Tab. Closing the Note that is showing lands on the Explorer the same way, minus the Tab.
 
 **Icons.**
 
-- Explorer icon with a Note showing: same as Esc. On the Explorer: back to the Notebook root.
+- Explorer icon with a Note showing: puts the Note away to the Explorer, with its row selected. On the Explorer: back to the Notebook root.
 - Search icon: opens Search, and closes it if it is open.
 
 ## 8. Explorer and Favourites
@@ -423,7 +424,7 @@ From [Split view](https://github.com/startfromco/neuron/issues/11).
 - A split is two Panes side by side, at most. Each Pane runs the whole navigation model by itself: its own Explorer, Editor and Search.
 - **Opening**: Split adds a second Pane, which starts on the Explorer and takes focus.
 - **Closing**: Split closes the focused Pane; the other fills the window.
-- **Focus**: keys act on the focused Pane only. Esc puts away the focused Pane's Note to that Pane's Explorer. The unfocused Pane is dimmed, with no border or header. Switch Pane or a click moves focus.
+- **Focus**: keys act on the focused Pane only. Esc puts away the focused Pane's Note to the View it was opened from in that Pane. The unfocused Pane is dimmed, with no border or header. Switch Pane or a click moves focus.
 - **Tab list**: one list for the window. Both visible Notes are in full ink, the focused one in bold.
 - **Widths**: drag the line between Panes. Each keeps at least a quarter of the window. Double-click resets to half. The width is remembered per Notebook, on each Mac.
 - **Same Note twice**: allowed, as two views of one Tab. Edits appear in both.
@@ -601,18 +602,18 @@ The later ticket wins in each case; the sections above already say the later thi
 | Neuron writes only `created`, `tags`, `favourite` ([Note file format](https://github.com/startfromco/neuron/issues/14)) | Also `trashed`, while in the Trash ([Notebook layout on disk](https://github.com/startfromco/neuron/issues/15)) |
 | Broken links are "dimmed" ([Links](https://github.com/startfromco/neuron/issues/16)) | Dashed and muted ([Editor look and feel](https://github.com/startfromco/neuron/issues/12)) |
 | Closing Search clears its query ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | Opening a result keeps it; only Esc inside Search clears ([Search experience](https://github.com/startfromco/neuron/issues/26)) |
+| Esc from a Note always lands on the Explorer ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | Esc returns to the View the Note was opened from (the user, reviewing this spec) |
 | One "Switch theme" Command ([Command palette](https://github.com/startfromco/neuron/issues/20)) | "Switch appearance" and "Switch theme" ([Theming model](https://github.com/startfromco/neuron/issues/21)) |
 | "Move Note" ([Command palette](https://github.com/startfromco/neuron/issues/20)) | "Move", for Folders too ([Everyday flows](https://github.com/startfromco/neuron/issues/27)) |
 | Settings and Theme files have no version ([Notebook registry](https://github.com/startfromco/neuron/issues/19), [Theming model](https://github.com/startfromco/neuron/issues/21)) | Both carry a `version` number ([Later-tier features](https://github.com/startfromco/neuron/issues/29)) |
 | "Two stock Themes" ([Theming model](https://github.com/startfromco/neuron/issues/21)) | One stock Theme with a light and a dark list, as the file shape and the glossary have it |
 
-## 23. Readings the user did not confirm
+## 23. Readings confirmed in review
 
-These were the agent's own readings or calls, recorded in the tickets as unconfirmed. They stand unless the user says otherwise.
+These began as the agent's own readings, recorded in the tickets as unconfirmed. The user read them in this spec and confirmed them, changing one: Esc returns to the View a Note was opened from (section 7), not always to the Explorer.
 
-- Favourites is a View that takes the Explorer's place at the base; Esc from a Note still lands on the Explorer, not Favourites.
-- With a Note showing, no top-bar icon is lit.
-- In a split, the lit top-bar icon follows the focused Pane. No ticket decided this; it is the natural reading of the two rules above.
+- Favourites is a View that takes the Explorer's place at the base.
+- With a Note showing, no top-bar icon is lit. In a split, the lit icon follows the focused Pane.
 - A Note with no `tags` gets a block list when its first Tag is added.
 - `trashed` uses the same date form as `created`.
 - The Trash is reviewed at launch only, so a Mac left running for weeks empties late.
@@ -620,6 +621,13 @@ These were the agent's own readings or calls, recorded in the tickets as unconfi
 - Non-markdown files in a trashed Folder are removed when the last Note in that Folder is deleted. A Conflicted copy of a trashed Note is deleted with it.
 - A Conflicted copy is recognised by the words `conflicted copy` in the filename's trailing brackets.
 - "The same Note" after an outside rename means a file with identical contents appearing as the old one disappears.
+
+Still the agent's reading of "Esc takes you back to your launch point", not confirmed:
+
+- From Search, Esc returns to the results rather than to what was under Search.
+- A Note opened from the Command palette, the Tab list or a Link returns to the Explorer or Favourites, whichever the Pane was last on.
+- The Explorer icon still goes to the Explorer, so it no longer always matches Esc.
+- Closing a Note lands where Esc would.
 
 ## 24. Checks for the build
 
