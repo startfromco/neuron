@@ -49,6 +49,11 @@ export const DEFAULTS: Settings = {
 };
 
 type Check = (v: unknown) => boolean;
+
+const graphemes = new Intl.Segmenter();
+/** One or two characters or one emoji, an emoji counting as one however many code points it takes. */
+export const isAvatar: Check = (v) =>
+  typeof v === 'string' && [...graphemes.segment(v)].length <= 2;
 const text: Check = (v) => typeof v === 'string' && v.trim() !== '';
 const size =
   (min: number, max: number): Check =>
@@ -66,7 +71,7 @@ const checks: { [K in keyof Settings]: Check } = {
   font: text,
   textSize: size(8, 48),
   editorWidth: size(320, 2000),
-  avatar: (v) => typeof v === 'string' && [...v].length <= 2,
+  avatar: isAvatar,
   attachmentFolder: folder,
   archiveFolder: folder,
   trashFolder: folder,

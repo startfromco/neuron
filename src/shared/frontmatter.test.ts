@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   addTag,
+  toggleFavourite,
   frontmatterEnd,
   property,
   removeProperty,
@@ -100,4 +101,12 @@ test('varied Frontmatter survives a Tag added and removed byte for byte', () => 
   expect(addTag(varied, 'x')).toBe(
     varied.replace("'Not the Title'\n", "'Not the Title'\ntags:\n  - x\n"),
   );
+});
+
+test('toggleFavourite writes favourite: true, then removes the line', () => {
+  const on = toggleFavourite('---\ncreated: 2026-01-01\n---\nBody');
+  expect(on).toBe('---\ncreated: 2026-01-01\nfavourite: true\n---\nBody');
+  expect(toggleFavourite(on)).toBe('---\ncreated: 2026-01-01\n---\nBody');
+  expect(toggleFavourite('Body')).toBe('---\nfavourite: true\n---\nBody');
+  expect(toggleFavourite('---\nfavourite: true\n---\nBody')).toBe('Body');
 });

@@ -212,3 +212,17 @@ test('a saved Note drops the Tags it no longer has', async () => {
   expect(paths('#work')).toEqual([]);
   expect(paths('#home')).toEqual(['Plan.md']);
 });
+
+test('lists the Favourite Notes, and follows a Note favourited or unfavourited since', async () => {
+  await put('Plain.md', 'Text.');
+  await put('Projects/Liked.md', '---\nfavourite: true\n---\nText.');
+  await put('Odd.md', '---\nfavourite: false\n---\nText.');
+  await indexed();
+  expect(index.favourites()).toEqual(['Projects/Liked.md']);
+
+  await put('Plain.md', '---\nfavourite: true\n---\nText.');
+  await put('Projects/Liked.md', 'Text.');
+  await index.update('Plain.md');
+  await index.update('Projects/Liked.md');
+  expect(index.favourites()).toEqual(['Plain.md']);
+});

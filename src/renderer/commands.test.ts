@@ -42,7 +42,11 @@ function perform(
   let saved = false;
   let renamed = false;
   let undone = false;
+  let favourited = false;
+  let moving = false;
   let choosing: string | undefined;
+  let adding = false;
+  let checking = false;
   const context: Context = {
     nav: w.panes[w.focus]!,
     dispatch: (a) => (w = reducePanes(w, a)),
@@ -52,13 +56,29 @@ function perform(
     newFolder: () => {},
     rename: () => (renamed = true),
     undo: () => (undone = true),
+    toggleFavourite: () => (favourited = true),
     choose: (what) => (choosing = what),
+    move: () => (moving = true),
     note,
+    addNotebook: () => (adding = true),
+    checkForUpdates: () => (checking = true),
   };
   if (command.when && !command.when(context.nav, { themes, note, split: w.panes.length > 1 }))
     return null;
   command.run(context);
-  return { nav: w.panes[w.focus]!, panes: w, palette, saved, renamed, undone, choosing };
+  return {
+    nav: w.panes[w.focus]!,
+    panes: w,
+    palette,
+    saved,
+    renamed,
+    undone,
+    choosing,
+    adding,
+    moving,
+    favourited,
+    checking,
+  };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -68,6 +88,8 @@ test('each existing Command has its section 12 Shortcut', () => {
   const expected: [string, KeyboardEvent][] = [
     ['Command palette', key('p', { meta: true })],
     ['Explorer', key('E', { meta: true, shift: true })],
+    ['Favourites', key('D', { meta: true, shift: true })],
+    ['Favourite / unfavourite', key('d', { meta: true })],
     ['Settings', key(',', { meta: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
@@ -201,6 +223,14 @@ test('Rename works in the Explorer and the Editor; Undo only in the Explorer', (
   expect(named('Undo').leaveFields).toBe(true);
 });
 
+test('Move is palette-only and acts on the selected row or the Note that shows', () => {
+  expect(named('Move').shortcut).toBeUndefined();
+  expect(perform('Move', { ...threeTabs, selected: 'A.md' })?.moving).toBe(true);
+  expect(perform('Move', showingB)?.moving).toBe(true);
+  expect(perform('Move', threeTabs)).toBeNull(); // nothing selected, no Note showing
+  expect(perform('Move', { ...showingB, search: true })).toBeNull();
+});
+
 test('Switch appearance always applies; Switch theme only when the Notebook has a Theme file', () => {
   expect(perform('Switch appearance', threeTabs)?.choosing).toBe('appearance');
   expect(perform('Switch theme', threeTabs)).toBeNull();
@@ -250,4 +280,33 @@ test('Open in other Pane opens the Note selected in the Explorer beside it', () 
   ]);
   expect(perform('Open in other Pane', restore([], 'Projects'))).toBeNull();
   expect(perform('Open in other Pane', showingB)).toBeNull();
+  const onFavourite = {
+    ...restore(['A.md'], 'A.md'),
+    base: 'favourites' as const,
+    favourite: 'C.md',
+  };
+  expect(perform('Open in other Pane', onFavourite)?.panes.panes[1]?.tabs).toContain('C.md');
+});
+
+test('Command+Shift+D shows Favourites; Command+D favourites the Note that shows or the selected row', () => {
+  expect(perform('Favourites', threeTabs)?.nav.base).toBe('favourites');
+  expect(perform('Favourites', showingB)?.nav).toMatchObject({ active: null, favourite: 'B.md' });
+  expect(perform('Favourite / unfavourite', showingB)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', threeTabs)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', { ...threeTabs, search: true })).toBeNull();
+  expect(perform('Favourite / unfavourite', { ...threeTabs, settings: true })).toBeNull();
+});
+
+test('Rename on Favourites waits for a Note to show: its rows cannot be renamed in place', () => {
+  const favourites = { ...threeTabs, base: 'favourites' as const };
+  expect(perform('Rename', favourites)).toBeNull();
+  expect(perform('Rename', { ...favourites, active: 1 })?.renamed).toBe(true);
+});
+
+test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
+  expect(perform('Add Notebook', showingB)?.adding).toBe(true);
+});
+
+test('Check for updates runs from the palette, wherever the window is', () => {
+  expect(perform('Check for updates', showingB)?.checking).toBe(true);
 });
