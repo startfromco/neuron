@@ -76,10 +76,11 @@ async function firstFree(
   }
 }
 
-/** Writes a new Note with `text` and returns its path. Written beside itself and linked into place, so it appears whole and never replaces a Note. */
+/** Writes a new Note with `text` in `folder`, making the Folder if need be, and returns its path. Written beside itself and linked into place, so it appears whole and never replaces a Note. */
 export async function createNote(notebook: string, folder: string, title: string, text: string) {
   title = title.trim();
   check(notebook, folder, title);
+  await mkdir(join(notebook, folder), { recursive: true }); // a Broken link may name Folders not made yet
   const temp = join(notebook, folder, `.${title}.creating`);
   await writeFile(temp, text);
   try {

@@ -11,6 +11,12 @@ const api: NeuronApi = {
   saveUnfolded: (paths) => ipcRenderer.invoke('explorer:save-unfolded', paths),
   saveTabs: (tabs) => ipcRenderer.invoke('explorer:save-tabs', tabs),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
+  search: (query, offset) => ipcRenderer.invoke('search:query', query, offset),
+  onSearchChanged: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on('search:changed', handler);
+    return () => void ipcRenderer.off('search:changed', handler);
+  },
   writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
   createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
   createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),

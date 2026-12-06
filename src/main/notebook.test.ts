@@ -105,6 +105,10 @@ test('createNote writes a new Note in its Folder, appending " 2" on a Title clas
   expect(await createNote(notebook, 'Projects', 'Plan', 'new')).toBe('Projects/Plan 2.md');
   expect(await createNote(notebook, 'Projects', 'Plan', 'newer')).toBe('Projects/Plan 3.md');
   expect(await createNote(notebook, '', ' Inbox ', 'x')).toBe('Inbox.md');
+  // A Broken link may name Folders not made yet.
+  expect(await createNote(notebook, 'Ideas/New', 'Sync conflicts', 'y')).toBe(
+    'Ideas/New/Sync conflicts.md',
+  );
   expect(await readNote(notebook, 'Projects/Plan.md')).toBe('');
   expect(await readNote(notebook, 'Projects/Plan 2.md')).toBe('new');
   expect(await readdir(join(notebook, 'Projects'))).toEqual(['Plan 2.md', 'Plan 3.md', 'Plan.md']);
