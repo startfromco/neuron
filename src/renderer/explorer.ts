@@ -1,4 +1,6 @@
-import type { Folder, Item } from '../shared/notebook';
+import { movedPath } from '../shared/links';
+import { byName, type Folder, type Item } from '../shared/notebook';
+import { titleOf } from './navigation';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
@@ -132,4 +134,23 @@ export function typeName(input: HTMLInputElement) {
   const at = input.selectionStart! - (input.value.length - clean.length);
   input.value = clean;
   input.setSelectionRange(at, at);
+}
+
+/** The tree after `from` was renamed to `to` in the same Folder, so the rename shows before the next read. */
+export function movedTree(tree: Folder, from: string, to: string): Folder {
+  const move = (item: Item): Item => {
+    const path = movedPath(item.path, from, to);
+    if (item.kind === 'note')
+      return path === item.path ? item : { ...item, path, name: titleOf(path) };
+    const children = item.children.map(move);
+    // Only the renamed item's own Folder needs sorting again.
+    if (children.some((c) => c.path === to)) children.sort(byName);
+    return {
+      ...item,
+      path,
+      name: path === item.path ? item.name : path.slice(path.lastIndexOf('/') + 1),
+      children,
+    };
+  };
+  return move(tree) as Folder;
 }

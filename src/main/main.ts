@@ -10,11 +10,12 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron';
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { notesIn } from '../shared/links';
-import type { Folder } from '../shared/notebook';
+import { movedPath, notesIn } from '../shared/links';
+import type { Folder, Moved, OutsideChanges } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
@@ -25,12 +26,16 @@ import {
   readNote,
   readTree,
   saveAttachment,
+  writeConflictedCopy,
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
+import { rename, why } from './rename';
 import { notebookSettings } from './settings';
 import { DEFAULTS, type Settings } from '../shared/settings';
 import { searchIndex } from './search';
+import { notebookThemes } from './themes';
+import { changeDetector } from './watch';
 
 const support = join(app.getPath('appData'), 'Neuron');
 const notebooks = registry(support);
@@ -41,7 +46,7 @@ const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith
 /** The Notebook each window shows; null while it shows the add-a-Notebook step. */
 const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
-/** Stops each window's watch on its Notebook's settings file. */
+/** Stops each window's watch on its Notebook's settings and Theme files. */
 const unwatch = new Map<BrowserWindow, () => void>();
 /** Each open Notebook's link index; rename (its own ticket) reads it. */
 const links = new Map<string, ReturnType<typeof linkIndex>>();
@@ -92,12 +97,78 @@ function indexInBackground(notebook: string, tree: Folder) {
     .catch(() => {}) // the index was closed mid-sync: its Notebook was removed or located
     .finally(() => syncing.delete(notebook));
 }
-/** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`. */
+/** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`; the change detector then knows it as Neuron's own. */
 const reindex = (notebook: string, path: string) =>
   indexOf(notebook)
     .update(path)
     .then(() => searchChanged(notebook))
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
+
+/** The Notebook as the Explorer shows it, without the special folders Settings names. */
+async function explorerTree(notebook: string) {
+  const { settings } = await notebookSettings(notebook).load();
+  return readTree(notebook, [
+    settings.attachmentFolder,
+    settings.archiveFolder,
+    settings.trashFolder,
+  ]);
+}
+
+/** Watches each shown Notebook for changes made outside Neuron (spec section 16). */
+const watchers = new Map<string, FSWatcher>();
+function watchShown() {
+  const showing = new Set(shown.values());
+  for (const [notebook, watcher] of watchers)
+    if (!showing.has(notebook)) {
+      watcher.close();
+      watchers.delete(notebook);
+    }
+  for (const notebook of showing)
+    if (notebook && !watchers.has(notebook)) watchers.set(notebook, watchNotebook(notebook));
+}
+function watchNotebook(notebook: string) {
+  const detector = changeDetector(
+    {
+      read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
+      notesUnder: (dir) =>
+        readTree(notebook, [], dir).then(
+          (folder) => notesIn(folder),
+          () => [], // not a Folder, or gone
+        ),
+    },
+    {
+      hashOf: (path) => indexOf(notebook).hashOf(path),
+      under: (dir) => indexOf(notebook).under(dir),
+    },
+    async (changes) => {
+      if (!watchers.has(notebook)) return; // no longer shown
+      const tree = await explorerTree(notebook);
+      // Notes in the special folders stay out of Search and the Explorer, as at launch.
+      const shownNotes = new Set(notesIn(tree));
+      const changed = changes.changed.filter((path) => shownNotes.has(path));
+      const moved = changes.moved.filter(({ to }) => shownNotes.has(to));
+      const removed = [
+        ...changes.removed,
+        ...changes.moved.filter(({ to }) => !shownNotes.has(to)).map(({ from }) => from),
+      ];
+      for (const path of [...changed, ...removed, ...moved.flatMap((m) => [m.from, m.to])]) {
+        await indexOf(notebook).update(path);
+        // A Note gone from disk keeps no Links.
+        linksOf(notebook).saved(path, await readNote(notebook, path).catch(() => ''));
+      }
+      searchChanged(notebook);
+      await explorerState(support, notebook).saveTree(tree);
+      const message: OutsideChanges = { ...changes, changed, removed, moved, tree };
+      for (const [window, n] of shown)
+        if (n === notebook) window.webContents.send('notebook:changed', message);
+    },
+  );
+  const watcher = watch(notebook, { recursive: true }, (_type, file) => {
+    if (file) detector.event(file);
+  });
+  watcher.on('error', () => {}); // the folder went away; the Avatar menu shows it missing
+  return watcher;
+}
 
 ipcMain.handle('explorer:load', async (event) => {
   const notebook = notebookOf(event);
@@ -105,14 +176,17 @@ ipcMain.handle('explorer:load', async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  const themes = notebookThemes(notebook);
   unwatch.get(window)?.();
-  unwatch.set(
-    window,
+  const stops = [
     settings.watch((loaded) => window.webContents.send('settings:changed', loaded)),
-  );
+    themes.watch((files) => window.webContents.send('themes:changed', files)),
+  ];
+  unwatch.set(window, () => stops.forEach((stop) => stop()));
   return {
     name: basename(notebook),
     settings: loaded,
+    themes: await themes.read(),
     ...(await stateOf(event)!.load()),
   };
 });
@@ -127,12 +201,7 @@ ipcMain.handle('settings:save', (event, changes: unknown) => {
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
-  const { settings } = await notebookSettings(notebook).load();
-  const tree = await readTree(notebook, [
-    settings.attachmentFolder,
-    settings.archiveFolder,
-    settings.trashFolder,
-  ]);
+  const tree = await explorerTree(notebook);
   // The window may have switched Notebook while it read.
   if (notebookOf(event) === notebook) {
     await explorerState(support, notebook).saveTree(tree);
@@ -163,6 +232,14 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   await writeNote(notebook, path, text);
   linksOf(notebook).saved(path, text);
   void reindex(notebook, path);
+});
+ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof text !== 'string')
+    throw new Error('No Notebook open');
+  const copy = await writeConflictedCopy(notebook, path, text);
+  void reindex(notebook, copy);
+  return copy;
 });
 ipcMain.handle('notebook:files', async (event) => {
   const notebook = notebookOf(event);
@@ -214,6 +291,43 @@ ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
     throw new Error('No Notebook open');
   return createFolder(notebook, parent, name);
 });
+/** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
+const undos = new Map<string, () => Promise<Moved>>();
+/** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
+const reindexMoved = (notebook: string, done: Moved) =>
+  Promise.all([
+    ...done.notes.flatMap((note) => [
+      reindex(notebook, note),
+      reindex(notebook, movedPath(note, done.from, done.to)),
+    ]),
+    ...Object.keys(done.written).map((path) => reindex(notebook, path)),
+  ]);
+ipcMain.handle('item:rename', async (event, path: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  try {
+    const { undo, ...done } = await rename(notebook, path, name, linksOf(notebook));
+    undos.set(notebook, undo);
+    await reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
+});
+ipcMain.handle('explorer:undo', async (event) => {
+  const notebook = notebookOf(event);
+  const undo = notebook && undos.get(notebook);
+  if (!undo) return null;
+  undos.delete(notebook);
+  try {
+    const done = await undo();
+    await reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
+});
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
   const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
@@ -246,6 +360,7 @@ async function createWindow(notebook: string | null) {
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
   shown.set(window, notebook);
+  watchShown();
   void saveOpen();
   // Closing waits for the page to save every Note (spec section 16), asks once if a save failed, then saves the window's bounds.
   let closing = false;
@@ -274,6 +389,7 @@ async function createWindow(notebook: string | null) {
   });
   window.on('closed', () => {
     shown.delete(window);
+    watchShown();
     unwatch.get(window)?.();
     unwatch.delete(window);
     // The last window to close stays open at quit, so launch brings it back.
@@ -296,6 +412,7 @@ async function show(window: BrowserWindow, notebook: string | null) {
   await flush(window); // shortcut: a failed save is dropped on switch, ask first like close does if it bites
   await saveBounds(window);
   shown.set(window, notebook);
+  watchShown();
   const bounds = notebook && (await explorerState(support, notebook).loadBounds());
   if (bounds) window.setBounds(bounds);
   window.setTitle(notebook ? basename(notebook) : 'Neuron');
@@ -455,7 +572,20 @@ void app.whenReady().then(() => {
         ],
       },
       { role: 'editMenu' },
-      { role: 'viewMenu' },
+      // The stock View menu's Force Reload takes Command+Shift+R, which is Rename.
+      {
+        label: 'View',
+        submenu: [
+          { role: 'reload' },
+          { role: 'toggleDevTools' },
+          { type: 'separator' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { type: 'separator' },
+          { role: 'togglefullscreen' },
+        ],
+      },
       { role: 'windowMenu' },
     ]),
   );

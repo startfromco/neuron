@@ -98,7 +98,7 @@ export function headingLine(state: EditorState, heading: string): number | null 
   return null;
 }
 
-const follow = (view: EditorView, pos: number) => {
+export const follow = (view: EditorView, pos: number) => {
   const link = linkAt(view.state, pos);
   const handler = view.state.facet(followLink);
   const file = attachmentAt(view.state, pos);
@@ -176,7 +176,7 @@ export const links = [
   }),
   EditorView.theme({
     '.md-link': {
-      color: 'var(--text)',
+      color: 'var(--accent)',
       textDecoration: 'underline',
       textDecorationThickness: '1px',
       textUnderlineOffset: '3px',
@@ -185,7 +185,7 @@ export const links = [
     '.md-link-broken': { color: 'var(--text-muted)', textDecorationStyle: 'dashed' },
     // The Title suggestions, in the Theme's roles rather than CodeMirror's stock look.
     '.cm-tooltip.cm-tooltip-autocomplete': {
-      background: 'var(--canvas)',
+      background: 'var(--surface)',
       border: '1px solid var(--border)',
       borderRadius: '6px',
       padding: '4px',

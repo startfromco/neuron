@@ -1,10 +1,17 @@
-import { link, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import {
+  link,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { Folder, Item } from '../shared/notebook';
+import { byName, type Folder, type Item } from '../shared/notebook';
 import { DEFAULTS } from '../shared/settings';
-
-const byName = (a: Item, b: Item) =>
-  a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
 
 /**
  * The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth, nor the
@@ -110,6 +117,51 @@ export async function createFolder(notebook: string, parent: string, name: strin
   name = name.trim();
   check(notebook, parent, name);
   return firstFree(notebook, parent, name, (dir) => mkdir(dir));
+}
+
+/** Renames the Note or Folder at `path` to `name` in its Folder and returns its new path; a clash gets " 2" appended. Never replaces anything. */
+export async function renameItem(notebook: string, path: string, name: string) {
+  name = name.trim();
+  const note = path.endsWith('.md');
+  const from = note ? noteFile(notebook, path) : resolve(notebook, path);
+  const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  if (!note && (!path || !inNotebook(notebook, from)))
+    throw new Error(`Not in this Notebook: ${path}`);
+  check(notebook, parent, name);
+  await lstat(from); // a missing source fails here, not as a clash
+  const free = await firstFree(notebook, parent, name, async (file) => {
+    const to = note ? `${file}.md` : file;
+    // A change of case only is the same file on a Mac's disk, not a clash.
+    // shortcut: something made at `to` between this check and the rename is replaced; fine for one user.
+    if (to.toLowerCase() !== from.toLowerCase() && (await lstat(to).catch(() => null)))
+      throw Object.assign(new Error(`Exists: ${to}`), { code: 'EEXIST' });
+    await rename(from, to);
+  });
+  return note ? `${free}.md` : free;
+}
+
+/**
+ * Saves `text` beside the Note at `path` as `<Title> (conflicted copy 2026-12-06).md` (spec section 16)
+ * and returns its path. A copy already there is never overwritten: the next one is numbered.
+ */
+export async function writeConflictedCopy(
+  notebook: string,
+  path: string,
+  text: string,
+  day = new Date(),
+): Promise<string> {
+  noteFile(notebook, path);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  for (let n = 1; ; n++) {
+    const copy = `${path.slice(0, -'.md'.length)} (conflicted copy ${date}${n > 1 ? ` ${n}` : ''}).md`;
+    try {
+      await writeFile(noteFile(notebook, copy), text, { flag: 'wx' });
+      return copy;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
 }
 
 /**

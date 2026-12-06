@@ -1,16 +1,19 @@
-import { linksTo, targetsIn } from '../shared/links';
+import { linksTo, movedPath, targetsIn } from '../shared/links';
 
 /**
  * Which Notes link where (spec section 6), for rename. Built in the background from disk and kept
- * current on save; it lives in the main process, so it never holds up a keystroke.
+ * current on save and rename; it lives in the main process, so it never holds up a keystroke.
  */
 export function linkIndex(read: (path: string) => Promise<string>) {
   /** Each Note's Link targets, as written. */
   const index = new Map<string, string[]>();
+  /** Every Note in the Notebook, which Links resolve against. */
+  let notes = new Set<string>();
   const savedDuringBuild = new Set<string>();
   return {
     async build(paths: readonly string[]) {
       savedDuringBuild.clear();
+      notes = new Set(paths);
       for (const path of paths) {
         const text = await read(path).catch(() => null);
         if (text !== null && !savedDuringBuild.has(path)) index.set(path, targetsIn(text, path));
@@ -18,9 +21,21 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     },
     saved(path: string, text: string) {
       savedDuringBuild.add(path);
+      notes.add(path);
       index.set(path, targetsIn(text, path));
     },
-    /** The Notes whose Links resolve to `path`. */
-    linksTo: (path: string, notes: readonly string[]) => linksTo(index, path, notes),
+    /** The Note or Folder at `from` is now at `to`. */
+    moved(from: string, to: string) {
+      const move = (path: string) => movedPath(path, from, to);
+      notes = new Set([...notes].map(move));
+      for (const [path, targets] of [...index]) {
+        if (move(path) === path) continue;
+        index.delete(path);
+        index.set(move(path), targets);
+      }
+    },
+    notes: () => [...notes],
+    /** The Notes whose Links resolve to one of `paths`. */
+    linksTo: (paths: readonly string[]) => linksTo(index, paths, [...notes]),
   };
 }

@@ -21,6 +21,10 @@ export type Folder = {
 
 export type Item = Folder | Note;
 
+/** Explorer order: Folders first, then Notes, both A to Z. */
+export const byName = (a: Item, b: Item) =>
+  a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
+
 /** The Open notes and the selected row, which come back at launch. */
 export type Tabs = {
   /** Paths of the Open notes, in Tab order. */
@@ -43,8 +47,30 @@ export type Opened = ExplorerState & {
   name: string;
   /** The Notebook's Settings as its `.neuron/settings.json` holds them. */
   settings: Loaded;
+  /** The Notebook's Theme files, `.neuron/themes/<name>.json`, as text by name. */
+  themes: Record<string, string>;
 };
 
+/** What a rename did: the Note or Folder at `from` is at `to`. Move, Archive and Trash reuse it. */
+export type Moved = {
+  from: string;
+  to: string;
+  /** The Notes that moved, by their paths before. */
+  notes: string[];
+  /** The Notes whose Links were rewritten, by their paths now, with their new text. */
+  written: Record<string, string>;
+};
+/** Notes and Settings changed outside Neuron, with the Notebook as now read. */
+export type OutsideChanges = {
+  tree: Folder;
+  /** Notes added or changed. */
+  changed: string[];
+  removed: string[];
+  /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
+  moved: { from: string; to: string }[];
+  /** Settings and Theme files under `.neuron/` that changed. */
+  settings: string[];
+};
 export type Files = { root: string; files: string[] };
 
 /** What the preload exposes to the renderer as `window.neuron`. */
@@ -63,10 +89,18 @@ export type NeuronApi = {
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. */
   writeNote: (path: string, text: string) => Promise<void>;
+  /** Saves `text` beside the Note as its Conflicted copy and returns the copy's path. */
+  writeConflictedCopy: (path: string, text: string) => Promise<string>;
+  /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
+  onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;
   /** Writes a new Note in `folder` and returns its path; a Title clash there gets " 2" appended. Never replaces a Note. */
   createNote: (folder: string, title: string, text: string) => Promise<string>;
   /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
   createFolder: (parent: string, name: string) => Promise<string>;
+  /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
+  rename: (path: string, name: string) => Promise<Moved | { error: string }>;
+  /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
+  undo: () => Promise<Moved | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Asks for a folder and opens it as a Registered Notebook in this window. */
@@ -85,6 +119,8 @@ export type NeuronApi = {
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
   onSettings: (changed: (loaded: Loaded) => void) => () => void;
+  /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
+  onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
   /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
   onOpenSettings: (open: () => void) => () => void;
 };

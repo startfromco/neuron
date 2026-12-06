@@ -101,3 +101,53 @@ test('saves for the same Note never overlap, so the latest text lands last', asy
     ['a.md', 'one two'],
   ]);
 });
+
+test('a rename saves first, then later edits land on the new path only', async () => {
+  saver.edited('a.md', text('one t'));
+  let during: [string, string][] = [];
+  await saver.exclusive(async () => {
+    during = [...writes];
+    // Typing while the rename runs is kept for after it.
+    saver.edited('a.md', text('one tw'));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(writes).toEqual(during);
+    saver.moved('a.md', 'b.md');
+  });
+  expect(during).toEqual([['a.md', 'one t']]);
+  await saver.save();
+  expect(writes).toEqual([
+    ['a.md', 'one t'],
+    ['b.md', 'one tw'],
+  ]);
+});
+
+test('a Folder rename moves what is on disk too, so unchanged text is not rewritten', async () => {
+  saver.opened('Work/c.md', text('c'));
+  await saver.exclusive(async () => saver.moved('Work', 'Job'));
+  saver.edited('Job/c.md', text('c'));
+  await saver.save();
+  expect(writes).toEqual([]);
+});
+
+test('knows the text last read or written, the baseline for an outside change', async () => {
+  expect(saver.saved('a.md')?.toString()).toBe('one');
+  saver.edited('a.md', text('one two'));
+  expect(saver.saved('a.md')?.toString()).toBe('one');
+  await saver.save();
+  expect(saver.saved('a.md')?.toString()).toBe('one two');
+});
+
+test('a Note reloaded from disk drops the unsaved text it replaced', async () => {
+  saver.edited('a.md', text('one mine'));
+  saver.opened('a.md', text('theirs'));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(writes).toEqual([]);
+});
+
+test('a Note renamed outside saves under its new path', async () => {
+  saver.edited('a.md', text('one two'));
+  saver.moved('a.md', 'Archive/a.md');
+  await saver.save();
+  expect(writes).toEqual([['Archive/a.md', 'one two']]);
+  expect(saver.saved('Archive/a.md')?.toString()).toBe('one two');
+});

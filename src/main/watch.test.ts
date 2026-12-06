@@ -1,0 +1,136 @@
+import { beforeEach, expect, test } from 'vitest';
+import { changeDetector, contentHash, type Changes } from './watch';
+
+// The Notebook on disk, and the contents Neuron last saw (what the Search index holds).
+let files: Map<string, string>;
+let known: Map<string, string>;
+let reports: Changes[];
+let detector: ReturnType<typeof changeDetector>;
+
+beforeEach(() => {
+  files = new Map();
+  known = new Map();
+  reports = [];
+  detector = changeDetector(
+    {
+      read: async (path) => files.get(path) ?? null,
+      notesUnder: async (dir) =>
+        [...files.keys()].filter((p) => p.startsWith(`${dir}/`) && p.endsWith('.md')),
+    },
+    {
+      hashOf: (path) => known.get(path),
+      under: (dir) => [...known.keys()].filter((p) => p.startsWith(`${dir}/`)),
+    },
+    async (changes) => {
+      reports.push(changes);
+    },
+  );
+});
+
+/** A Note on disk that Neuron has already seen. */
+function seen(path: string, text: string) {
+  files.set(path, text);
+  known.set(path, contentHash(text));
+}
+
+/** Plays a recorded fs.watch sequence, then lets the detector look. */
+async function play(...events: string[]) {
+  for (const path of events) detector.event(path);
+  await detector.flush();
+}
+
+const none: Changes = { changed: [], removed: [], moved: [], settings: [] };
+
+test('repeated events with no change in contents report nothing', async () => {
+  seen('a.md', 'one');
+  await play('a.md', 'a.md', 'a.md', 'a.md');
+  expect(reports).toEqual([]);
+});
+
+test('a change fired several times is one change', async () => {
+  seen('a.md', 'one');
+  files.set('a.md', 'two');
+  await play('a.md', 'a.md', 'a.md');
+  expect(reports).toEqual([{ ...none, changed: ['a.md'] }]);
+});
+
+test("Dropbox's swapped-in file is a change to the same Note", async () => {
+  seen('Projects/a.md', 'one');
+  files.set('Projects/a.md', 'two');
+  // Dropbox writes into its cache, then renames over the Note: both arrive as `rename`.
+  await play('.dropbox.cache/2026-12-06/a (deleted 1).md', 'Projects/a.md', 'Projects/a.md');
+  expect(reports).toEqual([{ ...none, changed: ['Projects/a.md'] }]);
+});
+
+test("Neuron's own save, already in the index, is not an outside change", async () => {
+  seen('a.md', 'saved by Neuron');
+  await play('.a.md.saving', 'a.md', '.a.md.saving', 'a.md');
+  expect(reports).toEqual([]);
+});
+
+test('a new Note is a change', async () => {
+  files.set('b.md', 'new');
+  await play('b.md');
+  expect(reports).toEqual([{ ...none, changed: ['b.md'] }]);
+});
+
+test('a Note that disappears is removed', async () => {
+  seen('a.md', 'one');
+  files.delete('a.md');
+  await play('a.md', 'a.md');
+  expect(reports).toEqual([{ ...none, removed: ['a.md'] }]);
+});
+
+test('identical contents appearing as the old file disappears is a move', async () => {
+  seen('a.md', 'one');
+  seen('c.md', 'one'); // another Note with the same text stays put
+  files.delete('a.md');
+  files.set('Archive/b.md', 'one');
+  await play('a.md', 'Archive/b.md');
+  expect(reports).toEqual([{ ...none, moved: [{ from: 'a.md', to: 'Archive/b.md' }] }]);
+});
+
+test('a rename that also changes the text is a removal and a new Note', async () => {
+  seen('a.md', 'one');
+  files.delete('a.md');
+  files.set('b.md', 'one, edited');
+  await play('a.md', 'b.md');
+  expect(reports).toEqual([{ ...none, changed: ['b.md'], removed: ['a.md'] }]);
+});
+
+test('a Folder renamed outside moves every Note in it', async () => {
+  seen('Old/x.md', 'x');
+  seen('Old/Deep/y.md', 'y');
+  for (const p of ['Old/x.md', 'Old/Deep/y.md']) files.delete(p);
+  files.set('New/x.md', 'x');
+  files.set('New/Deep/y.md', 'y');
+  await play('Old', 'New');
+  expect(reports).toEqual([
+    {
+      ...none,
+      moved: [
+        { from: 'Old/x.md', to: 'New/x.md' },
+        { from: 'Old/Deep/y.md', to: 'New/Deep/y.md' },
+      ],
+    },
+  ]);
+});
+
+test('Settings and Theme files are reported when their contents change, once', async () => {
+  files.set('.neuron/settings.json', '{"theme":"Paper"}');
+  await play('.neuron/settings.json');
+  await play('.neuron/settings.json', '.neuron/themes/Paper.json');
+  files.set('.neuron/themes/Paper.json', '{}');
+  await play('.neuron/themes/Paper.json', '.neuron/themes/Paper.json');
+  expect(reports).toEqual([
+    { ...none, settings: ['.neuron/settings.json'] },
+    { ...none, settings: ['.neuron/themes/Paper.json'] },
+  ]);
+});
+
+test('Notes in other dot folders are never looked at', async () => {
+  files.set('.trash/a.md', 'x');
+  files.set('.git/HEAD', 'x');
+  await play('.trash/a.md', '.git/HEAD', '.git');
+  expect(reports).toEqual([]);
+});

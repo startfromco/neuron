@@ -49,6 +49,10 @@ The test Notebook has no Note near 100 KB, so this check writes its own Notebook
 
 Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Command+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
 
+## Rename
+
+Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each link to it as `[[Plan#Steps|the plan]]`. With `Plan.md` selected, each of 11 runs presses Command+Shift+R on the Explorer, sets the name field (Goals, then Plan, and so on) and is timed from Enter until the quiet line says "Renamed", which shows once main has renamed the file and rewritten every Link. The check fails if any Note does not end up linking to `Goals`. The Notebook and what the app kept for it are removed afterwards.
+
 The unfold check first saves the Notebook with nothing unfolded and no Tabs, since earlier checks reveal Notes deep in the tree.
 
 ## Adding a check

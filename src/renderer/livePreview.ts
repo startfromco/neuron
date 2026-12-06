@@ -21,7 +21,7 @@ import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
 import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
-import { followLink, linkContext, type Context } from './links';
+import { follow, followLink, linkContext, type Context } from './links';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
@@ -345,33 +345,6 @@ export function embedState(path: string, text: string, context: Context) {
   });
 }
 
-/** Where an arrow key from `head` to `target` should stop instead: the first block widget's line between; null for none. */
-export function arrowOnto(state: EditorState, head: number, target: number) {
-  const { doc } = state;
-  const a = doc.lineAt(head).number;
-  const b = doc.lineAt(target).number;
-  const step = b > a ? 1 : -1;
-  for (let n = a + step; b > a ? n <= b : n >= b; n += step) {
-    const line = doc.line(n);
-    let hit = false;
-    state.field(preview).between(line.from, line.from, (from, _t, d) => {
-      if (from === line.from && d.spec.widget && d.spec.block) hit = true;
-    });
-    if (hit) return line.from;
-  }
-  return null;
-}
-
-/** Arrow keys count wrapped screen lines and stop on a widget's line, which shows its text. */
-const arrow = (forward: boolean) => (view: EditorView) => {
-  const range = view.state.selection.main;
-  if (!range.empty || view.state.readOnly) return false;
-  const at = arrowOnto(view.state, range.head, view.moveVertically(range, forward).head);
-  if (at === null) return false;
-  view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
-  return true;
-};
-
 /** Ticks or unticks the task whose `[ ]` starts at `at`. Does nothing in Read mode. */
 export function tickTask(
   view: { state: EditorState; dispatch: (spec: TransactionSpec) => void },
@@ -384,6 +357,164 @@ export function tickTask(
   view.dispatch({ changes: { from: at + 1, to: at + 2, insert: mark[1] === ' ' ? 'x' : ' ' } });
   return true;
 }
+
+type Part = { text: string; cls: string; at: number };
+/** One cell of a grid: where its text starts (from the table's start) and what it shows. */
+type Cell = { at: number; parts: Part[] };
+
+/** A table off the cursor: a grid whose first row is the header. */
+export class TableWidget extends WidgetType {
+  name = 'table';
+  private key: string;
+  constructor(readonly rows: Cell[][]) {
+    super();
+    this.key = JSON.stringify(rows);
+  }
+  eq(other: TableWidget) {
+    return other.key === this.key;
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement('div');
+    wrap.className = 'md-table';
+    const table = wrap.appendChild(document.createElement('table'));
+    this.rows.forEach((row, i) => {
+      const tr = table.insertRow();
+      for (const cell of row) {
+        const td = tr.appendChild(document.createElement(i ? 'td' : 'th'));
+        for (const p of cell.parts) {
+          if (!p.cls) {
+            td.append(p.text);
+            continue;
+          }
+          const el = td.appendChild(document.createElement('span'));
+          el.className = p.cls;
+          el.textContent = p.text;
+          el.dataset.at = String(p.at);
+        }
+      }
+    });
+    wrap.addEventListener('mousedown', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.button !== 0 || !target) return;
+      const start = view.posAtDOM(wrap);
+      const link = target.closest<HTMLElement>('.md-link');
+      if (link && follow(view, start + Number(link.dataset.at))) return e.preventDefault();
+      const td = target.closest('td, th');
+      if (view.state.readOnly || !(td instanceof HTMLTableCellElement)) return;
+      e.preventDefault();
+      const tr = td.parentElement as HTMLTableRowElement;
+      view.dispatch({ selection: { anchor: start + this.rows[tr.rowIndex]![td.cellIndex]!.at } });
+      view.focus();
+    });
+    return wrap;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** A cell's text as the preview shows it: hidden marks dropped, styled spans kept. */
+function parts(state: EditorState, from: number, to: number, base: number): Part[] {
+  const cuts = new Set([from, to]);
+  const decos: { from: number; to: number; deco: Decoration }[] = [];
+  inline(state, [{ from, to }], []).between(from, to, (f, t, deco) => {
+    if (Math.min(t, to) <= Math.max(f, from)) return;
+    decos.push({ from: Math.max(f, from), to: Math.min(t, to), deco });
+    cuts.add(Math.max(f, from)).add(Math.min(t, to));
+  });
+  const at = [...cuts].sort((a, b) => a - b);
+  const out: Part[] = [];
+  for (let i = 0; i + 1 < at.length; i++) {
+    const over = decos.filter((d) => d.from <= at[i]! && d.to >= at[i + 1]!);
+    if (over.some((d) => d.deco.point)) continue;
+    const cls = over.map((d) => d.deco.spec.class as string).join(' ');
+    out.push({ text: state.sliceDoc(at[i], at[i + 1]), cls, at: at[i]! - base });
+  }
+  return out;
+}
+
+/** The rows of a Table node; cells are the stretches between its `|` delimiters. */
+function tableRows(state: EditorState, node: SyntaxNodeRef): Cell[][] {
+  const rows: Cell[][] = [];
+  for (let row = node.node.firstChild; row; row = row.nextSibling) {
+    if (row.name !== 'TableHeader' && row.name !== 'TableRow') continue;
+    const cells: Cell[] = [];
+    let from = row.from;
+    let text: { from: number; to: number } | null = null;
+    const end = (to: number) => {
+      // No cell before a leading `|` or after a trailing one.
+      if (to > from || (from !== row.from && to !== row.to)) {
+        const space = state.sliceDoc(from, from + 1) === ' ' ? 1 : 0;
+        const t = text ?? { from: Math.min(from + space, to), to: Math.min(from + space, to) };
+        cells.push({ at: t.from - node.from, parts: parts(state, t.from, t.to, node.from) });
+      }
+      text = null;
+    };
+    for (let c = row.firstChild; c; c = c.nextSibling) {
+      if (c.name === 'TableCell') text = { from: c.from, to: c.to };
+      if (c.name !== 'TableDelimiter') continue;
+      end(c.from);
+      from = c.to;
+    }
+    end(row.to);
+    rows.push(cells);
+  }
+  return rows;
+}
+
+// Grids by table text, so a keystroke rebuilds only the table it touched. Cells depend on the Link context too.
+let grids = { context: undefined as unknown, rows: new Map<string, Cell[][]>() };
+function grid(state: EditorState, node: SyntaxNodeRef) {
+  const context = state.field(linkContext, false);
+  if (grids.context !== context || grids.rows.size > 2000) grids = { context, rows: new Map() };
+  const text = state.sliceDoc(node.from, node.to);
+  let rows = grids.rows.get(text);
+  if (!rows) grids.rows.set(text, (rows = tableRows(state, node)));
+  return rows;
+}
+
+/** The tables the selection's lines touch, in Edit mode: they show their pipe text. */
+function rawTables(state: EditorState) {
+  if (state.field(readMode)) return '';
+  const tree = syntaxTree(state);
+  let out = '';
+  for (const r of state.selection.ranges)
+    tree.iterate({
+      from: state.doc.lineAt(r.from).from,
+      to: state.doc.lineAt(r.to).to,
+      enter: (n) => {
+        if (n.name === 'Table') out += `${n.from},`;
+        if (n.type.is('LeafBlock')) return false;
+      },
+    });
+  return out;
+}
+
+/**
+ * Where the cursor lands when a vertical move from `head` to `target` would pass
+ * over a grid or a Note Embed: its first line going down, its last line going up. Null otherwise.
+ */
+export function walkIn(state: EditorState, head: number, target: number): number | null {
+  let out: number | null = null;
+  const down = target > head;
+  state.field(preview).between(Math.min(head, target), Math.max(head, target), (from, to, d) => {
+    const w = d.spec.widget;
+    if (!(w instanceof TableWidget || w instanceof NoteEmbed) || (out !== null && down)) return;
+    if (down ? from > head && from <= target : to < head && to >= target)
+      out = down ? from : state.doc.lineAt(to).from;
+  });
+  return out;
+}
+
+// CodeMirror's own move counts wrapped screen lines; this only stops it jumping a grid or an Embed.
+const walk = (forward: boolean) => (view: EditorView) => {
+  const sel = view.state.selection.main;
+  if (!sel.empty) return false;
+  const at = walkIn(view.state, sel.head, view.moveVertically(sel, forward).head);
+  if (at === null) return false;
+  view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+  return true;
+};
 
 /** What a renderer gets for one syntax node. */
 export type Render = {
@@ -491,6 +622,17 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     r.mark(end, n.to);
   },
   Blockquote: (n, r) => r.lines(n.from, n.to, 'md-quote'),
+  Table(n, r) {
+    if (r.block === none) return; // the grid is built once, in the line-height pass
+    const { doc } = r.state;
+    // shortcut: a table inside a list or quote stays pipe text; render it there if people ask.
+    let raw = doc.lineAt(n.from).from !== n.from;
+    for (let k = doc.lineAt(n.from).number; k <= doc.lineAt(n.to).number && !raw; k++)
+      raw = r.active(doc.line(k).from);
+    if (raw) return r.lines(n.from, n.to, 'md-table-raw');
+    const widget = new TableWidget(grid(r.state, n));
+    r.block(Decoration.replace({ widget, block: true }).range(n.from, n.to));
+  },
   FencedCode: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
   CodeBlock: (n, r) => r.lines(n.from, n.to, 'md-codeblock'),
   HorizontalRule(n, r) {
@@ -605,7 +747,8 @@ export function inline(
 export function hiddenRanges(state: EditorState): { from: number; to: number }[] {
   const out = [{ from: 0, to: state.field(bodyStart) }];
   state.field(preview).between(0, state.doc.length, (from, to, d) => {
-    if (d.spec.widget) out.push({ from, to });
+    // A grid shows its cells' text, so Search in Note still finds it.
+    if (d.spec.widget && !(d.spec.widget instanceof TableWidget)) out.push({ from, to });
   });
   inline(state, [{ from: 0, to: state.doc.length }], []).between(
     0,
@@ -633,7 +776,8 @@ export const preview = StateField.define<DecorationSet>({
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
     tr.state.field(linkContext, false) !== tr.startState.field(linkContext, false) ||
     tr.state.field(embeds, false) !== tr.startState.field(embeds, false) ||
-    activePictures(tr.state) !== activePictures(tr.startState)
+    activePictures(tr.state) !== activePictures(tr.startState) ||
+    rawTables(tr.state) !== rawTables(tr.startState)
       ? blocks(tr.state)
       : decos,
   provide: (f) => EditorView.decorations.from(f),
@@ -675,6 +819,10 @@ const rendering = [
   bodyStart,
   preview,
   marks,
+  keymap.of([
+    { key: 'ArrowDown', run: walk(true) },
+    { key: 'ArrowUp', run: walk(false) },
+  ]),
   EditorView.theme({
     '.md-mark': { color: 'var(--text-faint)', fontWeight: '400', fontStyle: 'normal' },
     '.md-h1, .md-h2, .md-h3': { fontWeight: '650', lineHeight: '1.3', paddingTop: '.5em' },
@@ -724,6 +872,25 @@ const rendering = [
       border: '1px solid var(--border)',
       margin: '.3em 0',
     },
+    // Words stay whole (the editor's wrapping breaks anywhere); a grid wider than the column scrolls.
+    '.md-table': {
+      overflowX: 'auto',
+      contain: 'inline-size', // its width never widens the editor
+      padding: '.3em 0',
+      whiteSpace: 'normal',
+      overflowWrap: 'normal',
+      wordBreak: 'normal',
+    },
+    '.md-table table': { borderCollapse: 'collapse', width: '100%', fontSize: '.94em' },
+    '.md-table th, .md-table td': {
+      textAlign: 'left',
+      padding: '6px 10px',
+      borderBottom: '1px solid var(--border)',
+      minWidth: '40px',
+      cursor: 'text',
+    },
+    '.md-table th': { fontWeight: '650', borderBottomColor: 'var(--text-faint)' },
+    '.md-table-raw': { fontFamily: mono, fontSize: '.88em', color: 'var(--text-muted)' },
     '.md-done': { color: 'var(--text-muted)', textDecoration: 'line-through' },
     '.md-embed': {
       borderLeft: '2px solid var(--border)',
@@ -741,11 +908,4 @@ const rendering = [
   }),
 ];
 
-export const livePreview = [
-  rendering,
-  embeds,
-  keymap.of([
-    { key: 'ArrowDown', run: arrow(true) },
-    { key: 'ArrowUp', run: arrow(false) },
-  ]),
-];
+export const livePreview = [rendering, embeds];

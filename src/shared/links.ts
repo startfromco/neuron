@@ -97,15 +97,116 @@ export function linkText(path: string, notes: readonly string[]) {
 export const brokenPath = (target: string, from: string) =>
   `${target.includes('/') ? '' : folderOf(from)}${target}.md`;
 
-/** The Notes whose Links resolve to `path`, given each Note's Link targets. */
+/** The Notes whose Links resolve to one of `paths`, given each Note's Link targets. */
 export function linksTo(
   index: ReadonlyMap<string, readonly string[]>,
-  path: string,
+  paths: readonly string[],
   notes: readonly string[],
 ) {
+  const wanted = new Set(paths);
+  // Only a target ending in one of their Titles can resolve to them; the rest skip `resolve`.
+  const titles = new Set(paths.map((p) => titleOf(p).toLowerCase()));
+  const named = (t: string) =>
+    titles.has(
+      t
+        .slice(t.lastIndexOf('/') + 1)
+        .replace(/\.md$/i, '')
+        .toLowerCase(),
+    );
   return [...index]
-    .filter(([from, targets]) => targets.some((t) => resolve(t, from, notes) === path))
+    .filter(([from, targets]) =>
+      targets.some((t) => named(t) && wanted.has(resolve(t, from, notes) ?? '')),
+    )
     .map(([from]) => from);
+}
+
+/** Where `path` is once the Note or Folder at `from` is at `to`. */
+export const movedPath = (path: string, from: string, to: string) =>
+  path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+
+/** One rewritten Link: its text now, and before. */
+export type Edit = [now: string, was: string];
+
+/** A Link target for the Note at `path`, written in the Note at `from`: its Title, or its path when the Title alone opens another Note or `was` was a path. */
+function targetFor(was: string, path: string, from: string, notes: readonly string[]) {
+  const title = titleOf(path);
+  return !was.includes('/') && resolve(title, from, notes) === path
+    ? title
+    : path.slice(0, -'.md'.length);
+}
+
+/** The address of the Note at `path` from the Note at `from`, relative, as a markdown link writes it. */
+function relativeUrl(path: string, from: string) {
+  const here = folderOf(from).split('/').filter(Boolean);
+  const there = path.split('/');
+  let same = 0;
+  while (same < here.length && same < there.length - 1 && here[same] === there[same]) same++;
+  return [...here.slice(same).map(() => '..'), ...there.slice(same)].join('/');
+}
+
+/**
+ * The text of the Note that was at `at` and is now at `now`, with every Link that resolved (among
+ * `before`) to a moved Note pointing at where `move` puts it (among `after`). Its `#Heading` and
+ * `|shown text` stay. `edits` lists each rewritten Link in order, for `undoRewrites`.
+ */
+export function rewriteLinks(
+  text: string,
+  at: string,
+  now: string,
+  move: (path: string) => string,
+  before: readonly string[],
+  after: readonly string[],
+) {
+  const edits: Edit[] = [];
+  // shortcut: Embeds of a moved Note are left as they are; rewrite them too if users embed Notes they rename.
+  const out = text.replace(
+    LINKS,
+    (whole, bang: string, inner?: string, mdBang?: string, url?: string) => {
+      let next = whole;
+      if (inner !== undefined && !bang) {
+        const { target, shown } = parseLink(inner);
+        const was = resolve(target, at, before);
+        const to = was && move(was);
+        if (to && to !== was && resolve(target, now, after) !== to) {
+          const written = targetFor(target, to, now, after);
+          const i = inner.indexOf(target);
+          const title =
+            shown === null && written.includes('/') && !target.includes('/')
+              ? `|${titleOf(to)}`
+              : '';
+          next = `[[${inner.slice(0, i)}${written}${inner.slice(i + target.length)}${title}]]`;
+        }
+      }
+      if (url !== undefined && !mdBang) {
+        const target = markdownTarget(url, at);
+        const was = target && resolve(target, at, before);
+        const to = was && move(was);
+        if (to && to !== was) {
+          const rel = relativeUrl(to, now);
+          // Spaces are always encoded, or the address ends at the first one.
+          next = whole.replace(
+            `(${url})`,
+            `(${url === decodeURI(url) ? rel.replaceAll(' ', '%20') : encodeURI(rel)})`,
+          );
+        }
+      }
+      if (next !== whole) edits.push([next, whole]);
+      return next;
+    },
+  );
+  return { text: out, edits };
+}
+
+/** `text` with each rewritten Link put back, in order; Links edited since are left alone. */
+export function undoRewrites(text: string, edits: readonly Edit[]) {
+  let from = 0;
+  for (const [now, was] of edits) {
+    const i = text.indexOf(now, from);
+    if (i === -1) continue;
+    text = text.slice(0, i) + was + text.slice(i + now.length);
+    from = i + was.length;
+  }
+  return text;
 }
 
 /** Every Note's path in a Folder, at any depth. */
