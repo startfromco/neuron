@@ -25,6 +25,7 @@ import type { Followed } from './links';
 import { useLook } from './look';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
+import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged } from './outside';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
@@ -382,6 +383,16 @@ export function App({ saved }: { saved: Opened }) {
     };
     return window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
       setTree(tree);
+      // An Embed in the showing Note follows its Note's file.
+      const shown = live.current;
+      const embedded = shown ? embedsIn(shown.view.state) : [];
+      for (const path of changed.filter((p) => embedded.includes(p)))
+        void window.neuron.readNote(path).then(
+          (text) =>
+            live.current === shown &&
+            shown!.view.dispatch({ effects: setEmbeds.of(new Map([[path, text]])) }),
+          () => {},
+        );
       for (const { from, to } of moved) {
         const state = stateOf(from);
         if (state) states.set(to, state);
