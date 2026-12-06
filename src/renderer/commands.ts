@@ -20,6 +20,10 @@ export type Context = {
   togglePalette: () => void;
   /** Saves the Notes with changes now, without waiting for autosave's pause. */
   save: () => void;
+  /** A new Note where the user is working, its Title ready to type. */
+  newNote: () => void;
+  /** A new Folder row where the user is working, its name ready to type. */
+  newFolder: () => void;
 };
 
 export type Command = {
@@ -61,6 +65,8 @@ export const commands: Command[] = [
     run: (c) => c.dispatch({ type: 'search' }),
   },
   { name: 'Save', shortcut: 'Mod+S', run: (c) => c.save() },
+  { name: 'New Note', shortcut: 'Mod+N', run: (c) => c.newNote() },
+  { name: 'New Folder', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
   {
     name: 'Close other Tabs',
     when: (nav) => showing(nav) && nav.tabs.length > 1,

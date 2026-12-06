@@ -13,6 +13,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     active: null,
     selected: 'B.md',
     settings: false,
+    fresh: null,
     search: false,
     query: '',
   });
@@ -121,6 +122,50 @@ test('opening a Note or a top-bar icon leaves Settings', () => {
 test('Settings opened over Search returns to Search with its query', () => {
   const onSearch = run(start, { type: 'search' }, { type: 'query', text: 'plan' });
   expect(run(onSearch, { type: 'settings' }, { type: 'esc' })).toEqual(onSearch);
+});
+
+test('a new Note opens in a Tab; leaving it untyped makes it vanish with its Tab', () => {
+  const s = run(start, open('A.md'), { type: 'new', path: 'Untitled.md' });
+  expect(showing(s)).toBe('Untitled.md');
+  expect(s.fresh).toBe('Untitled.md');
+  for (const leave of [{ type: 'esc' }, { type: 'switchTo', n: 1 }, open('A.md')] as Action[]) {
+    const left = reduce(s, leave);
+    expect(left.tabs).toEqual(['A.md']);
+    expect(left.fresh).toBeNull();
+    expect(left.selected).not.toBe('Untitled.md');
+  }
+  expect(reduce(s, { type: 'new', path: 'Untitled 2.md' }).tabs).toEqual(['A.md', 'Untitled 2.md']);
+});
+
+test('a typed new Note stays, takes its written path in its Tab, and its row is selected', () => {
+  const s = run(
+    start,
+    { type: 'new', path: 'P/Untitled.md' },
+    { type: 'keep', path: 'P/Untitled.md' },
+    { type: 'esc' },
+  );
+  expect(s.tabs).toEqual(['P/Untitled.md']);
+  expect(s.selected).toBe('P/Untitled.md');
+  const written = reduce(s, { type: 'created', from: 'P/Untitled.md', to: 'P/Plan.md' });
+  expect(written.tabs).toEqual(['P/Plan.md']);
+  expect(written.selected).toBe('P/Plan.md');
+  expect(
+    run(
+      start,
+      { type: 'new', path: 'U.md' },
+      { type: 'keep', path: 'U.md' },
+      { type: 'created', from: 'U.md', to: 'Plan.md' },
+    ),
+  ).toMatchObject({ tabs: ['Plan.md'], active: 0, selected: 'Plan.md' });
+});
+
+test('a retried write of an older new Note leaves the new Note showing fresh', () => {
+  const s = run(
+    start,
+    { type: 'new', path: 'Untitled 2.md' },
+    { type: 'keep', path: 'Untitled.md' },
+  );
+  expect(s.fresh).toBe('Untitled 2.md');
 });
 
 const search: Action = { type: 'search' };

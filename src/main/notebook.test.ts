@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { createNote, readNote, readTree, writeNote } from './notebook';
+import { createFolder, createNote, readNote, readTree, writeNote } from './notebook';
 
 let notebook: string;
 
@@ -87,22 +87,6 @@ test('refuses paths outside the Notebook and files that are not Notes', async ()
   await expect(readNote(notebook, 'secret.txt')).rejects.toThrow('Not a Note in this Notebook');
 });
 
-test('creates a Note at the Notebook root, its created date with time and offset in Frontmatter', async () => {
-  const path = await createNote(notebook, ' Groceries ');
-  expect(path).toBe('Groceries.md');
-  expect(await readNote(notebook, path)).toMatch(
-    /^---\ncreated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d\n---\n$/,
-  );
-});
-
-test('never overwrites a Note, and refuses a Title with / : # ^ [ ] | or none at all', async () => {
-  await writeFile(join(notebook, 'Plan.md'), 'mine');
-  await expect(createNote(notebook, 'Plan')).rejects.toThrow('EEXIST');
-  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
-  for (const title of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden'])
-    await expect(createNote(notebook, title)).rejects.toThrow(`Not a Title: ${title}`);
-});
-
 test('writeNote replaces the file in one step, leaving nothing beside it', async () => {
   await mkdir(join(notebook, 'Projects'));
   await writeFile(join(notebook, 'Projects/Plan.md'), '# Plan\n');
@@ -126,12 +110,33 @@ test('writeNote refuses paths outside the Notebook and files that are not Notes'
   expect(await readdir(notebook)).toEqual([]);
 });
 
-test('creates a Note in a Folder, making the Folder, and refuses one outside the Notebook', async () => {
-  expect(await createNote(notebook, 'Sync conflicts', 'Ideas/New')).toBe(
+test('createNote writes a new Note in its Folder, appending " 2" on a Title clash and never overwriting', async () => {
+  await put('Projects/Plan.md');
+  expect(await createNote(notebook, 'Projects', 'Plan', 'new')).toBe('Projects/Plan 2.md');
+  expect(await createNote(notebook, 'Projects', 'Plan', 'newer')).toBe('Projects/Plan 3.md');
+  expect(await createNote(notebook, '', ' Inbox ', 'x')).toBe('Inbox.md');
+  // A Broken link may name Folders not made yet.
+  expect(await createNote(notebook, 'Ideas/New', 'Sync conflicts', 'y')).toBe(
     'Ideas/New/Sync conflicts.md',
   );
-  expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toMatch(/^---\ncreated: /);
-  await expect(createNote(notebook, 'outside', '..')).rejects.toThrow(
-    'Not a Note in this Notebook',
-  );
+  expect(await readNote(notebook, 'Projects/Plan.md')).toBe('');
+  expect(await readNote(notebook, 'Projects/Plan 2.md')).toBe('new');
+  expect(await readdir(join(notebook, 'Projects'))).toEqual(['Plan 2.md', 'Plan 3.md', 'Plan.md']);
+});
+
+test('createFolder makes a Folder, appending " 2" on a clash', async () => {
+  await put('Projects/Plan.md');
+  expect(await createFolder(notebook, '', 'Projects')).toBe('Projects 2');
+  expect(await createFolder(notebook, 'Projects', 'Q1')).toBe('Projects/Q1');
+  expect((await stat(join(notebook, 'Projects/Q1'))).isDirectory()).toBe(true);
+});
+
+test('create refuses names with / : # ^ [ ] |, hidden or empty names, and places outside the Notebook', async () => {
+  for (const name of ['../up', 'a:b', '#tag', 'x^y', '[x]', 'a|b', '  ', '.hidden']) {
+    await expect(createNote(notebook, '', name, 'x')).rejects.toThrow('Not a name');
+    await expect(createFolder(notebook, '', name)).rejects.toThrow('Not a name');
+  }
+  await expect(createNote(notebook, '..', 'Out', 'x')).rejects.toThrow('Not in this Notebook');
+  await expect(createFolder(notebook, '../..', 'Out')).rejects.toThrow('Not in this Notebook');
+  expect(await readdir(notebook)).toEqual([]);
 });

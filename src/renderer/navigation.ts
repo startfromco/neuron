@@ -16,6 +16,8 @@ export type Navigation = {
   selected: string | null;
   /** The Settings View shows over the rest of the Pane. */
   settings: boolean;
+  /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
+  fresh: string | null;
   /** Search is open on top of whatever shows. */
   search: boolean;
   /** What is typed in Search; kept while it is closed by its icon, cleared by Esc. */
@@ -41,7 +43,14 @@ export type Action =
   | { type: 'search' }
   | { type: 'query'; text: string }
   /** Command+, or the Avatar menu's Settings item. */
-  | { type: 'settings' };
+  | { type: 'settings' }
+
+  /** New Note: a Tab for `path`, not yet on disk. */
+  | { type: 'new'; path: string }
+  /** The new Note was typed into, so it is being written and stays. */
+  | { type: 'keep'; path: string }
+  /** The new Note was written at `to`. */
+  | { type: 'created'; from: string; to: string };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
 export const restore = (tabs: string[], selected: string | null): Navigation => ({
@@ -50,6 +59,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   active: null,
   selected,
   settings: false,
+  fresh: null,
   search: false,
   query: '',
 });
@@ -68,9 +78,32 @@ export function reduce(s: Navigation, a: Action): Navigation {
     if (a.type === 'esc') return { ...s, settings: false };
     s = { ...s, settings: false };
   }
+  const next = step(s, a);
+  const { fresh, active, tabs } = next;
+  if (fresh === null || (active !== null && tabs[active] === fresh)) return next;
+  // The new Note stopped showing untyped: it vanishes, and the selection stays where it was.
+  const i = tabs.indexOf(fresh);
+  return {
+    ...next,
+    tabs: tabs.filter((t) => t !== fresh),
+    active: active !== null && active > i ? active - 1 : active,
+    selected: next.selected === fresh ? s.selected : next.selected,
+    fresh: null,
+  };
+}
+
+function step(s: Navigation, a: Action): Navigation {
   switch (a.type) {
     case 'settings':
       return { ...s, settings: true };
+    case 'new': {
+      const tabs = [...s.tabs.filter((t) => t !== s.fresh), a.path];
+      return { ...s, tabs, active: tabs.length - 1, fresh: a.path, search: false };
+    }
+    case 'keep':
+      return s.fresh === a.path ? { ...s, fresh: null } : s;
+    case 'created':
+      return { ...s, tabs: s.tabs.map((t) => (t === a.from ? a.to : t)), selected: a.to };
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
       return { ...s, tabs, active: tabs.indexOf(a.path), search: false };
@@ -96,7 +129,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
     case 'closeTab': {
       const i = s.tabs.indexOf(a.path);
       if (i === -1) return s;
-      if (i === s.active) return reduce(s, { type: 'close' });
+      if (i === s.active) return step(s, { type: 'close' });
       const tabs = s.tabs.filter((t) => t !== a.path);
       const active = s.active !== null && i < s.active ? s.active - 1 : s.active;
       return { ...s, tabs, active };
