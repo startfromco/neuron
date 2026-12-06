@@ -4,6 +4,16 @@
  * shortcut: assumes `\n` line ends, as CodeMirror hands them over; main-process callers (Trash) with CRLF files need them kept.
  */
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** A moment as `created` and `trashed` hold it: local date, time and offset (spec section 5). */
+export function stamp(d: Date) {
+  const offset = -d.getTimezoneOffset();
+  const zone = `${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${zone}`;
+}
+
 /** Where the body starts: just past the closing `---` line, or -1 when the Note has no block. */
 export function frontmatterEnd(text: string): number {
   if (!text.startsWith('---\n')) return -1;

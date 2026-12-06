@@ -1,0 +1,141 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { linkIndex } from './links';
+import { readNote } from './notebook';
+import { restore, review, trash } from './trash';
+
+let notebook: string;
+let links: ReturnType<typeof linkIndex>;
+/** What went to the macOS Trash, by path inside the Notebook. */
+let removed: string[];
+const remove = async (path: string) => {
+  removed.push(relative(notebook, path));
+  await rm(path, { recursive: true });
+};
+
+async function notebookOf(files: Record<string, string>) {
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(join(notebook, path, '..'), { recursive: true });
+    await writeFile(join(notebook, path), text);
+  }
+  links = linkIndex((path) => readNote(notebook, path));
+  await links.build(Object.keys(files).filter((p) => !p.startsWith('.trash/')));
+}
+const read = (path: string) => readFile(join(notebook, path), 'utf8');
+
+beforeEach(async () => {
+  notebook = await mkdtemp(join(tmpdir(), 'neuron-trash-'));
+  removed = [];
+});
+afterEach(async () => {
+  await rm(notebook, { recursive: true, force: true });
+});
+
+// A fake clock: local time, so the stamp reads the same in any time zone's offset form.
+const day = (n: number) => new Date(2026, 11, n, 9, 30);
+const stamp = (n: number) => {
+  const offset = -day(n).getTimezoneOffset();
+  const pad = (x: number) => String(x).padStart(2, '0');
+  const zone = `${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  return `2026-12-${pad(n)}T09:30:00${zone}`;
+};
+
+test('trashing mirrors into the trash folder and writes `trashed`; undo moves it back without it', async () => {
+  await notebookOf({
+    'Projects/Plan.md': '---\ncreated: x\n---\nThe plan.',
+    'Inbox.md': '[[Plan]]',
+  });
+  const done = await trash(notebook, 'Projects/Plan.md', '.trash', links, day(6));
+  expect(done).toMatchObject({ from: 'Projects/Plan.md', to: '.trash/Projects/Plan.md' });
+  expect(await read('.trash/Projects/Plan.md')).toBe(
+    `---\ncreated: x\ntrashed: ${stamp(6)}\n---\nThe plan.`,
+  );
+  expect(links.notes()).not.toContain('.trash/Projects/Plan.md');
+
+  await done.undo();
+  expect(await read('Projects/Plan.md')).toBe('---\ncreated: x\n---\nThe plan.');
+});
+
+test('restoring recreates the Folder and removes `trashed`; a Note with no Frontmatter gets none back', async () => {
+  await notebookOf({ 'Projects/Plan.md': 'The plan.\r\nSecond line.' });
+  await trash(notebook, 'Projects/Plan.md', '.trash', links, day(6));
+  expect(await read('.trash/Projects/Plan.md')).toBe(
+    `---\r\ntrashed: ${stamp(6)}\r\n---\r\nThe plan.\r\nSecond line.`,
+  );
+  await rm(join(notebook, 'Projects'), { recursive: true });
+  const back = await restore(notebook, '.trash/Projects/Plan.md', '.trash', links);
+  expect(back).toMatchObject({ to: 'Projects/Plan.md', after: ['Projects/Plan.md'] });
+  expect(await read('Projects/Plan.md')).toBe('The plan.\r\nSecond line.');
+
+  await back.undo(); // back into the Trash, with its date as it was
+  expect(await read('.trash/Projects/Plan.md')).toContain(`trashed: ${stamp(6)}`);
+});
+
+test('a whole Folder trashes as one unit and each of its Notes is dated', async () => {
+  await notebookOf({ 'Work/A.md': 'A', 'Work/Sub/B.md': 'B' });
+  await writeFile(join(notebook, 'Work/photo.png'), 'png');
+  await trash(notebook, 'Work', '.trash', links, day(6));
+  expect((await readdir(join(notebook, '.trash/Work'))).sort()).toEqual([
+    'A.md',
+    'Sub',
+    'photo.png',
+  ]);
+  expect(await read('.trash/Work/Sub/B.md')).toContain(`trashed: ${stamp(6)}`);
+});
+
+test('the retention review deletes only Notes trashed longer ago than the retention period', async () => {
+  await notebookOf({
+    '.trash/Old.md': `---\ntrashed: ${stamp(1)}\n---\nOld.`,
+    '.trash/Old (Mac conflicted copy 2026-12-02).md': 'Its copy.',
+    '.trash/Recent.md': `---\ntrashed: ${stamp(5)}\n---\nRecent.`,
+  });
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed.sort()).toEqual([
+    '.trash/Old (Mac conflicted copy 2026-12-02).md',
+    '.trash/Old.md',
+  ]);
+  expect(await readdir(join(notebook, '.trash'))).toEqual(['Recent.md']);
+
+  removed = [];
+  await review(notebook, '.trash', 3, day(9), remove);
+  expect(removed).toEqual(['.trash/Recent.md']);
+});
+
+test('0 days keeps the Trash forever', async () => {
+  await notebookOf({ '.trash/Old.md': `---\ntrashed: 2020-01-01T00:00:00+00:00\n---\nOld.` });
+  await review(notebook, '.trash', 0, day(5), remove);
+  expect(removed).toEqual([]);
+});
+
+test('a Note with no readable date is given today’s date and is not deleted on the spot', async () => {
+  await notebookOf({ '.trash/Bare.md': 'Bare.', '.trash/Bad.md': '---\ntrashed: soon\n---\nBad.' });
+  await review(notebook, '.trash', 1, day(5), remove);
+  expect(removed).toEqual([]);
+  expect(await read('.trash/Bare.md')).toBe(`---\ntrashed: ${stamp(5)}\n---\nBare.`);
+  expect(await read('.trash/Bad.md')).toBe(`---\ntrashed: ${stamp(5)}\n---\nBad.`);
+
+  await review(notebook, '.trash', 1, day(7), remove);
+  expect(removed.sort()).toEqual(['.trash/Bad.md', '.trash/Bare.md']);
+});
+
+test('a trashed Folder goes whole, other files included, once its last Note is deleted', async () => {
+  await notebookOf({
+    '.trash/Work/A.md': `---\ntrashed: ${stamp(1)}\n---\nA`,
+    '.trash/Work/Sub/B.md': `---\ntrashed: ${stamp(1)}\n---\nB`,
+    '.trash/Keep/C.md': `---\ntrashed: ${stamp(1)}\n---\nC`,
+    '.trash/Keep/D.md': `---\ntrashed: ${stamp(5)}\n---\nD`,
+  });
+  await writeFile(join(notebook, '.trash/Work/photo.png'), 'png');
+  await writeFile(join(notebook, '.trash/Keep/photo.png'), 'png');
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed.sort()).toEqual(['.trash/Keep/C.md', '.trash/Work']);
+  expect((await readdir(join(notebook, '.trash/Keep'))).sort()).toEqual(['D.md', 'photo.png']);
+});
+
+test('the review leaves a Notebook with no trash folder alone', async () => {
+  await notebookOf({ 'Plan.md': 'The plan.' });
+  await review(notebook, '.trash', 30, day(5), remove);
+  expect(removed).toEqual([]);
+});
