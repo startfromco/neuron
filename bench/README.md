@@ -29,9 +29,9 @@ These checks first write the Tabs and selected row the app restores at launch (`
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
 - **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
 
-## Switch between Explorer and Favourites
+## Switch between Explorer, Favourites and Search
 
-Every 50th Note of the test Notebook is a Favourite (200 in all); a test Notebook written before Favourites has none, and the check fails asking for a fresh one. Command+Shift+D and Command+Shift+E alternate, 15 times each, each timed from the keydown until that View has focus and, for Favourites, its rows are laid out. Favourites come from the Search index, which the runner has finished building before the checks start.
+Every 50th Note of the test Notebook is a Favourite (200 in all); a test Notebook written before Favourites has none, and the check fails asking for a fresh one. Command+Shift+F, Command+Shift+E and Command+Shift+D take turns, 10 times each, each timed from the keydown until Search's field, the Explorer or Favourites has focus and, for Favourites, its rows are laid out. Favourites come from the Search index, which the runner has finished building before the checks start.
 
 ## Search
 
@@ -47,7 +47,7 @@ Command+P opens the palette; the check then types "notes in index" one letter at
 
 ## Keystroke in a 100 KB Note
 
-The test Notebook has no Note near 100 KB, so this check writes its own Notebook to the OS temp dir with one Note of about 100 KB that uses every style live preview renders, and restores it as Tab 1. It types with `document.execCommand('insertText')`, the browser's own input path, at the end of the first body line, and times each character until the line holds it and layout is done, 40 times. It then records the longest frame gap while typing one character per frame and while scrolling 40 px per frame; a gap over one frame is a dropped frame.
+The test Notebook has no Note near 100 KB, so this check writes its own Notebook to the OS temp dir with one Note of about 100 KB that uses every style live preview renders, and restores it as Tab 1. It types with `document.execCommand('insertText')`, the browser's own input path, at the end of the first body line, and times each character until the line holds it and layout is done, 40 times. The **No dropped frames** check then types one character per frame, and scrolls 40 px per frame, 90 frames each, and counts the gaps longer than 1.5 of the display's own frame (the median gap: 8.3 ms on the reference Mac's 120 Hz display). Its budget is 0.
 
 ## Type in a 100 KB Note
 
@@ -56,6 +56,10 @@ Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab
 ## Rename
 
 Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each link to it as `[[Plan#Steps|the plan]]`. With `Plan.md` selected, each of 11 runs presses Command+Shift+R on the Explorer, sets the name field (Goals, then Plan, and so on) and is timed from Enter until the quiet line says "Renamed", which shows once main has renamed the file and rewritten every Link. The check fails if any Note does not end up linking to `Goals`. The Notebook and what the app kept for it are removed afterwards.
+
+## Memory with 10 Open notes
+
+Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) as Tabs, shows each in the Editor with Control+Tab, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 400 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
 
 The unfold check first saves the Notebook with nothing unfolded and no Tabs, since earlier checks reveal Notes deep in the tree.
 
@@ -66,5 +70,7 @@ Append one entry to `checks` in `budget.ts`:
 ```ts
 { name: 'Open a 1 MB Note', budgetMs: 200, async measure({ app, notebook }) { return { ms } } },
 ```
+
+A check that counts something other than ms sets `unit` (`'MB'`, `'frames'`); `budgetMs` and the returned `ms` are then in that unit.
 
 `measure` launches the app however it needs (reuse `launch()`, drive the window with `inPage()`, or add a signal next to `neuron:usable`) and returns the measured ms.

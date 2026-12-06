@@ -18,7 +18,8 @@ for (const check of checks) {
   const { ms, recorded } = await check.measure({ app, notebook });
   const result = verdict(ms, check.budgetMs);
   failed ||= result === 'FAIL';
-  console.log(`${result}  ${check.name}: ${ms} ms (budget ${check.budgetMs} ms)`);
+  const unit = check.unit ?? 'ms';
+  console.log(`${result}  ${check.name}: ${ms} ${unit} (budget ${check.budgetMs} ${unit})`);
   if (recorded) console.log(`      ${recorded}`);
 }
 process.exitCode = failed ? 1 : 0;

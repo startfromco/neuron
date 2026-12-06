@@ -12,6 +12,8 @@ export type Run = { app: string; notebook: string };
 export type Check = {
   name: string;
   budgetMs: number;
+  /** What `budgetMs` and the measure count, when not ms. */
+  unit?: string;
   /** Returns the measured time in ms, plus anything worth recording that never fails the run. */
   measure: (run: Run) => Promise<{ ms: number; recorded?: string }>;
 };
@@ -48,7 +50,12 @@ export function launch({ app, notebook }: Run, signal = 'usable'): Promise<numbe
  * Launches the app with DevTools on a free port and, once it reports usable, evaluates
  * `expression` in the window and resolves with its value. Used by checks that drive the UI.
  */
-export function inPage({ app, notebook }: Run, expression: string): Promise<unknown> {
+export function inPage(
+  { app, notebook }: Run,
+  expression: string,
+  /** Runs with the value and the app's pid before the app quits; its result is what resolves. */
+  after = (value: unknown, _pid: number): unknown => value,
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const child = spawn(app, [notebook, '--remote-debugging-port=0'], {
       env: { ...process.env, NEURON_BENCH: '1' },
@@ -86,8 +93,10 @@ export function inPage({ app, notebook }: Run, expression: string): Promise<unkn
         if (error || result.exceptionDetails)
           return fail(new Error(JSON.stringify(error ?? result.exceptionDetails)));
         clearTimeout(timer);
-        child.once('exit', () => resolve(result.result.value));
-        child.kill();
+        Promise.resolve(after(result.result.value, child.pid!)).then((value) => {
+          child.once('exit', () => resolve(value));
+          child.kill();
+        }, fail);
       };
     }
     child.stderr.on('data', (data: Buffer) => {
@@ -219,8 +228,9 @@ const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
 })()`;
 
 /**
- * Runs in the window: Command+Shift+D and Command+Shift+E alternately, each timed from the keydown
- * until that View has focus with its rows laid out. Fails if the Notebook has no Favourites.
+ * Runs in the window: Command+Shift+F, Command+Shift+E and Command+Shift+D in turn, each timed from
+ * the keydown until Search, the Explorer or Favourites has focus, Favourites with its rows laid out.
+ * Fails if the Notebook has no Favourites.
  */
 const SWITCH_FAVOURITES = `(async () => {
   ${HELPERS}
@@ -231,7 +241,9 @@ const SWITCH_FAVOURITES = `(async () => {
   if (!favourites()) throw new Error('no Favourites: write the test Notebook afresh (bench/README.md)');
   const count = document.querySelectorAll('.favourites [role=option]').length;
   const runs = [];
-  for (let i = 0; i < 15; i++) {
+  const search = () => document.activeElement?.classList.contains('search-field');
+  for (let i = 0; i < 10; i++) {
+    runs.push(await timed(() => key('F', { metaKey: true, shiftKey: true }), search));
     runs.push(await timed(() => key('E', { metaKey: true, shiftKey: true }), on('Explorer')));
     runs.push(await timed(() => key('D', { metaKey: true, shiftKey: true }), favourites));
   }
@@ -312,21 +324,43 @@ const TYPE_FRAMES = `(async () => {
     const before = qs();
     runs.push(await timed(() => document.execCommand('insertText', false, 'q'), () => qs() > before));
   }
+  // A dropped frame is a gap of more than 1.5 of the display's own frame (8.3 ms at 120 Hz).
   const gaps = async (each) => {
-    let last = await new Promise(requestAnimationFrame), longest = 0;
+    let last = await new Promise(requestAnimationFrame);
+    const all = [];
     for (let i = 0; i < 90; i++) {
       each();
       const now = await new Promise(requestAnimationFrame);
-      longest = Math.max(longest, now - last);
+      all.push(now - last);
       last = now;
     }
-    return Math.round(longest * 10) / 10;
+    const frame = [...all].sort((a, b) => a - b)[all.length >> 1];
+    const round = (ms) => Math.round(ms * 10) / 10;
+    return { frame: round(frame), longest: round(Math.max(...all)), dropped: all.filter((gap) => gap > frame * 1.5).length };
   };
   const typing = await gaps(() => document.execCommand('insertText', false, 'q'));
   const scroller = document.querySelector('.editor');
   const scrolling = await gaps(() => scroller.scrollBy(0, 40));
   return { runs, typing, scrolling };
 })()`;
+
+/** Types and scrolls in a Note of about 100 KB in its own Notebook: the test Notebook has no Note near 100 KB. */
+async function typeFrames(run: Run) {
+  const notebook = mkdtempSync(join(tmpdir(), 'neuron-keystroke-'));
+  writeFileSync(join(notebook, 'Keystroke.md'), NOTE_100KB);
+  try {
+    await restoreAtLaunch(notebook, ['Keystroke.md'], 'Keystroke.md');
+    type Gaps = { frame: number; longest: number; dropped: number };
+    return (await inPage({ ...run, notebook }, TYPE_FRAMES)) as {
+      runs: number[];
+      typing: Gaps;
+      scrolling: Gaps;
+    };
+  } finally {
+    forget(notebook);
+    rmSync(notebook, { recursive: true, force: true });
+  }
+}
 
 /** A Note of about 100 KB using every block and inline style live preview renders. */
 const NOTE_100KB = (() => {
@@ -445,6 +479,53 @@ async function timeRename(run: Run) {
   }
 }
 
+/** Runs in the window: shows each restored Tab in turn with Control+Tab, so every Open note has been in the Editor. */
+const SHOW_EVERY_TAB = (paths: string[]) => `(async () => {
+  ${HELPERS}
+  for (const path of ${JSON.stringify(paths)}) {
+    key('Tab', { ctrlKey: true });
+    await until(showing(path));
+    await frame();
+  }
+  await new Promise((settled) => setTimeout(settled, 3000)); // background reads and indexing settle
+})()`;
+
+/** The app's processes: the one at `pid` and every process under it (Electron's helpers). */
+function processTree(pid: number): number[] {
+  const rows = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
+    .stdout.trim()
+    .split('\n')
+    .map((row) => row.trim().split(/\s+/).map(Number));
+  const tree = [pid];
+  for (let i = 0; i < tree.length; i++)
+    for (const [child, parent] of rows) if (parent === tree[i]) tree.push(child!);
+  return tree;
+}
+
+/** Physical footprint in MB, the figure Activity Monitor shows as Memory, summed over the processes. */
+function footprintMB(pids: number[]) {
+  let bytes = 0;
+  for (const pid of pids) {
+    const out = spawnSync('footprint', ['-p', String(pid), '-f', 'bytes', '--noCategories'], {
+      encoding: 'utf8',
+    }).stdout;
+    bytes += Number(/phys_footprint: (\d+) B/.exec(out)?.[1] ?? 0);
+  }
+  return bytes / 1024 / 1024;
+}
+
+/** Restores the 10 largest Notes of the Notebook as Tabs, shows each, then sums the app's memory. */
+async function memoryWithTenOpen(run: Run) {
+  const notes = notesBySize(run.notebook)
+    .slice(-10)
+    .map((note) => note.path);
+  await restoreAtLaunch(run.notebook, notes, notes[0]!);
+  return (await inPage(run, SHOW_EVERY_TAB(notes), (_, pid) => {
+    const pids = processTree(pid);
+    return { mb: Math.round(footprintMB(pids)), processes: pids.length };
+  })) as { mb: number; processes: number };
+}
+
 export const checks: Check[] = [
   {
     name: 'Launch, warm start: process start to a usable list',
@@ -512,7 +593,7 @@ export const checks: Check[] = [
     },
   },
   {
-    name: 'Switch between Explorer and Favourites: keydown to the View focused',
+    name: 'Switch between Explorer, Favourites and Search: keydown to the View focused',
     budgetMs: 50,
     async measure(run) {
       const done = (await inPage(run, SWITCH_FAVOURITES)) as { count: number; runs: number[] };
@@ -565,19 +646,21 @@ export const checks: Check[] = [
     name: 'Keystroke to screen in a 100 KB Note: insertText to the line laid out',
     budgetMs: 16,
     async measure(run) {
-      // Its own Notebook: the test Notebook has no Note near 100 KB.
-      const notebook = mkdtempSync(join(tmpdir(), 'neuron-keystroke-'));
-      writeFileSync(join(notebook, 'Keystroke.md'), NOTE_100KB);
-      await restoreAtLaunch(notebook, ['Keystroke.md'], 'Keystroke.md');
-      const { runs, typing, scrolling } = (await inPage({ ...run, notebook }, TYPE_FRAMES)) as {
-        runs: number[];
-        typing: number;
-        scrolling: number;
-      };
-      const { ms, runs: list } = summary(runs);
+      const { ms, runs } = summary((await typeFrames(run)).runs);
+      return { ms, recorded: `${Math.round(NOTE_100KB.length / 1024)} KB; runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'No dropped frames in a 100 KB Note: frames dropped typing or scrolling',
+    budgetMs: 0,
+    unit: 'frames',
+    async measure(run) {
+      const { typing, scrolling } = await typeFrames(run);
+      const said = (g: typeof typing) =>
+        `${g.dropped} dropped, longest ${g.longest} ms against a ${g.frame} ms frame`;
       return {
-        ms,
-        recorded: `${Math.round(NOTE_100KB.length / 1024)} KB; longest frame typing ${typing} ms, scrolling ${scrolling} ms (17 ms is one frame at 60 Hz); runs ${list} ms`,
+        ms: typing.dropped + scrolling.dropped,
+        recorded: `90 frames each; typing ${said(typing)}; scrolling ${said(scrolling)}`,
       };
     },
   },
@@ -590,5 +673,14 @@ export const checks: Check[] = [
     name: 'Rename a Note 100 others link to: Enter to every Link rewritten',
     budgetMs: 200,
     measure: timeRename,
+  },
+  {
+    name: 'Memory with the test Notebook and 10 Open notes, every process of the app',
+    budgetMs: 400,
+    unit: 'MB',
+    async measure(run) {
+      const { mb, processes } = await memoryWithTenOpen(run);
+      return { ms: mb, recorded: `the 10 largest Notes shown in turn; ${processes} processes` };
+    },
   },
 ];
