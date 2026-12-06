@@ -9,12 +9,13 @@ import {
 } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { notesIn } from '../shared/links';
-import type { Folder } from '../shared/notebook';
+import { movedPath, notesIn } from '../shared/links';
+import type { Folder, Moved } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import { createFolder, createNote, readNote, readTree, writeNote } from './notebook';
 import { labels, registry } from './registry';
+import { rename, why } from './rename';
 import { searchIndex } from './search';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -146,6 +147,42 @@ ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
   if (!notebook || typeof parent !== 'string' || typeof name !== 'string')
     throw new Error('No Notebook open');
   return createFolder(notebook, parent, name);
+});
+/** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
+const undos = new Map<string, () => Promise<Moved>>();
+/** Search follows the Notes that moved and those whose Links were rewritten. */
+function reindexMoved(notebook: string, done: Moved) {
+  for (const note of done.notes) {
+    void reindex(notebook, note);
+    void reindex(notebook, movedPath(note, done.from, done.to));
+  }
+  for (const path of Object.keys(done.written)) void reindex(notebook, path);
+}
+ipcMain.handle('item:rename', async (event, path: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  try {
+    const { undo, ...done } = await rename(notebook, path, name, linksOf(notebook));
+    undos.set(notebook, undo);
+    reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
+});
+ipcMain.handle('explorer:undo', async (event) => {
+  const notebook = notebookOf(event);
+  const undo = notebook && undos.get(notebook);
+  if (!undo) return null;
+  undos.delete(notebook);
+  try {
+    const done = await undo();
+    reindexMoved(notebook, done);
+    return done;
+  } catch (error) {
+    return { error: why(error) };
+  }
 });
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
@@ -372,7 +409,20 @@ void app.whenReady().then(() => {
         ],
       },
       { role: 'editMenu' },
-      { role: 'viewMenu' },
+      // The stock View menu's Force Reload takes Command+Shift+R, which is Rename.
+      {
+        label: 'View',
+        submenu: [
+          { role: 'reload' },
+          { role: 'toggleDevTools' },
+          { type: 'separator' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { type: 'separator' },
+          { role: 'togglefullscreen' },
+        ],
+      },
       { role: 'windowMenu' },
     ]),
   );

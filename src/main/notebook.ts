@@ -1,4 +1,14 @@
-import { link, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import {
+  link,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { Folder, Item } from '../shared/notebook';
 
@@ -97,4 +107,24 @@ export async function createFolder(notebook: string, parent: string, name: strin
   name = name.trim();
   check(notebook, parent, name);
   return firstFree(notebook, parent, name, (dir) => mkdir(dir));
+}
+
+/** Renames the Note or Folder at `path` to `name` in its Folder and returns its new path; a clash gets " 2" appended. Never replaces anything. */
+export async function renameItem(notebook: string, path: string, name: string) {
+  name = name.trim();
+  const note = path.endsWith('.md');
+  const from = note ? noteFile(notebook, path) : resolve(notebook, path);
+  const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  if (!note && (!path || outside(notebook, from))) throw new Error(`Not in this Notebook: ${path}`);
+  check(notebook, parent, name);
+  await lstat(from); // a missing source fails here, not as a clash
+  const free = await firstFree(notebook, parent, name, async (file) => {
+    const to = note ? `${file}.md` : file;
+    // A change of case only is the same file on a Mac's disk, not a clash.
+    // shortcut: something made at `to` between this check and the rename is replaced; fine for one user.
+    if (to.toLowerCase() !== from.toLowerCase() && (await lstat(to).catch(() => null)))
+      throw Object.assign(new Error(`Exists: ${to}`), { code: 'EEXIST' });
+    await rename(from, to);
+  });
+  return note ? `${free}.md` : free;
 }

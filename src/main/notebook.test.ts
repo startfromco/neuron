@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { createFolder, createNote, readNote, readTree, writeNote } from './notebook';
+import { createFolder, createNote, readNote, readTree, renameItem, writeNote } from './notebook';
 
 let notebook: string;
 
@@ -129,4 +129,25 @@ test('create refuses names with / : # ^ [ ] |, hidden or empty names, and places
   await expect(createNote(notebook, '..', 'Out', 'x')).rejects.toThrow('Not in this Notebook');
   await expect(createFolder(notebook, '../..', 'Out')).rejects.toThrow('Not in this Notebook');
   expect(await readdir(notebook)).toEqual([]);
+});
+
+test('renameItem renames a Note or Folder in place, appending " 2" on a clash and never overwriting', async () => {
+  await put('Projects/Plan.md');
+  await put('Projects/Goals.md');
+  await put('Areas/x.md');
+  expect(await renameItem(notebook, 'Projects/Plan.md', 'Goals')).toBe('Projects/Goals 2.md');
+  expect(await renameItem(notebook, 'Projects/Goals 2.md', 'goals 2')).toBe('Projects/goals 2.md');
+  expect(await renameItem(notebook, 'Areas', 'Projects')).toBe('Projects 2');
+  expect(await renameItem(notebook, 'Projects 2', ' Life ')).toBe('Life');
+  expect(await readdir(join(notebook, 'Projects'))).toEqual(['Goals.md', 'goals 2.md']);
+  expect(await readdir(join(notebook, 'Life'))).toEqual(['x.md']);
+});
+
+test('renameItem refuses banned names, the Notebook itself and paths outside it', async () => {
+  await put('Plan.md');
+  await expect(renameItem(notebook, 'Plan.md', 'a:b')).rejects.toThrow('Not a name');
+  await expect(renameItem(notebook, '', 'Root')).rejects.toThrow('Not in this Notebook');
+  await expect(renameItem(notebook, '../x.md', 'y')).rejects.toThrow('Not a Note in this Notebook');
+  await expect(renameItem(notebook, 'Missing.md', 'y')).rejects.toThrow('ENOENT');
+  expect(await readdir(notebook)).toEqual(['Plan.md']);
 });

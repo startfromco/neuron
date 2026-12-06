@@ -41,6 +41,16 @@ export type Opened = ExplorerState & {
   name: string;
 };
 
+/** What a rename did: the Note or Folder at `from` is at `to`. Move, Archive and Trash reuse it. */
+export type Moved = {
+  from: string;
+  to: string;
+  /** The Notes that moved, by their paths before. */
+  notes: string[];
+  /** The Notes whose Links were rewritten, by their paths now, with their new text. */
+  written: Record<string, string>;
+};
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -61,6 +71,10 @@ export type NeuronApi = {
   createNote: (folder: string, title: string, text: string) => Promise<string>;
   /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
   createFolder: (parent: string, name: string) => Promise<string>;
+  /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
+  rename: (path: string, name: string) => Promise<Moved | { error: string }>;
+  /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
+  undo: () => Promise<Moved | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Asks for a folder and opens it as a Registered Notebook in this window. */
