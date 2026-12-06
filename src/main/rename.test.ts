@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { linkIndex } from './links';
 import { readNote } from './notebook';
-import { move, rename, why } from './rename';
+import { mirror, move, rename, why } from './rename';
 
 let notebook: string;
 let links: ReturnType<typeof linkIndex>;
@@ -136,4 +136,58 @@ test('a clash at the destination gets a number and a Folder cannot go into itsel
   await mkdir(join(notebook, 'Work/Sub'));
   await expect(move(notebook, 'Work', 'Work/Sub', links)).rejects.toThrow('into itself');
   await expect(move(notebook, 'Work', 'Work', links)).rejects.toThrow('into itself');
+});
+
+test('archiving is a straight mirror that leaves Links as written; unarchiving recreates the Folder', async () => {
+  await notebookOf(files);
+  const done = await mirror(notebook, 'Work/Daily.md', '', '.archive', links);
+  expect(done).toMatchObject({ from: 'Work/Daily.md', to: '.archive/Work/Daily.md', written: {} });
+  expect(done.after).toEqual(['.archive/Work/Daily.md']);
+  expect(await read('.archive/Work/Daily.md')).toBe(files['Work/Daily.md']);
+  expect(await readdir(join(notebook, 'Work'))).toEqual(['Other.md']);
+  expect(links.notes()).not.toContain('.archive/Work/Daily.md');
+
+  await mirror(notebook, 'Work/Other.md', '', '.archive', links);
+  expect(await readdir(join(notebook, 'Work'))).toEqual([]); // a Folder left empty stays in place
+  await rm(join(notebook, 'Work'), { recursive: true });
+  const back = await mirror(notebook, '.archive/Work/Daily.md', '.archive', '', links);
+  expect(back).toMatchObject({ to: 'Work/Daily.md', after: ['Work/Daily.md'] });
+  expect(await read('Work/Daily.md')).toBe(files['Work/Daily.md']);
+  expect(links.linksTo(['Plan.md'])).toContain('Work/Daily.md');
+});
+
+test('a Note already at the destination keeps its place: the incoming one gets a number', async () => {
+  await notebookOf({ ...files, '.archive/Plan.md': 'Archived before.' });
+  const done = await mirror(notebook, 'Plan.md', '', '.archive', links);
+  expect(done.to).toBe('.archive/Plan 2.md');
+  expect(await read('.archive/Plan.md')).toBe('Archived before.');
+  expect(await read('Inbox.md')).toBe(files['Inbox.md']);
+
+  const undone = await done.undo();
+  expect(undone).toMatchObject({ from: '.archive/Plan 2.md', to: 'Plan.md' });
+  expect(await read('Plan.md')).toBe('The plan.');
+});
+
+test('a Folder archives as one unit, other files included, and merges into its mirror; undo puts it back', async () => {
+  await notebookOf({ ...files, '.archive/Work/Old.md': 'Old.' });
+  await writeFile(join(notebook, 'Work/photo.png'), 'png');
+  const done = await mirror(notebook, 'Work', '', '.archive', links);
+  expect(done).toMatchObject({ from: 'Work', to: '.archive/Work' });
+  expect(done.notes.sort()).toEqual(['Work/Daily.md', 'Work/Other.md']);
+  expect(done.after.sort()).toEqual(['.archive/Work/Daily.md', '.archive/Work/Other.md']);
+  expect((await readdir(join(notebook, '.archive/Work'))).sort()).toEqual([
+    'Daily.md',
+    'Old.md',
+    'Other.md',
+    'photo.png',
+  ]);
+  expect(await readdir(notebook)).not.toContain('Work');
+
+  expect(await done.undo()).toMatchObject({ from: '.archive/Work', to: 'Work' });
+  expect((await readdir(join(notebook, 'Work'))).sort()).toEqual([
+    'Daily.md',
+    'Other.md',
+    'photo.png',
+  ]);
+  expect(await readdir(join(notebook, '.archive/Work'))).toEqual(['Old.md']);
 });

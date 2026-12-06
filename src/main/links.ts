@@ -34,6 +34,12 @@ export function linkIndex(read: (path: string) => Promise<string>) {
         index.set(move(path), targets);
       }
     },
+    /** The Note or Folder at `path` left the Notebook (archived or trashed): its Notes no longer link or resolve. */
+    gone(path: string) {
+      const under = (p: string) => movedPath(p, path, '\0') !== p;
+      notes = new Set([...notes].filter((p) => !under(p)));
+      for (const p of [...index.keys()]) if (under(p)) index.delete(p);
+    },
     notes: () => [...notes],
     /** The Notes whose Links resolve to one of `paths`. */
     linksTo: (paths: readonly string[]) => linksTo(index, paths, [...notes]),

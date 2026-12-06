@@ -1,7 +1,9 @@
-import { movedPath, rewriteLinks, undoRewrites, type Edit } from '../shared/links';
+import { mkdir, readdir, rmdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { movedPath, notesIn, rewriteLinks, undoRewrites, type Edit } from '../shared/links';
 import type { Moved } from '../shared/notebook';
 import type { linkIndex } from './links';
-import { readNote, renameItem, writeNote } from './notebook';
+import { readNote, readTree, renameItem, writeNote } from './notebook';
 
 type Links = ReturnType<typeof linkIndex>;
 
@@ -109,6 +111,93 @@ export async function move(
 /** Rename (spec sections 6 and 13): a move that keeps the Folder. */
 export const rename = (notebook: string, path: string, name: string, links: Links) =>
   move(notebook, path, parentOf(path), links, name);
+
+/** What an archive or unarchive did, with each moved Note's path now; Trash and Restore reuse it. */
+export type Mirrored = Moved & { after: string[] };
+
+/**
+ * Moves each `[path, dest]` to `dest`, making Folders as needed. A Folder already at `dest` takes in
+ * the incoming one child by child; a clash gets a number, so nothing is overwritten. Returns the
+ * renames done; on a failure they are put back before it throws.
+ */
+async function shift(notebook: string, pairs: [string, string][]) {
+  const done: [string, string][] = [];
+  const place = async (path: string, dest: string): Promise<void> => {
+    const there = await stat(join(notebook, dest)).catch(() => null);
+    if (!path.endsWith('.md') && there?.isDirectory()) {
+      for (const entry of await readdir(join(notebook, path)))
+        // shortcut: dot files (a Finder .DS_Store) stay behind and keep the old Folder; clear them if it shows.
+        if (!entry.startsWith('.')) await place(`${path}/${entry}`, `${dest}/${entry}`);
+      return rmdir(join(notebook, path)).catch(() => {});
+    }
+    await mkdir(join(notebook, parentOf(dest)), { recursive: true });
+    done.push([path, await renameItem(notebook, path, nameOf(dest), parentOf(dest))]);
+  };
+  try {
+    for (const [path, dest] of pairs) await place(path, dest);
+  } catch (error) {
+    await shift(
+      notebook,
+      done.reverse().map(([a, b]) => [b, a]),
+    ).catch(() => {});
+    throw error;
+  }
+  return done;
+}
+
+/**
+ * Archive and Unarchive (spec section 14), and Trash and Restore after them: moves the Note or Folder
+ * at `path`, under the root `from` ('' the Notebook), to the same place under `to`. Links are left as
+ * written; its Notes leave `links` when `to` is not the Notebook and rejoin it when it is.
+ */
+export async function mirror(
+  notebook: string,
+  path: string,
+  from: string,
+  to: string,
+  links: Links,
+): Promise<Mirrored & { undo: () => Promise<Mirrored> }> {
+  const rest = from ? path.slice(from.length + 1) : path;
+  const dest = to ? `${to}/${rest}` : rest;
+  const notes = path.endsWith('.md') ? [path] : notesIn(await readTree(notebook, [], path));
+  const run = async (
+    root: string,
+    into: string,
+    pairs: [string, string][],
+    notes: string[],
+    toRoot: string,
+  ) => {
+    const done = await shift(notebook, pairs);
+    const after = notes.map((n) => {
+      const pair = done.find(([f]) => movedPath(n, f, '\0') !== n);
+      return pair ? movedPath(n, pair[0], pair[1]) : n;
+    });
+    if (toRoot) links.gone(root);
+    else for (const p of after) links.saved(p, await readNote(notebook, p).catch(() => ''));
+    // Where `root` went: renamed whole, or the Folder it merged into.
+    const whole = done.length === 1 && done[0]![0] === root;
+    const at = whole ? done[0]![1] : into;
+    return { done, after, at };
+  };
+  const there = await run(path, dest, [[path, dest]], notes, to);
+  return {
+    from: path,
+    to: there.at,
+    notes,
+    written: {},
+    after: there.after,
+    async undo() {
+      const back = await run(
+        there.at,
+        path,
+        there.done.toReversed().map(([a, b]) => [b, a]),
+        there.after,
+        from,
+      );
+      return { from: there.at, to: back.at, notes: there.after, written: {}, after: back.after };
+    },
+  };
+}
 
 /** Why a rename, move, archive or trash failed, for the quiet line. */
 export function why(error: unknown) {
