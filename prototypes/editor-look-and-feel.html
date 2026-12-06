@@ -1,0 +1,252 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE: Neuron Editor look and feel</title>
+<!-- PROTOTYPE, throwaway. Answers the ticket "Editor look and feel".
+     Three variants of the Editor on one page, switched with ?variant=page|ledger|margin
+     (or the bar at the bottom, or the [ and ] keys when not typing). &appearance=light|dark.
+     Command+E switches Read mode and Edit mode, Command+F opens Search in Note.
+     Click a line in Edit mode to see its markdown marks; click away to render it again.
+     Not real: each block is its own editable box, so arrow keys do not cross lines. -->
+<style>
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--canvas); color:var(--text); font:14px/1.5 -apple-system,system-ui,sans-serif; display:flex; flex-direction:column; }
+  button, input { font:inherit; color:inherit; background:none; border:0; }
+  button { cursor:pointer; }
+  ::selection { background:var(--selection); }
+
+  .bar { display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; position:relative; flex:none; }
+  .lights { position:absolute; left:12px; display:flex; gap:6px; } .lights i { width:11px; height:11px; border-radius:50%; background:var(--border); }
+  .avatar { position:absolute; right:12px; width:24px; height:24px; border-radius:50%; background:var(--border); }
+  .bar button { padding:4px 14px; font-size:16px; border-radius:6px; }
+  .tablist { position:fixed; left:10px; top:64px; width:130px; font-size:12px; color:var(--textMuted); }
+  .tablist div { padding:2px 6px; border-radius:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tablist div.on { background:var(--selection); color:var(--text); }
+  .tablist b { font-weight:400; display:inline-block; width:14px; }
+  @media (max-width:1000px) { .tablist { display:none; } }
+
+  .body { flex:1; overflow:auto; padding:28px 16px 160px; }
+  .col { max-width:var(--w); margin:0 auto; position:relative; font-size:var(--fs); line-height:var(--lh); }
+
+  /* ---- the rendered note, shared by all variants ---- */
+  .blk { outline:0; margin:0 0 .75em; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .blk > * { margin:0; }
+  .mk { color:var(--textFaint); font-weight:400; font-style:normal; }
+  .blk:not(.active) .mk, .raw { display:none; }
+  .blk.active .raw { display:block; font:.88em/1.6 ui-monospace,SFMono-Regular,monospace; color:var(--textMuted); }
+  .blk.active table { display:none; }
+  h1, h2, h3 { font-weight:650; line-height:1.3; }
+  h1 { font-size:1.5em; padding-top:.5em; } h2 { font-size:1.22em; padding-top:.5em; } h3 { font-size:1em; padding-top:.3em; }
+  a { color:var(--accent); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; cursor:pointer; }
+  a.broken { color:var(--textMuted); text-decoration-style:dashed; }
+  .tag { color:var(--textMuted); }
+  code, pre { font:.88em/1.6 ui-monospace,SFMono-Regular,monospace; background:var(--codeBackground); border-radius:4px; }
+  code { padding:.1em .35em; } pre { padding:12px 14px; white-space:pre-wrap; }
+  blockquote { border-left:2px solid var(--textFaint); padding-left:14px; color:var(--textMuted); font-style:italic; }
+  .li { padding-left:1.5em; position:relative; } .blk:has(.li) { margin-bottom:.2em; }
+  .blk:not(.active) .bullet::before { content:'•'; position:absolute; left:.45em; color:var(--textMuted); }
+  .box { position:absolute; left:.2em; top:.42em; width:.85em; height:.85em; border:1.5px solid var(--textMuted); border-radius:3px; }
+  .blk.active .box { display:none; } .blk.active .li { padding-left:0; }
+  .done { color:var(--textMuted); text-decoration:line-through; } .done .box { background:var(--textMuted); }
+  table { border-collapse:collapse; width:100%; font-size:.94em; white-space:normal; }
+  th, td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); } th { font-weight:650; border-bottom-color:var(--textFaint); }
+  img { display:block; max-width:100%; border-radius:4px; border:1px solid var(--border); }
+  mark { background:var(--searchMatch); color:inherit; border-radius:2px; } mark.cur { outline:1.5px solid var(--text); }
+  body.read .blk { cursor:default; }
+  .readflag { display:none; color:var(--textFaint); font-size:12px; }
+
+  /* Search in Note: one field, placed differently per variant */
+  #find { display:none; align-items:center; gap:10px; background:var(--surface); border:1px solid var(--border); padding:5px 10px; font-size:13px; z-index:2; }
+  body.finding #find { display:flex; }
+  #find input { outline:0; flex:1; min-width:120px; } #find input::placeholder { color:var(--textFaint); }
+  #count { color:var(--textMuted); font-variant-numeric:tabular-nums; }
+
+  /* ---- variant: page. Big Title, tags as plain words under it, medium column ---- */
+  .v-page { --w:680px; --fs:15px; --lh:1.65; }
+  .v-page .title { font-size:30px; font-weight:700; line-height:1.2; }
+  .v-page .tags { color:var(--textMuted); font-size:13px; margin:6px 0 28px; display:flex; gap:10px; }
+  .v-page .tags .add { color:var(--textFaint); } .v-page .tags .readflag { margin-left:auto; }
+  body.read.v-page .tags .readflag { display:inline; } body.read .add { display:none; }
+  .v-page #find { position:fixed; top:52px; right:16px; width:280px; border-radius:8px; box-shadow:0 2px 12px rgba(0,0,0,.08); }
+
+  /* ---- variant: ledger. One quiet header line, tags as chips, wide and dense, headings by weight only ---- */
+  .v-ledger { --w:780px; --fs:14px; --lh:1.55; }
+  .v-ledger .head { display:flex; align-items:center; gap:10px; padding-bottom:10px; margin-bottom:18px; border-bottom:1px solid var(--border); }
+  .v-ledger .title { font-weight:650; margin-right:auto; }
+  .v-ledger .tags { display:flex; gap:6px; font-size:12px; color:var(--textMuted); }
+  .v-ledger .tags span { border:1px solid var(--border); border-radius:999px; padding:0 8px; } .v-ledger .tags .add { border-style:dashed; color:var(--textFaint); }
+  .v-ledger h1, .v-ledger h2, .v-ledger h3 { font-size:1em; } .v-ledger h1 { text-transform:uppercase; letter-spacing:.06em; font-size:.86em; }
+  body.read.v-ledger .bar .readflag { display:inline; margin-left:8px; }
+  .v-ledger #find { position:sticky; top:-28px; margin:-8px 0 14px; border-width:0 0 1px; background:var(--canvas); padding:8px 0; }
+
+  /* ---- variant: margin. Narrow reading column, tags and date hang beside the Title, nothing marks Read mode ---- */
+  .v-margin { --w:600px; --fs:16px; --lh:1.7; }
+  .v-margin .title { font-size:22px; font-weight:650; margin-bottom:24px; }
+  .v-margin .aside { position:absolute; left:calc(100% + 28px); top:6px; width:130px; font-size:12px; line-height:1.7; color:var(--textMuted); display:flex; flex-direction:column; }
+  .v-margin .aside .add, .v-margin .aside .when { color:var(--textFaint); }
+  @media (max-width:980px) { .v-margin .aside { position:static; flex-direction:row; gap:10px; width:auto; margin:-18px 0 22px; } }
+  .v-margin #find { position:fixed; left:0; right:0; bottom:0; border-width:1px 0 0; padding:8px 16px; }
+
+  /* the prototype bar: not part of the design */
+  .switch { position:fixed; bottom:46px; left:50%; transform:translateX(-50%); background:#1c1c1c; color:#fff; border-radius:999px; padding:6px 8px; display:flex; gap:4px; align-items:center; box-shadow:0 4px 18px rgba(0,0,0,.25); font-size:13px; white-space:nowrap; max-width:calc(100vw - 20px); z-index:3; }
+  .switch button { padding:2px 10px; border-radius:999px; } .switch button:hover { background:#444; } .switch i { width:1px; height:14px; background:#555; }
+  .help { position:fixed; bottom:86px; left:50%; transform:translateX(-50%); color:var(--textMuted); font-size:12px; white-space:nowrap; background:var(--canvas); padding:2px 8px; border-radius:6px; max-width:calc(100vw - 20px); overflow:hidden; text-overflow:ellipsis; z-index:3; }
+</style>
+
+<div class="bar">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <button title="Favourites">☆</button><button title="Explorer">▤</button><button title="Search">⌕</button><span class="readflag">Read mode</span>
+  <div class="avatar"></div>
+</div>
+<div class="body">
+  <div class="tablist"><div class="on"><b>1</b>Neuron spec</div><div><b>2</b>2026-12-06</div><div><b>3</b>Ideas</div></div>
+  <div class="col">
+    <div id="head"></div>
+    <div id="find"><input id="q" placeholder="Search in Note" aria-label="Search in Note"><span id="count"></span><span class="mk">Enter next · Esc close</span></div>
+    <div id="doc"></div>
+  </div>
+</div>
+<div class="help" id="help"></div>
+<div class="switch"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button><i></i><button id="mode"></button><button id="findb">Search in Note ⌘F</button><button id="app"></button></div>
+
+<script>
+// ---- the stock Theme, in the twelve-role shape from the Theming model ticket ----
+const THEME = {
+  light: { canvas:'#fafaf8', surface:'#ffffff', text:'#1c1c1a', textMuted:'#66665f', textFaint:'#8e8e87', border:'#e2e2de', selection:'#e6e6e1', focus:'#1c1c1a', accent:'#1c1c1a', codeBackground:'#f0f0ec', searchMatch:'#d9d9d2', error:'#3a3a37' },
+  dark:  { canvas:'#1b1b1a', surface:'#232322', text:'#e4e4df', textMuted:'#a1a19a', textFaint:'#73736d', border:'#30302e', selection:'#3a3a37', focus:'#e4e4df', accent:'#e4e4df', codeBackground:'#252524', searchMatch:'#50504b', error:'#c9c9c4' },
+};
+
+// ---- the sample Note: one string per block ----
+const NOTE = { title:'Neuron spec', tags:['spec', 'neuron'] };
+const EXISTS = new Set(['Roadmap', 'Navigation model']);
+const BLOCKS = `# What Neuron is
+Neuron is a **local-first** markdown notes app for the Mac. A Notebook is a plain folder, so anything that can read files can read your Notes, including an *outside agent*. See the [[Roadmap]] and the [[Navigation model]]; the [[Sync conflicts]] Note does not exist yet.
+## Principles
+- Instant: a Note opens in under \`50 ms\`
+- Calm and monochrome, tagged #design
+- Keyboard native, see the [CodeMirror docs](https://codemirror.net/docs/)
+### This week
+- [x] Confirm the stack
+- [ ] Editor look and feel
+- [ ] Test a Notebook on two devices
+> The best interface is the one you stop noticing.
+## Budgets
+| Action | Budget | Measured |
+| --- | --- | --- |
+| Launch, warm | 800 ms | 550 ms |
+| Open a Note | 50 ms | not yet |
+| Search, per keystroke | 50 ms | 3 ms |
+\`\`\`ts
+const db = new DatabaseSync(indexPath);
+db.exec("CREATE VIRTUAL TABLE notes USING fts5(title, body)");
+\`\`\`
+![[tab-list-sketch.png]]
+The sketch above is an Attachment. Links are underlined, never coloured, and a Link to a missing Note is dashed.`.split('\n').reduce((a, l) => {
+  const last = a[a.length - 1] || '';
+  const inCode = last.startsWith('```') && !(last.includes('\n') && last.endsWith('```'));
+  if (inCode || (l.startsWith('|') && last.startsWith('|'))) a[a.length - 1] += '\n' + l; else a.push(l);
+  return a;
+}, []);
+const IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200"><rect width="600" height="200" fill="#8882"/><g fill="#8886"><rect x="24" y="30" width="90" height="10" rx="3"/><rect x="24" y="52" width="70" height="10" rx="3"/><rect x="24" y="74" width="80" height="10" rx="3"/><rect x="190" y="30" width="220" height="16" rx="3"/><rect x="190" y="64" width="330" height="8" rx="3"/><rect x="190" y="84" width="300" height="8" rx="3"/><rect x="190" y="104" width="320" height="8" rx="3"/></g></svg>');
+
+// ---- a tiny markdown renderer: marks stay in the DOM and are hidden unless the block is active ----
+const esc = s => s.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
+const mk = s => `<span class="mk">${s}</span>`;
+const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[\[([^\]]+)\]\]|\[([^\]]+)\]\(([^)]+)\)|(^|\s)#([\w-]+)/g;
+const inline = s => esc(s).replace(INLINE, (m, code, b, i, wl, lt, lu, pre, tag) =>
+  code ? mk('`') + `<code>${code}</code>` + mk('`') :
+  b ? mk('**') + `<b>${b}</b>` + mk('**') :
+  i ? mk('*') + `<i>${i}</i>` + mk('*') :
+  wl ? mk('[[') + `<a class="${EXISTS.has(wl) ? '' : 'broken'}">${wl}</a>` + mk(']]') :
+  lt ? mk('[') + `<a>${lt}</a>` + mk(`](${lu})`) :
+  `${pre}<span class="tag">#${tag}</span>`);
+function html(src) {
+  let m;
+  if (src.startsWith('```')) { const L = src.split('\n'); return `<pre>${mk(esc(L[0]) + '\n')}${esc(L.slice(1, -1).join('\n'))}${mk('\n' + esc(L[L.length - 1]))}</pre>`; }
+  if (src.startsWith('|')) {
+    const rows = src.split('\n').filter(r => !/^\|[\s|:-]+\|$/.test(r)).map(r => r.split('|').slice(1, -1));
+    return `<div class="raw">${esc(src)}</div><table contenteditable="false">${rows.map((r, i) => '<tr>' + r.map(c => i ? `<td>${inline(c.trim())}</td>` : `<th>${inline(c.trim())}</th>`).join('') + '</tr>').join('')}</table>`;
+  }
+  if (/^!\[\[.+\]\]$/.test(src)) return `<div class="raw">${esc(src)}</div><img contenteditable="false" alt="" src="${IMG}">`;
+  if (m = src.match(/^(#{1,3}) (.*)$/)) return `<h${m[1].length}>${mk(m[1] + ' ')}${inline(m[2])}</h${m[1].length}>`;
+  if (m = src.match(/^- \[([ x])\] (.*)$/)) return `<div class="li ${m[1] === 'x' ? 'done' : ''}">${mk(`- [${m[1]}] `)}<span class="box"></span>${inline(m[2])}</div>`;
+  if (m = src.match(/^- (.*)$/)) return `<div class="li bullet">${mk('- ')}${inline(m[1])}</div>`;
+  if (m = src.match(/^> (.*)$/)) return `<blockquote>${mk('> ')}${inline(m[1])}</blockquote>`;
+  return `<p>${inline(src) || '<br>'}</p>`;
+}
+
+// ---- state: everything lives in the URL or in memory ----
+const VARIANTS = { page:'Page: big Title, plain tag words', ledger:'Ledger: one header line, dense', margin:'Margin: narrow, tags beside Title' };
+const KEYS = Object.keys(VARIANTS);
+const url = new URLSearchParams(location.search);
+const S = { v: KEYS.includes(url.get('variant')) ? url.get('variant') : 'page', app: url.get('appearance') === 'dark' ? 'dark' : 'light', read:false, finding:false, hit:0 };
+const $ = id => document.getElementById(id);
+const doc = $('doc'), q = $('q');
+
+const HEAD = {
+  page: () => `<div class="title">${NOTE.title}</div><div class="tags">${NOTE.tags.map(t => `<span>#${t}</span>`).join('')}<span class="add">+ tag</span><span class="readflag">Read mode</span></div>`,
+  ledger: () => `<div class="head"><span class="title">${NOTE.title}</span><span class="tags">${NOTE.tags.map(t => `<span>${t}</span>`).join('')}<span class="add">+</span></span></div>`,
+  margin: () => `<div class="title">${NOTE.title}</div><div class="aside">${NOTE.tags.map(t => `<span>#${t}</span>`).join('')}<span class="add">+ tag</span><span class="when">Edited today</span></div>`,
+};
+
+const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, r) => r - p); return ((x + .05) / (y + .05)).toFixed(1); };
+
+function draw() {
+  const t = THEME[S.app];
+  for (const k in t) document.documentElement.style.setProperty('--' + k, t[k]);
+  document.body.className = `v-${S.v} ${S.read ? 'read' : ''} ${S.finding ? 'finding' : ''}`;
+  $('head').innerHTML = HEAD[S.v]();
+  doc.innerHTML = BLOCKS.map((s, i) => `<div class="blk" data-i="${i}" ${S.read ? '' : 'contenteditable="plaintext-only" spellcheck="false"'}>${html(s)}</div>`).join('');
+  markAll();
+  $('label').textContent = VARIANTS[S.v];
+  $('mode').textContent = (S.read ? 'Read mode' : 'Edit mode') + ' ⌘E';
+  $('app').textContent = S.app === 'light' ? 'Light' : 'Dark';
+  const cs = getComputedStyle(document.querySelector('.col'));
+  $('help').textContent = `column ${cs.maxWidth} · ${cs.fontSize} · contrast on canvas: text ${ratio(t.text, t.canvas)}, muted ${ratio(t.textMuted, t.canvas)}, faint ${ratio(t.textFaint, t.canvas)}, text on code ${ratio(t.text, t.codeBackground)}`;
+  history.replaceState(null, '', `?variant=${S.v}&appearance=${S.app}`);
+}
+
+// Search in Note: wrap every match outside the hidden marks, ring the current one
+function markAll() {
+  const needle = S.finding ? q.value.toLowerCase() : '', hits = [];
+  if (needle) {
+    const w = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT), nodes = [];
+    while (w.nextNode()) if (!w.currentNode.parentElement.closest('.mk,.raw')) nodes.push(w.currentNode);
+    for (let t of nodes) for (let i; (i = t.data.toLowerCase().indexOf(needle)) >= 0;) {
+      const hit = t.splitText(i); t = hit.splitText(needle.length);
+      const m = document.createElement('mark'); hit.replaceWith(m); m.append(hit); hits.push(m);
+    }
+  }
+  const cur = hits[S.hit % (hits.length || 1)];
+  if (cur) { cur.className = 'cur'; cur.scrollIntoView({ block:'center' }); }
+  $('count').textContent = needle ? (hits.length ? `${S.hit % hits.length + 1} of ${hits.length}` : 'No matches') : '';
+}
+
+const typing = () => document.activeElement.matches('input,[contenteditable]');
+const step = d => { S.v = KEYS[(KEYS.indexOf(S.v) + d + KEYS.length) % KEYS.length]; draw(); };
+const toggleRead = () => { S.read = !S.read; draw(); };
+const openFind = () => { S.finding = true; S.hit = 0; draw(); q.select(); };
+const closeFind = () => { S.finding = false; draw(); };
+
+doc.addEventListener('focusin', e => e.target.closest('.blk')?.classList.add('active'));
+doc.addEventListener('focusout', e => {
+  const el = e.target.closest('.blk'); if (!el) return;
+  BLOCKS[el.dataset.i] = (el.querySelector('.raw') || el).textContent.replace(/\n$/, '');
+  el.classList.remove('active'); el.innerHTML = html(BLOCKS[el.dataset.i]);
+});
+q.addEventListener('input', () => { S.hit = 0; draw(); q.focus(); });
+q.addEventListener('keydown', e => { if (e.key === 'Enter') { S.hit += e.shiftKey ? -1 : 1; if (S.hit < 0) S.hit = 0; draw(); q.focus(); } });
+addEventListener('keydown', e => {
+  if (e.metaKey && e.key === 'e') { e.preventDefault(); toggleRead(); }
+  else if (e.metaKey && e.key === 'f') { e.preventDefault(); openFind(); }
+  else if (e.key === 'Escape' && S.finding) closeFind();
+  else if (!typing() && e.key === '[') step(-1);
+  else if (!typing() && e.key === ']') step(1);
+});
+$('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+$('mode').onclick = toggleRead; $('findb').onclick = openFind;
+$('app').onclick = () => { S.app = S.app === 'light' ? 'dark' : 'light'; draw(); };
+draw();
+</script>
