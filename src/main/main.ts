@@ -271,6 +271,10 @@ ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
     ? indexOf(notebook).search(query, offset as number)
     : { hits: [], indexing: null };
 });
+ipcMain.handle('favourites:list', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? indexOf(notebook).favourites() : [];
+});
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = notebookOf(event);
   if (

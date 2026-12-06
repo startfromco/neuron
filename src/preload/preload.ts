@@ -13,6 +13,7 @@ const api: NeuronApi = {
   saveTabs: (tabs) => ipcRenderer.invoke('explorer:save-tabs', tabs),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
   search: (query, offset) => ipcRenderer.invoke('search:query', query, offset),
+  favourites: () => ipcRenderer.invoke('favourites:list'),
   onSearchChanged: (listener) => {
     const handler = () => listener();
     ipcRenderer.on('search:changed', handler);

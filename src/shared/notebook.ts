@@ -85,6 +85,8 @@ export type NeuronApi = {
   readNote: (path: string) => Promise<string>;
   /** The best 50 Notes for what was typed in Search, from `offset`. */
   search: (query: string, offset: number) => Promise<SearchResults>;
+  /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
+  favourites: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. */
