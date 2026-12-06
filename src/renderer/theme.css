@@ -457,7 +457,10 @@ body {
   color: var(--text);
 }
 
-.tag-row .read-flag {
+/* The quiet labels "Favourite" and "Read mode", at the row's right end. */
+.tag-row .flags {
+  display: flex;
+  gap: 10px;
   margin-left: auto;
   color: var(--text-faint);
 }
@@ -575,6 +578,17 @@ input.note-title {
 .search-in-note output {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Favourites: the Explorer's column over it, its rows in flow rather than virtualised. */
+.favourites {
+  position: absolute;
+  inset: 0;
+  background: var(--canvas);
+}
+
+.favourites .column {
+  padding: 24px 16px;
 }
 
 /* Onboarding: the Settings column, with its two buttons at the foot. */

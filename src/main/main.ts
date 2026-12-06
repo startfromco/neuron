@@ -30,7 +30,7 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import { rename, why } from './rename';
+import { move, rename, why, type Renamed } from './rename';
 import { notebookSettings } from './settings';
 import { DEFAULTS, isAvatar, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
@@ -275,6 +275,10 @@ ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
     ? indexOf(notebook).search(query, offset as number)
     : { hits: [], indexing: null };
 });
+ipcMain.handle('favourites:list', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? indexOf(notebook).favourites() : [];
+});
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = notebookOf(event);
   if (
@@ -306,18 +310,28 @@ const reindexMoved = (notebook: string, done: Moved) =>
     ]),
     ...Object.keys(done.written).map((path) => reindex(notebook, path)),
   ]);
-ipcMain.handle('item:rename', async (event, path: unknown, name: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
-    throw new Error('No Notebook open');
+/** Runs a rename or move, keeping its undo; a failure comes back as the reason, for the quiet line. */
+async function moving(notebook: string, run: Promise<Renamed>) {
   try {
-    const { undo, ...done } = await rename(notebook, path, name, linksOf(notebook));
+    const { undo, ...done } = await run;
     undos.set(notebook, undo);
     await reindexMoved(notebook, done);
     return done;
   } catch (error) {
     return { error: why(error) };
   }
+}
+ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  return moving(notebook, rename(notebook, path, name, linksOf(notebook)));
+});
+ipcMain.handle('item:move', (event, path: unknown, folder: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof folder !== 'string')
+    throw new Error('No Notebook open');
+  return moving(notebook, move(notebook, path, folder, linksOf(notebook)));
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);

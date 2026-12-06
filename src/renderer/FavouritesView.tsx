@@ -1,0 +1,84 @@
+// oxlint-disable jsx-a11y/prefer-tag-over-role -- a styled listbox, as in Search
+import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { jump, parentOf, press, type Row } from './explorer';
+
+const TYPING_PAUSE = 1000;
+const NONE: ReadonlySet<string> = new Set();
+
+type Props = {
+  /** The Favourite Notes, flat and A to Z (`favouriteRows`). */
+  rows: Row[];
+  /** The selected row's path; the first row when it is not in the list. */
+  selected: string | null;
+  onSelect: (path: string) => void;
+  onOpen: (path: string) => void;
+  /** Another View is on top: the list keeps its place but takes no focus. */
+  covered: boolean;
+};
+
+/** The Favourites View (spec section 8): the Explorer's column and keys over a flat list, no Folders. */
+export function Favourites({ rows, selected, onSelect, onOpen, covered }: Props) {
+  const list = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: '', at: 0 });
+  const index = Math.max(
+    0,
+    rows.findIndex((row) => row.item.path === selected),
+  );
+  const path = rows[index]?.item.path ?? '';
+
+  useEffect(() => {
+    if (!covered) list.current?.focus(); // focus is never lost on put away
+  }, [covered]);
+  useEffect(() => {
+    list.current?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
+  }, [index, rows]);
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const now = performance.now();
+    if (now - typed.current.at > TYPING_PAUSE) typed.current.text = '';
+    if (e.key.length === 1 && (e.key !== ' ' || typed.current.text)) {
+      typed.current = { text: typed.current.text + e.key, at: now };
+      onSelect(jump(rows, path, typed.current.text));
+    } else if (e.key === 'Enter' && path) onOpen(path);
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+      onSelect(press(rows, { selected: path, unfolded: NONE }, e.key).selected);
+    else if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; // no Folders to fold
+    e.preventDefault();
+  }
+
+  return (
+    <div
+      ref={list}
+      className="explorer favourites"
+      role="listbox"
+      aria-label="Favourites"
+      tabIndex={0}
+      inert={covered}
+      aria-activedescendant={rows.length ? `favourite-${index}` : undefined}
+      onKeyDown={onKeyDown}
+    >
+      {/* shortcut: not virtualised like the Explorer; fine for hundreds of Favourites, virtualise if Notebooks favourite thousands. */}
+      <div className="column">
+        {rows.map(({ item }, i) => (
+          // Keys are handled once, on the list, which points at this row with aria-activedescendant.
+          // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
+          <div
+            key={item.path}
+            id={`favourite-${i}`}
+            className={i === index ? 'row selected' : 'row'}
+            role="option"
+            aria-selected={i === index}
+            tabIndex={-1}
+            onClick={() => onSelect(item.path)}
+            onDoubleClick={() => onOpen(item.path)}
+          >
+            <span className="title">{item.name}</span>
+            <span className="detail">{parentOf(item.path)}</span>
+          </div>
+        ))}
+        {!rows.length && <div className="row empty">No Favourites</div>}
+      </div>
+    </div>
+  );
+}

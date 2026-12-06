@@ -105,6 +105,8 @@ export type NeuronApi = {
   readNote: (path: string) => Promise<string>;
   /** The best 50 Notes for what was typed in Search, from `offset`. */
   search: (query: string, offset: number) => Promise<SearchResults>;
+  /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
+  favourites: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. */
@@ -119,6 +121,8 @@ export type NeuronApi = {
   createFolder: (parent: string, name: string) => Promise<string>;
   /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
   rename: (path: string, name: string) => Promise<Moved | { error: string }>;
+  /** Moves a Note or Folder into `folder` ('' is the Notebook root) and rewrites the Links it changes; a clash gets " 2" appended. */
+  move: (path: string, folder: string) => Promise<Moved | { error: string }>;
   /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
   undo: () => Promise<Moved | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */

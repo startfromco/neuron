@@ -41,6 +41,8 @@ function perform(
   let saved = false;
   let renamed = false;
   let undone = false;
+  let favourited = false;
+  let moving = false;
   let choosing: string | undefined;
   let adding = false;
   let checking = false;
@@ -53,14 +55,16 @@ function perform(
     newFolder: () => {},
     rename: () => (renamed = true),
     undo: () => (undone = true),
+    toggleFavourite: () => (favourited = true),
     choose: (what) => (choosing = what),
+    move: () => (moving = true),
     note,
     addNotebook: () => (adding = true),
     checkForUpdates: () => (checking = true),
   };
   if (command.when && !command.when(nav, { themes, note })) return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone, choosing, adding, checking };
+  return { nav, palette, saved, renamed, undone, choosing, adding, moving, favourited, checking };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -70,6 +74,8 @@ test('each existing Command has its section 12 Shortcut', () => {
   const expected: [string, KeyboardEvent][] = [
     ['Command palette', key('p', { meta: true })],
     ['Explorer', key('E', { meta: true, shift: true })],
+    ['Favourites', key('D', { meta: true, shift: true })],
+    ['Favourite / unfavourite', key('d', { meta: true })],
     ['Settings', key(',', { meta: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
@@ -194,6 +200,14 @@ test('Rename works in the Explorer and the Editor; Undo only in the Explorer', (
   expect(named('Undo').leaveFields).toBe(true);
 });
 
+test('Move is palette-only and acts on the selected row or the Note that shows', () => {
+  expect(named('Move').shortcut).toBeUndefined();
+  expect(perform('Move', { ...threeTabs, selected: 'A.md' })?.moving).toBe(true);
+  expect(perform('Move', showingB)?.moving).toBe(true);
+  expect(perform('Move', threeTabs)).toBeNull(); // nothing selected, no Note showing
+  expect(perform('Move', { ...showingB, search: true })).toBeNull();
+});
+
 test('Switch appearance always applies; Switch theme only when the Notebook has a Theme file', () => {
   expect(perform('Switch appearance', threeTabs)?.choosing).toBe('appearance');
   expect(perform('Switch theme', threeTabs)).toBeNull();
@@ -223,6 +237,21 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
   expect(shortcutOf(list, 'Save')).toBe('Mod+S');
   expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
   expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
+});
+
+test('Command+Shift+D shows Favourites; Command+D favourites the Note that shows or the selected row', () => {
+  expect(perform('Favourites', threeTabs)?.nav.base).toBe('favourites');
+  expect(perform('Favourites', showingB)?.nav).toMatchObject({ active: null, favourite: 'B.md' });
+  expect(perform('Favourite / unfavourite', showingB)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', threeTabs)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', { ...threeTabs, search: true })).toBeNull();
+  expect(perform('Favourite / unfavourite', { ...threeTabs, settings: true })).toBeNull();
+});
+
+test('Rename on Favourites waits for a Note to show: its rows cannot be renamed in place', () => {
+  const favourites = { ...threeTabs, base: 'favourites' as const };
+  expect(perform('Rename', favourites)).toBeNull();
+  expect(perform('Rename', { ...favourites, active: 1 })?.renamed).toBe(true);
 });
 
 test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
