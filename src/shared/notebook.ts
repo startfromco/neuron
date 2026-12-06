@@ -43,6 +43,8 @@ export type Opened = ExplorerState & {
   name: string;
   /** The Notebook's Settings as its `.neuron/settings.json` holds them. */
   settings: Loaded;
+  /** The Notebook's Theme files, `.neuron/themes/<name>.json`, as text by name. */
+  themes: Record<string, string>;
 };
 
 /** What the preload exposes to the renderer as `window.neuron`. */
@@ -77,6 +79,8 @@ export type NeuronApi = {
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
   onSettings: (changed: (loaded: Loaded) => void) => () => void;
+  /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
+  onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
   /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
   onOpenSettings: (open: () => void) => () => void;
 };

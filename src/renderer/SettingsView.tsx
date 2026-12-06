@@ -1,11 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Loaded, Settings } from '../shared/settings';
+import type { ThemeProblem } from '../shared/theme';
 import type { Command } from './commands';
 
 type Props = {
   loaded: Loaded;
   /** The Commands with the Notebook's overrides applied. */
   commands: Command[];
+  /** Why the Theme the `theme` Setting names is not shown, if it is not. */
+  themeProblem: ThemeProblem;
   onSave: (changes: Partial<Settings>) => void;
   onClose: () => void;
 };
@@ -44,7 +47,7 @@ const MESSAGES = {
 };
 
 /** The Settings View (spec section 17): the Notebook's `.neuron/settings.json`, shown and changed. */
-export function SettingsView({ loaded, commands, onSave, onClose }: Props) {
+export function SettingsView({ loaded, commands, themeProblem, onSave, onClose }: Props) {
   const { settings: s, problem } = loaded;
   const root = useRef<HTMLDivElement>(null);
   // Enter saves the field; Esc saves it too, then returns to where you were.
@@ -96,6 +99,13 @@ export function SettingsView({ loaded, commands, onSave, onClose }: Props) {
                 </select>
               </label>
               <Field label="Theme" value={s.theme} onCommit={text('theme')} />
+              {themeProblem && (
+                <p className="settings-problem">
+                  {themeProblem === 'missing'
+                    ? `There’s no .neuron/themes/${s.theme}.json, so Neuron shows its stock Theme.`
+                    : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows its stock Theme.`}
+                </p>
+              )}
               <Field label="Font" value={s.font} onCommit={text('font')} />
               <Field label="Text size" value={s.textSize} onCommit={number('textSize')} />
               <Field label="Editor width" value={s.editorWidth} onCommit={number('editorWidth')} />

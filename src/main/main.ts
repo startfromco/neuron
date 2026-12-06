@@ -18,6 +18,7 @@ import { labels, registry } from './registry';
 import { notebookSettings } from './settings';
 import { DEFAULTS, type Settings } from '../shared/settings';
 import { searchIndex } from './search';
+import { notebookThemes } from './themes';
 
 const support = join(app.getPath('appData'), 'Neuron');
 const notebooks = registry(support);
@@ -28,7 +29,7 @@ const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith
 /** The Notebook each window shows; null while it shows the add-a-Notebook step. */
 const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
-/** Stops each window's watch on its Notebook's settings file. */
+/** Stops each window's watch on its Notebook's settings and Theme files. */
 const unwatch = new Map<BrowserWindow, () => void>();
 /** Each open Notebook's link index; rename (its own ticket) reads it. */
 const links = new Map<string, ReturnType<typeof linkIndex>>();
@@ -92,14 +93,17 @@ ipcMain.handle('explorer:load', async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  const themes = notebookThemes(notebook);
   unwatch.get(window)?.();
-  unwatch.set(
-    window,
+  const stops = [
     settings.watch((loaded) => window.webContents.send('settings:changed', loaded)),
-  );
+    themes.watch((files) => window.webContents.send('themes:changed', files)),
+  ];
+  unwatch.set(window, () => stops.forEach((stop) => stop()));
   return {
     name: basename(notebook),
     settings: loaded,
+    themes: await themes.read(),
     ...(await stateOf(event)!.load()),
   };
 });

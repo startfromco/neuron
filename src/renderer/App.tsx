@@ -18,7 +18,10 @@ import { Editor, type Jump } from './Editor';
 import { placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
 import { findQuery } from '../shared/search-query';
+import type { Settings } from '../shared/settings';
+import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
+import { useLook } from './look';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
 import { notesOf } from './palette';
@@ -27,6 +30,9 @@ import { Search } from './SearchView';
 import { SettingsView } from './SettingsView';
 
 const SAVE_PAUSE = 300;
+
+/** The Settings "Switch appearance" and "Switch theme" choose in the palette. */
+type Look = 'appearance' | 'theme';
 
 // Tab list and top-bar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -64,12 +70,43 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latestPaths.current = paths;
   });
-  const [palette, setPalette] = useState(false);
+  /** Open, closed, or listing one look Setting's choices. */
+  const [palette, setPalette] = useState<boolean | Look>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
   const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
+
+  // The Theme and appearance, with the one being arrowed through in the palette shown in their place.
+  const [themes, setThemes] = useState(saved.themes);
+  useEffect(() => window.neuron.onThemes(setThemes), []);
+  const [preview, setPreview] = useState<Partial<Pick<Settings, Look>>>({});
+  const look = { ...settings, ...preview };
+  const { theme, problem: themeProblem } = useMemo(
+    () => themeOf(look.theme, themes),
+    [look.theme, themes],
+  );
+  useLook(theme, look.appearance);
+  const themeNames = Object.keys(themes)
+    .filter((name) => name !== DEFAULT)
+    .sort();
+  const choices: Record<Look, { label: string; value: string }[]> = {
+    appearance: [
+      { label: 'System', value: 'system' },
+      { label: 'Light', value: 'light' },
+      { label: 'Dark', value: 'dark' },
+    ],
+    theme: [DEFAULT, ...themeNames].map((value) => ({
+      label: value === DEFAULT ? 'Default' : value,
+      value,
+    })),
+  };
+  // Esc, or any other way out, puts back the old choice.
+  const closePalette = () => {
+    setPalette(false);
+    setPreview({});
+  };
 
   // The settings file applies the moment it is saved; a renamed special folder leaves the Explorer.
   useEffect(
@@ -212,12 +249,13 @@ export function App({ saved }: { saved: Opened }) {
   const context: Context = {
     nav,
     dispatch,
-    togglePalette: () => setPalette((open) => !open),
+    togglePalette: () => (palette ? closePalette() : setPalette(true)),
     save: () => void saver.save(),
     newNote,
     newFolder,
+    choose: setPalette,
   };
-  const applies = (c: Command) => !c.when || c.when(nav);
+  const applies = (c: Command) => !c.when || c.when(nav, { themes: themeNames });
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
     c.run(context);
@@ -374,6 +412,7 @@ export function App({ saved }: { saved: Opened }) {
           <SettingsView
             loaded={loaded}
             commands={commands}
+            themeProblem={themeProblem}
             onSave={saveSettings}
             onClose={closeSettings}
           />
@@ -442,7 +481,24 @@ export function App({ saved }: { saved: Opened }) {
             dispatch({ type: 'search' });
             dispatch({ type: 'query', text });
           }}
-          onClose={() => setPalette(false)}
+          choice={
+            typeof palette === 'string'
+              ? {
+                  options: choices[palette],
+                  current: settings[palette],
+                  onPreview: (value) => setPreview({ [palette]: value }),
+                  onPick: (value) => {
+                    setPalette(false);
+                    // The preview stays until the saved file says the same, so nothing flickers.
+                    void window.neuron
+                      .saveSettings({ [palette]: value })
+                      .then(setLoaded, () => {})
+                      .finally(() => setPreview({}));
+                  },
+                }
+              : undefined
+          }
+          onClose={closePalette}
         />
       )}
     </div>
@@ -451,6 +507,7 @@ export function App({ saved }: { saved: Opened }) {
 
 /** A window with no Notebook yet: the add-a-Notebook step. Onboarding (#52) grows it to three steps. */
 export function AddNotebook() {
+  useLook(STOCK, 'system');
   return (
     <div className="window">
       <header className="top-bar" />

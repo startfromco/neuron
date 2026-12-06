@@ -1,7 +1,10 @@
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Command } from './commands';
-import { results, type Entry, type Result } from './palette';
+import { fuzzy, results, type Entry, type Result } from './palette';
+
+type Option = { label: string; value: string };
+type Row = Result<Command> | ({ kind: 'option' } & Option);
 
 type Props = {
   notes: Entry[];
@@ -14,6 +17,13 @@ type Props = {
   onCreate: (title: string) => void;
   /** Hands the text to Search; until Search exists its row does nothing. */
   onSearch?: (text: string) => void;
+  /** Lists these choices instead, the current one selected; each is previewed while arrowing and Enter picks it. */
+  choice?: {
+    options: Option[];
+    current: string;
+    onPreview: (value: string) => void;
+    onPick: (value: string) => void;
+  };
   onClose: () => void;
 };
 
@@ -26,18 +36,41 @@ export function Palette({
   onRun,
   onCreate,
   onSearch,
+  choice,
   onClose,
 }: Props) {
   const [query, setQuery] = useState('');
-  const [index, setIndex] = useState(0);
+  const start = () =>
+    Math.max(0, choice?.options.findIndex((o) => o.value === choice.current) ?? 0);
+  const [index, setIndex] = useState(start);
+  // A Command that lists choices keeps the palette open: start afresh on its list.
+  const list = choice?.options.map((o) => o.value).join();
+  const [listing, setListing] = useState(list);
+  if (listing !== list) {
+    setListing(list);
+    setQuery('');
+    setIndex(start());
+  }
   // Read while rendering, before the field takes focus; Esc returns focus exactly here.
   const [before] = useState(() => document.activeElement);
   const field = useRef<HTMLInputElement>(null);
   const format = useFormatForDisplay();
-  const rows = useMemo(
-    () => results(query, notes, commands, recent),
-    [query, notes, commands, recent],
+  const options = choice?.options;
+  const rows = useMemo<Row[]>(
+    () =>
+      options
+        ? options
+            .filter((o) => fuzzy(o.label.toLowerCase(), query.trim().toLowerCase()) >= 0)
+            .map((o) => ({ kind: 'option', ...o }))
+        : results(query, notes, commands, recent),
+    [query, notes, commands, recent, options],
   );
+  const shown = rows[index];
+  const previewed = shown?.kind === 'option' ? shown.value : undefined;
+  const preview = choice?.onPreview;
+  useEffect(() => {
+    if (previewed !== undefined) preview?.(previewed);
+  }, [previewed]); // oxlint-disable-line react-hooks/exhaustive-deps -- a new render's onPreview is the same action
 
   useEffect(() => {
     field.current?.focus();
@@ -48,8 +81,9 @@ export function Palette({
     document.getElementById(`palette-${index}`)?.scrollIntoView({ block: 'nearest' });
   }, [index]);
 
-  function choose(row: Result<Command> | undefined) {
-    if (row?.kind === 'note') onOpen(row.note.path);
+  function choose(row: Row | undefined) {
+    if (row?.kind === 'option') choice?.onPick(row.value);
+    else if (row?.kind === 'note') onOpen(row.note.path);
     else if (row?.kind === 'command') onRun(row.command);
     else if (row?.kind === 'create') onCreate(row.text);
     else if (row?.kind === 'search') onSearch?.(row.text);
@@ -75,7 +109,7 @@ export function Palette({
           aria-expanded="true"
           aria-controls="palette-list"
           aria-activedescendant={`palette-${index}`}
-          placeholder="Go to a Note, or > for Commands"
+          placeholder={choice ? '' : 'Go to a Note, or > for Commands'}
           value={query}
           spellCheck={false}
           onChange={(e) => {
@@ -96,7 +130,9 @@ export function Palette({
                   ? row.note.path
                   : row.kind === 'command'
                     ? row.command.name
-                    : row.kind
+                    : row.kind === 'option'
+                      ? row.value
+                      : row.kind
               }
               id={`palette-${i}`}
               // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
@@ -126,6 +162,7 @@ export function Palette({
                   )}
                 </>
               )}
+              {row.kind === 'option' && <span className="title">{row.label}</span>}
               {row.kind === 'create' && <span className="title">Create Note '{row.text}'</span>}
               {row.kind === 'search' && (
                 <span className="title dim">Search Notes for '{row.text}'</span>

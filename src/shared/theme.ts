@@ -58,8 +58,7 @@ export function coloursOf(
   appearance: 'system' | 'light' | 'dark',
   systemDark: boolean,
 ): { scheme: Scheme; colours: Colours } {
-  const wanted: Scheme =
-    appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
+  const wanted: Scheme = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
   const scheme: Scheme = theme.light && theme.dark ? wanted : theme.dark ? 'dark' : 'light';
   return { scheme, colours: { ...stock[scheme], ...theme[scheme] } };
 }
