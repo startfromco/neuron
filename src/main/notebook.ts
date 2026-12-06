@@ -52,7 +52,7 @@ export async function writeNote(notebook: string, path: string, text: string): P
 
 /** `folder` and `name` come from the renderer: a name that is empty, hidden or holds `/ : # ^ [ ] |`, or a Folder outside the Notebook, is refused. */
 function check(notebook: string, folder: string, name: string) {
-  if (!name.trim() || name.startsWith('.') || /[/:#^[\]|]/.test(name))
+  if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
     throw new Error(`Not a name: ${name}`);
   if (outside(notebook, resolve(notebook, folder)))
     throw new Error(`Not in this Notebook: ${folder}`);
@@ -78,6 +78,7 @@ async function firstFree(
 
 /** Writes a new Note with `text` and returns its path. Written beside itself and linked into place, so it appears whole and never replaces a Note. */
 export async function createNote(notebook: string, folder: string, title: string, text: string) {
+  title = title.trim();
   check(notebook, folder, title);
   const temp = join(notebook, folder, `.${title}.creating`);
   await writeFile(temp, text);
@@ -92,6 +93,7 @@ export async function createNote(notebook: string, folder: string, title: string
 
 /** Makes a new Folder and returns its path. */
 export async function createFolder(notebook: string, parent: string, name: string) {
+  name = name.trim();
   check(notebook, parent, name);
   return firstFree(notebook, parent, name, (dir) => mkdir(dir));
 }

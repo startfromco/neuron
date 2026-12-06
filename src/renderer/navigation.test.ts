@@ -81,6 +81,15 @@ test("a Tab's control closes that Tab, keeping the Note that shows", () => {
   });
 });
 
+test('Close other Tabs keeps only the Note that shows, as Tab 1', () => {
+  const s = run(start, open('A.md'), open('B.md'), open('C.md'), { type: 'switchTo', n: 2 });
+  const closed = reduce(s, { type: 'closeOthers' });
+  expect(closed.tabs).toEqual(['B.md']);
+  expect(showing(closed)).toBe('B.md');
+  const away = reduce(s, { type: 'esc' });
+  expect(reduce(away, { type: 'closeOthers' })).toBe(away);
+});
+
 test('the Explorer icon puts the Note away, or on the Explorer goes back to the Notebook root', () => {
   const s = run(start, open('Projects/B.md'), { type: 'icon', view: 'explorer' });
   expect(showing(s)).toBe(null);

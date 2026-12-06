@@ -1,26 +1,26 @@
 import { Text, Transaction, type EditorState } from '@codemirror/state';
-import { useCallback, useEffect, useReducer, useRef, useState, type MouseEvent } from 'react';
+import { useHotkeys } from '@tanstack/react-hotkeys';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 import type { Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
+import { commands, type Command, type Context } from './commands';
 import { Editor } from './Editor';
 import { placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
-import { reduce, restore, titleOf, type Action } from './navigation';
+import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
+import { notesOf } from './palette';
+import { Palette } from './PaletteView';
 
 const SAVE_PAUSE = 300;
-
-/** The window's keys (spec section 12) that act wherever focus is. */
-function action(e: KeyboardEvent): Action | undefined {
-  const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
-  if (e.key === 'Escape' && plain) return { type: 'esc' };
-  if (e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(e.key))
-    return { type: 'switchTo', n: Number(e.key) };
-  if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 'w')
-    return { type: 'close' };
-  if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab')
-    return { type: 'step', by: e.shiftKey ? -1 : 1 };
-}
 
 // Tab list and top-bar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -51,6 +51,10 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latest.current = { nav, tree };
   });
+  const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
+  const [palette, setPalette] = useState(false);
+  // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
+  const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
 
   const refresh = useCallback(async () => {
     const next = await window.neuron.rescan();
@@ -102,6 +106,7 @@ export function App({ saved }: { saved: Opened }) {
           changes,
           selection: kept.selection.map(changes, 1), // a cursor at the very start stays in the body
           annotations: Transaction.addToHistory.of(false),
+          filter: false,
         }).state;
         states.delete(from);
         states.set(to, state);
@@ -153,25 +158,7 @@ export function App({ saved }: { saved: Opened }) {
   );
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 's') {
-        e.preventDefault();
-        void saver.save();
-        return;
-      }
-      if (e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'n') {
-        e.preventDefault();
-        if (e.shiftKey) newFolder();
-        else newNote();
-        return;
-      }
-      const a = e.defaultPrevented ? undefined : action(e); // the Editor or Explorer used it
-      if (!a) return;
-      e.preventDefault();
-      dispatch(a);
-    };
     const onBlur = () => void saver.save();
-    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('blur', onBlur);
     const stop = window.neuron.onClosing(async () => {
       const { tabs, selected, fresh } = latest.current.nav;
@@ -182,11 +169,36 @@ export function App({ saved }: { saved: Opened }) {
       return (await saver.save()) && !lost;
     });
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, newNote, newFolder, unwritten, writing]);
+  }, [saver, unwritten, writing]);
+
+  if (showing && recent[0] !== showing)
+    setRecent([showing, ...recent.filter((path) => path !== showing)]);
+
+  const context: Context = {
+    nav,
+    dispatch,
+    togglePalette: () => setPalette((open) => !open),
+    save: () => void saver.save(),
+    newNote,
+    newFolder,
+  };
+  const applies = (c: Command) => !c.when || c.when(nav);
+  const run = (c: Command) => {
+    if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
+    c.run(context);
+  };
+  // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
+  useHotkeys(
+    commands.flatMap((c) =>
+      c.shortcut
+        ? [{ hotkey: c.shortcut, callback: () => run(c), options: { enabled: applies(c) } }]
+        : [],
+    ),
+    { ignoreDefaultPrevented: true },
+  );
 
   useEffect(() => {
     const timer = setTimeout(
@@ -248,7 +260,7 @@ export function App({ saved }: { saved: Opened }) {
       <main className="pane">
         <Explorer
           tree={tree}
-          saved={saved.unfolded}
+          saved={saved}
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
@@ -300,6 +312,28 @@ export function App({ saved }: { saved: Opened }) {
           ))}
         </nav>
       </main>
+      {palette && (
+        <Palette
+          notes={notes}
+          // The palette is open already; running it from there would only close it.
+          commands={commands.filter((c) => c.name !== 'Command palette' && applies(c))}
+          recent={recent}
+          onOpen={(path) => {
+            setPalette(false);
+            dispatch({ type: 'open', path });
+          }}
+          onRun={run}
+          onCreate={(title) => {
+            setPalette(false);
+            // shortcut: a refused Title (one holding : or #) does nothing visible; show why once the quiet line lands (#54).
+            void window.neuron.createNote('', title, created(new Date())).then(async (path) => {
+              await refresh();
+              dispatch({ type: 'open', path });
+            });
+          }}
+          onClose={() => setPalette(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 /** The budget checks of docs/spec.md section 3. See bench/README.md to add one. */
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState } from '../src/main/explorer-state.ts';
 
@@ -165,7 +165,7 @@ const HELPERS = `
     if (ok()) return done();
     const check = () => { if (ok()) { observer.disconnect(); removeEventListener('focusin', check); done(); } };
     const observer = new MutationObserver(check);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     addEventListener('focusin', check);
   });
   const frame = () => new Promise((settled) => requestAnimationFrame(() => setTimeout(settled)));
@@ -210,6 +210,78 @@ const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
   }
   return { switches, putAways };
 })()`;
+
+/**
+ * Runs in the window: Command+P, then types `text` one letter at a time and times each keystroke
+ * from the input event to the new results committed and laid out (not painted). Every keystroke
+ * matches across all Notes.
+ */
+const PALETTE = (text: string) => `(async () => {
+  ${HELPERS}
+  key('p', { metaKey: true });
+  await until(() => document.activeElement?.getAttribute('aria-label') === 'Command palette');
+  const field = document.activeElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const runs = [];
+  for (const typed of ${JSON.stringify(text)}.split('').map((_, i, all) => all.slice(0, i + 1).join(''))) {
+    await frame();
+    const start = performance.now();
+    setValue.call(field, typed);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((committed) => setTimeout(committed)); // React commits in a microtask
+    document.body.getBoundingClientRect();
+    runs.push(performance.now() - start);
+    if (!document.querySelector('#palette-list').textContent.includes(typed.trim())) throw new Error('no results for ' + typed);
+  }
+  return runs;
+})()`;
+
+/**
+ * Runs in the window: shows the Note in Tab 1, puts the cursor at the end of its first body
+ * line, then times typing one character (through the browser's own insertText, the path a
+ * real key takes) until CodeMirror has redrawn and laid out the line, 40 times. Then types
+ * one character per frame, and scrolls 40 px per frame, recording the longest frame gap of each.
+ */
+const TYPE_FRAMES = `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  await frame();
+  const line = () => getSelection().anchorNode.parentElement.closest('.cm-line');
+  const target = document.querySelectorAll('.cm-line')[1];
+  getSelection().collapse(target, target.childNodes.length);
+  await frame();
+  const qs = () => (line().textContent.match(/q/g) ?? []).length;
+  const runs = [];
+  for (let i = 0; i < 40; i++) {
+    const before = qs();
+    runs.push(await timed(() => document.execCommand('insertText', false, 'q'), () => qs() > before));
+  }
+  const gaps = async (each) => {
+    let last = await new Promise(requestAnimationFrame), longest = 0;
+    for (let i = 0; i < 90; i++) {
+      each();
+      const now = await new Promise(requestAnimationFrame);
+      longest = Math.max(longest, now - last);
+      last = now;
+    }
+    return Math.round(longest * 10) / 10;
+  };
+  const typing = await gaps(() => document.execCommand('insertText', false, 'q'));
+  const scroller = document.querySelector('.editor');
+  const scrolling = await gaps(() => scroller.scrollBy(0, 40));
+  return { runs, typing, scrolling };
+})()`;
+
+/** A Note of about 100 KB using every block and inline style live preview renders. */
+const NOTE_100KB = (() => {
+  const part =
+    '## Section heading\nA paragraph with **bold**, *italic*, ~~struck~~, ==highlit== and `code` words, ' +
+    'tagged #work, long enough to wrap across the column at least once on a normal window width.\n' +
+    '- a bullet\n- [ ] a task\n- [x] a done task\n1. numbered\n> a quote that runs on a little\n\n' +
+    '```ts\nconst x = 1;\n```\n\n---\n\n';
+  return '# Keystroke\nType here.\n\n' + part.repeat(Math.ceil(100_000 / part.length));
+})();
 
 const summary = (runs: number[]) => ({
   ms: Math.round(median(runs) * 10) / 10,
@@ -322,11 +394,39 @@ export const checks: Check[] = [
     },
   },
   {
+    name: 'Command palette: results per keystroke',
+    budgetMs: 50,
+    async measure(run) {
+      const { ms, runs } = summary((await inPage(run, PALETTE('notes in index'))) as number[]);
+      return { ms, recorded: `typing "notes in index"; runs ${runs} ms` };
+    },
+  },
+  {
     name: 'Put away with Esc: keydown to the Explorer focused',
     budgetMs: 50,
     async measure(run) {
       const { ms, runs } = summary((await switchAndPutAway(run)).putAways);
       return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Keystroke to screen in a 100 KB Note: insertText to the line laid out',
+    budgetMs: 16,
+    async measure(run) {
+      // Its own Notebook: the test Notebook has no Note near 100 KB.
+      const notebook = mkdtempSync(join(tmpdir(), 'neuron-keystroke-'));
+      writeFileSync(join(notebook, 'Keystroke.md'), NOTE_100KB);
+      await restoreAtLaunch(notebook, ['Keystroke.md'], 'Keystroke.md');
+      const { runs, typing, scrolling } = (await inPage({ ...run, notebook }, TYPE_FRAMES)) as {
+        runs: number[];
+        typing: number;
+        scrolling: number;
+      };
+      const { ms, runs: list } = summary(runs);
+      return {
+        ms,
+        recorded: `${Math.round(NOTE_100KB.length / 1024)} KB; longest frame typing ${typing} ms, scrolling ${scrolling} ms (17 ms is one frame at 60 Hz); runs ${list} ms`,
+      };
     },
   },
   {

@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { Folder } from '../shared/notebook';
+import type { ExplorerState, Folder } from '../shared/notebook';
 import {
   typeName,
   draftPath,
@@ -38,9 +38,10 @@ function shortDate(ms: number) {
 }
 
 type Props = {
+  /** The Notebook, or null before the first read. */
   tree: Folder | null;
-  /** The unfolded Folders as saved. */
-  saved: string[];
+  /** The Folders unfolded at launch. */
+  saved: ExplorerState;
   /** The selected row's path; null is the Notebook root. */
   selected: string | null;
   onSelect: (path: string) => void;
@@ -64,7 +65,7 @@ export function Explorer({
   draft,
   onFolder,
 }: Props) {
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved));
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = { selected: selected ?? '', unfolded };
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
