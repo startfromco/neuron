@@ -154,5 +154,25 @@ export const links = [
       cursor: 'pointer',
     },
     '.md-link-broken': { color: 'var(--text-muted)', textDecorationStyle: 'dashed' },
+    // The Title suggestions, in the Theme's roles rather than CodeMirror's stock look.
+    '.cm-tooltip.cm-tooltip-autocomplete': {
+      background: 'var(--canvas)',
+      border: '1px solid var(--border)',
+      borderRadius: '6px',
+      padding: '4px',
+      boxShadow: '0 4px 16px rgb(0 0 0 / 0.15)',
+    },
+    '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', maxHeight: '16em' },
+    '.cm-tooltip-autocomplete > ul > li': {
+      padding: '3px 8px !important',
+      borderRadius: '4px',
+      color: 'var(--text)',
+    },
+    '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+      background: 'var(--selection)',
+      color: 'var(--text)',
+    },
+    '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '650' },
+    '.cm-completionDetail': { color: 'var(--text-faint)', fontStyle: 'normal', marginLeft: '.6em' },
   }),
 ];

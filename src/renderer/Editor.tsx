@@ -93,7 +93,7 @@ export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollo
     let current = true;
     const show = (state: EditorState) => {
       const { notes } = latest.current;
-      if (state.field(linkContext).notes !== notes)
+      if (state.field(linkContext, false)?.notes !== notes)
         state = state.update({ effects: setLinkContext.of({ path, notes }) }).state;
       v.setState(state);
       land(v, path);
