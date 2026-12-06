@@ -8,6 +8,8 @@
   --border: #e2e2de;
   --selection: #e6e6e1;
   --code-background: #f0f0ec;
+  --surface: #ffffff;
+  --search-match: #d9d9d2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -19,6 +21,8 @@
     --border: #30302e;
     --selection: #3a3a37;
     --code-background: #252524;
+    --surface: #232322;
+    --search-match: #50504b;
   }
 }
 
@@ -297,4 +301,41 @@ body {
 .tag-row .read-flag {
   margin-left: auto;
   color: var(--text-faint);
+}
+
+/* Search in Note: a small field floating at the Pane's top right. */
+.search-in-note {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  width: 280px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 8%);
+  font-size: 13px;
+}
+
+.search-in-note input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+
+.search-in-note input::placeholder {
+  color: var(--text-faint);
+}
+
+.search-in-note output {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }

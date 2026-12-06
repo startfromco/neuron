@@ -286,9 +286,12 @@ function blocks(state: EditorState): DecorationSet {
 }
 
 /** The inline decorations: marks hidden or faint, styled spans, inline widgets. */
-export function inline(state: EditorState, ranges: readonly { from: number; to: number }[]) {
+export function inline(
+  state: EditorState,
+  ranges: readonly { from: number; to: number }[],
+  spans = activeLines(state),
+) {
   const out: Range<Decoration>[] = [];
-  const spans = activeLines(state);
   const active = (pos: number) => {
     const n = state.doc.lineAt(pos).number;
     return spans.some(([a, b]) => n >= a && n <= b);
@@ -309,6 +312,19 @@ export function inline(state: EditorState, ranges: readonly { from: number; to: 
     false,
   );
   return Decoration.set(out, true);
+}
+
+/** What Read mode leaves out of the text: the Frontmatter, hidden marks, and text a widget replaces. */
+export function hiddenRanges(state: EditorState): { from: number; to: number }[] {
+  const out = [{ from: 0, to: state.field(bodyStart) }];
+  inline(state, [{ from: 0, to: state.doc.length }], []).between(
+    0,
+    state.doc.length,
+    (from, to, d) => {
+      if (d.point) out.push({ from, to });
+    },
+  );
+  return out;
 }
 
 /** Line heights come from a state field so CodeMirror can measure them before drawing. */
