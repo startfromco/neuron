@@ -1,0 +1,284 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE: Neuron tables and note embeds</title>
+<!-- PROTOTYPE, throwaway. Answers the ticket "Tables and note embeds in live preview".
+     A real CodeMirror 6 editor (loaded from esm.sh, so it needs a network connection).
+     Two choices, switched from the bar at the bottom or the URL:
+       ?table=raw|grid     raw: the table turns into pipe text while the cursor is inside it
+                           grid: the table always stays a grid and you type in its cells
+       ?embed=inline|card  inline: an embedded Note shows its whole text
+                           card: an embedded Note shows one line
+     The panel on the right shows the file exactly as it would be saved.
+     Not real: only headings, tables and embeds are rendered; no Read mode; embedded Notes are made up. -->
+<script type="importmap">
+{ "imports": {
+  "@codemirror/state": "https://esm.sh/*@codemirror/state@6.5.2",
+  "@codemirror/view": "https://esm.sh/*@codemirror/view@6.38.0",
+  "@codemirror/commands": "https://esm.sh/*@codemirror/commands@6.8.1",
+  "@codemirror/language": "https://esm.sh/*@codemirror/language@6.11.0",
+  "@lezer/common": "https://esm.sh/*@lezer/common@1.2.3",
+  "@lezer/highlight": "https://esm.sh/*@lezer/highlight@1.2.1",
+  "@lezer/lr": "https://esm.sh/*@lezer/lr@1.4.2",
+  "style-mod": "https://esm.sh/*style-mod@4.1.2",
+  "w3c-keyname": "https://esm.sh/*w3c-keyname@2.2.8",
+  "crelt": "https://esm.sh/*crelt@1.0.6",
+  "@marijn/find-cluster-break": "https://esm.sh/*@marijn/find-cluster-break@1.0.2"
+} }
+</script>
+<style>
+  :root { --canvas:#fafaf8; --surface:#fff; --text:#1c1c1a; --textMuted:#66665f; --textFaint:#8e8e87; --border:#e2e2de; --selection:#e6e6e1; --codeBackground:#f0f0ec; }
+  :root.dark { --canvas:#1b1b1a; --surface:#232322; --text:#e4e4df; --textMuted:#a1a19a; --textFaint:#73736d; --border:#30302e; --selection:#3a3a37; --codeBackground:#252524; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--canvas); color:var(--text); font:15px/1.65 -apple-system,system-ui,sans-serif; }
+  button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+  .col { max-width:680px; margin:0 auto; padding:40px 16px 200px; }
+  .title { font-size:30px; font-weight:700; line-height:1.2; }
+  .tags { color:var(--textMuted); font-size:13px; margin:6px 0 28px; }
+
+  .cm-editor { outline:0 !important; }
+  .cm-content { font:inherit; padding:0 !important; caret-color:var(--text); }
+  .cm-line { padding:0 !important; }
+  .cm-scroller { font-family:inherit !important; line-height:inherit !important; overflow:visible !important; }
+  .cm-cursor { border-left-color:var(--text) !important; }
+  .cm-selectionBackground { background:var(--selection) !important; }
+  .h1 { font-size:1.5em; font-weight:650; line-height:1.3; padding-top:.5em !important; }
+  .h2 { font-size:1.22em; font-weight:650; line-height:1.3; padding-top:.5em !important; }
+  .mk { color:var(--textFaint); font-weight:400; }
+  .rawline { font:.88em/1.75 ui-monospace,SFMono-Regular,monospace; color:var(--textMuted); }
+
+  .tbl { padding:.3em 0; }
+  table { border-collapse:collapse; width:100%; font-size:.94em; }
+  th, td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); min-width:40px; outline:0; }
+  th { font-weight:650; border-bottom-color:var(--textFaint); }
+  .tbl.raw td, .tbl.raw th { cursor:text; }
+  td:focus, th:focus { background:var(--selection); }
+
+  .embed { border-left:2px solid var(--border); padding:2px 0 2px 14px; margin:.3em 0; cursor:text; }
+  .embed .name { font-size:12px; color:var(--textMuted); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+  .embed h4 { margin:.4em 0 .1em; font-size:1em; font-weight:650; } .embed p { margin:.2em 0; } .embed .li { padding-left:1.3em; text-indent:-.85em; }
+  .embed.card { display:flex; gap:12px; align-items:baseline; white-space:nowrap; overflow:hidden; }
+  .embed.card .name { font-size:inherit; color:var(--text); } .embed.card .first { color:var(--textMuted); overflow:hidden; text-overflow:ellipsis; }
+  .embed.missing { border-left-style:dashed; color:var(--textMuted); }
+
+  /* the prototype bar and state panel: not part of the design */
+  .switch { position:fixed; bottom:46px; left:50%; transform:translateX(-50%); background:#1c1c1c; color:#fff; border-radius:999px; padding:6px 10px; display:flex; gap:4px; align-items:center; box-shadow:0 4px 18px rgba(0,0,0,.25); font-size:13px; white-space:nowrap; z-index:3; }
+  .switch button { padding:2px 10px; border-radius:999px; } .switch button:hover { background:#444; } .switch button.on { background:#fff; color:#1c1c1c; }
+  .switch i { width:1px; height:14px; background:#555; margin:0 4px; } .switch span { color:#aaa; padding-left:4px; }
+  .help { position:fixed; bottom:86px; left:50%; transform:translateX(-50%); color:var(--textMuted); font-size:12px; background:var(--canvas); padding:2px 8px; border-radius:6px; max-width:calc(100vw - 20px); text-align:center; z-index:3; }
+  #file { position:fixed; right:12px; top:12px; bottom:120px; width:300px; overflow:auto; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font:11px/1.6 ui-monospace,SFMono-Regular,monospace; color:var(--textMuted); white-space:pre-wrap; margin:0; }
+  #file::before { content:'The file as saved'; display:block; font:600 11px -apple-system,system-ui,sans-serif; color:var(--text); margin-bottom:6px; }
+  @media (max-width:1340px) { #file { display:none; } }
+  #toast { position:fixed; top:16px; left:50%; transform:translateX(-50%); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:6px 12px; font-size:13px; opacity:0; transition:opacity .15s; }
+  #toast.on { opacity:1; }
+</style>
+
+<div class="col">
+  <div class="title">Kitchen refit</div>
+  <div class="tags">#home &nbsp; #projects</div>
+  <div id="editor"></div>
+</div>
+<pre id="file"></pre>
+<div id="toast"></div>
+<div class="help" id="help"></div>
+<div class="switch">
+  <span>Table</span><button data-k="table" data-v="raw">Raw on entry</button><button data-k="table" data-v="grid">Type in the grid</button>
+  <i></i><span>Embed</span><button data-k="embed" data-v="inline">Whole Note</button><button data-k="embed" data-v="card">One line</button>
+  <i></i><button id="dark">Dark</button>
+</div>
+
+<script type="module">
+import { EditorState, StateField } from '@codemirror/state';
+import { EditorView, Decoration, WidgetType, keymap } from '@codemirror/view';
+import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
+
+const params = new URLSearchParams(location.search);
+const mode = { table: params.get('table') || 'raw', embed: params.get('embed') || 'inline' };
+
+const notes = {
+  'Supplier contacts': '## Supplier contacts\nHowdens: Priya, 020 7946 0143\nWorktops Direct: ask for the trade desk\n- Both need two weeks notice\n- Neither delivers on Saturdays',
+  'Budget rules': 'Nothing over £500 without a second quote.',
+};
+const doc = `# Plan
+The fitter starts on the 14th. Everything below has to be ordered before then.
+
+## Costs
+| Item | Supplier | Cost |
+| --- | --- | --- |
+| Cabinets | Howdens | £4,200 |
+| Worktop | Worktops Direct | £1,150 |
+| Sink and tap | Screwfix | £310 |
+
+The worktop price includes cutting but not fitting.
+
+## Who to call
+![[Supplier contacts]]
+
+Remember the rule before ordering:
+
+![[Budget rules]]
+
+![[Paint colours]]
+
+## Next
+Call Priya on Monday.
+`;
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const cellsOf = line => line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+function toast(text) { const t = document.getElementById('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1600); }
+
+class TableWidget extends WidgetType {
+  constructor(text, mode) { super(); this.text = text; this.mode = mode; }
+  eq(o) { return o.text === this.text && o.mode === this.mode; }
+  ignoreEvent() { return true; }
+  // keep the grid (and the cell being typed in) when the change came from the grid itself
+  updateDOM(dom) { if (this.mode !== 'grid' || !dom.contains(document.activeElement)) return false; dom._len = this.text.length; return true; }
+  toDOM(view) {
+    const lines = this.text.split('\n'), wrap = el('div', 'tbl ' + this.mode), table = wrap.appendChild(el('table'));
+    wrap._len = this.text.length;
+    const addRow = (cells, head) => {
+      const tr = table.appendChild(el('tr'));
+      cells.forEach(c => { const td = tr.appendChild(el(head ? 'th' : 'td', '', c)); if (this.mode === 'grid') td.contentEditable = 'plaintext-only'; });
+      return tr;
+    };
+    lines.forEach((l, i) => { if (i !== 1) addRow(cellsOf(l), i === 0); });
+
+    if (this.mode === 'raw') {
+      // a click lands the cursor in the text of the cell that was clicked
+      wrap.addEventListener('mousedown', e => {
+        const cell = e.target.closest('td,th'); if (!cell) return;
+        e.preventDefault();
+        const r = cell.parentNode.rowIndex, src = r === 0 ? 0 : r + 1;
+        let pos = view.posAtDOM(wrap); for (let i = 0; i < src; i++) pos += lines[i].length + 1;
+        let at = -1; for (let c = 0; c <= cell.cellIndex; c++) at = lines[src].indexOf('|', at + 1);
+        view.dispatch({ selection: { anchor: pos + at + 2 } }); view.focus();
+      });
+      return wrap;
+    }
+
+    const write = () => {
+      const rows = [...table.rows].map(tr => '| ' + [...tr.cells].map(c => c.textContent.replace(/[|\n]/g, ' ').trim()).join(' | ') + ' |');
+      rows.splice(1, 0, '| ' + [...table.rows[0].cells].map(() => '---').join(' | ') + ' |');
+      const from = view.posAtDOM(wrap), text = rows.join('\n');
+      view.dispatch({ changes: { from, to: from + wrap._len, insert: text } });
+      wrap._len = text.length;
+    };
+    const go = cell => { cell.focus(); getSelection().selectAllChildren(cell); };
+    wrap.addEventListener('input', write);
+    wrap.addEventListener('keydown', e => {
+      const cell = e.target.closest('td,th'); if (!cell) return;
+      const all = [...table.querySelectorAll('td,th')], i = all.indexOf(cell), cols = table.rows[0].cells.length;
+      if (e.key === 'Escape') { e.preventDefault(); const p = view.posAtDOM(wrap) + wrap._len; view.dispatch({ selection: { anchor: Math.min(p + 1, view.state.doc.length) } }); view.focus(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const k = i + (e.key === 'ArrowDown' ? cols : -cols); e.preventDefault();
+        if (all[k]) return go(all[k]);
+        const from = view.posAtDOM(wrap), p = k < 0 ? Math.max(from - 1, 0) : Math.min(from + wrap._len + 1, view.state.doc.length);
+        view.dispatch({ selection: { anchor: p } }); view.focus(); return;
+      }
+      if (e.key !== 'Tab' && e.key !== 'Enter') return;
+      e.preventDefault();
+      let j = e.key === 'Enter' ? i + cols : i + (e.shiftKey ? -1 : 1);
+      if (j < 0) return;
+      if (j >= all.length) { addRow(Array(cols).fill(''), false); write(); j = e.key === 'Enter' ? all.length + cell.cellIndex : all.length; }
+      go(table.querySelectorAll('td,th')[j]);
+    });
+    return wrap;
+  }
+}
+
+class EmbedWidget extends WidgetType {
+  constructor(name, mode) { super(); this.name = name; this.mode = mode; }
+  eq(o) { return o.name === this.name && o.mode === this.mode; }
+  ignoreEvent() { return true; }
+  toDOM(view) {
+    const body = notes[this.name], wrap = el('div', 'embed ' + (body == null ? 'missing' : this.mode));
+    if (body == null) wrap.textContent = 'No Note called “' + this.name + '”';
+    else {
+      const name = wrap.appendChild(el('span', 'name', this.name));
+      name.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); toast('Opens “' + this.name + '” in a Tab'); });
+      const lines = body.split('\n').filter(l => l.trim());
+      if (this.mode === 'card') wrap.appendChild(el('span', 'first', lines.find(l => !l.startsWith('#')) || ''));
+      else lines.forEach(l => wrap.appendChild(l.startsWith('#') ? el('h4', '', l.replace(/^#+\s*/, '')) : l.startsWith('- ') ? el('div', 'li', '•  ' + l.slice(2)) : el('p', '', l)));
+    }
+    // a click anywhere else lands the cursor on the ![[...]] line
+    wrap.addEventListener('mousedown', e => { e.preventDefault(); view.dispatch({ selection: { anchor: view.posAtDOM(wrap) + 3 } }); view.focus(); });
+    return wrap;
+  }
+}
+
+function build(state) {
+  const out = [], sel = state.selection.main, d = state.doc;
+  const touched = (from, to) => sel.from <= to && sel.to >= from;
+  for (let n = 1; n <= d.lines; n++) {
+    const line = d.line(n);
+    const isTable = line.text.startsWith('|') && n < d.lines && /^\|\s*:?-+/.test(d.line(n + 1).text);
+    if (isTable) {
+      let last = n + 1; while (last < d.lines && d.line(last + 1).text.startsWith('|')) last++;
+      const from = line.from, to = d.line(last).to;
+      if (mode.table === 'raw' && touched(from, to)) for (let k = n; k <= last; k++) out.push(Decoration.line({ class: 'rawline' }).range(d.line(k).from));
+      else out.push(Decoration.replace({ widget: new TableWidget(d.sliceString(from, to), mode.table), block: true }).range(from, to));
+      n = last; continue;
+    }
+    const embed = /^!\[\[([^\]]+)\]\]\s*$/.exec(line.text);
+    if (embed) {
+      if (touched(line.from, line.to)) out.push(Decoration.line({ class: 'rawline' }).range(line.from));
+      else out.push(Decoration.replace({ widget: new EmbedWidget(embed[1], mode.embed), block: true }).range(line.from, line.to));
+      continue;
+    }
+    const h = /^(#{1,2}) /.exec(line.text);
+    if (h) {
+      out.push(Decoration.line({ class: 'h' + h[1].length }).range(line.from));
+      out.push((touched(line.from, line.to) ? Decoration.mark({ class: 'mk' }) : Decoration.replace({})).range(line.from, line.from + h[0].length));
+    }
+  }
+  return Decoration.set(out, true);
+}
+
+const preview = StateField.define({
+  create: build,
+  update: (_, tr) => build(tr.state),
+  provide: f => EditorView.decorations.from(f),
+});
+
+// arrow keys walk into a table or embed instead of jumping over it
+// shortcut: counts file lines, not wrapped screen lines; the real editor must use screen lines
+function step(view, dir) {
+  const s = view.state, sel = s.selection.main; if (!sel.empty) return false;
+  const n = s.doc.lineAt(sel.head).number + dir; if (n < 1 || n > s.doc.lines) return false;
+  const line = s.doc.line(n); let hit = null;
+  s.field(preview).between(line.from, line.from, (from, to, v) => { if (v.spec.widget) hit = from; });
+  if (hit == null) return false;
+  const grid = [...view.dom.querySelectorAll('.tbl.grid')].find(e => view.posAtDOM(e) === hit);
+  if (grid) { const c = grid.querySelectorAll('tr')[dir > 0 ? 0 : grid.querySelectorAll('tr').length - 1].cells[0]; c.focus(); getSelection().selectAllChildren(c); return true; }
+  view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true }); return true;
+}
+
+const file = document.getElementById('file');
+const view = new EditorView({
+  parent: document.getElementById('editor'),
+  state: EditorState.create({ doc, extensions: [
+    history(), keymap.of([{ key: 'ArrowDown', run: v => step(v, 1) }, { key: 'ArrowUp', run: v => step(v, -1) }, ...defaultKeymap, ...historyKeymap]), EditorView.lineWrapping, preview,
+    EditorView.updateListener.of(u => { if (u.docChanged) file.textContent = u.state.doc.toString(); }),
+  ] }),
+});
+file.textContent = doc;
+window.view = view;
+
+const helps = {
+  raw: 'Table: arrow into the table or click a cell and it becomes pipe text; leave and it is a grid again.',
+  grid: 'Table: arrow into it or click a cell, then type. Tab, Enter and the up and down arrows move between cells; Tab at the end adds a row; Esc leaves.',
+  inline: 'Embed: the whole Note shows. Click it to edit the ![[…]] line; click its name to open the Note.',
+  card: 'Embed: one line shows. Click it to edit the ![[…]] line; click its name to open the Note.',
+};
+function paint() {
+  document.querySelectorAll('.switch button[data-k]').forEach(b => b.classList.toggle('on', mode[b.dataset.k] === b.dataset.v));
+  document.getElementById('help').innerHTML = helps[mode.table] + '<br>' + helps[mode.embed];
+  window.history.replaceState(null, '', '?table=' + mode.table + '&embed=' + mode.embed);
+  view.dispatch({});
+}
+document.querySelectorAll('.switch button[data-k]').forEach(b => b.onclick = () => { mode[b.dataset.k] = b.dataset.v; paint(); });
+document.getElementById('dark').onclick = () => document.documentElement.classList.toggle('dark');
+if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');
+paint();
+</script>
