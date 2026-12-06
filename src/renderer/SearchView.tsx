@@ -30,10 +30,14 @@ type Props = {
   query: string;
   onQuery: (text: string) => void;
   onOpen: (path: string) => void;
+  /** Command+Enter: open the result in the other Pane. */
+  onBeside: (path: string) => void;
+  /** Its Pane has focus, so the field may take it. */
+  focused: boolean;
 };
 
 /** The Search View: a field, then the Notes that match, best first. */
-export function Search({ shown, query, onQuery, onOpen }: Props) {
+export function Search({ shown, query, onQuery, onOpen, onBeside, focused }: Props) {
   const [results, setResults] = useState<SearchResults & { query: string | null; more: boolean }>({
     query: null,
     hits: [],
@@ -53,8 +57,8 @@ export function Search({ shown, query, onQuery, onOpen }: Props) {
 
   // The cursor belongs in the field whenever Search shows.
   useEffect(() => {
-    if (shown) field.current?.focus();
-  }, [shown]);
+    if (shown && focused) field.current?.focus();
+  }, [shown, focused]);
 
   useEffect(() => window.neuron.onSearchChanged(() => setChanged((n) => n + 1)), []);
 
@@ -93,8 +97,10 @@ export function Search({ shown, query, onQuery, onOpen }: Props) {
   const index = Math.min(selected, hits.length - 1);
 
   function onKeyDown(e: KeyboardEvent) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'ArrowDown') setSelected(Math.min(index + 1, hits.length - 1));
+    if (e.key === 'Enter' && e.metaKey && !e.ctrlKey && !e.altKey && hits[index])
+      onBeside(hits[index].path);
+    else if (e.metaKey || e.ctrlKey || e.altKey) return;
+    else if (e.key === 'ArrowDown') setSelected(Math.min(index + 1, hits.length - 1));
     else if (e.key === 'ArrowUp') setSelected(Math.max(index - 1, 0));
     else if (e.key === 'Enter' && hits[index]) onOpen(hits[index].path);
     else return;

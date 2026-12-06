@@ -74,9 +74,53 @@ body {
   color: var(--text-muted);
 }
 
+/* Below the top bar: the Tab list on the left edge, over one Pane or beside two. */
+.body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+}
+
+.panes {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
+.split .panes {
+  margin-left: 204px;
+}
+
 .pane {
   position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
+}
+
+/* The unfocused Pane: dimmed, with no border or header. */
+.pane.dimmed {
+  opacity: 0.5;
+}
+
+/* The line between Panes, dragged to resize them. */
+.divider {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.divider::after {
+  content: '';
+  width: 1px;
+  background: var(--border);
+}
+
+.divider:hover::after {
+  background: var(--text-muted);
 }
 
 .tab-list {
@@ -95,8 +139,14 @@ body {
   color: var(--text-muted);
 }
 
-.tab.active {
+.tab.active,
+.tab.shown {
   color: var(--text);
+}
+
+/* Split: both visible Notes in full ink, the focused one in bold. */
+.split .tab.active {
+  font-weight: 600;
 }
 
 .tab button {

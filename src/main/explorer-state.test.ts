@@ -28,6 +28,7 @@ test('starts empty for a Notebook it has never seen', async () => {
     unfolded: [],
     tabs: [],
     selected: null,
+    width: 0.5,
   });
 });
 
@@ -42,12 +43,14 @@ test('remembers the tree, the unfolded Folders, the Tabs and the selected row, p
     unfolded: ['Projects', 'Projects/Neuron'],
     tabs: ['Inbox.md', 'Projects/Plan.md'],
     selected: 'Inbox.md',
+    width: 0.5,
   });
   expect(await explorerState(support, '/Users/me/Work').load()).toEqual({
     tree: null,
     unfolded: [],
     tabs: [],
     selected: null,
+    width: 0.5,
   });
 });
 
@@ -65,4 +68,10 @@ test('remembers the window size and position, per Notebook', async () => {
   await explorerState(support, '/Users/me/Notes').saveBounds(bounds);
   expect(await explorerState(support, '/Users/me/Notes').loadBounds()).toEqual(bounds);
   expect(await explorerState(support, '/Users/me/Work').loadBounds()).toBeNull();
+});
+
+test('remembers the split width, per Notebook', async () => {
+  await explorerState(support, '/Users/me/Notes').saveWidth(0.3);
+  expect((await explorerState(support, '/Users/me/Notes').load()).width).toBe(0.3);
+  expect((await explorerState(support, '/Users/me/Work').load()).width).toBe(0.5);
 });

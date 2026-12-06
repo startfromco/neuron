@@ -38,10 +38,13 @@ export function explorerState(support: string, notebook: string) {
       tree: await read<Folder | null>('tree.json', null),
       unfolded: await read<string[]>('unfolded.json', []),
       ...(await read<Tabs>('tabs.json', { tabs: [], selected: null })),
+      width: await read<number>('width.json', 0.5),
     }),
     saveTree: (tree: Folder) => write('tree.json', tree),
     saveUnfolded: (paths: string[]) => write('unfolded.json', paths),
     saveTabs: (tabs: Tabs) => write('tabs.json', tabs),
+    /** The first Pane's share of the window's width when split. */
+    saveWidth: (width: number) => write('width.json', width),
     /** The window's size and position, in its normal state. */
     loadBounds: () => read<Rectangle | null>('window.json', null),
     saveBounds: (bounds: Rectangle) => write('window.json', bounds),

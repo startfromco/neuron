@@ -1,6 +1,8 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import {
+  createRef,
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -9,6 +11,8 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
+  type PointerEvent,
+  type RefObject,
 } from 'react';
 import { brokenPath, movedPath, notesIn, resolve } from '../shared/links';
 import type { Files, Folder, Moved, Opened } from '../shared/notebook';
@@ -28,7 +32,7 @@ import type { Settings } from '../shared/settings';
 import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { useLook } from './look';
-import { reduce, restore, titleOf } from './navigation';
+import { panesOf, reducePanes, restore, titleOf, type Action } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged } from './outside';
@@ -72,14 +76,29 @@ const STAR = 'M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.
 const LIST = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 
-/** The window: top bar, Tab list, and the Pane with the Explorer, the Editor on top of it and Search on top of either. */
+type Live = { path: string } & OpenNote;
+const showingIn = (p: { tabs: string[]; active: number | null }) =>
+  p.active === null ? null : p.tabs[p.active]!;
+const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
+
+/** The window: top bar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 export function App({ saved }: { saved: Opened }) {
-  const [nav, dispatch] = useReducer(reduce, saved, (s) => restore(s.tabs, s.selected));
+  const [split, dispatch] = useReducer(reducePanes, saved, (s) =>
+    panesOf(restore(s.tabs, s.selected)),
+  );
+  /** The focused Pane's navigation: Commands, the top bar and the Tab list act on it. */
+  const nav = split.panes[split.focus]!;
   const [states] = useState(() => new Map<string, EditorState>());
-  const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+  const showing = showingIn(nav);
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
-  const live = useRef<({ path: string } & OpenNote) | null>(null);
+  /** Each Pane's Note and its view; the same Note may show in both. */
+  const [lives] = useState((): RefObject<Live | null>[] => [createRef(), createRef()]);
+  const liveOf = useCallback(
+    (path: string) => lives.find((l) => l.current?.path === path)?.current,
+    [lives],
+  );
+  const [width, setWidth] = useState(saved.width);
   const [conflicted, setConflicted] = useState<string | null>(null);
   const [tree, setTree] = useState<Folder | null>(saved.tree);
   /** New Folder: the Folder its row shows in. */
@@ -87,9 +106,9 @@ export function App({ saved }: { saved: Opened }) {
   /** New Notes not yet on disk, and those being written. */
   const [unwritten] = useState(() => new Set<string>());
   const [writing] = useState(() => new Map<string, Promise<void>>());
-  const latest = useRef({ nav, tree });
+  const latest = useRef({ nav, tree, split });
   useEffect(() => {
-    latest.current = { nav, tree };
+    latest.current = { nav, tree, split };
   });
   const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
@@ -244,12 +263,9 @@ export function App({ saved }: { saved: Opened }) {
         const path = back(now);
         saver.opened(path, Text.of(text.split('\n')));
         const kept = states.get(path);
-        // The Note that shows has its text in the live view, not in `states`.
-        if (live.current?.path === path)
-          live.current.view.dispatch({
-            changes: change(live.current.view.state.doc, text),
-            ...quietly,
-          });
+        // The Note that shows has its text in the live view, not in `states`; the other view follows it.
+        const shown = liveOf(path);
+        if (shown) shown.view.dispatch({ changes: change(shown.view.state.doc, text), ...quietly });
         else if (kept)
           states.set(path, kept.update({ changes: change(kept.doc, text), ...quietly }).state);
       }
@@ -271,7 +287,7 @@ export function App({ saved }: { saved: Opened }) {
       setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
       void refresh();
     },
-    [states, unwritten, saver, refresh],
+    [states, unwritten, saver, refresh, liveOf],
   );
 
   /** Rename (spec section 13): the file, then every Link to it, with an Undo on the quiet line. */
@@ -364,11 +380,12 @@ export function App({ saved }: { saved: Opened }) {
     const onBlur = () => void saver.save();
     window.addEventListener('blur', onBlur);
     const stop = window.neuron.onClosing(async () => {
-      const { tabs, selected, fresh } = latest.current.nav;
+      const { tabs, selected } = latest.current.nav;
+      const fresh = latest.current.split.panes.map((p) => p.fresh);
       await Promise.all(writing.values());
       await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
       // A typed new Note that could not be written counts as a failed save.
-      const lost = tabs.some((t) => unwritten.has(t) && t !== fresh);
+      const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
       return (await saver.save()) && !lost;
     });
     return () => {
@@ -379,25 +396,27 @@ export function App({ saved }: { saved: Opened }) {
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
-    const stateOf = (path: string) =>
-      live.current?.path === path ? live.current.view.state : states.get(path);
+    const stateOf = (path: string) => liveOf(path)?.view.state ?? states.get(path);
     const apply = (path: string, spec: TransactionSpec) => {
-      if (live.current?.path === path) live.current.view.dispatch(spec);
+      const shown = liveOf(path);
+      if (shown) shown.view.dispatch(spec);
       else states.set(path, states.get(path)!.update(spec).state);
       saver.opened(path, stateOf(path)!.doc);
     };
     return window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
       setTree(tree);
-      // An Embed in the showing Note follows its Note's file.
-      const shown = live.current;
-      const embedded = shown ? embedsIn(shown.view.state) : [];
-      for (const path of changed.filter((p) => embedded.includes(p)))
-        void window.neuron.readNote(path).then(
-          (text) =>
-            live.current === shown &&
-            shown!.view.dispatch({ effects: setEmbeds.of(new Map([[path, text]])) }),
-          () => {},
-        );
+      // An Embed in a showing Note follows its Note's file.
+      for (const live of lives) {
+        const shown = live.current;
+        const embedded = shown ? embedsIn(shown.view.state) : [];
+        for (const path of changed.filter((p) => embedded.includes(p)))
+          void window.neuron.readNote(path).then(
+            (text) =>
+              live.current === shown &&
+              shown!.view.dispatch({ effects: setEmbeds.of(new Map([[path, text]])) }),
+            () => {},
+          );
+      }
       for (const { from, to } of moved) {
         const state = stateOf(from);
         if (state) states.set(to, state);
@@ -428,7 +447,7 @@ export function App({ saved }: { saved: Opened }) {
         apply(path, diskChanged(stateOf(path)!, saver.saved(path), disk!)?.spec ?? {});
       }
     });
-  }, [saver, states]);
+  }, [saver, states, lives, liveOf]);
 
   useEffect(() => {
     if (!conflicted) return;
@@ -436,6 +455,7 @@ export function App({ saved }: { saved: Opened }) {
     return () => clearTimeout(timer);
   }, [conflicted]);
 
+  const visible = split.panes.map(showingIn);
   if (showing && recent[0] !== showing)
     setRecent([showing, ...recent.filter((path) => path !== showing)]);
 
@@ -447,7 +467,9 @@ export function App({ saved }: { saved: Opened }) {
     newNote,
     newFolder,
     rename: () => {
-      const title = document.querySelector<HTMLInputElement>('input.note-title');
+      const title = document.querySelector<HTMLInputElement>(
+        `[data-pane="${split.focus}"] input.note-title`,
+      );
       if (showing !== null && title) return title.select(); // select() also focuses it
       const row = nav.selected ?? tree?.children[0]?.path;
       if (row) setRenaming(row);
@@ -456,11 +478,16 @@ export function App({ saved }: { saved: Opened }) {
     choose: setPalette,
     // Read when a Command runs: the Editor sets it after this render.
     get note() {
-      return live.current;
+      return lives[split.focus]!.current;
     },
   };
   const applies = (c: Command) =>
-    !c.when || c.when(nav, { themes: themeNames, note: live.current });
+    !c.when ||
+    c.when(nav, {
+      themes: themeNames,
+      note: lives[split.focus]!.current,
+      split: split.panes.length > 1,
+    });
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
     c.run(context);
@@ -500,22 +527,12 @@ export function App({ saved }: { saved: Opened }) {
       if (!nav.tabs.includes(path) && !writing.has(path)) unwritten.delete(path);
   }, [nav.tabs, states, unwritten, writing]);
 
-  const onSelect = useCallback((path: string) => dispatch({ type: 'select', path }), []);
-  const onOpen = useCallback((path: string) => dispatch({ type: 'open', path }), []);
   const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
-  const onQuery = useCallback((text: string) => dispatch({ type: 'query', text }), []);
-  const onOpenResult = useCallback(
-    (path: string) => {
-      dispatch({ type: 'openResult', path });
-      const query = findQuery(nav.query);
-      setFind(query ? { path, query } : undefined);
-    },
-    [nav.query],
-  );
-  // A Link opens its Note in a Tab; a Broken link first creates it beside the linking Note.
+  const beside = (path: string) => dispatch({ type: 'beside', action: { type: 'open', path } });
+  // A Link opens its Note in a Tab in its Pane; a Broken link first creates it beside the linking Note.
   const onFollow = useCallback(
-    async (link: Followed, from: string) => {
+    async (pane: number, link: Followed, from: string) => {
       let path = resolve(link.target, from, latestPaths.current);
       if (!path) {
         const broken = brokenPath(link.target, from);
@@ -528,10 +545,30 @@ export function App({ saved }: { saved: Opened }) {
         await refresh();
       }
       setJump({ path, heading: link.heading });
-      dispatch({ type: 'open', path });
+      dispatch({ type: 'in', pane, action: { type: 'open', path } });
     },
     [refresh],
   );
+
+  /** Drag the line between Panes: each keeps at least a quarter of the window. */
+  const resize = (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const line = e.currentTarget;
+    const box = line.parentElement!.getBoundingClientRect();
+    let last = width;
+    const drag = (ev: globalThis.PointerEvent) =>
+      setWidth((last = clampWidth((ev.clientX - box.left) / box.width)));
+    line.setPointerCapture(e.pointerId);
+    line.addEventListener('pointermove', drag);
+    line.addEventListener(
+      'lostpointercapture',
+      () => {
+        line.removeEventListener('pointermove', drag);
+        void window.neuron.saveWidth(last);
+      },
+      { once: true },
+    );
+  };
 
   return (
     <div
@@ -583,56 +620,93 @@ export function App({ saved }: { saved: Opened }) {
           {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
         </button>
       </header>
-      <main className="pane">
-        <Explorer
-          tree={tree}
-          saved={saved}
-          selected={nav.selected}
-          onSelect={onSelect}
-          onOpen={onOpen}
-          covered={showing !== null || nav.search || nav.settings}
-          draft={draft}
-          onFolder={onFolder}
-          renaming={renaming}
-          onRename={onRename}
-        />
-        {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
-        {showing !== null && !nav.search && !nav.settings && (
-          <Editor
-            path={showing}
-            states={states}
-            onUnreadable={onUnreadable}
-            saver={saver}
-            liveRef={live}
-            find={find}
-            onEdit={onEdit}
-            unwritten={unwritten.has(showing)}
-            onTitle={onTitle}
-            notes={paths}
-            files={files}
-            onAttached={loadFiles}
-            jump={jump}
-            onFollow={onFollow}
-          />
-        )}
-        {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
-        {(nav.search || nav.query) && (
-          <Search
-            shown={nav.search && !nav.settings}
-            query={nav.query}
-            onQuery={onQuery}
-            onOpen={onOpenResult}
-          />
-        )}
-        {nav.settings && (
-          <SettingsView
-            loaded={loaded}
-            commands={commands}
-            themeProblem={themeProblem}
-            onSave={saveSettings}
-            onClose={closeSettings}
-          />
-        )}
+      <div className={split.panes.length > 1 ? 'body split' : 'body'}>
+        <div className="panes">
+          {split.panes.map((p, i) => {
+            const focused = i === split.focus;
+            const shows = showingIn(p);
+            const act = (action: Action) => dispatch({ type: 'in', pane: i, action });
+            return (
+              <Fragment key={i}>
+                {i > 0 && (
+                  <div
+                    className="divider"
+                    onPointerDown={resize}
+                    onDoubleClick={() => {
+                      setWidth(0.5);
+                      void window.neuron.saveWidth(0.5);
+                    }}
+                  />
+                )}
+                {/* A click anywhere in the unfocused Pane focuses it. */}
+                <main
+                  className={focused || split.panes.length === 1 ? 'pane' : 'pane dimmed'}
+                  data-pane={i}
+                  style={{ flexGrow: split.panes.length === 1 ? 1 : i ? 1 - width : width }}
+                  onMouseDownCapture={() => focused || dispatch({ type: 'switchPane' })}
+                >
+                  <Explorer
+                    tree={tree}
+                    saved={saved}
+                    selected={p.selected}
+                    onSelect={(path) => act({ type: 'select', path })}
+                    onOpen={(path) => act({ type: 'open', path })}
+                    covered={shows !== null || p.search || p.settings}
+                    focused={focused}
+                    draft={focused ? draft : null}
+                    onFolder={onFolder}
+                    renaming={focused ? renaming : null}
+                    onRename={onRename}
+                  />
+                  {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
+                  {shows !== null && !p.search && !p.settings && (
+                    <Editor
+                      path={shows}
+                      focused={focused}
+                      states={states}
+                      onUnreadable={onUnreadable}
+                      saver={saver}
+                      liveRef={lives[i]!}
+                      find={focused ? find : undefined}
+                      onEdit={onEdit}
+                      unwritten={unwritten.has(shows)}
+                      onTitle={onTitle}
+                      notes={paths}
+                      files={files}
+                      onAttached={loadFiles}
+                      jump={focused ? jump : null}
+                      onFollow={(link, from) => void onFollow(i, link, from)}
+                    />
+                  )}
+                  {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
+                  {(p.search || p.query) && (
+                    <Search
+                      shown={p.search && !p.settings}
+                      focused={focused}
+                      query={p.query}
+                      onQuery={(text) => act({ type: 'query', text })}
+                      onOpen={(path) => {
+                        act({ type: 'openResult', path });
+                        const query = findQuery(p.query);
+                        setFind(query ? { path, query } : undefined);
+                      }}
+                      onBeside={beside}
+                    />
+                  )}
+                  {p.settings && (
+                    <SettingsView
+                      loaded={loaded}
+                      commands={commands}
+                      themeProblem={themeProblem}
+                      onSave={saveSettings}
+                      onClose={closeSettings}
+                    />
+                  )}
+                </main>
+              </Fragment>
+            );
+          })}
+        </div>
         {loaded.problem && !failed && (
           <output className="save-notice">
             {loaded.problem === 'invalid'
@@ -671,7 +745,12 @@ export function App({ saved }: { saved: Opened }) {
         )}
         <nav className="tab-list" aria-label="Tabs">
           {nav.tabs.map((path, i) => (
-            <div key={path} className={i === nav.active ? 'tab active' : 'tab'}>
+            <div
+              key={path}
+              className={
+                i === nav.active ? 'tab active' : visible.includes(path) ? 'tab shown' : 'tab'
+              }
+            >
               <button
                 type="button"
                 className="tab-show"
@@ -696,7 +775,7 @@ export function App({ saved }: { saved: Opened }) {
             </div>
           ))}
         </nav>
-      </main>
+      </div>
       {palette && (
         <Palette
           notes={notes}
@@ -707,6 +786,10 @@ export function App({ saved }: { saved: Opened }) {
           onOpen={(path) => {
             setPalette(false);
             dispatch({ type: 'open', path });
+          }}
+          onBeside={(path) => {
+            setPalette(false);
+            beside(path);
           }}
           onRun={run}
           onCreate={(title) => {

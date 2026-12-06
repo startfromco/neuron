@@ -13,6 +13,8 @@ type Props = {
   /** Recently opened Notes by path, newest first. */
   recent: string[];
   onOpen: (path: string) => void;
+  /** Command+Enter on a Note: open it in the other Pane. */
+  onBeside: (path: string) => void;
   onRun: (command: Command) => void;
   onCreate: (title: string) => void;
   /** Hands the text to Search; until Search exists its row does nothing. */
@@ -33,6 +35,7 @@ export function Palette({
   commands,
   recent,
   onOpen,
+  onBeside,
   onRun,
   onCreate,
   onSearch,
@@ -93,6 +96,8 @@ export function Palette({
     if (e.key === 'Escape') onClose();
     else if (e.key === 'ArrowDown') setIndex((i) => Math.min(i + 1, rows.length - 1));
     else if (e.key === 'ArrowUp') setIndex((i) => Math.max(i - 1, 0));
+    else if (e.key === 'Enter' && e.metaKey && rows[index]?.kind === 'note')
+      onBeside(rows[index].note.path);
     else if (e.key === 'Enter') choose(rows[index]);
     else return;
     e.preventDefault(); // the window's Shortcuts skip a key used here

@@ -11,6 +11,7 @@ const api: NeuronApi = {
   rescan: () => ipcRenderer.invoke('explorer:rescan'),
   saveUnfolded: (paths) => ipcRenderer.invoke('explorer:save-unfolded', paths),
   saveTabs: (tabs) => ipcRenderer.invoke('explorer:save-tabs', tabs),
+  saveWidth: (width) => ipcRenderer.invoke('explorer:save-width', width),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
   search: (query, offset) => ipcRenderer.invoke('search:query', query, offset),
   onSearchChanged: (listener) => {

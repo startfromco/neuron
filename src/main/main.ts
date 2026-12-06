@@ -220,6 +220,10 @@ ipcMain.handle('explorer:save-tabs', async (event, value: unknown) => {
   if (strings && (selected === null || typeof selected === 'string'))
     await stateOf(event)?.saveTabs({ tabs, selected });
 });
+ipcMain.handle('explorer:save-width', async (event, width: unknown) => {
+  if (typeof width === 'number' && width >= 0.25 && width <= 0.75)
+    await stateOf(event)?.saveWidth(width);
+});
 ipcMain.handle('note:read', (event, path: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');

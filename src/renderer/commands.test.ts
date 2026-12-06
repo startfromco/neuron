@@ -5,7 +5,7 @@ import { EditorState, Transaction, type TransactionSpec } from '@codemirror/stat
 import type { EditorView } from '@codemirror/view';
 import { commands, isFixed, rebind, type Command, type Context, type OpenNote } from './commands';
 import { livePreview, toggleReadMode } from './livePreview';
-import { reduce, restore, type Navigation } from './navigation';
+import { panesOf, reducePanes, restore, type Navigation, type Panes } from './navigation';
 
 /** A keydown as macOS reports it. */
 const key = (
@@ -32,19 +32,20 @@ const named = (name: string) => {
 /** Runs a Command against the navigation model, as the window does; null when it does not apply. */
 function perform(
   name: string,
-  nav: Navigation,
+  nav: Navigation | Panes,
   themes: string[] = [],
   note: OpenNote | null = null,
 ) {
   const command = named(name);
+  let w = 'panes' in nav ? nav : panesOf(nav);
   let palette = false;
   let saved = false;
   let renamed = false;
   let undone = false;
   let choosing: string | undefined;
   const context: Context = {
-    nav,
-    dispatch: (a) => (nav = reduce(nav, a)),
+    nav: w.panes[w.focus]!,
+    dispatch: (a) => (w = reducePanes(w, a)),
     togglePalette: () => (palette = !palette),
     save: () => (saved = true),
     newNote: () => {},
@@ -54,9 +55,10 @@ function perform(
     choose: (what) => (choosing = what),
     note,
   };
-  if (command.when && !command.when(nav, { themes, note })) return null;
+  if (command.when && !command.when(context.nav, { themes, note, split: w.panes.length > 1 }))
+    return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone, choosing };
+  return { nav: w.panes[w.focus]!, panes: w, palette, saved, renamed, undone, choosing };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -97,6 +99,9 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Paragraph: Task list', key('(', { meta: true, shift: true }, 'Digit9')],
     ['Insert: Link', key('k', { meta: true })],
     ['Editing: Paste as plain text', key('v', { meta: true, shift: true })],
+    ['Split', key('\\', { meta: true }, 'Backslash')],
+    ['Switch Pane', key('|', { meta: true, shift: true }, 'Backslash')],
+    ['Open in other Pane', key('Enter', { meta: true })],
   ];
   for (const [name, event] of expected) {
     const { shortcut } = named(name);
@@ -163,8 +168,14 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   );
   const note = open('word');
   for (const c of formatting) {
-    expect([c.name, c.when?.(showingB, { themes: [], note: null })]).toEqual([c.name, false]);
-    expect([c.name, c.when?.(showingB, { themes: [], note })]).toEqual([c.name, true]);
+    expect([c.name, c.when?.(showingB, { themes: [], note: null, split: false })]).toEqual([
+      c.name,
+      false,
+    ]);
+    expect([c.name, c.when?.(showingB, { themes: [], note, split: false })]).toEqual([
+      c.name,
+      true,
+    ]);
   }
   perform('Format: Bold', showingB, [], note);
   expect(note.view.state.doc.toString()).toBe('**word**');
@@ -219,4 +230,24 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
   expect(shortcutOf(list, 'Save')).toBe('Mod+S');
   expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
   expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
+});
+
+test('Split adds and closes a Pane; Switch Pane applies only to a split window', () => {
+  const split = perform('Split', showingB)!.panes;
+  expect([split.panes.length, split.focus]).toEqual([2, 1]);
+  expect(perform('Switch Pane', showingB)).toBeNull();
+  expect(perform('Switch Pane', split)?.panes.focus).toBe(0);
+  expect(perform('Split', split)?.panes.panes).toHaveLength(1);
+});
+
+test('Open in other Pane opens the Note selected in the Explorer beside it', () => {
+  const onB = restore(['A.md'], 'B.md');
+  const beside = perform('Open in other Pane', onB)!.panes;
+  expect(beside.focus).toBe(1);
+  expect(beside.panes.map((p) => (p.active === null ? null : p.tabs[p.active]))).toEqual([
+    null,
+    'B.md',
+  ]);
+  expect(perform('Open in other Pane', restore([], 'Projects'))).toBeNull();
+  expect(perform('Open in other Pane', showingB)).toBeNull();
 });

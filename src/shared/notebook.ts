@@ -39,6 +39,8 @@ export type ExplorerState = Tabs & {
   tree: Folder | null;
   /** Paths of the unfolded Folders. */
   unfolded: string[];
+  /** The first Pane's share of the window's width when split, from a quarter to three quarters. */
+  width: number;
 };
 
 /** What a window opens on: its Notebook's name and remembered state. */
@@ -81,6 +83,8 @@ export type NeuronApi = {
   rescan: () => Promise<Folder | null>;
   saveUnfolded: (paths: string[]) => Promise<void>;
   saveTabs: (tabs: Tabs) => Promise<void>;
+  /** Remembers the split width for this Notebook on this Mac. */
+  saveWidth: (width: number) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
   /** The best 50 Notes for what was typed in Search, from `offset`. */

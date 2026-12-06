@@ -17,7 +17,7 @@ import type { EditorView } from '@codemirror/view';
 import * as format from './formatting';
 import { insertLink } from './links';
 import { readMode, toggleReadMode } from './livePreview';
-import type { Action, Navigation } from './navigation';
+import type { Navigation, PaneAction } from './navigation';
 
 /** The Note showing in the Editor. */
 export type OpenNote = {
@@ -28,8 +28,10 @@ export type OpenNote = {
 
 /** What a Command can read and do. */
 export type Context = {
+  /** The focused Pane's navigation. */
   nav: Navigation;
-  dispatch: (a: Action) => void;
+  /** Acts in the focused Pane, or on the Panes. */
+  dispatch: (a: PaneAction) => void;
   togglePalette: () => void;
   /** Saves the Notes with changes now, without waiting for autosave's pause. */
   save: () => void;
@@ -53,6 +55,8 @@ export type Notebook = {
   themes: string[];
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
+  /** The window is split into two Panes. */
+  split: boolean;
 };
 
 export type Command = {
@@ -68,6 +72,7 @@ export type Command = {
 };
 
 const showing = (nav: Navigation) => nav.active !== null;
+const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.settings;
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
@@ -133,9 +138,23 @@ export const commands: Command[] = [
   {
     name: 'Undo',
     shortcut: 'Mod+Z',
-    when: (nav) => !showing(nav) && !nav.search && !nav.settings,
+    when: onExplorer,
     leaveFields: true,
     run: (c) => c.undo(),
+  },
+  { name: 'Split', shortcut: 'Mod+\\', run: (c) => c.dispatch({ type: 'split' }) },
+  {
+    name: 'Switch Pane',
+    shortcut: 'Mod+Shift+\\' as RegisterableHotkeyChord,
+    when: (_nav, { split }) => split,
+    run: (c) => c.dispatch({ type: 'switchPane' }),
+  },
+  {
+    // Search and the palette take Command+Enter on their own selection.
+    name: 'Open in other Pane',
+    shortcut: 'Mod+Enter',
+    when: (nav) => onExplorer(nav) && !!nav.selected?.endsWith('.md'),
+    run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: c.nav.selected! } }),
   },
   {
     name: 'Close other Tabs',
