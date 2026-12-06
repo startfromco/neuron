@@ -10,8 +10,6 @@
   --search-match: #d9d9d2;
   --surface: #ffffff;
   --code-background: #f0f0ec;
-  --surface: #ffffff;
-  --search-match: #d9d9d2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,8 +23,6 @@
     --search-match: #50504b;
     --surface: #232322;
     --code-background: #252524;
-    --surface: #232322;
-    --search-match: #50504b;
   }
 }
 
