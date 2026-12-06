@@ -15,11 +15,11 @@ A directory inside a Notebook that holds Notes and other Folders, and appears in
 _Avoid_: Directory, group, collection
 
 **Note**:
-One markdown file in a Notebook. "File" is used only when talking about what is on disk.
+One markdown file (`.md`) in a Notebook. "File" is used only when talking about what is on disk.
 _Avoid_: Page, document, doc, file
 
 **Title**:
-A Note's name, which is its filename without the extension.
+A Note's name, which is its filename without the extension. A heading at the top of the body is not the Title.
 _Avoid_: Name, heading
 
 **Attachment**:
@@ -33,11 +33,11 @@ The metadata block at the top of a Note's file, hidden when the Note is shown.
 _Avoid_: Metadata, header, YAML
 
 **Property**:
-One named entry in a Note's Frontmatter, such as created, modified or author.
+One named entry in a Note's Frontmatter, such as created, tags or favourite. Neuron keeps Properties it does not know exactly as written.
 _Avoid_: Field, attribute, key
 
 **Tag**:
-A label on a Note, used to group Notes across Folders.
+A label on a Note, used to group Notes across Folders. It is set in the tag row under the Title, or typed as `#tag` in the body.
 _Avoid_: Label, category, keyword
 
 **Link**:
