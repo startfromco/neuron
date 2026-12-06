@@ -55,8 +55,8 @@ export type NeuronApi = {
   search: (query: string, offset: number) => Promise<SearchResults>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
-  /** Makes a Note with this Title at the Notebook root and returns its path. */
-  createNote: (title: string) => Promise<string>;
+  /** Makes a Note with this Title in `folder` (the Notebook root by default) and returns its path. */
+  createNote: (title: string, folder?: string) => Promise<string>;
   /** Replaces a Note's file with `text` in one step. */
   writeNote: (path: string, text: string) => Promise<void>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */

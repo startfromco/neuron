@@ -1,10 +1,18 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
 import type { autosave } from './autosave';
 import { TAG } from '../shared/search-query';
+import {
+  followLink,
+  headingLine,
+  linkContext,
+  links,
+  setLinkContext,
+  type Followed,
+} from './links';
 import { bodyStart, livePreview, readMode, toggleReadMode } from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
@@ -12,6 +20,7 @@ import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchI
 const extensions = [
   livePreview,
   searchInNote,
+  links,
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
   keymap.of([...defaultKeymap.filter((binding) => binding.key !== 'Escape'), ...historyKeymap]),
@@ -33,7 +42,15 @@ type Props = {
   saver: ReturnType<typeof autosave>;
   /** Opens Search in Note filled with `query` when `path` is shown; a new object each time (Search uses this). */
   find?: { path: string; query: string };
+  /** Every Note in the Notebook, by path, which Links resolve against. */
+  notes: readonly string[];
+  /** Where the last followed Link lands. */
+  jump: Jump | null;
+  onFollow: (link: Followed, from: string) => void;
 };
+
+/** A followed Link's Note, opened at its heading, or at the top. */
+export type Jump = { path: string; heading: string | null };
 
 /** What React shows for `state`: the tag row, and Search in Note's field (null when closed). */
 type Row = { tags: string[]; read: boolean; search: { query: string; count: string } | null };
@@ -66,9 +83,27 @@ function openSearch(v: EditorView, field: RefObject<HTMLInputElement | null>, qu
 }
 
 /** The Editor View: the Title on its own line, the tag row, then the Note in CodeMirror. */
-export function Editor({ path, states, onUnreadable, saver, find }: Props) {
+export function Editor({ path, states, onUnreadable, saver, find, notes, jump, onFollow }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
+  const latest = useRef({ notes, jump, onFollow });
+  const landed = useRef<Jump | null>(null);
+  useEffect(() => {
+    latest.current = { notes, jump, onFollow };
+  });
+
+  /** Moves to the followed Link's heading, or the top of the body, once per follow. */
+  const land = useCallback((v: EditorView, path: string) => {
+    const j = latest.current.jump;
+    if (!j || j === landed.current || j.path !== path) return;
+    landed.current = j;
+    const line = j.heading === null ? null : headingLine(v.state, j.heading);
+    const at = line === null ? v.state.field(bodyStart) : v.state.doc.line(line).from;
+    v.dispatch({
+      selection: { anchor: at },
+      effects: EditorView.scrollIntoView(at, { y: 'start' }),
+    });
+  }, []);
   const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<string | null>(null);
   const found = useRef<Props['find']>(undefined);
@@ -123,9 +158,13 @@ export function Editor({ path, states, onUnreadable, saver, find }: Props) {
     const el = host.current!;
     let current = true;
     const show = (state: EditorState) => {
+      const { notes } = latest.current;
+      if (state.field(linkContext, false)?.notes !== notes)
+        state = state.update({ effects: setLinkContext.of({ path, notes }) }).state;
       v.setState(state);
       sync(state);
       setAdding(false);
+      land(v, path);
       v.focus();
       el.dataset.note = path; // the budget harness waits for this
       setShown(path);
@@ -141,6 +180,8 @@ export function Editor({ path, states, onUnreadable, saver, find }: Props) {
             selection: { anchor: Math.max(frontmatterEnd(doc), 0) },
             extensions: [
               extensions,
+              linkContext.init(() => ({ path, notes: latest.current.notes })),
+              followLink.of((link) => latest.current.onFollow(link, path)),
               EditorView.updateListener.of((u) => {
                 if (u.docChanged) saver.edited(path, u.state.doc);
               }),
@@ -159,7 +200,19 @@ export function Editor({ path, states, onUnreadable, saver, find }: Props) {
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, states, onUnreadable, saver]);
+  }, [path, states, onUnreadable, saver, land]);
+
+  // The Notebook changed: Links in the showing Note resolve afresh.
+  useEffect(() => {
+    const v = view.current!;
+    if (host.current!.dataset.note === path && v.state.field(linkContext, false)?.notes !== notes)
+      v.dispatch({ effects: setLinkContext.of({ path, notes }) });
+  }, [notes, path]);
+
+  // A Link to a heading in the Note that already shows.
+  useEffect(() => {
+    if (jump && host.current!.dataset.note === jump.path) land(view.current!, jump.path);
+  }, [jump, land]);
 
   // Opens Search in Note for `find` once, as soon as its Note is shown, at the first match.
   useEffect(() => {

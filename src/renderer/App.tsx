@@ -9,12 +9,14 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
+import { brokenPath, notesIn, resolve } from '../shared/links';
 import type { Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
 import { commands, type Command, type Context } from './commands';
-import { Editor } from './Editor';
+import { Editor, type Jump } from './Editor';
 import { Explorer } from './ExplorerView';
 import { findQuery } from '../shared/search-query';
+import type { Followed } from './links';
 import { reduce, restore, titleOf } from './navigation';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
@@ -42,11 +44,15 @@ export function App({ saved }: { saved: Opened }) {
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
   const latest = useRef(nav);
-  useEffect(() => {
-    latest.current = nav;
-  });
   const [tree, setTree] = useState<Folder | null>(saved.tree);
   const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
+  const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
+  const latestPaths = useRef(paths);
+  const [jump, setJump] = useState<Jump | null>(null);
+  useEffect(() => {
+    latest.current = nav;
+    latestPaths.current = paths;
+  });
   const [palette, setPalette] = useState(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
@@ -128,6 +134,21 @@ export function App({ saved }: { saved: Opened }) {
     },
     [nav.query],
   );
+  // A Link opens its Note in a Tab; a Broken link first creates it beside the linking Note.
+  const onFollow = useCallback(async (link: Followed, from: string) => {
+    let path = resolve(link.target, from, latestPaths.current);
+    if (!path) {
+      const broken = brokenPath(link.target, from);
+      const slash = broken.lastIndexOf('/');
+      path = await window.neuron.createNote(
+        broken.slice(slash + 1, -'.md'.length),
+        broken.slice(0, Math.max(slash, 0)),
+      );
+      setTree(await window.neuron.rescan());
+    }
+    setJump({ path, heading: link.heading });
+    dispatch({ type: 'open', path });
+  }, []);
 
   return (
     <div className="window">
@@ -187,6 +208,9 @@ export function App({ saved }: { saved: Opened }) {
             onUnreadable={onUnreadable}
             saver={saver}
             find={find}
+            notes={paths}
+            jump={jump}
+            onFollow={onFollow}
           />
         )}
         {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}

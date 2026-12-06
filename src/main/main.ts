@@ -9,8 +9,10 @@ import {
 } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { notesIn } from '../shared/links';
 import type { Folder } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
+import { linkIndex } from './links';
 import { createNote, readNote, readTree, writeNote } from './notebook';
 import { labels, registry } from './registry';
 import { searchIndex } from './search';
@@ -24,6 +26,16 @@ const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith
 /** The Notebook each window shows; null while it shows the add-a-Notebook step. */
 const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
+/** Each open Notebook's link index; rename (its own ticket) reads it. */
+const links = new Map<string, ReturnType<typeof linkIndex>>();
+const linksOf = (notebook: string) => {
+  if (!links.has(notebook))
+    links.set(
+      notebook,
+      linkIndex((path) => readNote(notebook, path)),
+    );
+  return links.get(notebook)!;
+};
 
 const notebookOf = (event: IpcMainInvokeEvent) =>
   shown.get(BrowserWindow.fromWebContents(event.sender)!) ?? null;
@@ -83,6 +95,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
     await explorerState(support, notebook).saveTree(tree);
     indexInBackground(notebook, tree);
   }
+  void linksOf(notebook).build(notesIn(tree)); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -100,10 +113,11 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
 });
-ipcMain.handle('note:create', async (event, title: unknown) => {
+ipcMain.handle('note:create', async (event, title: unknown, folder: unknown = '') => {
   const notebook = notebookOf(event);
-  if (!notebook || typeof title !== 'string') throw new Error('No Notebook open');
-  const path = await createNote(notebook, title);
+  if (!notebook || typeof title !== 'string' || typeof folder !== 'string')
+    throw new Error('No Notebook open');
+  const path = await createNote(notebook, title, folder);
   void reindex(notebook, path);
   return path;
 });
@@ -112,6 +126,7 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   if (!notebook || typeof path !== 'string' || typeof text !== 'string')
     throw new Error('No Notebook open');
   await writeNote(notebook, path, text);
+  linksOf(notebook).saved(path, text);
   void reindex(notebook, path);
 });
 ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
