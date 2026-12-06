@@ -22,10 +22,14 @@ export type Navigation = {
   search: boolean;
   /** What is typed in Search; kept while it is closed by its icon, cleared by Esc. */
   query: string;
+  /** The Note showing was opened from Search: Esc and Close return to the results. */
+  fromSearch: boolean;
 };
 
 export type Action =
   | { type: 'open'; path: string }
+  /** Enter or a click on a Search result. */
+  | { type: 'openResult'; path: string }
   | { type: 'select'; path: string | null }
   /** Command+1 to 9 and clicking a Tab: `n` counts from 1. */
   | { type: 'switchTo'; n: number }
@@ -62,15 +66,14 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   fresh: null,
   search: false,
   query: '',
+  fromSearch: false,
 });
 
-// Leave the Editor for the View the Note was opened from, with its row selected. Only the Explorer exists so far.
-const putAway = (s: Navigation, path: string): Navigation => ({
-  ...s,
-  active: null,
-  base: 'explorer',
-  selected: path,
-});
+// Leave the Editor for the View the Note was opened from: Search as it was left, or the Explorer with its row selected.
+const putAway = (s: Navigation, path: string): Navigation =>
+  s.fromSearch
+    ? { ...s, active: null, search: true, fromSearch: false }
+    : { ...s, active: null, base: 'explorer', selected: path };
 
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
@@ -106,20 +109,25 @@ function step(s: Navigation, a: Action): Navigation {
       return { ...s, tabs: s.tabs.map((t) => (t === a.from ? a.to : t)), selected: a.to };
     case 'open': {
       const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
-      return { ...s, tabs, active: tabs.indexOf(a.path), search: false };
+      return { ...s, tabs, active: tabs.indexOf(a.path), search: false, fromSearch: false };
     }
+    case 'openResult':
+      return { ...reduce(s, { type: 'open', path: a.path }), fromSearch: true };
     case 'select':
       return { ...s, selected: a.path };
     case 'switchTo':
-      return a.n >= 1 && a.n <= s.tabs.length ? { ...s, active: a.n - 1, search: false } : s;
+      return a.n >= 1 && a.n <= s.tabs.length
+        ? { ...s, active: a.n - 1, search: false, fromSearch: false }
+        : s;
     case 'step': {
       const n = s.tabs.length;
       if (!n) return s;
       const from = s.active ?? (a.by === 1 ? -1 : n);
-      return { ...s, active: (from + a.by + n) % n, search: false };
+      return { ...s, active: (from + a.by + n) % n, search: false, fromSearch: false };
     }
     case 'esc':
-      if (s.search) return { ...s, search: false, query: '' };
+      // The query is gone, so a Note opened from it is put away to the Explorer.
+      if (s.search) return { ...s, search: false, query: '', fromSearch: false };
       return s.active === null ? s : putAway(s, s.tabs[s.active]!);
     case 'close': {
       if (s.active === null || s.search) return s;
@@ -138,7 +146,8 @@ function step(s: Navigation, a: Action): Navigation {
       return s.active === null ? s : { ...s, tabs: [s.tabs[s.active]!], active: 0 };
     case 'icon':
       if (a.view === 'search') return { ...s, search: !s.search };
-      if (s.active !== null) return putAway({ ...s, search: false }, s.tabs[s.active]!);
+      if (s.active !== null)
+        return putAway({ ...s, search: false, fromSearch: false }, s.tabs[s.active]!);
       if (s.search) return { ...s, search: false, base: a.view };
       return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
     case 'search':

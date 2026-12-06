@@ -25,13 +25,15 @@ const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 type Props = {
+  /** False while a result is open: Search stays mounted, so it comes back with its results and selection. */
+  shown: boolean;
   query: string;
   onQuery: (text: string) => void;
   onOpen: (path: string) => void;
 };
 
 /** The Search View: a field, then the Notes that match, best first. */
-export function Search({ query, onQuery, onOpen }: Props) {
+export function Search({ shown, query, onQuery, onOpen }: Props) {
   const [results, setResults] = useState<SearchResults & { query: string | null; more: boolean }>({
     query: null,
     hits: [],
@@ -39,9 +41,20 @@ export function Search({ query, onQuery, onOpen }: Props) {
     more: false,
   });
   const [selected, setSelected] = useState(0);
+  const [selectedFor, setSelectedFor] = useState(query);
+  if (selectedFor !== query) {
+    setSelectedFor(query); // a new query, typed or handed over by the palette, selects its first result
+    setSelected(0);
+  }
   const [changed, setChanged] = useState(0);
   const loading = useRef(false);
   const list = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  // The cursor belongs in the field whenever Search shows.
+  useEffect(() => {
+    if (shown) field.current?.focus();
+  }, [shown]);
 
   useEffect(() => window.neuron.onSearchChanged(() => setChanged((n) => n + 1)), []);
 
@@ -91,11 +104,13 @@ export function Search({ query, onQuery, onOpen }: Props) {
   return (
     <div
       className="search"
+      hidden={!shown}
       data-query={results.query ?? undefined}
       data-indexing={results.indexing ? '' : undefined}
     >
       <div className="search-column">
         <input
+          ref={field}
           className="search-field"
           type="search"
           role="combobox"
@@ -105,13 +120,8 @@ export function Search({ query, onQuery, onOpen }: Props) {
           aria-activedescendant={hits.length ? `hit-${index}` : undefined}
           placeholder="Search Notes"
           spellCheck={false}
-          // oxlint-disable-next-line jsx-a11y/no-autofocus -- the cursor belongs in the field whenever Search opens
-          autoFocus
           value={query}
-          onChange={(e) => {
-            setSelected(0);
-            onQuery(e.target.value);
-          }}
+          onChange={(e) => onQuery(e.target.value)}
           onKeyDown={onKeyDown}
         />
         {results.indexing && (
@@ -123,7 +133,7 @@ export function Search({ query, onQuery, onOpen }: Props) {
       </div>
       {!query.trim() ? (
         <p className="search-column search-line">
-          Type words to find Notes; "quotes" match a phrase
+          Type words to find Notes; #tag filters, "quotes" match a phrase
         </p>
       ) : results.query === query && !hits.length ? (
         <p className="search-column search-line">No matches</p>

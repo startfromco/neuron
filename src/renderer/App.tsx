@@ -17,6 +17,7 @@ import { commands as defaults, rebind, type Command, type Context } from './comm
 import { Editor, type Jump } from './Editor';
 import { placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
+import { findQuery } from '../shared/search-query';
 import type { Followed } from './links';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
@@ -82,6 +83,10 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
   const saveSettings = (changes: Partial<typeof settings>) =>
     void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
+
+  // Search in Note for the Search result just opened; dropped once that Note stops showing.
+  const [find, setFind] = useState<{ path: string; query: string }>();
+  if (find && (nav.search || showing !== find.path)) setFind(undefined);
 
   const refresh = useCallback(async () => {
     const next = await window.neuron.rescan();
@@ -251,6 +256,14 @@ export function App({ saved }: { saved: Opened }) {
   const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
   const onQuery = useCallback((text: string) => dispatch({ type: 'query', text }), []);
+  const onOpenResult = useCallback(
+    (path: string) => {
+      dispatch({ type: 'openResult', path });
+      const query = findQuery(nav.query);
+      setFind(query ? { path, query } : undefined);
+    },
+    [nav.query],
+  );
   // A Link opens its Note in a Tab; a Broken link first creates it beside the linking Note.
   const onFollow = useCallback(
     async (link: Followed, from: string) => {
@@ -339,6 +352,7 @@ export function App({ saved }: { saved: Opened }) {
             states={states}
             onUnreadable={onUnreadable}
             saver={saver}
+            find={find}
             onEdit={onEdit}
             unwritten={unwritten.has(showing)}
             onTitle={onTitle}
@@ -347,8 +361,14 @@ export function App({ saved }: { saved: Opened }) {
             onFollow={onFollow}
           />
         )}
-        {nav.search && !nav.settings && (
-          <Search query={nav.query} onQuery={onQuery} onOpen={onOpen} />
+        {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
+        {(nav.search || nav.query) && (
+          <Search
+            shown={nav.search && !nav.settings}
+            query={nav.query}
+            onQuery={onQuery}
+            onOpen={onOpenResult}
+          />
         )}
         {nav.settings && (
           <SettingsView

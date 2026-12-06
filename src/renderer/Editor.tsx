@@ -4,6 +4,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
 import type { autosave } from './autosave';
+import { TAG } from '../shared/search-query';
 import { typeName } from './explorer';
 import {
   followLink,
@@ -13,7 +14,7 @@ import {
   setLinkContext,
   type Followed,
 } from './links';
-import { bodyStart, livePreview, readMode, TAG, toggleReadMode } from './livePreview';
+import { bodyStart, livePreview, readMode, toggleReadMode } from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
@@ -248,11 +249,13 @@ export function Editor({
     if (jump && host.current!.dataset.note === jump.path) land(view.current!, jump.path);
   }, [jump, land]);
 
-  // Opens Search in Note for `find` once, as soon as its Note is shown.
+  // Opens Search in Note for `find` once, as soon as its Note is shown, at the first match.
   useEffect(() => {
     if (!find || find === found.current || shown !== find.path) return;
     found.current = find;
-    openSearch(view.current!, field, find.query);
+    const v = view.current!;
+    v.dispatch({ selection: { anchor: v.state.field(bodyStart) } });
+    openSearch(v, field, find.query);
   }, [find, shown]);
 
   const commitTitle = (input: HTMLInputElement) => {
