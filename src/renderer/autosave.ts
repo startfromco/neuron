@@ -42,10 +42,13 @@ export function autosave(
   }
 
   return {
-    /** The text as read from disk, the baseline for "really changed". */
+    /** The text as read from disk, the baseline for "really changed". Unsaved text it replaces is dropped. */
     opened(path: string, doc: Text) {
       onDisk.set(path, doc);
+      unsaved.delete(path);
     },
+    /** The text last read or written, or undefined for a Note not opened. */
+    saved: (path: string) => onDisk.get(path),
     edited(path: string, doc: Text) {
       unsaved.set(path, doc);
       clearTimeout(timer);
@@ -61,7 +64,7 @@ export function autosave(
       );
       return done;
     },
-    /** `from` was renamed to `to`: what is kept for it and for everything under it moves too. */
+    /** `from` was renamed or moved to `to`, by Neuron or outside it: what is kept for it and everything under it moves too. */
     moved(from: string, to: string) {
       for (const map of [onDisk, unsaved])
         for (const [path, doc] of [...map]) {

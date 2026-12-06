@@ -128,3 +128,26 @@ test('a Folder rename moves what is on disk too, so unchanged text is not rewrit
   await saver.save();
   expect(writes).toEqual([]);
 });
+
+test('knows the text last read or written, the baseline for an outside change', async () => {
+  expect(saver.saved('a.md')?.toString()).toBe('one');
+  saver.edited('a.md', text('one two'));
+  expect(saver.saved('a.md')?.toString()).toBe('one');
+  await saver.save();
+  expect(saver.saved('a.md')?.toString()).toBe('one two');
+});
+
+test('a Note reloaded from disk drops the unsaved text it replaced', async () => {
+  saver.edited('a.md', text('one mine'));
+  saver.opened('a.md', text('theirs'));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(writes).toEqual([]);
+});
+
+test('a Note renamed outside saves under its new path', async () => {
+  saver.edited('a.md', text('one two'));
+  saver.moved('a.md', 'Archive/a.md');
+  await saver.save();
+  expect(writes).toEqual([['Archive/a.md', 'one two']]);
+  expect(saver.saved('Archive/a.md')?.toString()).toBe('one two');
+});

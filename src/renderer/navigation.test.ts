@@ -12,6 +12,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     tabs: ['A.md', 'B.md'],
     active: null,
     selected: 'B.md',
+    settings: false,
     fresh: null,
     search: false,
     query: '',
@@ -103,6 +104,25 @@ test('the Explorer icon puts the Note away, or on the Explorer goes back to the 
 test("a Tab shows the Note's Title, its filename without the extension", () => {
   expect(titleOf('Projects/Neuron/Walking skeleton.md')).toBe('Walking skeleton');
   expect(titleOf('Inbox.md')).toBe('Inbox');
+});
+
+test('Settings opens over whatever shows; Esc returns to exactly where you were', () => {
+  const onNote = run(start, open('A.md'));
+  const s = run(onNote, { type: 'settings' });
+  expect(s.settings).toBe(true);
+  expect(run(s, { type: 'esc' })).toEqual(onNote);
+  expect(run(start, { type: 'settings' }, { type: 'esc' })).toEqual(start);
+});
+
+test('opening a Note or a top-bar icon leaves Settings', () => {
+  const s = run(start, { type: 'settings' });
+  expect(run(s, open('A.md'))).toMatchObject({ settings: false, active: 0 });
+  expect(run(s, { type: 'icon', view: 'explorer' }).settings).toBe(false);
+});
+
+test('Settings opened over Search returns to Search with its query', () => {
+  const onSearch = run(start, { type: 'search' }, { type: 'query', text: 'plan' });
+  expect(run(onSearch, { type: 'settings' }, { type: 'esc' })).toEqual(onSearch);
 });
 
 test('a new Note opens in a Tab; leaving it untyped makes it vanish with its Tab', () => {
@@ -240,4 +260,11 @@ test('a Folder rename moves every Tab under it', () => {
   const moved = run(s, { type: 'moved', from: 'Work', to: 'Job' });
   expect(moved.tabs).toEqual(['Job/Plan.md', 'Job/Old/b.md', 'Workshop.md']);
   expect(moved.selected).toBe('Job');
+});
+
+test('a Note moved outside keeps its Tab, its place and the selection under its new path', () => {
+  const s = run(start, open('A.md'), open('B.md'), { type: 'select', path: 'A.md' });
+  const moved = reduce(s, { type: 'moved', from: 'A.md', to: 'Archive/A.md' });
+  expect(moved).toEqual({ ...s, tabs: ['Archive/A.md', 'B.md'], selected: 'Archive/A.md' });
+  expect(reduce(s, { type: 'moved', from: 'C.md', to: 'D.md' })).toEqual(s);
 });

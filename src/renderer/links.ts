@@ -14,13 +14,18 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { linkText, markdownTarget, parseLink } from '../shared/links';
+import type { SyntaxNode } from '@lezer/common';
+import { linkText, markdownTarget, parseLink, resolveFile } from '../shared/links';
 
 type Context = {
   /** The Note this state edits. */
   path: string;
   /** Every Note in the Notebook, by path. */
   notes: readonly string[];
+  /** Every other file in the Notebook, by path, which Embeds resolve against. */
+  files?: readonly string[];
+  /** The Notebook folder's absolute path, which image addresses start from. */
+  root?: string;
 };
 
 /** Where a Note sits and what else is in the Notebook, which Links resolve against. Give it with `linkContext.init`. */
@@ -62,6 +67,27 @@ export function linkAt(state: EditorState, pos: number): Followed | null {
   return null;
 }
 
+/** What opening a PDF Embed does: main opens it in Preview. */
+export const openAttachment = Facet.define<
+  (path: string) => void,
+  ((path: string) => void) | undefined
+>({ combine: (handlers) => handlers[0] });
+
+/** The file of the `![[file.pdf]]` at `pos`; null if there is none. */
+export function attachmentAt(state: EditorState, pos: number): string | null {
+  for (
+    let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+    node;
+    node = node.parent
+  )
+    if (node.name === 'Embed') {
+      const { path, files = [] } = state.field(linkContext);
+      const { target } = parseLink(state.sliceDoc(node.from + 3, node.to - 2));
+      return /\.pdf$/i.test(target) ? resolveFile(target, path, files) : null;
+    }
+  return null;
+}
+
 /** The line number of the heading with this text, ignoring case; null if there is none. */
 export function headingLine(state: EditorState, heading: string): number | null {
   const want = heading.trim().toLowerCase();
@@ -75,8 +101,11 @@ export function headingLine(state: EditorState, heading: string): number | null 
 const follow = (view: EditorView, pos: number) => {
   const link = linkAt(view.state, pos);
   const handler = view.state.facet(followLink);
-  if (!link || !handler) return false;
-  handler(link);
+  const file = attachmentAt(view.state, pos);
+  const open = view.state.facet(openAttachment);
+  if (link && handler) handler(link);
+  else if (file && open) open(file);
+  else return false;
   return true;
 };
 

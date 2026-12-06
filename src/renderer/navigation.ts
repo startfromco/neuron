@@ -16,6 +16,8 @@ export type Navigation = {
   active: number | null;
   /** The row selected in the Explorer, by path; null is the Notebook root. */
   selected: string | null;
+  /** The Settings View shows over the rest of the Pane. */
+  settings: boolean;
   /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
   fresh: string | null;
   /** Search is open on top of whatever shows. */
@@ -46,13 +48,16 @@ export type Action =
   /** Command+Shift+F. */
   | { type: 'search' }
   | { type: 'query'; text: string }
+  /** Command+, or the Avatar menu's Settings item. */
+  | { type: 'settings' }
+
   /** New Note: a Tab for `path`, not yet on disk. */
   | { type: 'new'; path: string }
   /** The new Note was typed into, so it is being written and stays. */
   | { type: 'keep'; path: string }
   /** The new Note was written at `to`. */
   | { type: 'created'; from: string; to: string }
-  /** A Note or Folder was renamed or moved from `from` to `to`; everything under it moves too. */
+  /** A Note or Folder was renamed or moved, by Neuron or outside it: everything under it moves too. */
   | { type: 'moved'; from: string; to: string };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
@@ -61,6 +66,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   tabs,
   active: null,
   selected,
+  settings: false,
   fresh: null,
   search: false,
   query: '',
@@ -74,6 +80,11 @@ const putAway = (s: Navigation, path: string): Navigation =>
     : { ...s, active: null, base: 'explorer', selected: path };
 
 export function reduce(s: Navigation, a: Action): Navigation {
+  // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
+  if (s.settings && a.type !== 'settings') {
+    if (a.type === 'esc') return { ...s, settings: false };
+    s = { ...s, settings: false };
+  }
   const next = step(s, a);
   const { fresh, active, tabs } = next;
   if (fresh === null || (active !== null && tabs[active] === fresh)) return next;
@@ -90,6 +101,8 @@ export function reduce(s: Navigation, a: Action): Navigation {
 
 function step(s: Navigation, a: Action): Navigation {
   switch (a.type) {
+    case 'settings':
+      return { ...s, settings: true };
     case 'new': {
       const tabs = [...s.tabs.filter((t) => t !== s.fresh), a.path];
       return { ...s, tabs, active: tabs.length - 1, fresh: a.path, search: false };

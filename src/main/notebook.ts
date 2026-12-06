@@ -9,16 +9,25 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { byName, type Folder, type Item } from '../shared/notebook';
+import { DEFAULTS } from '../shared/settings';
 
-/** The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth. */
-export async function readTree(notebook: string, path = ''): Promise<Folder> {
+/**
+ * The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth, nor the
+ * `hidden` folders at the root: the special folders under the names Settings give them.
+ */
+export async function readTree(
+  notebook: string,
+  hidden: string[] = [],
+  path = '',
+): Promise<Folder> {
   const entries = await readdir(join(notebook, path), { withFileTypes: true });
   const children = await Promise.all(
     entries.map(async (entry): Promise<Item | undefined> => {
       const child = path ? `${path}/${entry.name}` : entry.name;
-      if (entry.isDirectory() && !entry.name.startsWith('.')) return readTree(notebook, child);
+      const skip = entry.name.startsWith('.') || (!path && hidden.includes(entry.name));
+      if (entry.isDirectory() && !skip) return readTree(notebook, [], child);
       if (entry.isFile() && entry.name.endsWith('.md')) {
         const { mtimeMs } = await stat(join(notebook, child));
         return { kind: 'note', name: basename(entry.name, '.md'), path: child, modified: mtimeMs };
@@ -33,12 +42,16 @@ export async function readTree(notebook: string, path = ''): Promise<Folder> {
   };
 }
 
-const outside = (notebook: string, file: string) => relative(notebook, file).split(sep)[0] === '..';
+/** Whether the absolute path `file` is inside the Notebook. */
+export function inNotebook(notebook: string, file: string) {
+  const path = relative(notebook, resolve(file));
+  return path.split(sep)[0] !== '..' && !isAbsolute(path);
+}
 
 /** The file of a Note. `path` comes from the renderer, so anything outside the Notebook or not a Note is refused. */
 function noteFile(notebook: string, path: string) {
   const file = resolve(notebook, path);
-  if (!path.endsWith('.md') || outside(notebook, file))
+  if (!path.endsWith('.md') || !inNotebook(notebook, file))
     throw new Error(`Not a Note in this Notebook: ${path}`);
   return file;
 }
@@ -61,7 +74,7 @@ export async function writeNote(notebook: string, path: string, text: string): P
 function check(notebook: string, folder: string, name: string) {
   if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
     throw new Error(`Not a name: ${name}`);
-  if (outside(notebook, resolve(notebook, folder)))
+  if (!inNotebook(notebook, resolve(notebook, folder)))
     throw new Error(`Not in this Notebook: ${folder}`);
 }
 
@@ -112,7 +125,8 @@ export async function renameItem(notebook: string, path: string, name: string) {
   const note = path.endsWith('.md');
   const from = note ? noteFile(notebook, path) : resolve(notebook, path);
   const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
-  if (!note && (!path || outside(notebook, from))) throw new Error(`Not in this Notebook: ${path}`);
+  if (!note && (!path || !inNotebook(notebook, from)))
+    throw new Error(`Not in this Notebook: ${path}`);
   check(notebook, parent, name);
   await lstat(from); // a missing source fails here, not as a clash
   const free = await firstFree(notebook, parent, name, async (file) => {
@@ -124,4 +138,103 @@ export async function renameItem(notebook: string, path: string, name: string) {
     await rename(from, to);
   });
   return note ? `${free}.md` : free;
+}
+
+/**
+ * Saves `text` beside the Note at `path` as `<Title> (conflicted copy 2026-12-06).md` (spec section 16)
+ * and returns its path. A copy already there is never overwritten: the next one is numbered.
+ */
+export async function writeConflictedCopy(
+  notebook: string,
+  path: string,
+  text: string,
+  day = new Date(),
+): Promise<string> {
+  noteFile(notebook, path);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  for (let n = 1; ; n++) {
+    const copy = `${path.slice(0, -'.md'.length)} (conflicted copy ${date}${n > 1 ? ` ${n}` : ''}).md`;
+    try {
+      await writeFile(noteFile(notebook, copy), text, { flag: 'wx' });
+      return copy;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+/**
+ * Where an Attachment pasted or dropped into the Note at `from` goes: the folder-name `setting` when it is not
+ * the default, else Obsidian's `attachmentFolderPath` when `.obsidian/app.json` has one (`/` the root, `./x`
+ * beside the Note), else `.attachment`.
+ */
+export async function attachmentFolder(
+  notebook: string,
+  from: string,
+  setting = DEFAULTS.attachmentFolder,
+): Promise<string> {
+  // shortcut: a Setting written as `.attachment` reads as unset, so Obsidian's still wins; tell them apart if asked.
+  if (setting !== DEFAULTS.attachmentFolder) return setting;
+  const obsidian = await readFile(join(notebook, '.obsidian/app.json'), 'utf8')
+    .then((text) => (JSON.parse(text) as { attachmentFolderPath?: unknown }).attachmentFolderPath)
+    .catch(() => undefined);
+  if (typeof obsidian !== 'string' || !obsidian) return DEFAULTS.attachmentFolder;
+  const here = from.slice(0, from.lastIndexOf('/') + 1);
+  const folder = obsidian.startsWith('./') ? here + obsidian.slice(2) : obsidian;
+  return folder.replace(/^\/+|\/+$/g, '');
+}
+
+/**
+ * Writes an Attachment flat into the attachment folder and returns its path. `name` comes from the renderer:
+ * anything but a plain filename that is not a Note is refused. On a clash a number is added: `photo 1.png`.
+ */
+export async function saveAttachment(
+  notebook: string,
+  from: string,
+  name: string,
+  bytes: Uint8Array,
+  setting?: string,
+): Promise<string> {
+  if (!name || name.startsWith('.') || /[/\\]/.test(name) || name.endsWith('.md'))
+    throw new Error(`Not an Attachment name: ${name}`);
+  const folder = await attachmentFolder(notebook, from, setting);
+  if (!inNotebook(notebook, join(notebook, folder)))
+    throw new Error(`Outside the Notebook: ${folder}`);
+  await mkdir(join(notebook, folder), { recursive: true });
+  const dot = name.lastIndexOf('.');
+  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  // An Embed finds its file by name anywhere, so a name taken in any Folder is a clash.
+  // shortcut: walks the whole Notebook per save; keep a name index if saving many files at once is slow.
+  const taken = new Set((await readFiles(notebook, setting)).map((p) => basename(p).toLowerCase()));
+  for (let n = 0; ; n++) {
+    const path = join(folder, n ? `${stem} ${n}${ext}` : name);
+    if (taken.has(basename(path).toLowerCase())) continue;
+    try {
+      await writeFile(join(notebook, path), bytes, { flag: 'wx' });
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+/** Every file in the Notebook that is not a Note: in its Folders and its attachment folder, by path. */
+export async function readFiles(notebook: string, setting?: string): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (path: string) => {
+    const entries = await readdir(join(notebook, path), { withFileTypes: true }).catch(() => []);
+    await Promise.all(
+      entries.map(async (entry) => {
+        const child = path ? `${path}/${entry.name}` : entry.name;
+        if (entry.isDirectory() && !entry.name.startsWith('.')) await walk(child);
+        else if (entry.isFile() && !entry.name.startsWith('.') && !entry.name.endsWith('.md'))
+          out.push(child);
+      }),
+    );
+  };
+  const attachments = await attachmentFolder(notebook, '', setting);
+  await walk('');
+  if (attachments.split('/').some((part) => part.startsWith('.'))) await walk(attachments);
+  return out;
 }

@@ -6,6 +6,7 @@ import {
   movedPath,
   parseLink,
   resolve,
+  resolveFile,
   rewriteLinks,
   targetsIn,
   undoRewrites,
@@ -175,4 +176,13 @@ test('undoing the rewrites puts every Link back exactly, even after other edits'
   expect(done.text).not.toBe(text);
   expect(undoRewrites(done.text, done.edits)).toBe(text);
   expect(undoRewrites(`Typed. ${done.text} More.`, done.edits)).toBe(`Typed. ${text} More.`);
+});
+
+test("an Embed's file is found by filename anywhere, the linking Note's Folder first, ignoring case", () => {
+  const files = ['.attachment/photo.png', 'Work/photo.png', 'Work/deep/chart.PNG', 'notes.pdf'];
+  expect(resolveFile('photo.png', 'Work/Plan.md', files)).toBe('Work/photo.png');
+  expect(resolveFile('photo.png', 'Plan.md', files)).toBe('Work/photo.png');
+  expect(resolveFile('chart.png', 'Plan.md', files)).toBe('Work/deep/chart.PNG');
+  expect(resolveFile('deep/chart.png', 'Plan.md', files)).toBe('Work/deep/chart.PNG');
+  expect(resolveFile('missing.png', 'Plan.md', files)).toBeNull();
 });

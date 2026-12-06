@@ -1,0 +1,64 @@
+import { expect, test } from 'vitest';
+import { readSettings } from './settings';
+
+const defaults = {
+  version: 1,
+  theme: 'default',
+  appearance: 'system',
+  font: 'system-ui',
+  textSize: 15,
+  editorWidth: 680,
+  avatar: '',
+  attachmentFolder: '.attachment',
+  archiveFolder: '.archive',
+  trashFolder: '.trash',
+  trashRetentionDays: 30,
+  shortcuts: {},
+};
+
+test('a Notebook with no file runs on the defaults', () => {
+  expect(readSettings(undefined)).toEqual({ settings: defaults, problem: null });
+});
+
+test('the file overrides the defaults key by key', () => {
+  const text = JSON.stringify({
+    textSize: 18,
+    trashFolder: '_trash_',
+    shortcuts: { Save: 'Mod+J' },
+  });
+  expect(readSettings(text).settings).toEqual({
+    ...defaults,
+    textSize: 18,
+    trashFolder: '_trash_',
+    shortcuts: { Save: 'Mod+J' },
+  });
+});
+
+test('a file that is not valid JSON runs on the defaults and says so', () => {
+  expect(readSettings('{ "textSize": 18,')).toEqual({ settings: defaults, problem: 'invalid' });
+  expect(readSettings('[1, 2]')).toEqual({ settings: defaults, problem: 'invalid' });
+});
+
+test('a value of the wrong kind falls back to its default', () => {
+  const text = JSON.stringify({
+    appearance: 'sepia',
+    textSize: 'big',
+    editorWidth: -1,
+    archiveFolder: '../outside',
+    trashFolder: '.neuron',
+    attachmentFolder: '',
+    trashRetentionDays: 1.5,
+    shortcuts: { Save: 7, 'Close Note': 'Mod+Q' },
+  });
+  expect(readSettings(text)).toEqual({
+    settings: { ...defaults, shortcuts: { 'Close Note': 'Mod+Q' } },
+    problem: null,
+  });
+});
+
+test('a file from a newer Neuron is read for the keys v1 knows, and flagged so it is never written', () => {
+  expect(readSettings(JSON.stringify({ version: 2, textSize: 18 }))).toEqual({
+    settings: { ...defaults, version: 2, textSize: 18 },
+    problem: 'newer',
+  });
+});

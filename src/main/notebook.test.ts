@@ -1,9 +1,21 @@
-import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { createFolder, createNote, readNote, readTree, renameItem, writeNote } from './notebook';
+import {
+  attachmentFolder,
+  createFolder,
+  createNote,
+  inNotebook,
+  readFiles,
+  readNote,
+  readTree,
+  renameItem,
+  saveAttachment,
+  writeConflictedCopy,
+  writeNote,
+} from './notebook';
 
 let notebook: string;
 
@@ -15,9 +27,9 @@ afterEach(async () => {
   await rm(notebook, { recursive: true, force: true });
 });
 
-async function put(path: string) {
+async function put(path: string, text = '') {
   await mkdir(join(notebook, path, '..'), { recursive: true });
-  await writeFile(join(notebook, path), '');
+  await writeFile(join(notebook, path), text);
 }
 
 const outline = (items: Item[]): unknown[] =>
@@ -45,6 +57,16 @@ test('reads Folders first, then Notes, both A to Z, skipping dot folders at ever
     'Archive notes',
     'inbox',
   ]);
+});
+
+test('hides the special folders by their Settings names at the root, and only there', async () => {
+  await put('_trash_/Old.md');
+  await put('Attachments/photo.md');
+  await put('Projects/_trash_/Kept.md');
+
+  const tree = await readTree(notebook, ['_trash_', 'Attachments']);
+
+  expect(outline(tree.children)).toEqual([{ Projects: [{ _trash_: ['Kept'] }] }]);
 });
 
 test('gives each item its path inside the Notebook and each Note its modified date', async () => {
@@ -100,6 +122,18 @@ test('writeNote refuses paths outside the Notebook and files that are not Notes'
   expect(await readdir(notebook)).toEqual([]);
 });
 
+test('saves text beside a Note as its dated Conflicted copy, never over another', async () => {
+  await put('Projects/Plan.md');
+  const day = new Date(2026, 11, 6, 23, 59);
+  const first = await writeConflictedCopy(notebook, 'Projects/Plan.md', 'mine', day);
+  expect(first).toBe('Projects/Plan (conflicted copy 2026-12-06).md');
+  expect(await readNote(notebook, first)).toBe('mine');
+  const second = await writeConflictedCopy(notebook, 'Projects/Plan.md', 'again', day);
+  expect(second).toBe('Projects/Plan (conflicted copy 2026-12-06 2).md');
+  expect(await readNote(notebook, first)).toBe('mine');
+  await expect(writeConflictedCopy(notebook, '../Plan.md', 'x', day)).rejects.toThrow('Not a Note');
+});
+
 test('createNote writes a new Note in its Folder, appending " 2" on a Title clash and never overwriting', async () => {
   await put('Projects/Plan.md');
   expect(await createNote(notebook, 'Projects', 'Plan', 'new')).toBe('Projects/Plan 2.md');
@@ -150,4 +184,73 @@ test('renameItem refuses banned names, the Notebook itself and paths outside it'
   await expect(renameItem(notebook, '../x.md', 'y')).rejects.toThrow('Not a Note in this Notebook');
   await expect(renameItem(notebook, 'Missing.md', 'y')).rejects.toThrow('ENOENT');
   expect(await readdir(notebook)).toEqual(['Plan.md']);
+});
+
+test("the attachment folder is Obsidian's when .obsidian names one, else .attachment", async () => {
+  expect(await attachmentFolder(notebook, 'Work/Plan.md')).toBe('.attachment');
+  await mkdir(join(notebook, '.obsidian'));
+  for (const [setting, folder] of [
+    ['assets/img/', 'assets/img'],
+    ['/', ''],
+    ['./', 'Work'],
+    ['./files', 'Work/files'],
+    ['', '.attachment'],
+  ]) {
+    await writeFile(
+      join(notebook, '.obsidian/app.json'),
+      JSON.stringify({ attachmentFolderPath: setting }),
+    );
+    expect(await attachmentFolder(notebook, 'Work/Plan.md')).toBe(folder);
+  }
+  await writeFile(join(notebook, '.obsidian/app.json'), '{ not json');
+  expect(await attachmentFolder(notebook, 'Work/Plan.md')).toBe('.attachment');
+});
+
+test("the folder-name Setting wins over Obsidian's", async () => {
+  await put('.obsidian/app.json', JSON.stringify({ attachmentFolderPath: 'assets' }));
+  expect(await attachmentFolder(notebook, 'Plan.md', 'Files')).toBe('Files');
+  expect(await saveAttachment(notebook, 'Plan.md', 'a.png', new Uint8Array([1]), 'Files')).toBe(
+    'Files/a.png',
+  );
+});
+
+test('an Attachment is saved flat into the attachment folder, numbered on a clash, never overwriting', async () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  expect(await saveAttachment(notebook, 'Work/Plan.md', 'photo.png', bytes)).toBe(
+    '.attachment/photo.png',
+  );
+  expect(await saveAttachment(notebook, 'Plan.md', 'photo.png', new Uint8Array([9]))).toBe(
+    '.attachment/photo 1.png',
+  );
+  expect(await saveAttachment(notebook, 'Plan.md', 'photo.png', bytes)).toBe(
+    '.attachment/photo 2.png',
+  );
+  // Embeds find files by name anywhere, so a name used in any Folder clashes too.
+  await put('Work/Chart.PNG');
+  expect(await saveAttachment(notebook, 'Plan.md', 'chart.png', bytes)).toBe(
+    '.attachment/chart 1.png',
+  );
+  expect([...(await readFile(join(notebook, '.attachment/photo.png')))]).toEqual([1, 2, 3]);
+  for (const name of ['../x.png', 'a/b.png', '.hidden', '', 'Note.md'])
+    await expect(saveAttachment(notebook, 'Plan.md', name, bytes)).rejects.toThrow(
+      'Not an Attachment name',
+    );
+});
+
+test('the Notebook files are every non-Note file, in the attachment folder too, not in other dot folders', async () => {
+  await put('Plan.md');
+  await put('Work/diagram.png');
+  await put('.attachment/Pasted image 20261206143015.png');
+  await put('.trash/old.png');
+  await put('.obsidian/icon.png');
+  expect((await readFiles(notebook)).sort()).toEqual([
+    '.attachment/Pasted image 20261206143015.png',
+    'Work/diagram.png',
+  ]);
+});
+
+test('inNotebook refuses anything outside the Notebook', () => {
+  expect(inNotebook(notebook, join(notebook, '.attachment/a.png'))).toBe(true);
+  expect(inNotebook(notebook, join(notebook, '../other/a.png'))).toBe(false);
+  expect(inNotebook(notebook, '/etc/passwd')).toBe(false);
 });
