@@ -27,6 +27,8 @@ function perform(name: string, nav: Navigation) {
   if (command.when && !command.when(nav)) return null;
   let palette = false;
   let saved = false;
+  let renamed = false;
+  let undone = false;
   const context: Context = {
     nav,
     dispatch: (a) => (nav = reduce(nav, a)),
@@ -34,9 +36,11 @@ function perform(name: string, nav: Navigation) {
     save: () => (saved = true),
     newNote: () => {},
     newFolder: () => {},
+    rename: () => (renamed = true),
+    undo: () => (undone = true),
   };
   command.run(context);
-  return { nav, palette, saved };
+  return { nav, palette, saved, renamed, undone };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -55,6 +59,8 @@ test('each existing Command has its section 12 Shortcut', () => {
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),
     ]),
+    ['Rename', key('R', { meta: true, shift: true })],
+    ['Undo', key('z', { meta: true })],
     ['Next Tab', key('Tab', { ctrl: true })],
     ['Previous Tab', key('Tab', { ctrl: true, shift: true })],
   ];
@@ -92,6 +98,18 @@ test('a Command applies only where it can act', () => {
   expect(perform('Go to Tab 4', threeTabs)).toBeNull();
   expect(perform('Next Tab', none)).toBeNull();
   expect(perform('Explorer', none)).not.toBeNull();
+});
+
+test('Rename works in the Explorer and the Editor; Undo only in the Explorer', () => {
+  const searching = { ...threeTabs, search: true };
+  expect(perform('Rename', threeTabs)?.renamed).toBe(true);
+  expect(perform('Rename', showingB)?.renamed).toBe(true);
+  expect(perform('Rename', searching)).toBeNull();
+  expect(perform('Undo', threeTabs)?.undone).toBe(true);
+  // The Editor and Search keep Command+Z for their own text.
+  expect(perform('Undo', showingB)).toBeNull();
+  expect(perform('Undo', searching)).toBeNull();
+  expect(named('Undo').leaveFields).toBe(true);
 });
 
 test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {

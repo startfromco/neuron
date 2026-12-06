@@ -1,4 +1,5 @@
 import { Text, Transaction, type EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import {
   useCallback,
@@ -9,12 +10,12 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { brokenPath, notesIn, resolve } from '../shared/links';
-import type { Folder, Opened } from '../shared/notebook';
+import { brokenPath, movedPath, notesIn, resolve } from '../shared/links';
+import type { Folder, Moved, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
 import { commands, type Command, type Context } from './commands';
 import { Editor, type Jump } from './Editor';
-import { placeOf, untitled } from './explorer';
+import { movedTree, placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
 import { findQuery } from '../shared/search-query';
 import type { Followed } from './links';
@@ -25,6 +26,24 @@ import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 
 const SAVE_PAUSE = 300;
+const QUIET = 5000;
+
+/** `doc` changed to `text` as one change around what they share, so the cursor stays put. */
+function change(doc: Text, text: string) {
+  const was = doc.toString();
+  let from = 0;
+  while (from < was.length && was[from] === text[from]) from++;
+  let end = 0;
+  while (
+    end < was.length - from &&
+    end < text.length - from &&
+    was.at(-1 - end) === text.at(-1 - end)
+  )
+    end++;
+  return { from, to: was.length - end, insert: text.slice(from, text.length - end) };
+}
+// Not undoable in the Editor: Command+Z in the Explorer takes it back.
+const quietly = { annotations: Transaction.addToHistory.of(false), filter: false };
 
 // Tab list and top-bar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -59,6 +78,17 @@ export function App({ saved }: { saved: Opened }) {
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const [jump, setJump] = useState<Jump | null>(null);
+  /** The row whose name is being edited in place. */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  /** The quiet line at the bottom of the column: what just happened, for five seconds. */
+  const [quiet, setQuiet] = useState<{ text: string; undo?: true } | null>(null);
+  useEffect(() => {
+    if (!quiet) return;
+    const timer = setTimeout(() => setQuiet(null), QUIET);
+    return () => clearTimeout(timer);
+  }, [quiet]);
+  // One rename or undo at a time: Enter then blur would otherwise send the same rename twice.
+  const moving = useRef(false);
   useEffect(() => {
     latestPaths.current = paths;
   });
@@ -138,7 +168,99 @@ export function App({ saved }: { saved: Opened }) {
     },
     [unwritten, write, saver],
   );
-  const onTitle = useCallback((path: string, title: string) => write(path, title), [write]);
+  /** Main renamed `from` to `to`, or undid that: Tabs, editor states, autosave and the tree follow, and Open notes show their rewritten Links. */
+  const followMove = useCallback(
+    (m: Moved) => {
+      const back = (path: string) => movedPath(path, m.to, m.from);
+      // The Note that shows has its text in the live view, not in `states`.
+      const host = document.querySelector<HTMLElement>('[data-note]');
+      const dom = host?.querySelector<HTMLElement>('.cm-editor');
+      const live = dom ? EditorView.findFromDOM(dom) : null;
+      for (const [now, text] of Object.entries(m.written)) {
+        const path = back(now);
+        saver.opened(path, Text.of(text.split('\n')));
+        const kept = states.get(path);
+        if (live && host!.dataset.note === path)
+          live.dispatch({ changes: change(live.state.doc, text), ...quietly });
+        else if (kept)
+          states.set(path, kept.update({ changes: change(kept.doc, text), ...quietly }).state);
+      }
+      for (const [path, state] of [...states]) {
+        const now = movedPath(path, m.from, m.to);
+        if (now === path) continue;
+        states.delete(path);
+        states.set(now, state);
+      }
+      for (const path of [...unwritten]) {
+        const now = movedPath(path, m.from, m.to);
+        if (now === path) continue;
+        unwritten.delete(path);
+        unwritten.add(now);
+      }
+      saver.moved(m.from, m.to);
+      dispatch({ type: 'moved', from: m.from, to: m.to });
+      setTree((tree) => tree && movedTree(tree, m.from, m.to));
+      setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
+      void refresh();
+    },
+    [states, unwritten, saver, refresh],
+  );
+
+  /** Rename (spec section 13): the file, then every Link to it, with an Undo on the quiet line. */
+  const rename = useCallback(
+    async (path: string, name: string) => {
+      if (moving.current) return;
+      moving.current = true;
+      const title = path.endsWith('.md') ? titleOf(path) : path.slice(path.lastIndexOf('/') + 1);
+      try {
+        const done = await saver.exclusive(async () => {
+          const done = await window.neuron.rename(path, name);
+          if (!('error' in done)) followMove(done);
+          return done;
+        });
+        if ('error' in done) setQuiet({ text: `Couldn’t rename ${title}: ${done.error}` });
+        else
+          setQuiet({
+            text: `Renamed ${done.to.endsWith('.md') ? titleOf(done.to) : name}`,
+            undo: true,
+          });
+      } finally {
+        moving.current = false;
+      }
+    },
+    [saver, followMove],
+  );
+
+  /** Command+Z in the Explorer: the last rename, one step only. */
+  const undo = useCallback(async () => {
+    if (moving.current) return;
+    moving.current = true;
+    try {
+      const done = await saver.exclusive(async () => {
+        const done = await window.neuron.undo();
+        if (done && !('error' in done)) followMove(done);
+        return done;
+      });
+      if (!done) setQuiet({ text: 'Nothing to undo' });
+      else if ('error' in done) setQuiet({ text: `Couldn’t undo: ${done.error}` });
+      else setQuiet({ text: 'Undone' });
+    } finally {
+      moving.current = false;
+    }
+  }, [saver, followMove]);
+
+  const onTitle = useCallback(
+    (path: string, title: string) =>
+      unwritten.has(path) ? write(path, title) : void rename(path, title),
+    [unwritten, write, rename],
+  );
+  const onRename = useCallback(
+    (name: string | null) => {
+      setRenaming(null);
+      if (name !== null && renaming !== null) void rename(renaming, name);
+    },
+    [renaming, rename],
+  );
 
   /** New Note (spec section 13). A Command for the palette. */
   const newNote = useCallback(() => {
@@ -197,6 +319,13 @@ export function App({ saved }: { saved: Opened }) {
     save: () => void saver.save(),
     newNote,
     newFolder,
+    rename: () => {
+      const title = document.querySelector<HTMLInputElement>('input.note-title');
+      if (showing !== null && title) return title.select(); // select() also focuses it
+      const row = nav.selected ?? tree?.children[0]?.path;
+      if (row) setRenaming(row);
+    },
+    undo: () => void undo(),
   };
   const applies = (c: Command) => !c.when || c.when(nav);
   const run = (c: Command) => {
@@ -207,7 +336,13 @@ export function App({ saved }: { saved: Opened }) {
   useHotkeys(
     commands.flatMap((c) =>
       c.shortcut
-        ? [{ hotkey: c.shortcut, callback: () => run(c), options: { enabled: applies(c) } }]
+        ? [
+            {
+              hotkey: c.shortcut,
+              callback: () => run(c),
+              options: { enabled: applies(c), ignoreInputs: c.leaveFields },
+            },
+          ]
         : [],
     ),
     { ignoreDefaultPrevented: true },
@@ -315,6 +450,8 @@ export function App({ saved }: { saved: Opened }) {
           covered={showing !== null || nav.search}
           draft={draft}
           onFolder={onFolder}
+          renaming={renaming}
+          onRename={onRename}
         />
         {/* Under Search the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
         {showing !== null && !nav.search && (
@@ -336,10 +473,29 @@ export function App({ saved }: { saved: Opened }) {
         {(nav.search || nav.query) && (
           <Search shown={nav.search} query={nav.query} onQuery={onQuery} onOpen={onOpenResult} />
         )}
-        {failed && (
+        {failed ? (
           <output className="save-notice">
             Couldn’t save. Your text is kept and saving will try again as you type.
           </output>
+        ) : (
+          quiet && (
+            <output className="save-notice" key={quiet.text}>
+              {quiet.text}
+              {quiet.undo && (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    className="quiet-undo"
+                    onMouseDown={keepFocus}
+                    onClick={() => void undo()}
+                  >
+                    Undo
+                  </button>
+                </>
+              )}
+            </output>
+          )
         )}
         <nav className="tab-list" aria-label="Tabs">
           {nav.tabs.map((path, i) => (
@@ -382,11 +538,16 @@ export function App({ saved }: { saved: Opened }) {
           onRun={run}
           onCreate={(title) => {
             setPalette(false);
-            // shortcut: a refused Title (one holding : or #) does nothing visible; show why once the quiet line lands (#54).
-            void window.neuron.createNote('', title, created(new Date())).then(async (path) => {
-              await refresh();
-              dispatch({ type: 'open', path });
-            });
+            void window.neuron.createNote('', title, created(new Date())).then(
+              async (path) => {
+                await refresh();
+                dispatch({ type: 'open', path });
+              },
+              (e: unknown) =>
+                setQuiet({
+                  text: `Couldn’t create ${title}: ${e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'something went wrong'}`,
+                }),
+            );
           }}
           onSearch={(text) => {
             setPalette(false);

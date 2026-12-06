@@ -1,5 +1,13 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import type { ExplorerState, Folder } from '../shared/notebook';
 import {
   typeName,
@@ -52,6 +60,10 @@ type Props = {
   draft: string | null;
   /** The name typed on Enter, or null on Esc or leaving the row. */
   onFolder: (name: string | null) => void;
+  /** The row whose name is being edited in place by Rename. */
+  renaming: string | null;
+  /** The new name on Enter, or null on Esc, leaving the row or no change. */
+  onRename: (name: string | null) => void;
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
@@ -64,11 +76,15 @@ export function Explorer({
   covered,
   draft,
   onFolder,
+  renaming,
+  onRename,
 }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = { selected: selected ?? '', unfolded };
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
+  // Stable, so a re-render while typing does not select the name again.
+  const selectAll = useCallback((input: HTMLInputElement | null) => input?.select(), []);
 
   // A row selected from outside (put away, launch) shows with its Folders unfolded.
   useLayoutEffect(() => {
@@ -84,8 +100,9 @@ export function Explorer({
   }, [unfolded]);
 
   useEffect(() => {
-    if (!covered && draft === null) scroller.current?.focus(); // focus is never lost on put away
-  }, [covered, draft]);
+    // Focus is never lost on put away, nor after a name is typed.
+    if (!covered && draft === null && renaming === null) scroller.current?.focus();
+  }, [covered, draft, renaming]);
 
   const rows = useMemo(() => {
     const all = tree ? visibleRows(tree, s.unfolded) : [];
@@ -213,7 +230,25 @@ export function Explorer({
               >
                 {sidelines(depth)}
                 <span className="chevron">{item.kind === 'folder' ? (open ? '▾' : '▸') : ''}</span>
-                <span className="title">{item.name}</span>
+                {item.path === renaming ? (
+                  <input
+                    className="title"
+                    aria-label={`Rename ${item.name}`}
+                    defaultValue={item.name}
+                    // Rename puts the cursor in the name with all of it selected.
+                    ref={selectAll}
+                    onChange={(e) => typeName(e.currentTarget)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
+                      const name = e.currentTarget.value.trim();
+                      if (e.key === 'Enter') onRename(name && name !== item.name ? name : null);
+                      else if (e.key === 'Escape') onRename(null);
+                    }}
+                    onBlur={() => onRename(null)}
+                  />
+                ) : (
+                  <span className="title">{item.name}</span>
+                )}
                 <span className="detail">
                   {item.kind === 'folder' ? item.children.length : shortDate(item.modified)}
                 </span>
