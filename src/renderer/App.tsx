@@ -95,8 +95,11 @@ const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
-// A read that a rename overtook would put the old name back in the Explorer.
-const rescan = latestOnly(() => window.neuron.rescan());
+// A read that a rename or an outside change overtook would put the old tree back in the Explorer;
+// a tree main sent with an outside change goes through it too.
+const rescan = latestOnly((pushed?: Folder) =>
+  pushed ? Promise.resolve(pushed) : window.neuron.rescan(),
+);
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
 
 /** The window: top bar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
@@ -536,7 +539,7 @@ export function App({ saved }: { saved: Opened }) {
     const refused = (path: string) => void check(path);
     changedOnDisk.add(refused);
     const stop = window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
-      setTree(tree);
+      void rescan(tree).then((t) => t && setTree(t));
       // An Embed in a showing Note follows its Note's file.
       for (const live of lives) {
         const shown = live.current;

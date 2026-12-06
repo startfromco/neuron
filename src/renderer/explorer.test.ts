@@ -262,6 +262,18 @@ test('a tree read overtaken by a later one is dropped, so a rename is not undone
   expect(await first).toBeUndefined();
 });
 
+test('a tree that changed outside the app overtakes a read started before it', async () => {
+  let done!: (tree: string) => void;
+  const tree = latestOnly((pushed?: string) =>
+    pushed ? Promise.resolve(pushed) : new Promise<string>((d) => (done = d)),
+  );
+  const read = tree(); // a rescan after a rename
+  const outside = tree('changed outside');
+  done('read before the change');
+  expect(await outside).toBe('changed outside');
+  expect(await read).toBeUndefined();
+});
+
 test('an unfolded Folder, and the Folders inside it, stay unfolded once it is renamed or moved', () => {
   const unfolded = new Set(['Projects', 'Projects/Neuron', 'Areas']);
   expect([...movedFolds(unfolded, 'Projects', 'Work')].sort()).toEqual([
