@@ -193,6 +193,17 @@ export async function mirror(
         there.after,
         from,
       );
+      // The mirror's Folders made for it, now empty, go too; a Folder that still holds anything stays.
+      if (to)
+        for (const [, was] of there.done)
+          for (let p = parentOf(was); p.startsWith(`${to}/`); p = parentOf(p))
+            if (
+              !(await rmdir(join(notebook, p)).then(
+                () => true,
+                () => false,
+              ))
+            )
+              break;
       return { from: there.at, to: back.at, notes: there.after, written: {}, after: back.after };
     },
   };

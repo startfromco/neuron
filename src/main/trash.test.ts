@@ -62,6 +62,15 @@ test('trashing mirrors into the trash folder and writes `trashed`; undo moves it
 
   await done.undo();
   expect(await read('Projects/Plan.md')).toBe('---\ncreated: x\n---\nThe plan.');
+  expect(await readdir(join(notebook, '.trash'))).toEqual([]); // no empty mirror Folder left
+});
+
+test('undo leaves a mirror Folder that still holds another trashed Note', async () => {
+  await notebookOf({ 'Projects/A/Plan.md': 'The plan.', 'Projects/Spec.md': 'The spec.' });
+  await trash(notebook, 'Projects/Spec.md', '.trash', links, day(6));
+  const done = await trash(notebook, 'Projects/A/Plan.md', '.trash', links, day(6));
+  await done.undo();
+  expect(await readdir(join(notebook, '.trash/Projects'))).toEqual(['Spec.md']);
 });
 
 test('restoring recreates the Folder and removes `trashed`; a Note with no Frontmatter gets none back', async () => {
