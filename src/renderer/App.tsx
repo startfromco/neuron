@@ -1,6 +1,7 @@
 import type { EditorState } from '@codemirror/state';
-import { useCallback, useEffect, useReducer, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type MouseEvent } from 'react';
 import type { ExplorerState } from '../shared/notebook';
+import { autosave } from './autosave';
 import { Editor } from './Editor';
 import { Explorer } from './ExplorerView';
 import { reduce, restore, titleOf, type Action } from './navigation';
@@ -36,19 +37,40 @@ export function App({ saved }: { saved: ExplorerState }) {
   const [nav, dispatch] = useReducer(reduce, saved, (s) => restore(s.tabs, s.selected));
   const [states] = useState(() => new Map<string, EditorState>());
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+  const [failed, setFailed] = useState(false);
+  const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
+  const latest = useRef(nav);
+  useEffect(() => {
+    latest.current = nav;
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 's') {
+        e.preventDefault();
+        void saver.save();
+        return;
+      }
       const a = e.defaultPrevented ? undefined : action(e); // the Editor or Explorer used it
       if (!a) return;
       e.preventDefault();
       dispatch(a);
     };
+    const onBlur = () => void saver.save();
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+    window.addEventListener('blur', onBlur);
+    const stop = window.neuron.onClosing(async () => {
+      const { tabs, selected } = latest.current;
+      await window.neuron.saveTabs({ tabs, selected });
+      return saver.save();
+    });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('blur', onBlur);
+      stop();
+    };
+  }, [saver]);
 
-  // shortcut: a quit within SAVE_PAUSE of the last change loses it; save on quit if that bites.
   useEffect(() => {
     const timer = setTimeout(
       () => void window.neuron.saveTabs({ tabs: nav.tabs, selected: nav.selected }),
@@ -93,7 +115,14 @@ export function App({ saved }: { saved: ExplorerState }) {
           onOpen={onOpen}
           covered={showing !== null}
         />
-        {showing !== null && <Editor path={showing} states={states} onUnreadable={onUnreadable} />}
+        {showing !== null && (
+          <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
+        )}
+        {failed && (
+          <output className="save-notice">
+            Couldn’t save. Your text is kept and saving will try again as you type.
+          </output>
+        )}
         <nav className="tab-list" aria-label="Tabs">
           {nav.tabs.map((path, i) => (
             <div key={path} className={i === nav.active ? 'tab active' : 'tab'}>

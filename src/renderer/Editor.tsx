@@ -2,9 +2,10 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
+import type { autosave } from './autosave';
 import { titleOf } from './navigation';
 
-// Plain text for now; live preview, autosave and Search in Note add their extensions here.
+// Plain text for now; live preview and Search in Note add their extensions here.
 const extensions = [
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
@@ -24,10 +25,11 @@ type Props = {
   /** Each Open note's editor state, kept while its Tab is open, so switching back keeps text, cursor and undo. */
   states: Map<string, EditorState>;
   onUnreadable: (path: string) => void;
+  saver: ReturnType<typeof autosave>;
 };
 
 /** The Editor View: the Title on its own line, then the Note in CodeMirror. */
-export function Editor({ path, states, onUnreadable }: Props) {
+export function Editor({ path, states, onUnreadable, saver }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
 
@@ -52,7 +54,16 @@ export function Editor({ path, states, onUnreadable }: Props) {
       window.neuron.readNote(path).then(
         (doc) => {
           if (!current) return;
-          const state = EditorState.create({ doc, extensions });
+          const state = EditorState.create({
+            doc,
+            extensions: [
+              extensions,
+              EditorView.updateListener.of((u) => {
+                if (u.docChanged) saver.edited(path, u.state.doc);
+              }),
+            ],
+          });
+          saver.opened(path, state.doc);
           states.set(path, state);
           show(state);
         },
@@ -62,8 +73,9 @@ export function Editor({ path, states, onUnreadable }: Props) {
       current = false;
       if (el.dataset.note === path) states.set(path, v.state);
       delete el.dataset.note;
+      void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, states, onUnreadable]);
+  }, [path, states, onUnreadable, saver]);
 
   return (
     <div className="editor">
