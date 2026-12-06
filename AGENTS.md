@@ -18,6 +18,8 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 Until v1 ships, commit straight to `main`. Every commit lands on `main`: no feature branches, no PRs.
 
+Commit messages follow strict [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): `type(scope): description`, lowercase imperative description, no trailing period, footers such as `Refs: #<issue>` last.
+
 ## Commands
 
 npm, Node 22.12 or later. Run `npm install` first.
