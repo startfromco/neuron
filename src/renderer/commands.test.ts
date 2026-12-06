@@ -22,13 +22,13 @@ const named = (name: string) => {
 };
 
 /** Runs a Command against the navigation model, as the window does; null when it does not apply. */
-function perform(name: string, nav: Navigation) {
+function perform(name: string, nav: Navigation, themes: string[] = []) {
   const command = named(name);
-  if (command.when && !command.when(nav)) return null;
   let palette = false;
   let saved = false;
   let renamed = false;
   let undone = false;
+  let choosing: string | undefined;
   const context: Context = {
     nav,
     dispatch: (a) => (nav = reduce(nav, a)),
@@ -38,9 +38,11 @@ function perform(name: string, nav: Navigation) {
     newFolder: () => {},
     rename: () => (renamed = true),
     undo: () => (undone = true),
+    choose: (what) => (choosing = what),
   };
+  if (command.when && !command.when(nav, { themes })) return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone };
+  return { nav, palette, saved, renamed, undone, choosing };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -118,6 +120,12 @@ test('Rename works in the Explorer and the Editor; Undo only in the Explorer', (
   expect(perform('Rename', inSettings)).toBeNull();
   expect(perform('Undo', inSettings)).toBeNull();
   expect(named('Undo').leaveFields).toBe(true);
+});
+
+test('Switch appearance always applies; Switch theme only when the Notebook has a Theme file', () => {
+  expect(perform('Switch appearance', threeTabs)?.choosing).toBe('appearance');
+  expect(perform('Switch theme', threeTabs)).toBeNull();
+  expect(perform('Switch theme', threeTabs, ['Sepia'])?.choosing).toBe('theme');
 });
 
 test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {

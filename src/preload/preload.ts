@@ -45,6 +45,11 @@ const api: NeuronApi = {
     ipcRenderer.on('settings:changed', listener);
     return () => void ipcRenderer.off('settings:changed', listener);
   },
+  onThemes: (changed) => {
+    const listener = (_event: unknown, themes: Record<string, string>) => changed(themes);
+    ipcRenderer.on('themes:changed', listener);
+    return () => void ipcRenderer.off('themes:changed', listener);
+  },
   onOpenSettings: (open) => {
     const listener = () => open();
     ipcRenderer.on('settings:open', listener);

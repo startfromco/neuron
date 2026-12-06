@@ -28,6 +28,14 @@ export type Context = {
   rename: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
+  /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
+  choose: (what: 'appearance' | 'theme') => void;
+};
+
+/** What a Command's `when` can read of the Notebook besides the navigation model. */
+export type Notebook = {
+  /** The Notebook's Theme files by name, the stock Theme left out. */
+  themes: string[];
 };
 
 export type Command = {
@@ -36,7 +44,7 @@ export type Command = {
   /** The default Shortcut, in TanStack Hotkeys form (`Mod` is Command on a Mac). */
   shortcut?: RegisterableHotkeyChord;
   /** Where the Command applies; it runs anywhere when left out. */
-  when?: (nav: Navigation) => boolean;
+  when?: (nav: Navigation, notebook: Notebook) => boolean;
   /** The Shortcut stays with text fields when one has focus, even with Command held. */
   leaveFields?: true;
   run: (c: Context) => void;
@@ -108,6 +116,12 @@ export const commands: Command[] = [
     shortcut: 'Control+Shift+Tab',
     when: (nav) => nav.tabs.length > 0,
     run: (c) => c.dispatch({ type: 'step', by: -1 }),
+  },
+  { name: 'Switch appearance', run: (c) => c.choose('appearance') },
+  {
+    name: 'Switch theme',
+    when: (_nav, notebook) => notebook.themes.length > 0,
+    run: (c) => c.choose('theme'),
   },
 ];
 
