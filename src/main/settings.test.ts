@@ -59,7 +59,9 @@ test('saving with no file writes one holding the change and the version', async 
 test('a file that is not valid JSON, or from a newer Neuron, is never overwritten', async () => {
   for (const text of ['{ "textSize": ', JSON.stringify({ version: 9, textSize: 18 })]) {
     await put(text);
-    await expect(notebookSettings(notebook).save({ textSize: 20 })).rejects.toThrow();
+    await expect(notebookSettings(notebook).save({ textSize: 20 })).rejects.toThrow(
+      'Settings not saved',
+    );
     expect(await readFile(file(), 'utf8')).toBe(text);
   }
 });
@@ -80,6 +82,8 @@ test('a change saved by hand is reported without a restart', async () => {
       done(s.textSize);
     });
   });
+  // FSEvents may miss a save made the instant the watch starts, so save again until one is seen.
+  const saving = setInterval(() => void put(JSON.stringify({ textSize: 21 })), 200);
   await put(JSON.stringify({ textSize: 21 }));
-  expect(await changed).toBe(21);
+  expect(await changed.finally(() => clearInterval(saving))).toBe(21);
 });

@@ -1,3 +1,5 @@
+import type { Loaded, Settings } from './settings';
+
 export type Note = {
   kind: 'note';
   /** The Note's Title. */
@@ -39,6 +41,8 @@ export type ExplorerState = Tabs & {
 export type Opened = ExplorerState & {
   /** The Notebook's name: its folder's name. */
   name: string;
+  /** The Notebook's Settings as its `.neuron/settings.json` holds them. */
+  settings: Loaded;
 };
 
 /** What the preload exposes to the renderer as `window.neuron`. */
@@ -63,4 +67,10 @@ export type NeuronApi = {
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
+  saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
+  /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
+  onSettings: (changed: (loaded: Loaded) => void) => () => void;
+  /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
+  onOpenSettings: (open: () => void) => () => void;
 };

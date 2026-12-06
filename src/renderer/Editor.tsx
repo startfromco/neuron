@@ -15,7 +15,6 @@ const extensions = [
   keymap.of([...defaultKeymap.filter((binding) => binding.key !== 'Escape'), ...historyKeymap]),
   EditorView.lineWrapping,
   EditorView.theme({
-    '&': { fontSize: '15px' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65' },
     '.cm-content': { padding: '0', caretColor: 'var(--text)' },

@@ -7,16 +7,18 @@ import {
   useReducer,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
 } from 'react';
 import type { Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
-import { commands, type Command, type Context } from './commands';
+import { commands as defaults, rebind, type Command, type Context } from './commands';
 import { Editor } from './Editor';
 import { Explorer } from './ExplorerView';
 import { reduce, restore, titleOf } from './navigation';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
+import { SettingsView } from './SettingsView';
 
 const SAVE_PAUSE = 300;
 
@@ -48,6 +50,22 @@ export function App({ saved }: { saved: Opened }) {
   const [palette, setPalette] = useState(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
+  const [loaded, setLoaded] = useState(saved.settings);
+  const { settings } = loaded;
+  const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
+
+  // The settings file applies the moment it is saved; a renamed special folder leaves the Explorer.
+  useEffect(
+    () =>
+      window.neuron.onSettings((next) => {
+        setLoaded(next);
+        void window.neuron.rescan().then((t) => t && setTree(t));
+      }),
+    [],
+  );
+  useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
+  const saveSettings = (changes: Partial<typeof settings>) =>
+    void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
 
   // Draw from the saved list at once, then correct it from a fresh read.
   useEffect(() => {
@@ -113,10 +131,20 @@ export function App({ saved }: { saved: Opened }) {
 
   const onSelect = useCallback((path: string) => dispatch({ type: 'select', path }), []);
   const onOpen = useCallback((path: string) => dispatch({ type: 'open', path }), []);
+  const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
 
   return (
-    <div className="window">
+    <div
+      className="window"
+      style={
+        {
+          '--font': settings.font,
+          '--text-size': `${settings.textSize}px`,
+          '--editor-width': `${settings.editorWidth}px`,
+        } as CSSProperties
+      }
+    >
       <header className="top-bar">
         <button type="button" aria-label="Favourites" disabled>
           {icon(STAR)}
@@ -146,7 +174,7 @@ export function App({ saved }: { saved: Opened }) {
             void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
           }}
         >
-          {Array.from(saved.name)[0]?.toUpperCase()}
+          {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
         </button>
       </header>
       <main className="pane">
@@ -156,10 +184,26 @@ export function App({ saved }: { saved: Opened }) {
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
-          covered={showing !== null}
+          covered={showing !== null || nav.settings}
         />
-        {showing !== null && (
-          <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
+        {nav.settings ? (
+          <SettingsView
+            loaded={loaded}
+            commands={commands}
+            onSave={saveSettings}
+            onClose={closeSettings}
+          />
+        ) : (
+          showing !== null && (
+            <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
+          )
+        )}
+        {loaded.problem && !failed && (
+          <output className="save-notice">
+            {loaded.problem === 'invalid'
+              ? 'Settings file isn’t valid JSON; using the defaults.'
+              : 'Settings file is from a newer Neuron; changes aren’t saved.'}
+          </output>
         )}
         {failed && (
           <output className="save-notice">
