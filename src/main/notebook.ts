@@ -74,3 +74,26 @@ export async function createNote(notebook: string, title: string): Promise<strin
   });
   return path;
 }
+
+/**
+ * Saves `text` beside the Note at `path` as `<Title> (conflicted copy 2026-12-06).md` (spec section 16)
+ * and returns its path. A copy already there is never overwritten: the next one is numbered.
+ */
+export async function writeConflictedCopy(
+  notebook: string,
+  path: string,
+  text: string,
+  day = new Date(),
+): Promise<string> {
+  noteFile(notebook, path);
+  const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  for (let n = 1; ; n++) {
+    const copy = `${path.slice(0, -'.md'.length)} (conflicted copy ${date}${n > 1 ? ` ${n}` : ''}).md`;
+    try {
+      await writeFile(noteFile(notebook, copy), text, { flag: 'wx' });
+      return copy;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}

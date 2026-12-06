@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { createNote, readNote, readTree, writeNote } from './notebook';
+import { createNote, readNote, readTree, writeConflictedCopy, writeNote } from './notebook';
 
 let notebook: string;
 
@@ -114,4 +114,16 @@ test('writeNote refuses paths outside the Notebook and files that are not Notes'
     'Not a Note in this Notebook',
   );
   expect(await readdir(notebook)).toEqual([]);
+});
+
+test('saves text beside a Note as its dated Conflicted copy, never over another', async () => {
+  await put('Projects/Plan.md');
+  const day = new Date(2026, 11, 6, 23, 59);
+  const first = await writeConflictedCopy(notebook, 'Projects/Plan.md', 'mine', day);
+  expect(first).toBe('Projects/Plan (conflicted copy 2026-12-06).md');
+  expect(await readNote(notebook, first)).toBe('mine');
+  const second = await writeConflictedCopy(notebook, 'Projects/Plan.md', 'again', day);
+  expect(second).toBe('Projects/Plan (conflicted copy 2026-12-06 2).md');
+  expect(await readNote(notebook, first)).toBe('mine');
+  await expect(writeConflictedCopy(notebook, '../Plan.md', 'x', day)).rejects.toThrow('Not a Note');
 });

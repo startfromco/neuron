@@ -41,9 +41,20 @@ export function autosave(
   }
 
   return {
-    /** The text as read from disk, the baseline for "really changed". */
+    /** The text as read from disk, the baseline for "really changed". Unsaved text it replaces is dropped. */
     opened(path: string, doc: Text) {
       onDisk.set(path, doc);
+      unsaved.delete(path);
+    },
+    /** The text last read or written, or undefined for a Note not opened. */
+    saved: (path: string) => onDisk.get(path),
+    /** The Note moved outside Neuron; its next save goes to `to`. */
+    renamed(from: string, to: string) {
+      for (const map of [onDisk, unsaved]) {
+        const doc = map.get(from);
+        map.delete(from);
+        if (doc) map.set(to, doc);
+      }
     },
     edited(path: string, doc: Text) {
       unsaved.set(path, doc);

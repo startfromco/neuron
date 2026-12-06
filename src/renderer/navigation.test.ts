@@ -142,3 +142,10 @@ test('the Explorer icon closes Search, putting away a Note under it, and keeps t
   const overEditor = run(start, open('B.md'), search, { type: 'icon', view: 'explorer' });
   expect(overEditor).toEqual({ ...start, tabs: ['B.md'], selected: 'B.md' });
 });
+
+test('a Note moved outside keeps its Tab, its place and the selection under its new path', () => {
+  const s = run(start, open('A.md'), open('B.md'), { type: 'select', path: 'A.md' });
+  const moved = reduce(s, { type: 'rename', from: 'A.md', to: 'Archive/A.md' });
+  expect(moved).toEqual({ ...s, tabs: ['Archive/A.md', 'B.md'], selected: 'Archive/A.md' });
+  expect(reduce(s, { type: 'rename', from: 'C.md', to: 'D.md' })).toBe(s);
+});
