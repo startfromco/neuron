@@ -19,6 +19,8 @@ const SCHEMA = 4;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
+/** Bodies longer than this get their excerpt from `excerptOf`: FTS5's snippet() scores every match against every other. */
+const LONG = 32 * 1024;
 
 const CREATE = `
   CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, favourite INTEGER NOT NULL DEFAULT 0);
@@ -44,6 +46,33 @@ function open(file: string, retry = true): DatabaseSync {
     for (const f of [file, `${file}-wal`, `${file}-shm`]) rmSync(f, { force: true });
     return open(file, false);
   }
+}
+
+/**
+ * About the excerpt snippet() gives, around where every phrase has first matched, matches marked.
+ * shortcut: accents are not ignored here as they are in matching, so an accented match in a long Note
+ * is left unmarked or the excerpt starts at the top; fine for the rare long Note, revisit if that shows.
+ */
+export function excerptOf(body: string, phrases: string[]): string {
+  const word = '[\\p{L}\\p{N}]';
+  const patterns = phrases.map((phrase) => {
+    const prefix = phrase.endsWith('*');
+    const text = phrase.slice(1, prefix ? -2 : -1).replaceAll('""', '"');
+    const escaped = text
+      .trim()
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\s+/g, '\\s+');
+    return `(?<!${word})${escaped}${prefix ? `${word}*` : `(?!${word})`}`;
+  });
+  const firsts = patterns.map((pattern) => body.search(new RegExp(pattern, 'iu')));
+  const at = Math.max(0, ...firsts);
+  const from = at < 60 ? 0 : body.indexOf(' ', at - 60) + 1;
+  const end = body.indexOf(' ', at + 100);
+  const to = end === -1 ? body.length : end;
+  const marked = body
+    .slice(from, to)
+    .replace(new RegExp(patterns.join('|'), 'giu'), (m) => MATCH_START + m + MATCH_END);
+  return (from > 0 ? '…' : '') + marked + (to < body.length ? '…' : '');
 }
 
 /** Every Note in a Folder, at any depth. */
@@ -87,7 +116,8 @@ export function searchIndex(file: string, notebook: string) {
     )
     SELECT page.path,
       highlight(notes, 0, :start, :end) AS title,
-      snippet(notes, 1, :start, :end, '…', 12) AS excerpt
+      CASE WHEN length(notes.body) > ${LONG} THEN NULL ELSE snippet(notes, 1, :start, :end, '…', 12) END AS excerpt,
+      CASE WHEN length(notes.body) > ${LONG} THEN notes.body END AS body
     FROM page JOIN notes ON notes.rowid = page.id
     WHERE notes MATCH :match
     ORDER BY page.inTitle DESC, page.score, page.modified DESC
@@ -228,14 +258,18 @@ export function searchIndex(file: string, notebook: string) {
       };
       const match = { ...tagged, match: phrases.join(' ') };
       const hits = phrases.length
-        ? (select.all({
-            ...match,
-            offset,
-            archived: Number(archived),
-            start: MATCH_START,
-            end: MATCH_END,
-            inTitle: phrases.map((phrase) => `title : ${phrase}`).join(' '),
-          }) as SearchHit[])
+        ? (
+            select.all({
+              ...match,
+              offset,
+              archived: Number(archived),
+              start: MATCH_START,
+              end: MATCH_END,
+              inTitle: phrases.map((phrase) => `title : ${phrase}`).join(' '),
+            }) as (SearchHit & { body: string | null })[]
+          ).map(({ body, ...hit }) =>
+            body === null ? hit : { ...hit, excerpt: excerptOf(body, phrases) },
+          )
         : filters.length
           ? (selectTagged.all({ ...tagged, offset, archived: Number(archived) }) as SearchHit[])
           : [];

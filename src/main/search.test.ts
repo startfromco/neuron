@@ -92,6 +92,23 @@ test('marks matched words in the Title and in a one-line excerpt around the best
   expect(index.search('quiet', 0).hits[0]!.title).toBe(`${MATCH_START}Quiet${MATCH_END} harbour`);
 });
 
+test('a 1 MB Note matching a word on every line still gets its excerpt within the budget', async () => {
+  await put(
+    'Long.md',
+    `${'sun over the quiet water and the long road home\n'.repeat(20_000)}the quiet lantern glows\n`,
+  );
+  await indexed();
+
+  const start = performance.now();
+  const [hit] = index.search('s', 0).hits;
+  expect(performance.now() - start).toBeLessThan(200); // FTS5's snippet() took 1.6 s here
+  expect(hit!.excerpt).toContain(`${MATCH_START}sun${MATCH_END} over the quiet water`);
+  expect(hit!.excerpt.length).toBeLessThan(200);
+  expect(index.search('quiet lant', 0).hits[0]!.excerpt).toContain(
+    `the ${MATCH_START}quiet${MATCH_END} ${MATCH_START}lantern${MATCH_END} glows`,
+  );
+});
+
 test('gives the best 50, then the next ones from an offset', async () => {
   for (let i = 0; i < 60; i++) await put(`Note ${i}.md`, 'paper');
   await indexed();
