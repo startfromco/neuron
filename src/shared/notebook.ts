@@ -41,6 +41,8 @@ export type Opened = ExplorerState & {
   name: string;
 };
 
+export type Files = { root: string; files: string[] };
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -65,6 +67,12 @@ export type NeuronApi = {
   addNotebook: () => Promise<void>;
   /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
+  /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
+  files: () => Promise<Files | null>;
+  /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`; returns its path. */
+  saveAttachment: (from: string, name: string, bytes: Uint8Array) => Promise<string>;
+  /** Opens a PDF in Preview, by its path inside the Notebook. */
+  openAttachment: (path: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
 };

@@ -3,10 +3,13 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
+import type { Files } from '../shared/notebook';
+import { attachments } from './attachments';
 import type { autosave } from './autosave';
 import {
   followLink,
   headingLine,
+  openAttachment,
   linkContext,
   links,
   setLinkContext,
@@ -43,9 +46,24 @@ type Props = {
   find?: { path: string; query: string };
   /** Every Note in the Notebook, by path, which Links resolve against. */
   notes: readonly string[];
+  /** The Notebook's other files, which Embeds resolve against; null until read. */
+  files: Files | null;
+  /** Reads the Notebook's files again, after a paste or drop saved one. */
+  onAttached: () => Promise<unknown>;
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
+};
+
+const contextOf = (path: string, notes: readonly string[], files: Files | null) => ({
+  path,
+  notes,
+  files: files?.files,
+  root: files?.root,
+});
+const stale = (state: EditorState, notes: readonly string[], files: Files | null) => {
+  const c = state.field(linkContext, false);
+  return c?.notes !== notes || c.files !== files?.files;
 };
 
 /** A followed Link's Note, opened at its heading, or at the top. */
@@ -82,13 +100,24 @@ function openSearch(v: EditorView, field: RefObject<HTMLInputElement | null>, qu
 }
 
 /** The Editor View: the Title on its own line, the tag row, then the Note in CodeMirror. */
-export function Editor({ path, states, onUnreadable, saver, find, notes, jump, onFollow }: Props) {
+export function Editor({
+  path,
+  states,
+  onUnreadable,
+  saver,
+  find,
+  notes,
+  files,
+  onAttached,
+  jump,
+  onFollow,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
-  const latest = useRef({ notes, jump, onFollow });
+  const latest = useRef({ notes, files, onAttached, jump, onFollow });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
-    latest.current = { notes, jump, onFollow };
+    latest.current = { notes, files, onAttached, jump, onFollow };
   });
 
   /** Moves to the followed Link's heading, or the top of the body, once per follow. */
@@ -157,9 +186,9 @@ export function Editor({ path, states, onUnreadable, saver, find, notes, jump, o
     const el = host.current!;
     let current = true;
     const show = (state: EditorState) => {
-      const { notes } = latest.current;
-      if (state.field(linkContext, false)?.notes !== notes)
-        state = state.update({ effects: setLinkContext.of({ path, notes }) }).state;
+      const { notes, files } = latest.current;
+      if (stale(state, notes, files))
+        state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
       v.setState(state);
       sync(state);
       setAdding(false);
@@ -179,8 +208,10 @@ export function Editor({ path, states, onUnreadable, saver, find, notes, jump, o
             selection: { anchor: Math.max(frontmatterEnd(doc), 0) },
             extensions: [
               extensions,
-              linkContext.init(() => ({ path, notes: latest.current.notes })),
+              linkContext.init(() => contextOf(path, latest.current.notes, latest.current.files)),
               followLink.of((link) => latest.current.onFollow(link, path)),
+              openAttachment.of((file) => void window.neuron.openAttachment(file)),
+              attachments(path, () => latest.current.onAttached()),
               EditorView.updateListener.of((u) => {
                 if (u.docChanged) saver.edited(path, u.state.doc);
               }),
@@ -201,12 +232,12 @@ export function Editor({ path, states, onUnreadable, saver, find, notes, jump, o
     };
   }, [path, states, onUnreadable, saver, land]);
 
-  // The Notebook changed: Links in the showing Note resolve afresh.
+  // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
     const v = view.current!;
-    if (host.current!.dataset.note === path && v.state.field(linkContext, false)?.notes !== notes)
-      v.dispatch({ effects: setLinkContext.of({ path, notes }) });
-  }, [notes, path]);
+    if (host.current!.dataset.note === path && stale(v.state, notes, files))
+      v.dispatch({ effects: setLinkContext.of(contextOf(path, notes, files)) });
+  }, [notes, files, path]);
 
   // A Link to a heading in the Note that already shows.
   useEffect(() => {
