@@ -40,6 +40,12 @@ export const byName = (a: Item, b: Item) =>
       ? -1
       : 1;
 
+/** The online-only Notes in a Folder, at any depth. */
+export const onlineIn = (folder: Folder): string[] =>
+  folder.children.flatMap((item) =>
+    item.kind === 'folder' ? onlineIn(item) : item.online ? [item.path] : [],
+  );
+
 /** The Open notes and the selected row, which come back at launch. */
 export type Tabs = {
   /** Paths of the Open notes, in Tab order. */

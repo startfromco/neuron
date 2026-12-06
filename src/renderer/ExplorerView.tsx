@@ -8,7 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
-import type { ExplorerState, Folder } from '../shared/notebook';
+import { conflicted, type ExplorerState, type Folder } from '../shared/notebook';
 import {
   typeName,
   draftPath,
@@ -248,6 +248,9 @@ export function Explorer({
                   />
                 ) : (
                   <span className="title">{item.name}</span>
+                )}
+                {item.kind === 'note' && conflicted(item.path) && (
+                  <span className="detail">conflicted copy</span>
                 )}
                 <span className="detail">
                   {item.kind === 'folder' ? item.children.length : shortDate(item.modified)}

@@ -15,7 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedPath, notesIn } from '../shared/links';
-import type { Folder, Moved, OutsideChanges } from '../shared/notebook';
+import { onlineIn, type Folder, type Moved, type OutsideChanges } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
@@ -104,12 +104,6 @@ const reindex = (notebook: string, path: string) =>
     .update(path)
     .then(() => searchChanged(notebook))
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
-
-/** The online-only Notes in a Folder, at any depth. */
-const onlineIn = (folder: Folder): string[] =>
-  folder.children.flatMap((item) =>
-    item.kind === 'folder' ? onlineIn(item) : item.online ? [item.path] : [],
-  );
 
 /** The Notebook as the Explorer shows it, without the special folders Settings names. */
 async function explorerTree(notebook: string) {

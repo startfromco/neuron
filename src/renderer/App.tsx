@@ -12,7 +12,14 @@ import {
   type MouseEvent,
 } from 'react';
 import { brokenPath, movedPath, notesIn, resolve } from '../shared/links';
-import type { Files, Folder, Moved, Opened } from '../shared/notebook';
+import {
+  conflicted as isConflicted,
+  onlineIn,
+  type Files,
+  type Folder,
+  type Moved,
+  type Opened,
+} from '../shared/notebook';
 import { autosave } from './autosave';
 import { commands as defaults, rebind, type Command, type Context } from './commands';
 import { Editor, type Jump } from './Editor';
@@ -88,6 +95,7 @@ export function App({ saved }: { saved: Opened }) {
   });
   const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
+  const online = useMemo(() => new Set(tree ? onlineIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const [jump, setJump] = useState<Jump | null>(null);
   /** The row whose name is being edited in place. */
@@ -106,8 +114,8 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latestPaths.current = paths;
   });
-  /** Open, closed, or listing one look Setting's choices. */
-  const [palette, setPalette] = useState<boolean | Look>(false);
+  /** Open, closed, listing one look Setting's choices, or listing every Conflicted copy. */
+  const [palette, setPalette] = useState<boolean | Look | 'conflicted'>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
   const [loaded, setLoaded] = useState(saved.settings);
@@ -603,6 +611,7 @@ export function App({ saved }: { saved: Opened }) {
             onAttached={loadFiles}
             jump={jump}
             onFollow={onFollow}
+            online={online.has(showing)}
           />
         )}
         {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
@@ -717,21 +726,36 @@ export function App({ saved }: { saved: Opened }) {
             dispatch({ type: 'query', text });
           }}
           choice={
-            typeof palette === 'string'
+            palette === 'conflicted'
               ? {
-                  options: choices[palette],
-                  current: settings[palette],
-                  onPreview: (value) => setPreview({ [palette]: value }),
-                  onPick: (value) => {
+                  options: notes
+                    .filter((note) => isConflicted(note.path))
+                    .map((note) => ({
+                      label: note.path.slice(0, -'.md'.length),
+                      value: note.path,
+                    })),
+                  current: '',
+                  onPreview: () => {},
+                  onPick: (path) => {
                     setPalette(false);
-                    // The preview stays until the saved file says the same, so nothing flickers.
-                    void window.neuron
-                      .saveSettings({ [palette]: value })
-                      .then(setLoaded, () => {})
-                      .finally(() => setPreview({}));
+                    dispatch({ type: 'open', path });
                   },
                 }
-              : undefined
+              : typeof palette === 'string'
+                ? {
+                    options: choices[palette],
+                    current: settings[palette],
+                    onPreview: (value) => setPreview({ [palette]: value }),
+                    onPick: (value) => {
+                      setPalette(false);
+                      // The preview stays until the saved file says the same, so nothing flickers.
+                      void window.neuron
+                        .saveSettings({ [palette]: value })
+                        .then(setLoaded, () => {})
+                        .finally(() => setPreview({}));
+                    },
+                  }
+                : undefined
           }
           onClose={closePalette}
         />

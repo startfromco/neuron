@@ -28,8 +28,8 @@ export type Context = {
   rename: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
-  /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
-  choose: (what: 'appearance' | 'theme') => void;
+  /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
+  choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
 };
 
 /** What a Command's `when` can read of the Notebook besides the navigation model. */
@@ -123,6 +123,7 @@ export const commands: Command[] = [
     when: (_nav, notebook) => notebook.themes.length > 0,
     run: (c) => c.choose('theme'),
   },
+  { name: 'Show conflicted copies', run: (c) => c.choose('conflicted') },
 ];
 
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */

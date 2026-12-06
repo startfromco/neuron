@@ -79,6 +79,8 @@ type Props = {
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
+  /** Online-only: "Downloading…" shows until its text has been read. */
+  online: boolean;
 };
 
 const contextOf = (path: string, notes: readonly string[], files: Files | null) => ({
@@ -141,6 +143,7 @@ export function Editor({
   onAttached,
   jump,
   onFollow,
+  online,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
@@ -384,6 +387,7 @@ export function Editor({
               {row.read && <span className="read-flag">Read mode</span>}
             </div>
           )}
+          {online && shown !== path && <p className="downloading">Downloading…</p>}
           <div ref={host} />
         </div>
       </div>
