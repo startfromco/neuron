@@ -148,6 +148,14 @@ _Avoid_: Preference, option, config
 The View that shows a Notebook's Settings and lets them be changed.
 _Avoid_: Preferences, options
 
+**Theme**:
+The set of colours a Notebook is shown in. Neuron has one stock Theme, and a Notebook can carry others.
+_Avoid_: Skin, colour scheme, palette
+
+**Appearance**:
+Whether a Notebook shows light or dark, or follows the Mac.
+_Avoid_: Mode, colour mode, dark mode
+
 **Avatar**:
 The one or two characters, or an emoji, that stand for a Notebook in the top bar and wherever Notebooks are listed. It defaults to the first letter of the Notebook's name.
 _Avoid_: Icon, logo, badge
