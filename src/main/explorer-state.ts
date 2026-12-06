@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Rectangle } from 'electron';
@@ -11,7 +11,7 @@ export const stateDir = (support: string, notebook: string) =>
 /** Writes JSON then renames it into place, so a crash mid-write never leaves half a file. */
 export async function writeJson(dir: string, name: string, value: unknown) {
   await mkdir(dir, { recursive: true });
-  const temp = join(dir, `${name}.tmp`);
+  const temp = join(dir, `${name}.${randomUUID()}.tmp`); // unique: two writes of one file may overlap
   await writeFile(temp, JSON.stringify(value));
   await rename(temp, join(dir, name));
 }

@@ -35,16 +35,26 @@ export type ExplorerState = Tabs & {
   unfolded: string[];
 };
 
+/** What a window opens on: its Notebook's name and remembered state. */
+export type Opened = ExplorerState & {
+  /** The Notebook's name: its folder's name. */
+  name: string;
+};
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
-  /** The saved state, at once; no rescan. */
-  loadExplorer: () => Promise<ExplorerState>;
+  /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
+  loadExplorer: () => Promise<Opened | null>;
   /** Reads the Notebook afresh and saves it for the next launch. */
   rescan: () => Promise<Folder | null>;
   saveUnfolded: (paths: string[]) => Promise<void>;
   saveTabs: (tabs: Tabs) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
+  /** Asks for a folder and opens it as a Registered Notebook in this window. */
+  addNotebook: () => Promise<void>;
+  /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
+  notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
 };
