@@ -534,18 +534,8 @@ async function createWindow(notebook: string | null) {
     event.preventDefault();
     if (closing) return;
     closing = true;
-    void flush(window).then(async (ok) => {
+    void saved(window, ['Quitting', 'Quit Anyway']).then(async (close) => {
       closing = false;
-      const close =
-        ok ||
-        dialog.showMessageBoxSync(window, {
-          type: 'warning',
-          message: 'Some Notes could not be saved.',
-          detail: 'Their latest text is still in their Tabs. Quitting now loses it.',
-          buttons: ['Cancel', 'Quit Anyway'],
-          defaultId: 0,
-          cancelId: 0,
-        }) === 1;
       if (!close) return void (quitting = false);
       await saveBounds(window).catch(() => {});
       window.destroy();
@@ -574,9 +564,28 @@ function flush(window: BrowserWindow) {
   });
 }
 
-/** Shows another Notebook (or the add step) in this window. */
-async function show(window: BrowserWindow, notebook: string | null) {
-  await flush(window); // shortcut: a failed save is dropped on switch, ask first like close does if it bites
+/** Saves every Note in the window; if one could not be saved, asks once whether to go on and lose it (spec section 16). */
+async function saved(window: BrowserWindow, [doing, anyway]: readonly [string, string]) {
+  return (
+    (await flush(window)) ||
+    dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      message: 'Some Notes could not be saved.',
+      detail: `Their latest text is still in their Tabs. ${doing} now loses it.`,
+      buttons: ['Cancel', anyway],
+      defaultId: 0,
+      cancelId: 0,
+    }) === 1
+  );
+}
+
+/** Shows another Notebook (or the add step) in this window; false when a failed save made the user stay. */
+async function show(
+  window: BrowserWindow,
+  notebook: string | null,
+  leaving: readonly [string, string] = ['Switching', 'Switch Anyway'],
+) {
+  if (!(await saved(window, leaving))) return false;
   await saveBounds(window);
   shown.set(window, notebook);
   watchShown();
@@ -585,6 +594,7 @@ async function show(window: BrowserWindow, notebook: string | null) {
   window.setTitle(notebook ? basename(notebook) : 'Neuron');
   void saveOpen();
   window.webContents.reload();
+  return true;
 }
 
 /** Switch Notebook (in `window`) or Open Notebook in new window (no `window`). */
@@ -675,7 +685,8 @@ async function remove(window: BrowserWindow | undefined) {
     cancelId: 1,
   });
   if (response !== 0) return;
-  await show(window, null); // before forgetting, so the old page saves nothing more
+  // Before forgetting, so the old page saves nothing more.
+  if (!(await show(window, null, ['Removing', 'Remove Anyway']))) return;
   closeIndex(notebook);
   await notebooks.remove(notebook);
 }
