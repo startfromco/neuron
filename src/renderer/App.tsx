@@ -58,6 +58,8 @@ function change(doc: Text, text: string) {
 // Not undoable in the Editor: Command+Z in the Explorer takes it back.
 const quietly = { annotations: Transaction.addToHistory.of(false), filter: false };
 
+const NOTHING_UNFOLDED = { unfolded: [] };
+const ignore = () => {};
 /** A Note's Title or a Folder's name. */
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 /** The Settings "Switch appearance" and "Switch theme" choose in the palette. */
@@ -85,6 +87,8 @@ export function App({ saved }: { saved: Opened }) {
   const live = useRef<({ path: string } & OpenNote) | null>(null);
   const [conflicted, setConflicted] = useState<string | null>(null);
   const [tree, setTree] = useState<Folder | null>(saved.tree);
+  /** The Archive folder, for the Archive View and Links to archived Notes; null when there is none. */
+  const [archive, setArchive] = useState<Folder | null>(null);
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<string | null>(null);
   /** New Notes not yet on disk, and those being written. */
@@ -171,8 +175,12 @@ export function App({ saved }: { saved: Opened }) {
   if (find && (nav.search || showing !== find.path)) setFind(undefined);
 
   const refresh = useCallback(async () => {
-    const next = await window.neuron.rescan();
+    const [next, archived] = await Promise.all([
+      window.neuron.rescan(),
+      window.neuron.archiveTree(),
+    ]);
     if (next) setTree(next);
+    setArchive(archived);
   }, []);
 
   // Draw from the saved list at once, then correct it from a fresh read.
@@ -185,6 +193,7 @@ export function App({ saved }: { saved: Opened }) {
     };
     draw(saved.tree);
     void window.neuron.rescan().then(draw);
+    void window.neuron.archiveTree().then(setArchive);
     void loadFiles();
   }, [saved, loadFiles]);
 
@@ -336,6 +345,44 @@ export function App({ saved }: { saved: Opened }) {
     }
   }, [saver, followMove]);
 
+  /**
+   * Archive (spec section 14): the row or Note mirrors into the Archive folder, or back out of it,
+   * with an Undo on the quiet line. Its Tabs close and the selection passes to the next row.
+   */
+  const toArchive = useCallback(
+    async (path: string, back: boolean) => {
+      if (moving.current) return;
+      moving.current = true;
+      try {
+        const done = await saver.exclusive(async () => {
+          const done = back
+            ? await window.neuron.unarchive(path)
+            : await window.neuron.archive(path);
+          if (!('error' in done)) {
+            dispatch({ type: 'gone', path });
+            saver.moved(done.from, done.to);
+          }
+          return done;
+        });
+        if ('error' in done)
+          return setQuiet({
+            text: `Couldn’t ${back ? 'unarchive' : 'archive'} ${nameOf(path)}: ${done.error}`,
+          });
+        const folder = done.to.slice(0, Math.max(0, done.to.lastIndexOf('/')));
+        setQuiet({
+          text: back
+            ? `Unarchived ${nameOf(done.to)} to ${folder || 'Notebook root'}`
+            : `Archived ${nameOf(path)}`,
+          undo: true,
+        });
+        await refresh();
+      } finally {
+        moving.current = false;
+      }
+    },
+    [saver, refresh],
+  );
+
   const onTitle = useCallback(
     (path: string, title: string) =>
       unwritten.has(path) ? write(path, title) : void rename(path, title),
@@ -472,6 +519,14 @@ export function App({ saved }: { saved: Opened }) {
       if (row) setRenaming(row);
     },
     undo: () => void undo(),
+    archive: () => {
+      const path = showing ?? nav.selected;
+      if (!path) return;
+      const archived = path.startsWith(`${settings.archiveFolder}/`);
+      // An archived Note is unarchived from its row in the Archive View, not while it shows.
+      if (archived && showing === null) void toArchive(path, true);
+      else if (!archived) void toArchive(path, false);
+    },
     choose: setPalette,
     move: () => {
       const path = showing ?? nav.selected;
@@ -540,7 +595,10 @@ export function App({ saved }: { saved: Opened }) {
   // A Link opens its Note in a Tab; a Broken link first creates it beside the linking Note.
   const onFollow = useCallback(
     async (link: Followed, from: string) => {
-      let path = resolve(link.target, from, latestPaths.current);
+      // A Link to an archived Note is left as written and opens it in the Archive.
+      let path =
+        resolve(link.target, from, latestPaths.current) ??
+        resolve(link.target, from, archive ? notesIn(archive) : []);
       if (!path) {
         const broken = brokenPath(link.target, from);
         const slash = broken.lastIndexOf('/');
@@ -554,7 +612,7 @@ export function App({ saved }: { saved: Opened }) {
       setJump({ path, heading: link.heading });
       dispatch({ type: 'open', path });
     },
-    [refresh],
+    [refresh, archive],
   );
 
   return (
@@ -614,12 +672,31 @@ export function App({ saved }: { saved: Opened }) {
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
-          covered={showing !== null || nav.search || nav.settings}
+          covered={showing !== null || nav.search || nav.settings || nav.base !== 'explorer'}
           draft={draft}
           onFolder={onFolder}
           renaming={renaming}
           onRename={onRename}
+          onUnfolded={window.neuron.saveUnfolded}
         />
+        {nav.base === 'archive' && (
+          <div className="archive">
+            <Explorer
+              tree={archive}
+              saved={NOTHING_UNFOLDED}
+              selected={nav.selected}
+              onSelect={onSelect}
+              onOpen={onOpen}
+              covered={showing !== null || nav.search || nav.settings}
+              draft={null}
+              onFolder={ignore}
+              renaming={null}
+              onRename={ignore}
+              label="Archive"
+              action="Unarchive"
+            />
+          </div>
+        )}
         {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
         {showing !== null && !nav.search && !nav.settings && (
           <Editor
@@ -637,6 +714,7 @@ export function App({ saved }: { saved: Opened }) {
             onAttached={loadFiles}
             jump={jump}
             onFollow={onFollow}
+            readOnly={showing.startsWith(`${settings.archiveFolder}/`)}
           />
         )}
         {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}

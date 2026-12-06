@@ -13,6 +13,7 @@ import {
   typeName,
   draftPath,
   jump,
+  neighbour,
   press,
   reveal,
   visibleRows,
@@ -49,7 +50,7 @@ type Props = {
   /** The Notebook, or null before the first read. */
   tree: Folder | null;
   /** The Folders unfolded at launch. */
-  saved: ExplorerState;
+  saved: Pick<ExplorerState, 'unfolded'>;
   /** The selected row's path; null is the Notebook root. */
   selected: string | null;
   onSelect: (path: string) => void;
@@ -64,6 +65,12 @@ type Props = {
   renaming: string | null;
   /** The new name on Enter, or null on Esc, leaving the row or no change. */
   onRename: (name: string | null) => void;
+  /** The View's name, for the list's label: the Archive View is this list too. */
+  label?: string;
+  /** A quiet word on the selected row naming what its Command does there, as "Unarchive". */
+  action?: string;
+  /** Keeps the unfolded Folders for the next launch. */
+  onUnfolded?: (paths: string[]) => void;
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
@@ -78,6 +85,9 @@ export function Explorer({
   onFolder,
   renaming,
   onRename,
+  label = 'Explorer',
+  action,
+  onUnfolded,
 }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = { selected: selected ?? '', unfolded };
@@ -96,8 +106,8 @@ export function Explorer({
   }, [draft]);
 
   useEffect(() => {
-    void window.neuron.saveUnfolded([...unfolded]);
-  }, [unfolded]);
+    onUnfolded?.([...unfolded]);
+  }, [unfolded, onUnfolded]);
 
   useEffect(() => {
     // Focus is never lost on put away, nor after a name is typed.
@@ -108,6 +118,16 @@ export function Explorer({
     const all = tree ? visibleRows(tree, s.unfolded) : [];
     return draft === null ? all : withDraft(all, draft);
   }, [tree, s.unfolded, draft]);
+  // A selected row that left (archived, trashed, gone outside) hands the selection to its neighbour.
+  const before = useRef(rows);
+  useEffect(() => {
+    const prev = before.current;
+    before.current = rows;
+    const was = (list: typeof rows) => list.some((row) => row.item.path === selected);
+    if (selected === null || !was(prev) || was(rows)) return;
+    const next = neighbour(prev, rows, selected);
+    if (next) onSelect(next);
+  }, [rows, selected, onSelect]);
   const index = Math.max(
     0,
     rows.findIndex((row) => row.item.path === (draft === null ? s.selected : draftPath(draft))),
@@ -162,7 +182,7 @@ export function Explorer({
       ref={scroller}
       className="explorer"
       role="tree"
-      aria-label="Explorer"
+      aria-label={label}
       tabIndex={0}
       inert={covered}
       aria-activedescendant={rows.length ? `row-${index}` : undefined}
@@ -249,6 +269,7 @@ export function Explorer({
                 ) : (
                   <span className="title">{item.name}</span>
                 )}
+                {action && i === index && <span className="row-action">{action}</span>}
                 <span className="detail">
                   {item.kind === 'folder' ? item.children.length : shortDate(item.modified)}
                 </span>

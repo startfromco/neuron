@@ -221,6 +221,19 @@ body {
   text-overflow: ellipsis;
 }
 
+.explorer .row-action {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+/* The Archive View: the Explorer's list over the Explorer. */
+.archive {
+  position: absolute;
+  inset: 0;
+  background: var(--canvas);
+}
+
 .explorer .detail,
 .explorer .empty {
   flex: none;

@@ -18,7 +18,14 @@ import {
   setLinkContext,
   type Followed,
 } from './links';
-import { bodyStart, embedsIn, livePreview, readMode, setEmbeds } from './livePreview';
+import {
+  bodyStart,
+  embedsIn,
+  livePreview,
+  readMode,
+  setEmbeds,
+  toggleReadMode,
+} from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
@@ -57,6 +64,8 @@ type Props = {
   /** Each Open note's editor state, kept while its Tab is open, so switching back keeps text, cursor and undo. */
   states: Map<string, EditorState>;
   onUnreadable: (path: string) => void;
+  /** An archived Note: it shows in Read mode only. */
+  readOnly?: boolean;
   saver: ReturnType<typeof autosave>;
   /** The Note that shows and its view, for changes from outside; null while none shows. */
   liveRef: RefObject<({ path: string } & OpenNote) | null>;
@@ -128,6 +137,7 @@ export function Editor({
   path,
   states,
   onUnreadable,
+  readOnly = false,
   saver,
   liveRef,
   onEdit,
@@ -218,7 +228,7 @@ export function Editor({
       if (stale(state, path, notes, files))
         state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
       v.setState(state);
-      liveRef.current = { path, view: v, find: () => openSearch(v, field) };
+      liveRef.current = { path, view: v, find: () => openSearch(v, field), readOnly };
       v.dispatch({
         effects: listen.reconfigure([
           followLink.of((link) => latest.current.onFollow(link, path)),
@@ -251,7 +261,8 @@ export function Editor({
       window.neuron.readNote(path).then(
         (doc) => {
           if (!current) return;
-          const state = create(doc);
+          const fresh = create(doc);
+          const state = readOnly ? fresh.update({ effects: toggleReadMode.of(null) }).state : fresh;
           saver.opened(path, state.doc);
           states.set(path, state);
           show(state);
@@ -267,7 +278,7 @@ export function Editor({
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, unwritten, states, onUnreadable, saver, liveRef, onEdit, land]);
+  }, [path, unwritten, readOnly, states, onUnreadable, saver, liveRef, onEdit, land]);
 
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
@@ -306,6 +317,7 @@ export function Editor({
             className="note-title"
             aria-label="Title"
             defaultValue={titleOf(path)}
+            readOnly={readOnly}
             onChange={(e) => typeName(e.currentTarget)}
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !unwritten) {
