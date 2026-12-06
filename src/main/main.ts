@@ -63,7 +63,7 @@ const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
 /** Stops each window's watch on its Notebook's settings and Theme files. */
 const unwatch = new Map<BrowserWindow, () => void>();
-/** Each open Notebook's link index; rename (its own ticket) reads it. */
+/** Each open Notebook's link index: saves keep it current, and rename, move, archive, trash and restore rewrite Links from it. */
 const links = new Map<string, ReturnType<typeof linkIndex>>();
 const linksOf = (notebook: string) => {
   if (!links.has(notebook))
