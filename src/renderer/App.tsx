@@ -1,5 +1,4 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import {
   useCallback,
@@ -14,7 +13,13 @@ import {
 import { brokenPath, notesIn, resolve } from '../shared/links';
 import type { Files, Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
-import { commands as defaults, rebind, type Command, type Context } from './commands';
+import {
+  commands as defaults,
+  rebind,
+  type Command,
+  type Context,
+  type OpenNote,
+} from './commands';
 import { Editor, type Jump } from './Editor';
 import { placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
@@ -49,7 +54,7 @@ export function App({ saved }: { saved: Opened }) {
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
-  const live = useRef<{ path: string; view: EditorView } | null>(null);
+  const live = useRef<({ path: string } & OpenNote) | null>(null);
   const [conflicted, setConflicted] = useState<string | null>(null);
   const [tree, setTree] = useState<Folder | null>(saved.tree);
   /** New Folder: the Folder its row shows in. */
@@ -272,8 +277,12 @@ export function App({ saved }: { saved: Opened }) {
     save: () => void saver.save(),
     newNote,
     newFolder,
+    // Read when a Command runs: the Editor sets it after this render.
+    get note() {
+      return live.current;
+    },
   };
-  const applies = (c: Command) => !c.when || c.when(nav);
+  const applies = (c: Command) => !c.when || c.when(nav, live.current);
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
     c.run(context);
@@ -282,7 +291,7 @@ export function App({ saved }: { saved: Opened }) {
   useHotkeys(
     commands.flatMap((c) =>
       c.shortcut
-        ? [{ hotkey: c.shortcut, callback: () => run(c), options: { enabled: applies(c) } }]
+        ? [{ hotkey: c.shortcut, callback: () => run(c), options: { enabled: () => applies(c) } }]
         : [],
     ),
     { ignoreDefaultPrevented: true },
@@ -486,6 +495,7 @@ export function App({ saved }: { saved: Opened }) {
         <Palette
           notes={notes}
           // The palette is open already; running it from there would only close it.
+          // oxlint-disable-next-line react/refs -- opening the palette renders afresh, and the open Note cannot change while it is open
           commands={commands.filter((c) => c.name !== 'Command palette' && applies(c))}
           recent={recent}
           onOpen={(path) => {
