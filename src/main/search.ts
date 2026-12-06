@@ -10,6 +10,7 @@ import {
   type SearchHit,
   type SearchResults,
 } from '../shared/notebook';
+import { frontmatterEnd, tags } from '../shared/frontmatter';
 import { matchQuery } from './search-query';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
@@ -40,27 +41,6 @@ function open(file: string, retry = true): DatabaseSync {
     for (const f of [file, `${file}-wal`, `${file}-shm`]) rmSync(f, { force: true });
     return open(file, false);
   }
-}
-
-/** A Note's body without its Frontmatter, and the Frontmatter `tags` (block list, inline list or one string). */
-export function splitNote(text: string): { body: string; tags: string[] } {
-  const frontmatter = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(text);
-  if (!frontmatter) return { body: text, tags: [] };
-  const body = text.slice(frontmatter[0].length);
-  const lines = (frontmatter[1] ?? '').split(/\r?\n/);
-  const at = lines.findIndex((line) => /^tags:/.test(line));
-  if (at === -1) return { body, tags: [] };
-  const value = lines[at]!.slice('tags:'.length).trim();
-  const unquote = (tag: string) => tag.trim().replace(/^(["'])(.*)\1$/, '$2');
-  if (value.startsWith('[')) return { body, tags: value.slice(1, -1).split(',').map(unquote) };
-  if (value) return { body, tags: [unquote(value)] };
-  const block = [];
-  for (const line of lines.slice(at + 1)) {
-    const item = /^\s*-\s+(.*)$/.exec(line);
-    if (!item) break;
-    block.push(unquote(item[1]!));
-  }
-  return { body, tags: block };
 }
 
 function notesIn(folder: Folder): Note[] {
@@ -112,9 +92,10 @@ export function searchIndex(file: string, notebook: string) {
 
   function put(path: string, modified: number, text: string) {
     const { id } = upsert.get(path, modified) as { id: number };
-    const { body, tags } = splitNote(text);
+    const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
+    const body = lf.slice(Math.max(frontmatterEnd(lf), 0));
     removeText.run(id);
-    addText.run(id, basename(path, '.md'), body, tags.join(' '));
+    addText.run(id, basename(path, '.md'), body, tags(lf).join(' '));
   }
 
   function drop(path: string) {
