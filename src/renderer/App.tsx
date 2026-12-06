@@ -1,23 +1,15 @@
 import type { EditorState } from '@codemirror/state';
-import { useCallback, useEffect, useReducer, useState, type MouseEvent } from 'react';
-import type { ExplorerState } from '../shared/notebook';
+import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useCallback, useEffect, useMemo, useReducer, useState, type MouseEvent } from 'react';
+import type { ExplorerState, Folder } from '../shared/notebook';
+import { commands, type Command, type Context } from './commands';
 import { Editor } from './Editor';
 import { Explorer } from './ExplorerView';
-import { reduce, restore, titleOf, type Action } from './navigation';
+import { reduce, restore, titleOf } from './navigation';
+import { notesOf } from './palette';
+import { Palette } from './PaletteView';
 
 const SAVE_PAUSE = 300;
-
-/** The window's keys (spec section 12) that act wherever focus is. */
-function action(e: KeyboardEvent): Action | undefined {
-  const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
-  if (e.key === 'Escape' && plain) return { type: 'esc' };
-  if (e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(e.key))
-    return { type: 'switchTo', n: Number(e.key) };
-  if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 'w')
-    return { type: 'close' };
-  if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab')
-    return { type: 'step', by: e.shiftKey ? -1 : 1 };
-}
 
 // Tab list and top-bar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -36,17 +28,42 @@ export function App({ saved }: { saved: ExplorerState }) {
   const [nav, dispatch] = useReducer(reduce, saved, (s) => restore(s.tabs, s.selected));
   const [states] = useState(() => new Map<string, EditorState>());
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+  const [tree, setTree] = useState<Folder | null>(saved.tree);
+  const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
+  const [palette, setPalette] = useState(false);
+  // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
+  const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
 
+  // Draw from the saved list at once, then correct it from a fresh read.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const a = e.defaultPrevented ? undefined : action(e); // the Editor or Explorer used it
-      if (!a) return;
-      e.preventDefault();
-      dispatch(a);
+    const draw = (next: Folder | null) => {
+      if (!next) return;
+      setTree(next);
+      // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
+      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+    draw(saved.tree);
+    void window.neuron.rescan().then(draw);
+  }, [saved]);
+
+  if (showing && recent[0] !== showing)
+    setRecent([showing, ...recent.filter((path) => path !== showing)]);
+
+  const context: Context = { nav, dispatch, togglePalette: () => setPalette((open) => !open) };
+  const applies = (c: Command) => !c.when || c.when(nav);
+  const run = (c: Command) => {
+    if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
+    c.run(context);
+  };
+  // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
+  useHotkeys(
+    commands.flatMap((c) =>
+      c.shortcut
+        ? [{ hotkey: c.shortcut, callback: () => run(c), options: { enabled: applies(c) } }]
+        : [],
+    ),
+    { ignoreDefaultPrevented: true },
+  );
 
   // shortcut: a quit within SAVE_PAUSE of the last change loses it; save on quit if that bites.
   useEffect(() => {
@@ -87,6 +104,7 @@ export function App({ saved }: { saved: ExplorerState }) {
       </header>
       <main className="pane">
         <Explorer
+          tree={tree}
           saved={saved}
           selected={nav.selected}
           onSelect={onSelect}
@@ -122,6 +140,28 @@ export function App({ saved }: { saved: ExplorerState }) {
           ))}
         </nav>
       </main>
+      {palette && (
+        <Palette
+          notes={notes}
+          // The palette is open already; running it from there would only close it.
+          commands={commands.filter((c) => c.name !== 'Command palette' && applies(c))}
+          recent={recent}
+          onOpen={(path) => {
+            setPalette(false);
+            dispatch({ type: 'open', path });
+          }}
+          onRun={run}
+          onCreate={(title) => {
+            setPalette(false);
+            // shortcut: a refused Title (one holding : or #) does nothing visible; show why once the quiet line lands (#54).
+            void window.neuron.createNote(title).then(async (path) => {
+              setTree(await window.neuron.rescan());
+              dispatch({ type: 'open', path });
+            });
+          }}
+          onClose={() => setPalette(false)}
+        />
+      )}
     </div>
   );
 }

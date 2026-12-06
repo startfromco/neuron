@@ -7,6 +7,7 @@
   --text-faint: #8e8e87;
   --border: #e2e2de;
   --selection: #e6e6e1;
+  --surface: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -17,6 +18,7 @@
     --text-faint: #73736d;
     --border: #30302e;
     --selection: #3a3a37;
+    --surface: #232322;
   }
 }
 
@@ -211,4 +213,71 @@ body {
   color: var(--text-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+/* The Command palette: a field over one list, near the top of the window. */
+.palette {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+
+.palette-box {
+  width: min(560px, calc(100% - 32px));
+  margin: 56px auto 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+  overflow: hidden;
+}
+
+.palette-box input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+#palette-list {
+  max-height: 360px;
+  overflow: auto;
+  padding: 6px;
+}
+
+.palette-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: default;
+}
+
+.palette-row.selected {
+  background: var(--selection);
+}
+
+.palette-row .title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.palette-row .dim,
+.palette-row .mark {
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.palette-row kbd {
+  margin-left: auto;
+  font-family: inherit;
 }
