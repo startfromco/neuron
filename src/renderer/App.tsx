@@ -1,6 +1,7 @@
 import type { EditorState } from '@codemirror/state';
-import { useCallback, useEffect, useReducer, useState, type MouseEvent } from 'react';
-import type { ExplorerState } from '../shared/notebook';
+import { useCallback, useEffect, useReducer, useRef, useState, type MouseEvent } from 'react';
+import type { Opened } from '../shared/notebook';
+import { autosave } from './autosave';
 import { Editor } from './Editor';
 import { Explorer } from './ExplorerView';
 import { reduce, restore, titleOf, type Action } from './navigation';
@@ -35,23 +36,44 @@ const LIST = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 
 /** The window: top bar, Tab list, and the Pane with the Explorer, the Editor on top of it and Search on top of either. */
-export function App({ saved }: { saved: ExplorerState }) {
+export function App({ saved }: { saved: Opened }) {
   const [nav, dispatch] = useReducer(reduce, saved, (s) => restore(s.tabs, s.selected));
   const [states] = useState(() => new Map<string, EditorState>());
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+  const [failed, setFailed] = useState(false);
+  const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
+  const latest = useRef(nav);
+  useEffect(() => {
+    latest.current = nav;
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === 's') {
+        e.preventDefault();
+        void saver.save();
+        return;
+      }
       const a = e.defaultPrevented ? undefined : action(e); // the Editor or Explorer used it
       if (!a) return;
       e.preventDefault();
       dispatch(a);
     };
+    const onBlur = () => void saver.save();
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+    window.addEventListener('blur', onBlur);
+    const stop = window.neuron.onClosing(async () => {
+      const { tabs, selected } = latest.current;
+      await window.neuron.saveTabs({ tabs, selected });
+      return saver.save();
+    });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('blur', onBlur);
+      stop();
+    };
+  }, [saver]);
 
-  // shortcut: a quit within SAVE_PAUSE of the last change loses it; save on quit if that bites.
   useEffect(() => {
     const timer = setTimeout(
       () => void window.neuron.saveTabs({ tabs: nav.tabs, selected: nav.selected }),
@@ -95,6 +117,20 @@ export function App({ saved }: { saved: ExplorerState }) {
         >
           {icon(LENS)}
         </button>
+        <button
+          type="button"
+          className="avatar"
+          aria-label={`Notebook ${saved.name}`}
+          title={saved.name}
+          tabIndex={-1}
+          onMouseDown={keepFocus}
+          onClick={(e) => {
+            const { left, bottom } = e.currentTarget.getBoundingClientRect();
+            void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
+          }}
+        >
+          {Array.from(saved.name)[0]?.toUpperCase()}
+        </button>
       </header>
       <main className="pane">
         <Explorer
@@ -104,11 +140,16 @@ export function App({ saved }: { saved: ExplorerState }) {
           onOpen={onOpen}
           covered={showing !== null || nav.search}
         />
-        {/* Under Search the Editor unmounts; its state is kept in `states` and it takes focus again on return. */}
+        {/* Under Search the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
         {showing !== null && !nav.search && (
-          <Editor path={showing} states={states} onUnreadable={onUnreadable} />
+          <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
         )}
         {nav.search && <Search query={nav.query} onQuery={onQuery} onOpen={onOpen} />}
+        {failed && (
+          <output className="save-notice">
+            Couldn’t save. Your text is kept and saving will try again as you type.
+          </output>
+        )}
         <nav className="tab-list" aria-label="Tabs">
           {nav.tabs.map((path, i) => (
             <div key={path} className={i === nav.active ? 'tab active' : 'tab'}>
@@ -136,6 +177,21 @@ export function App({ saved }: { saved: ExplorerState }) {
             </div>
           ))}
         </nav>
+      </main>
+    </div>
+  );
+}
+
+/** A window with no Notebook yet: the add-a-Notebook step. Onboarding (#52) grows it to three steps. */
+export function AddNotebook() {
+  return (
+    <div className="window">
+      <header className="top-bar" />
+      <main className="add-notebook">
+        <p>Choose a folder of Notes to open as a Notebook.</p>
+        <button type="button" onClick={() => void window.neuron.addNotebook()}>
+          Choose a folder…
+        </button>
       </main>
     </div>
   );

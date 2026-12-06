@@ -1,0 +1,103 @@
+import { Text } from '@codemirror/state';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { autosave } from './autosave';
+
+const text = (s: string) => Text.of(s.split('\n'));
+
+let writes: [string, string][];
+let failing: boolean;
+let failed: boolean[];
+let saver: ReturnType<typeof autosave>;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  writes = [];
+  failing = false;
+  failed = [];
+  saver = autosave(
+    async (path, doc) => {
+      if (failing) throw new Error('disk full');
+      writes.push([path, doc]);
+    },
+    (f) => failed.push(f),
+  );
+  saver.opened('a.md', text('one'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test('saves one second after typing stops', async () => {
+  saver.edited('a.md', text('one t'));
+  await vi.advanceTimersByTimeAsync(600);
+  saver.edited('a.md', text('one tw'));
+  await vi.advanceTimersByTimeAsync(999);
+  expect(writes).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writes).toEqual([['a.md', 'one tw']]);
+});
+
+test('saving now writes at once and cancels the pending timer', async () => {
+  saver.edited('a.md', text('one two'));
+  await saver.save();
+  expect(writes).toEqual([['a.md', 'one two']]);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(writes).toHaveLength(1);
+});
+
+test('writes only when the text really changed', async () => {
+  await saver.save(); // opening alone never writes
+  saver.edited('a.md', text('one two'));
+  saver.edited('a.md', text('one')); // typed then undone
+  await saver.save();
+  expect(writes).toEqual([]);
+
+  saver.edited('a.md', text('one two'));
+  await saver.save();
+  await saver.save();
+  expect(writes).toEqual([['a.md', 'one two']]);
+});
+
+test('a failed save keeps the text, shows the notice, and retries on the next edit', async () => {
+  failing = true;
+  saver.edited('a.md', text('one two'));
+  expect(await saver.save()).toBe(false);
+  expect(failed).toEqual([true]);
+
+  failing = false;
+  saver.opened('b.md', text(''));
+  saver.edited('b.md', text('other')); // any edit retries every unsaved Note
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(writes).toEqual([
+    ['a.md', 'one two'],
+    ['b.md', 'other'],
+  ]);
+  expect(failed).toEqual([true, false]);
+  expect(await saver.save()).toBe(true);
+});
+
+test('saves for the same Note never overlap, so the latest text lands last', async () => {
+  let writing = 0;
+  const slow = autosave(
+    async (path, doc) => {
+      expect(++writing).toBe(1);
+      await new Promise((done) => setTimeout(done, 50));
+      writes.push([path, doc]);
+      writing--;
+    },
+    () => {},
+  );
+  slow.opened('a.md', text('one'));
+  slow.edited('a.md', text('one t'));
+  const first = slow.save();
+  await vi.advanceTimersByTimeAsync(10); // first write under way
+  slow.edited('a.md', text('one two'));
+  const second = slow.save();
+  await vi.advanceTimersByTimeAsync(100);
+  await Promise.all([first, second]);
+  expect(writes).toEqual([
+    ['a.md', 'one t'],
+    ['a.md', 'one two'],
+  ]);
+});

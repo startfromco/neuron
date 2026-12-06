@@ -1,18 +1,27 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Rectangle } from 'electron';
 import type { ExplorerState, Folder, Tabs } from '../shared/notebook';
 
-/** Where this Mac keeps one Notebook's own files under `support`: Explorer state and the Search index. */
-export const notebookDir = (support: string, notebook: string) =>
+/** Where this Mac keeps one Notebook's own files under `support`: its remembered state and Search index. */
+export const stateDir = (support: string, notebook: string) =>
   join(support, 'Notebooks', createHash('sha256').update(notebook).digest('hex').slice(0, 16));
+
+/** Writes JSON then renames it into place, so a crash mid-write never leaves half a file. */
+export async function writeJson(dir: string, name: string, value: unknown) {
+  await mkdir(dir, { recursive: true });
+  const temp = join(dir, `${name}.${randomUUID()}.tmp`); // unique: two writes of one file may overlap
+  await writeFile(temp, JSON.stringify(value));
+  await rename(temp, join(dir, name));
+}
 
 /**
  * The Explorer's state for one Notebook, kept on this Mac under `support`
  * (`~/Library/Application Support/Neuron`) and never synced.
  */
 export function explorerState(support: string, notebook: string) {
-  const dir = notebookDir(support, notebook);
+  const dir = stateDir(support, notebook);
 
   async function read<T>(name: string, fallback: T): Promise<T> {
     try {
@@ -22,13 +31,7 @@ export function explorerState(support: string, notebook: string) {
     }
   }
 
-  // Write then rename, so a crash mid-write never leaves half a file.
-  async function write(name: string, value: unknown) {
-    await mkdir(dir, { recursive: true });
-    const temp = join(dir, `${name}.tmp`);
-    await writeFile(temp, JSON.stringify(value));
-    await rename(temp, join(dir, name));
-  }
+  const write = (name: string, value: unknown) => writeJson(dir, name, value);
 
   return {
     load: async (): Promise<ExplorerState> => ({
@@ -39,5 +42,8 @@ export function explorerState(support: string, notebook: string) {
     saveTree: (tree: Folder) => write('tree.json', tree),
     saveUnfolded: (paths: string[]) => write('unfolded.json', paths),
     saveTabs: (tabs: Tabs) => write('tabs.json', tabs),
+    /** The window's size and position, in its normal state. */
+    loadBounds: () => read<Rectangle | null>('window.json', null),
+    saveBounds: (bounds: Rectangle) => write('window.json', bounds),
   };
 }

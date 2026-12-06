@@ -1,9 +1,10 @@
 /** The budget checks of docs/spec.md section 3. See bench/README.md to add one. */
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, rmSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
-import { explorerState, notebookDir } from '../src/main/explorer-state.ts';
+import { explorerState, stateDir } from '../src/main/explorer-state.ts';
 
 /** What a check gets: the packaged app's executable and the test Notebook folder. */
 export type Run = { app: string; notebook: string };
@@ -150,7 +151,7 @@ const SUPPORT = join(homedir(), 'Library/Application Support/Neuron');
 
 /** Forgets everything this Mac keeps for the Notebook (saved list, Tabs, Search index), as on its first open. */
 const forget = (notebook: string) =>
-  rmSync(notebookDir(SUPPORT, notebook), { recursive: true, force: true });
+  rmSync(stateDir(SUPPORT, notebook), { recursive: true, force: true });
 
 /** Sets the Tabs and selected row the app restores at its next launch on the Notebook, as the app keeps them. */
 const restoreAtLaunch = (notebook: string, tabs: string[], selected: string) =>
@@ -171,7 +172,7 @@ const HELPERS = `
     if (ok()) return done();
     const check = () => { if (ok()) { observer.disconnect(); removeEventListener('focusin', check); done(); } };
     const observer = new MutationObserver(check);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     addEventListener('focusin', check);
   });
   const frame = () => new Promise((settled) => requestAnimationFrame(() => setTimeout(settled)));
@@ -241,6 +242,53 @@ const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
   return runs;
 })()`;
 
+/**
+ * Runs in the window: shows the Note in Tab 1, puts the cursor at the end of its first body
+ * line, then times typing one character (through the browser's own insertText, the path a
+ * real key takes) until CodeMirror has redrawn and laid out the line, 40 times. Then types
+ * one character per frame, and scrolls 40 px per frame, recording the longest frame gap of each.
+ */
+const TYPE_FRAMES = `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  await frame();
+  const line = () => getSelection().anchorNode.parentElement.closest('.cm-line');
+  const target = document.querySelectorAll('.cm-line')[1];
+  getSelection().collapse(target, target.childNodes.length);
+  await frame();
+  const qs = () => (line().textContent.match(/q/g) ?? []).length;
+  const runs = [];
+  for (let i = 0; i < 40; i++) {
+    const before = qs();
+    runs.push(await timed(() => document.execCommand('insertText', false, 'q'), () => qs() > before));
+  }
+  const gaps = async (each) => {
+    let last = await new Promise(requestAnimationFrame), longest = 0;
+    for (let i = 0; i < 90; i++) {
+      each();
+      const now = await new Promise(requestAnimationFrame);
+      longest = Math.max(longest, now - last);
+      last = now;
+    }
+    return Math.round(longest * 10) / 10;
+  };
+  const typing = await gaps(() => document.execCommand('insertText', false, 'q'));
+  const scroller = document.querySelector('.editor');
+  const scrolling = await gaps(() => scroller.scrollBy(0, 40));
+  return { runs, typing, scrolling };
+})()`;
+
+/** A Note of about 100 KB using every block and inline style live preview renders. */
+const NOTE_100KB = (() => {
+  const part =
+    '## Section heading\nA paragraph with **bold**, *italic*, ~~struck~~, ==highlit== and `code` words, ' +
+    'tagged #work, long enough to wrap across the column at least once on a normal window width.\n' +
+    '- a bullet\n- [ ] a task\n- [x] a done task\n1. numbered\n> a quote that runs on a little\n\n' +
+    '```ts\nconst x = 1;\n```\n\n---\n\n';
+  return '# Keystroke\nType here.\n\n' + part.repeat(Math.ceil(100_000 / part.length));
+})();
+
 const summary = (runs: number[]) => ({
   ms: Math.round(median(runs) * 10) / 10,
   runs: runs.map((r) => r.toFixed(1)).join(', '),
@@ -260,6 +308,49 @@ async function switchAndPutAway(run: Run) {
     switches: number[];
     putAways: number[];
   };
+}
+
+/**
+ * Runs in the window: shows Tab 1, types a character 15 times, each timed from the input until
+ * CodeMirror has the new text (with autosave's listener run) and layout is done, then Command+S.
+ */
+const TYPE = `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  // CodeMirror keeps its view on the content element's tile; EditorView.findFromDOM reads it the same way.
+  const view = document.querySelector('.cm-content').cmTile.root.view;
+  const runs = [];
+  for (let i = 0; i < 15; i++) {
+    await frame();
+    const length = view.state.doc.length;
+    const start = performance.now();
+    document.execCommand('insertText', false, 'x');
+    await until(() => view.state.doc.length === length + 1);
+    document.body.getBoundingClientRect();
+    runs.push(performance.now() - start);
+  }
+  key('s', { metaKey: true });
+  await new Promise((saved) => setTimeout(saved, 500));
+  return runs;
+})()`;
+
+/** Types into a 100 KB Note written for the check and removed after; also checks Command+S saved the typing. */
+async function timeTyping(run: Run) {
+  const path = 'Bench typing.md';
+  const file = join(run.notebook, path);
+  const line = 'Autosave must never hold up a keystroke in a long Note like this one.\n';
+  await writeFile(file, line.repeat(Math.ceil((100 * 1024) / line.length)));
+  try {
+    await restoreAtLaunch(run.notebook, [path], path);
+    const runs = (await inPage(run, TYPE)) as number[];
+    if (!(await readFile(file, 'utf8')).startsWith('x'.repeat(runs.length)))
+      throw new Error('Command+S did not save the typing');
+    const { ms, runs: all } = summary(runs);
+    return { ms, recorded: `runs ${all} ms` };
+  } finally {
+    await rm(file, { force: true });
+  }
 }
 
 export const checks: Check[] = [
@@ -342,5 +433,30 @@ export const checks: Check[] = [
       forget(run.notebook);
       return { ms: await launch(run, 'indexed') };
     },
+  },
+  {
+    name: 'Keystroke to screen in a 100 KB Note: insertText to the line laid out',
+    budgetMs: 16,
+    async measure(run) {
+      // Its own Notebook: the test Notebook has no Note near 100 KB.
+      const notebook = mkdtempSync(join(tmpdir(), 'neuron-keystroke-'));
+      writeFileSync(join(notebook, 'Keystroke.md'), NOTE_100KB);
+      await restoreAtLaunch(notebook, ['Keystroke.md'], 'Keystroke.md');
+      const { runs, typing, scrolling } = (await inPage({ ...run, notebook }, TYPE_FRAMES)) as {
+        runs: number[];
+        typing: number;
+        scrolling: number;
+      };
+      const { ms, runs: list } = summary(runs);
+      return {
+        ms,
+        recorded: `${Math.round(NOTE_100KB.length / 1024)} KB; longest frame typing ${typing} ms, scrolling ${scrolling} ms (17 ms is one frame at 60 Hz); runs ${list} ms`,
+      };
+    },
+  },
+  {
+    name: 'Type in a 100 KB Note: keystroke to the text on screen',
+    budgetMs: 16,
+    measure: timeTyping,
   },
 ];

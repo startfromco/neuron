@@ -8,6 +8,7 @@
   --border: #e2e2de;
   --selection: #e6e6e1;
   --search-match: #d9d9d2;
+  --code-background: #f0f0ec;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -19,6 +20,7 @@
     --border: #30302e;
     --selection: #3a3a37;
     --search-match: #50504b;
+    --code-background: #252524;
   }
 }
 
@@ -40,6 +42,7 @@ body {
 }
 
 .top-bar {
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -60,6 +63,31 @@ body {
 .top-bar button.lit {
   color: var(--text);
   background: var(--selection);
+}
+
+/* The Notebook's Avatar: a monochrome circle at the top bar's right end. */
+.top-bar button.avatar {
+  position: absolute;
+  right: 12px;
+  justify-content: center;
+  align-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--selection);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.add-notebook {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
 }
 
 .pane {
@@ -306,4 +334,62 @@ body {
   background: var(--search-match);
   color: inherit;
   border-radius: 2px;
+}
+
+/* A save that failed: quiet, out of the text's way, gone once a retry succeeds. */
+.save-notice {
+  display: block;
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* The tag row under the Title: plain muted `#tag` words, then a faint "+ tag". */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin: -10px 0 24px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.tag-row button,
+.tag-input {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.tag-row .tag-remove {
+  margin-left: 2px;
+  color: var(--text-faint);
+  visibility: hidden;
+}
+
+.tag-row .tag:hover .tag-remove,
+.tag-row .tag-remove:focus-visible {
+  visibility: visible;
+}
+
+.tag-row .tag-add {
+  color: var(--text-faint);
+}
+
+.tag-input {
+  width: 12ch;
+  outline: none;
+  color: var(--text);
+}
+
+.tag-row .read-flag {
+  margin-left: auto;
+  color: var(--text-faint);
 }

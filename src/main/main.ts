@@ -1,97 +1,350 @@
-import { app, BrowserWindow, ipcMain, Menu } from 'electron';
-import { join, resolve } from 'node:path';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  type IpcMainInvokeEvent,
+  type MenuItemConstructorOptions,
+} from 'electron';
+import { existsSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import type { Folder } from '../shared/notebook';
-import { explorerState, notebookDir } from './explorer-state';
-import { readNote, readTree } from './notebook';
+import { explorerState, stateDir } from './explorer-state';
+import { readNote, readTree, writeNote } from './notebook';
+import { labels, registry } from './registry';
 import { searchIndex } from './search';
 
-// The Notebook is the first app argument: `Neuron.app/Contents/MacOS/Neuron ~/Notes`, or `npm run dev -- ~/Notes`.
-const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-'));
-const notebook = arg ? resolve(arg) : undefined;
-
 const support = join(app.getPath('appData'), 'Neuron');
-const state = notebook && explorerState(support, notebook);
-/**
- * The Notebook's Search index. When Neuron itself writes a Note (save, create, remove), call
- * `search.update(path)` after the write; it reindexes that one Note without holding anything up.
- */
-const search = notebook && searchIndex(join(notebookDir(support, notebook), 'search.db'), notebook);
+const notebooks = registry(support);
 
-const searchChanged = () => {
-  for (const window of BrowserWindow.getAllWindows()) window.webContents.send('search:changed');
+// A Notebook given as the first app argument opens alone: `Neuron.app/Contents/MacOS/Neuron ~/Notes`, or `npm run dev -- ~/Notes`.
+const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-'));
+
+/** The Notebook each window shows; null while it shows the add-a-Notebook step. */
+const shown = new Map<BrowserWindow, string | null>();
+let quitting = false;
+
+const notebookOf = (event: IpcMainInvokeEvent) =>
+  shown.get(BrowserWindow.fromWebContents(event.sender)!) ?? null;
+const stateOf = (event: IpcMainInvokeEvent) => {
+  const notebook = notebookOf(event);
+  return notebook ? explorerState(support, notebook) : undefined;
 };
-let syncing: Promise<void> | undefined;
-function indexInBackground(tree: Folder) {
-  if (!search || syncing) return;
-  syncing = search
-    .sync(tree, searchChanged)
+
+/** Each Notebook's Search index, opened the first time it is needed. */
+const indexes = new Map<string, ReturnType<typeof searchIndex>>();
+const indexOf = (notebook: string) => {
+  let index = indexes.get(notebook);
+  if (!index) {
+    index = searchIndex(join(stateDir(support, notebook), 'search.db'), notebook);
+    indexes.set(notebook, index);
+  }
+  return index;
+};
+/** Closes a Notebook's index before its state folder is removed or moved. */
+const closeIndex = (notebook: string) => {
+  indexes.get(notebook)?.close();
+  indexes.delete(notebook);
+};
+const searchChanged = (notebook: string) => {
+  for (const [window, n] of shown) if (n === notebook) window.webContents.send('search:changed');
+};
+const syncing = new Set<string>();
+function indexInBackground(notebook: string, tree: Folder) {
+  if (syncing.has(notebook)) return;
+  syncing.add(notebook);
+  indexOf(notebook)
+    .sync(tree, () => searchChanged(notebook))
     .then(() => {
       if (process.env.NEURON_BENCH)
         console.log(`neuron:indexed ${Date.now() - process.getCreationTime()!}`);
     })
-    .finally(() => (syncing = undefined));
+    .catch(() => {}) // the index was closed mid-sync: its Notebook was removed or located
+    .finally(() => syncing.delete(notebook));
 }
+/** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`. */
+const reindex = (notebook: string, path: string) =>
+  indexOf(notebook)
+    .update(path)
+    .then(() => searchChanged(notebook))
+    .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
 
-ipcMain.handle('explorer:load', () =>
-  state ? state.load() : { tree: null, unfolded: [], tabs: [], selected: null },
-);
-ipcMain.handle('explorer:rescan', async () => {
-  if (!notebook || !state) return null;
+ipcMain.handle('explorer:load', async (event) => {
+  const notebook = notebookOf(event);
+  return notebook && { name: basename(notebook), ...(await stateOf(event)!.load()) };
+});
+ipcMain.handle('explorer:rescan', async (event) => {
+  const notebook = notebookOf(event);
+  if (!notebook) return null;
   const tree = await readTree(notebook);
-  await state.saveTree(tree);
-  indexInBackground(tree);
+  // The window may have switched Notebook while it read.
+  if (notebookOf(event) === notebook) {
+    await explorerState(support, notebook).saveTree(tree);
+    indexInBackground(notebook, tree);
+  }
   return tree;
 });
-ipcMain.handle('explorer:save-unfolded', async (_event, paths: unknown) => {
-  if (state && Array.isArray(paths) && paths.every((path) => typeof path === 'string'))
-    await state.saveUnfolded(paths);
+ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
+  if (Array.isArray(paths) && paths.every((path) => typeof path === 'string'))
+    await stateOf(event)?.saveUnfolded(paths);
 });
-ipcMain.handle('explorer:save-tabs', async (_event, value: unknown) => {
+ipcMain.handle('explorer:save-tabs', async (event, value: unknown) => {
   const { tabs, selected } = (value ?? {}) as { tabs?: unknown; selected?: unknown };
   const strings = Array.isArray(tabs) && tabs.every((path) => typeof path === 'string');
-  if (state && strings && (selected === null || typeof selected === 'string'))
-    await state.saveTabs({ tabs, selected });
+  if (strings && (selected === null || typeof selected === 'string'))
+    await stateOf(event)?.saveTabs({ tabs, selected });
 });
-ipcMain.handle('search:query', (_event, query: unknown, offset: unknown) =>
-  search && typeof query === 'string' && Number.isInteger(offset)
-    ? search.search(query, offset as number)
-    : { hits: [], indexing: null },
-);
-ipcMain.handle('note:read', (_event, path: unknown) => {
+ipcMain.handle('note:read', (event, path: unknown) => {
+  const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
+});
+ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof text !== 'string')
+    throw new Error('No Notebook open');
+  await writeNote(notebook, path, text);
+  void reindex(notebook, path);
+});
+ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
+  const notebook = notebookOf(event);
+  return notebook && typeof query === 'string' && Number.isInteger(offset)
+    ? indexOf(notebook).search(query, offset as number)
+    : { hits: [], indexing: null };
+});
+ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
+ipcMain.handle('notebook:menu', (event, at: unknown) => {
+  const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
+  if (typeof x === 'number' && typeof y === 'number')
+    void popup(BrowserWindow.fromWebContents(event.sender)!, { x, y });
 });
 ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
     console.log(`neuron:usable ${Date.now() - process.getCreationTime()!}`);
 });
 
-function createWindow() {
+const saveOpen = () =>
+  notebooks.setOpen([...shown.values()].filter((notebook) => notebook !== null));
+
+async function saveBounds(window: BrowserWindow) {
+  const notebook = shown.get(window);
+  if (notebook) await explorerState(support, notebook).saveBounds(window.getNormalBounds());
+}
+
+async function createWindow(notebook: string | null) {
+  const bounds = notebook && (await explorerState(support, notebook).loadBounds());
   const window = new BrowserWindow({
     width: 1100,
     height: 750,
-    title: notebook ?? 'Neuron',
+    ...bounds,
+    title: notebook ? basename(notebook) : 'Neuron',
     // The traffic lights sit in the app's own 40px top bar.
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 16, y: 14 },
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
+  shown.set(window, notebook);
+  void saveOpen();
+  // Closing waits for the page to save every Note (spec section 16), asks once if a save failed, then saves the window's bounds.
+  let closing = false;
+  window.on('close', (event) => {
+    event.preventDefault();
+    if (closing) return;
+    closing = true;
+    void flush(window).then(async (ok) => {
+      closing = false;
+      const close =
+        ok ||
+        dialog.showMessageBoxSync(window, {
+          type: 'warning',
+          message: 'Some Notes could not be saved.',
+          detail: 'Their latest text is still in their Tabs. Quitting now loses it.',
+          buttons: ['Cancel', 'Quit Anyway'],
+          defaultId: 0,
+          cancelId: 0,
+        }) === 1;
+      if (!close) return void (quitting = false);
+      await saveBounds(window).catch(() => {});
+      window.destroy();
+      // The prevented close cancelled the quit; carry on with it.
+      if (quitting) app.quit();
+    });
+  });
+  window.on('closed', () => {
+    shown.delete(window);
+    // The last window to close stays open at quit, so launch brings it back.
+    if (!quitting && shown.size > 0) void saveOpen();
+  });
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) void window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
   else void window.loadFile(`${__dirname}/../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
 }
+
+/** Asks the window's page to save every Note; resolves false if one could not be saved. */
+function flush(window: BrowserWindow) {
+  return new Promise<boolean>((done) => {
+    window.webContents.ipc.once('app:closed', (_event, ok: unknown) => done(ok === true));
+    window.webContents.send('app:closing');
+  });
+}
+
+/** Shows another Notebook (or the add step) in this window. */
+async function show(window: BrowserWindow, notebook: string | null) {
+  await flush(window); // shortcut: a failed save is dropped on switch, ask first like close does if it bites
+  await saveBounds(window);
+  shown.set(window, notebook);
+  const bounds = notebook && (await explorerState(support, notebook).loadBounds());
+  if (bounds) window.setBounds(bounds);
+  window.setTitle(notebook ? basename(notebook) : 'Neuron');
+  void saveOpen();
+  window.webContents.reload();
+}
+
+/** Switch Notebook (in `window`) or Open Notebook in new window (no `window`). */
+async function pick(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
+  const open = [...shown].find(([, n]) => n === notebook)?.[0];
+  if (open) return open.focus(); // a Notebook is open in at most one window
+  if (!existsSync(notebook)) return missing(notebook, from, replace);
+  if (replace && from) await show(from, notebook);
+  else await createWindow(notebook);
+}
+
+async function missing(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
+  const options = {
+    message: `“${basename(notebook)}” is missing`,
+    detail: `Neuron can't find its folder at ${notebook}.`,
+    buttons: ['Locate…', 'Remove', 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+  };
+  const { response } = await (from
+    ? dialog.showMessageBox(from, options)
+    : dialog.showMessageBox(options));
+  if (response === 1) return notebooks.remove(notebook);
+  if (response !== 0) return;
+  const folder = await chooseFolder(from, 'Locate');
+  if (!folder) return;
+  closeIndex(notebook);
+  await notebooks.locate(notebook, folder);
+  await pick(folder, from, replace);
+}
+
+async function chooseFolder(from: BrowserWindow | undefined, buttonLabel: string) {
+  const options: Electron.OpenDialogOptions = {
+    buttonLabel,
+    properties: ['openDirectory', 'createDirectory'],
+  };
+  const { canceled, filePaths } = await (from
+    ? dialog.showOpenDialog(from, options)
+    : dialog.showOpenDialog(options));
+  return canceled ? undefined : filePaths[0];
+}
+
+/** Add Notebook: a bare folder picker for now; Onboarding (#52) takes its place. */
+async function add(from: BrowserWindow | undefined) {
+  const folder = await chooseFolder(from, 'Add Notebook');
+  if (!folder) return;
+  await notebooks.add(folder);
+  await pick(folder, from, true);
+}
+
+async function remove(window: BrowserWindow | undefined) {
+  const notebook = window && shown.get(window);
+  if (!window || !notebook) return;
+  const { response } = await dialog.showMessageBox(window, {
+    message: `Remove “${basename(notebook)}” from Neuron?`,
+    detail:
+      'Neuron forgets its open Tabs and unfolded Folders on this Mac. The folder and its files are untouched.',
+    buttons: ['Remove', 'Cancel'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+  await show(window, null); // before forgetting, so the old page saves nothing more
+  closeIndex(notebook);
+  await notebooks.remove(notebook);
+}
+
+async function notebookItems(from: BrowserWindow | undefined, replace: boolean) {
+  const { notebooks: list } = await notebooks.load();
+  const names = labels(list);
+  return list.map((notebook, i): MenuItemConstructorOptions => ({
+    label: existsSync(notebook) ? names[i] : `${names[i]} (missing)`,
+    type: 'checkbox',
+    checked: from !== undefined && shown.get(from) === notebook,
+    click: () => void pick(notebook, from, replace),
+  }));
+}
+
+/** The Avatar's menu: the Registered Notebooks, add a Notebook, Settings. */
+async function popup(window: BrowserWindow, at?: { x: number; y: number }) {
+  const menu = Menu.buildFromTemplate([
+    ...(await notebookItems(window, true)),
+    { label: 'Open Notebook in New Window', submenu: await notebookItems(window, false) },
+    { type: 'separator' },
+    { label: 'Add Notebook…', click: () => void add(window) },
+    { label: 'Remove Notebook…', enabled: !!shown.get(window), click: () => void remove(window) },
+    { type: 'separator' },
+    { label: 'Settings', enabled: false }, // the Settings View is its own ticket
+  ]);
+  // shortcut: from the keyboard it opens near the top bar's right end, not under the Avatar.
+  menu.popup({ window, ...(at ?? { x: window.getContentBounds().width - 240, y: 40 }) });
+}
+
+async function openAtLaunch() {
+  if (arg) {
+    const notebook = resolve(arg);
+    await notebooks.add(notebook);
+    return createWindow(notebook);
+  }
+  const { notebooks: list, open } = await notebooks.load();
+  const reopen = open.filter((n) => list.includes(n) && existsSync(n));
+  if (reopen.length === 0) {
+    const first = list.find((n) => existsSync(n));
+    return createWindow(first ?? null); // nothing registered: the add-a-Notebook step
+  }
+  for (const notebook of reopen) await createWindow(notebook);
+}
+
+const focused = () => BrowserWindow.getFocusedWindow() ?? undefined;
 
 void app.whenReady().then(() => {
   // The default menu's File > Close Window takes Command+W, which closes a Tab instead.
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: 'appMenu' },
+      {
+        label: 'File',
+        submenu: [
+          { label: 'Add Notebook…', click: () => void add(focused()) },
+          {
+            label: 'Switch Notebook…',
+            accelerator: 'CommandOrControl+O',
+            click: () => {
+              const window = focused();
+              if (window) void popup(window);
+            },
+          },
+          {
+            label: 'Open Notebook in New Window…',
+            accelerator: 'CommandOrControl+Shift+O',
+            click: async () => {
+              const window = focused();
+              const menu = Menu.buildFromTemplate(await notebookItems(window, false));
+              menu.popup(window ? { window } : {});
+            },
+          },
+          { label: 'Remove Notebook…', click: () => void remove(focused()) },
+        ],
+      },
       { role: 'editMenu' },
       { role: 'viewMenu' },
       { role: 'windowMenu' },
     ]),
   );
-  createWindow();
+  app.on('before-quit', () => (quitting = true));
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void openAtLaunch();
   });
+  void openAtLaunch();
 });

@@ -36,6 +36,16 @@ Main prints `neuron:indexed <ms since process start>` once the background index 
 - **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+F opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
 - **First open of a Notebook**: each run first deletes the Notebook's folder under `~/Library/Application Support/Neuron/Notebooks`, including its `search.db`. One check times process start to `neuron:usable`, the other process start to `neuron:indexed`.
 
+## Keystroke in a 100 KB Note
+
+The test Notebook has no Note near 100 KB, so this check writes its own Notebook to the OS temp dir with one Note of about 100 KB that uses every style live preview renders, and restores it as Tab 1. It types with `document.execCommand('insertText')`, the browser's own input path, at the end of the first body line, and times each character until the line holds it and layout is done, 40 times. It then records the longest frame gap while typing one character per frame and while scrolling 40 px per frame; a gap over one frame is a dropped frame.
+
+## Type in a 100 KB Note
+
+Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Command+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
+
+The unfold check assumes no Folders are unfolded: if an earlier run left some unfolded in `unfolded.json`, it cannot find a top-level Folder. Empty that file first.
+
 ## Adding a check
 
 Append one entry to `checks` in `budget.ts`:

@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { NeuronApi } from '../shared/notebook';
 
+// The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
+let save = async () => true;
+ipcRenderer.on('app:closing', async () => ipcRenderer.send('app:closed', await save()));
+
 const api: NeuronApi = {
   loadExplorer: () => ipcRenderer.invoke('explorer:load'),
   rescan: () => ipcRenderer.invoke('explorer:rescan'),
@@ -13,6 +17,13 @@ const api: NeuronApi = {
     ipcRenderer.on('search:changed', handler);
     return () => void ipcRenderer.off('search:changed', handler);
   },
+  writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
+  onClosing: (next) => {
+    save = next;
+    return () => void (save = async () => true);
+  },
+  addNotebook: () => ipcRenderer.invoke('notebook:add'),
+  notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
   usable: () => ipcRenderer.send('app:usable'),
 };
 
