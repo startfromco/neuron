@@ -34,4 +34,6 @@ export type NeuronApi = {
   /** Reads the Notebook afresh and saves it for the next launch. */
   rescan: () => Promise<Folder | null>;
   saveUnfolded: (paths: string[]) => Promise<void>;
+  /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
+  usable: () => void;
 };

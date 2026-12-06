@@ -20,6 +20,10 @@ ipcMain.handle('explorer:save-unfolded', async (_event, paths: unknown) => {
   if (state && Array.isArray(paths) && paths.every((path) => typeof path === 'string'))
     await state.saveUnfolded(paths);
 });
+ipcMain.once('app:usable', () => {
+  if (process.env.NEURON_BENCH)
+    console.log(`neuron:usable ${Date.now() - process.getCreationTime()!}`);
+});
 
 function createWindow() {
   const window = new BrowserWindow({

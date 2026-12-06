@@ -11,7 +11,9 @@
     "format:check": "oxfmt --check",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "package": "electron-forge package --platform=darwin --arch=arm64"
+    "package": "electron-forge package --platform=darwin --arch=arm64",
+    "bench:notebook": "node --experimental-strip-types bench/make-notebook.ts",
+    "bench": "npm run package && node --experimental-strip-types bench/run.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.14.28",
