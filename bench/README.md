@@ -48,7 +48,7 @@ The test Notebook has no Note near 100 KB, so this check writes its own Notebook
 
 Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Command+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
 
-The unfold check assumes no Folders are unfolded: if an earlier run left some unfolded in `unfolded.json`, it cannot find a top-level Folder. Empty that file first.
+The unfold check first saves the Notebook with nothing unfolded and no Tabs, since earlier checks reveal Notes deep in the tree.
 
 ## Adding a check
 
