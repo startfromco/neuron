@@ -4,6 +4,7 @@ import {
   cleanName,
   favouriteRows,
   jump,
+  latestOnly,
   movedTree,
   neighbour,
   placeOf,
@@ -247,4 +248,15 @@ test('a row that left selects the next row still there, or the previous one when
     neighbour(before, without('Projects', 'Projects/Neuron', 'Projects/Plan.md'), 'Projects'),
   ).toBe('Inbox.md');
   expect(neighbour(before, [], 'Inbox.md')).toBeNull();
+});
+
+test('a tree read overtaken by a later one is dropped, so a rename is not undone on screen', async () => {
+  const pending: ((tree: string) => void)[] = [];
+  const read = latestOnly(() => new Promise<string>((done) => pending.push(done)));
+  const first = read(); // after the first rename
+  const second = read(); // after the second rename
+  pending[1]!('renamed twice');
+  pending[0]!('renamed once');
+  expect(await second).toBe('renamed twice');
+  expect(await first).toBeUndefined();
 });

@@ -33,7 +33,7 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, type Jump } from './Editor';
-import { favouriteRows, movedTree, placeOf, untitled } from './explorer';
+import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
 import { Favourites } from './FavouritesView';
 import { isFavourite, toggleFavourite } from '../shared/frontmatter';
@@ -95,6 +95,8 @@ const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
+// A read that a rename overtook would put the old name back in the Explorer.
+const rescan = latestOnly(() => window.neuron.rescan());
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
 
 /** The window: top bar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
@@ -210,7 +212,7 @@ export function App({ saved }: { saved: Opened }) {
     () =>
       window.neuron.onSettings((next) => {
         setLoaded(next);
-        void window.neuron.rescan().then((t) => t && setTree(t));
+        void rescan().then((t) => t && setTree(t));
       }),
     [],
   );
@@ -229,7 +231,7 @@ export function App({ saved }: { saved: Opened }) {
 
   const refresh = useCallback(async () => {
     const [next, archived, inTrash] = await Promise.all([
-      window.neuron.rescan(),
+      rescan(),
       window.neuron.archiveTree(),
       window.neuron.trashTree(),
     ]);
@@ -247,7 +249,7 @@ export function App({ saved }: { saved: Opened }) {
       requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
     };
     draw(saved.tree);
-    void window.neuron.rescan().then(draw);
+    void rescan().then((t) => draw(t ?? null));
     void window.neuron.archiveTree().then(setArchive);
     void window.neuron.trashTree().then(setTrashed);
     void loadFiles();

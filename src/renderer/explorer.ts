@@ -192,3 +192,13 @@ export function movedTree(tree: Folder, from: string, to: string): Folder {
   const without = out(renamed);
   return moved ? into(without) : without;
 }
+
+/** Wraps a read so a call overtaken by a later one resolves undefined: an older tree never replaces a newer one. */
+export function latestOnly<T>(read: () => Promise<T>): () => Promise<T | undefined> {
+  let latest = 0;
+  return async () => {
+    const mine = ++latest;
+    const value = await read();
+    return mine === latest ? value : undefined;
+  };
+}
