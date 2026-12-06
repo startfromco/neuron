@@ -120,6 +120,36 @@ export function linksTo(
     .map(([from]) => from);
 }
 
+/**
+ * The Notes with a Link that would open a different Note once `move` moves Notes: each Link to a
+ * moved Note, each Link a moved Note's Title would take over, and the moved Notes' own Links.
+ */
+export function linksChangedBy(
+  index: ReadonlyMap<string, readonly string[]>,
+  notes: readonly string[],
+  move: (path: string) => string,
+) {
+  const after = notes.map(move);
+  const lower = (t: string) =>
+    t
+      .slice(t.lastIndexOf('/') + 1)
+      .replace(/\.md$/i, '')
+      .toLowerCase();
+  const titles = new Set(
+    notes.filter((n) => move(n) !== n).flatMap((n) => [lower(n), lower(move(n))]),
+  );
+  return [...index]
+    .filter(([from, targets]) =>
+      move(from) !== from
+        ? targets.length > 0 // a relative markdown link changes with its Note's Folder
+        : targets.some((t) => {
+            const was = titles.has(lower(t)) && resolve(t, from, notes);
+            return was && move(was) !== resolve(t, from, after);
+          }),
+    )
+    .map(([from]) => from);
+}
+
 /** Where `path` is once the Note or Folder at `from` is at `to`. */
 export const movedPath = (path: string, from: string, to: string) =>
   path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
@@ -167,7 +197,7 @@ export function rewriteLinks(
         const { target, shown } = parseLink(inner);
         const was = resolve(target, at, before);
         const to = was && move(was);
-        if (to && to !== was && resolve(target, now, after) !== to) {
+        if (to && resolve(target, now, after) !== to) {
           const written = targetFor(target, to, now, after);
           const i = inner.indexOf(target);
           const title =
@@ -181,7 +211,7 @@ export function rewriteLinks(
         const target = markdownTarget(url, at);
         const was = target && resolve(target, at, before);
         const to = was && move(was);
-        if (to && to !== was) {
+        if (to && resolve(markdownTarget(url, now) ?? '', now, after) !== to) {
           const rel = relativeUrl(to, now);
           // Spaces are always encoded, or the address ends at the first one.
           next = whole.replace(

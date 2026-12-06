@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { linkIndex } from './links';
 import { readNote } from './notebook';
-import { rename, why } from './rename';
+import { move, rename, why } from './rename';
 
 let notebook: string;
 let links: ReturnType<typeof linkIndex>;
@@ -94,4 +94,46 @@ test('when a rewrite cannot be written every file is put back and the rename und
   expect(why(error)).toBe('it is locked by another app');
   expect((await readdir(notebook)).sort()).toEqual(['Inbox.md', 'Plan.md', 'Work']);
   for (const [path, text] of Object.entries(files)) expect(await read(path)).toBe(text);
+});
+
+test('a move puts a Note in another Folder and rewrites Links whose resolution would change', async () => {
+  await notebookOf({
+    'Work/Plan.md': 'See [[Daily]] and [Notes](Daily.md).',
+    'Work/Daily.md': 'Back to [[Plan]].',
+    'Home/Daily.md': 'Other daily.',
+    'Inbox.md': '[[Work/Plan]] and [[Daily]]',
+  });
+  const done = await move(notebook, 'Work/Plan.md', 'Home', links);
+  expect(done).toMatchObject({ from: 'Work/Plan.md', to: 'Home/Plan.md', notes: ['Work/Plan.md'] });
+  expect(await read('Home/Plan.md')).toBe(
+    'See [[Work/Daily|Daily]] and [Notes](../Work/Daily.md).',
+  );
+  expect(await read('Inbox.md')).toBe('[[Home/Plan]] and [[Daily]]');
+  expect(await read('Work/Daily.md')).toBe('Back to [[Plan]].');
+
+  await done.undo();
+  expect(await read('Work/Plan.md')).toBe('See [[Daily]] and [Notes](Daily.md).');
+  expect(await read('Inbox.md')).toBe('[[Work/Plan]] and [[Daily]]');
+});
+
+test('a move that brings a shared Title closer keeps other Links on the Note they opened', async () => {
+  await notebookOf({
+    'Deep/Down/Plan.md': 'Deep plan.',
+    'Work/Plan.md': 'Work plan.',
+    'Inbox.md': '[[Plan]]',
+  });
+  // Inbox's [[Plan]] opens Work/Plan (shorter path); a Plan at the root would take it over.
+  await move(notebook, 'Deep/Down/Plan.md', '', links);
+  expect(await read('Inbox.md')).toBe('[[Work/Plan|Plan]]');
+});
+
+test('a clash at the destination gets a number and a Folder cannot go into itself', async () => {
+  await notebookOf({ 'Plan.md': 'Root.', 'Work/Plan.md': 'Work.', 'Inbox.md': '[[Work/Plan]]' });
+  const done = await move(notebook, 'Work/Plan.md', '', links);
+  expect(done.to).toBe('Plan 2.md');
+  expect(await read('Plan.md')).toBe('Root.');
+  expect(await read('Inbox.md')).toBe('[[Plan 2]]');
+  await mkdir(join(notebook, 'Work/Sub'));
+  await expect(move(notebook, 'Work', 'Work/Sub', links)).rejects.toThrow('into itself');
+  await expect(move(notebook, 'Work', 'Work', links)).rejects.toThrow('into itself');
 });

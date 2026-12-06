@@ -28,6 +28,7 @@ const api: NeuronApi = {
   createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
   createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),
   rename: (path, name) => ipcRenderer.invoke('item:rename', path, name),
+  move: (path, folder) => ipcRenderer.invoke('item:move', path, folder),
   undo: () => ipcRenderer.invoke('explorer:undo'),
   onClosing: (next) => {
     save = next;

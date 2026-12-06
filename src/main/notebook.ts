@@ -119,14 +119,20 @@ export async function createFolder(notebook: string, parent: string, name: strin
   return firstFree(notebook, parent, name, (dir) => mkdir(dir));
 }
 
-/** Renames the Note or Folder at `path` to `name` in its Folder and returns its new path; a clash gets " 2" appended. Never replaces anything. */
-export async function renameItem(notebook: string, path: string, name: string) {
+/** Renames the Note or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" appended. Never replaces anything. */
+export async function renameItem(
+  notebook: string,
+  path: string,
+  name: string,
+  parent = path.slice(0, Math.max(0, path.lastIndexOf('/'))),
+) {
   name = name.trim();
   const note = path.endsWith('.md');
   const from = note ? noteFile(notebook, path) : resolve(notebook, path);
-  const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
   if (!note && (!path || !inNotebook(notebook, from)))
     throw new Error(`Not in this Notebook: ${path}`);
+  if (!note && (parent === path || parent.startsWith(`${path}/`)))
+    throw new Error(`A Folder cannot go into itself: ${path}`);
   check(notebook, parent, name);
   await lstat(from); // a missing source fails here, not as a clash
   const free = await firstFree(notebook, parent, name, async (file) => {
