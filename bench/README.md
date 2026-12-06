@@ -29,6 +29,10 @@ These checks first write the Tabs and selected row the app restores at launch (`
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
 - **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
 
+## Command palette
+
+Command+P opens the palette; the check then types "notes in index" one letter at a time, setting the field and firing `input` as typing does, and times each keystroke until React has committed the results and they are laid out. Each keystroke matches across every Note, so it reports the median keystroke.
+
 ## Adding a check
 
 Append one entry to `checks` in `budget.ts`:
