@@ -5,8 +5,8 @@
 
 import { movedPath } from '../shared/links';
 
-/** The bottom View of the Pane. Favourites joins it with its ticket. */
-export type View = 'explorer' | 'archive';
+/** The bottom View of the Pane: the Explorer, or Favourites or the Archive in its place. */
+export type View = 'explorer' | 'favourites' | 'archive';
 
 export type Navigation = {
   base: View;
@@ -16,6 +16,8 @@ export type Navigation = {
   active: number | null;
   /** The row selected in the Explorer, by path; null is the Notebook root. */
   selected: string | null;
+  /** The row selected in Favourites, by path. */
+  favourite: string | null;
   /** The Settings View shows over the rest of the Pane. */
   settings: boolean;
   /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
@@ -68,6 +70,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   tabs,
   active: null,
   selected,
+  favourite: null,
   settings: false,
   fresh: null,
   search: false,
@@ -75,11 +78,15 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   fromSearch: false,
 });
 
-// Leave the Editor for the View the Note was opened from: Search as it was left, or the bottom View with its row selected.
-const putAway = (s: Navigation, path: string): Navigation =>
+// Leave the Editor for the View the Note was opened from: Search as it was left, or the base View with its row selected.
+const putAway = (s: Navigation, path: string, base = s.base): Navigation =>
   s.fromSearch
     ? { ...s, active: null, search: true, fromSearch: false }
-    : { ...s, active: null, selected: path };
+    : { ...s, active: null, base, ...pick(base, path) };
+
+/** Selects `path` in the base View `base`. */
+const pick = (base: View, path: string | null) =>
+  base === 'favourites' ? { favourite: path } : { selected: path };
 
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
@@ -97,6 +104,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
     tabs: tabs.filter((t) => t !== fresh),
     active: active !== null && active > i ? active - 1 : active,
     selected: next.selected === fresh ? s.selected : next.selected,
+    favourite: next.favourite === fresh ? s.favourite : next.favourite,
     fresh: null,
   };
 }
@@ -119,6 +127,7 @@ function step(s: Navigation, a: Action): Navigation {
         ...s,
         tabs: s.tabs.map(move),
         selected: s.selected === null ? null : move(s.selected),
+        favourite: s.favourite === null ? null : move(s.favourite),
         fresh: s.fresh === null ? null : move(s.fresh),
       };
     }
@@ -145,7 +154,7 @@ function step(s: Navigation, a: Action): Navigation {
     case 'openResult':
       return { ...reduce(s, { type: 'open', path: a.path }), fromSearch: true };
     case 'select':
-      return { ...s, selected: a.path };
+      return { ...s, ...pick(s.base, a.path) };
     case 'switchTo':
       return a.n >= 1 && a.n <= s.tabs.length
         ? { ...s, active: a.n - 1, search: false, fromSearch: false }
@@ -178,9 +187,9 @@ function step(s: Navigation, a: Action): Navigation {
     case 'icon':
       if (a.view === 'search') return { ...s, search: !s.search };
       if (s.active !== null)
-        return putAway({ ...s, base: a.view, search: false, fromSearch: false }, s.tabs[s.active]!);
+        return putAway({ ...s, search: false, fromSearch: false }, s.tabs[s.active]!, a.view);
       if (s.search) return { ...s, search: false, base: a.view };
-      return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
+      return s.base === a.view ? { ...s, ...pick(a.view, null) } : { ...s, base: a.view };
     case 'search':
       return { ...s, search: true };
     case 'query':
@@ -190,3 +199,70 @@ function step(s: Navigation, a: Action): Navigation {
 
 /** A Note's Title: its filename without the extension. */
 export const titleOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+
+/**
+ * Split view (spec section 15): one or two Panes, each running the navigation model by itself.
+ * The Tab list is the window's: every Pane holds the same `tabs`, kept in step here.
+ */
+export type Panes = { panes: Navigation[]; focus: number };
+
+export type PaneAction =
+  | Action
+  /** Command+\: add a second Pane, or close the focused one. */
+  | { type: 'split' }
+  /** Command+Shift+\. */
+  | { type: 'switchPane' }
+  /** An action in Pane `pane` by a click there, which focuses it. */
+  | { type: 'in'; pane: number; action: Action }
+  /** Command+Enter: an action in the other Pane, added if need be, which takes focus. */
+  | { type: 'beside'; action: Action };
+
+export const panesOf = (nav: Navigation): Panes => ({ panes: [nav], focus: 0 });
+
+/** `pane` with the window's new Tab list: it keeps its Note, or puts it away if its Tab closed. */
+function follow(pane: Navigation, tabs: string[]): Navigation {
+  if (pane.tabs === tabs) return pane;
+  const path = pane.active === null ? null : pane.tabs[pane.active]!;
+  if (path === null || tabs.includes(path))
+    return { ...pane, tabs, active: path === null ? null : tabs.indexOf(path) };
+  return { ...reduce(pane, { type: 'closeTab', path }), tabs };
+}
+
+/** Runs `a` in Pane `i`, which takes focus, and brings the other Pane in step. */
+function inPane(w: Panes, i: number, a: Action): Panes {
+  // Renames reach every Pane alike; a written new Note is selected only where it shows.
+  if (a.type === 'moved' || a.type === 'created') {
+    const panes = w.panes.map((p) =>
+      a.type === 'created' && p.tabs[p.active ?? -1] === a.from
+        ? reduce(p, a)
+        : reduce(p, { type: 'moved', from: a.from, to: a.to }),
+    );
+    return { ...w, panes };
+  }
+  const pane = reduce(w.panes[i]!, a);
+  const panes = w.panes.map((p, j) => (j === i ? pane : follow(p, pane.tabs)));
+  return { panes, focus: i };
+}
+
+export function reducePanes(w: Panes, a: PaneAction): Panes {
+  switch (a.type) {
+    case 'split': {
+      const focused = w.panes[w.focus]!;
+      if (w.panes.length === 1)
+        return { panes: [focused, restore(focused.tabs, focused.selected)], focus: 1 };
+      // Leaving the Pane puts its Note away first, so an untyped new Note vanishes.
+      const left = reduce(focused, { type: 'icon', view: 'explorer' });
+      return { panes: [follow(w.panes[1 - w.focus]!, left.tabs)], focus: 0 };
+    }
+    case 'switchPane':
+      return w.panes.length === 1 ? w : { ...w, focus: 1 - w.focus };
+    case 'in':
+      return inPane(w, a.pane, a.action);
+    case 'beside': {
+      const split = w.panes.length === 1 ? reducePanes(w, { type: 'split' }) : w;
+      return inPane(split, w.panes.length === 1 ? 1 : 1 - w.focus, a.action);
+    }
+    default:
+      return inPane(w, w.focus, a);
+  }
+}

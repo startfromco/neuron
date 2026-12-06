@@ -17,7 +17,7 @@ import type { EditorView } from '@codemirror/view';
 import * as format from './formatting';
 import { insertLink } from './links';
 import { readMode, toggleReadMode } from './livePreview';
-import type { Action, Navigation } from './navigation';
+import type { Navigation, PaneAction } from './navigation';
 
 /** The Note showing in the Editor. */
 export type OpenNote = {
@@ -30,8 +30,10 @@ export type OpenNote = {
 
 /** What a Command can read and do. */
 export type Context = {
+  /** The focused Pane's navigation. */
   nav: Navigation;
-  dispatch: (a: Action) => void;
+  /** Acts in the focused Pane, or on the Panes. */
+  dispatch: (a: PaneAction) => void;
   togglePalette: () => void;
   /** Saves the Notes with changes now, without waiting for autosave's pause. */
   save: () => void;
@@ -47,10 +49,14 @@ export type Context = {
   archive: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
-  /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
-  choose: (what: 'appearance' | 'theme') => void;
+  /** Favourite or unfavourite the Note that shows, else the Note selected in the base View. */
+  toggleFavourite: () => void;
+  /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
+  choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
   /** Starts Onboarding: choose a folder, see what it holds, pick an Avatar and Theme. */
   addNotebook: () => void;
+  /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
+  checkForUpdates: () => void;
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
 };
@@ -61,6 +67,8 @@ export type Notebook = {
   themes: string[];
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
+  /** The window is split into two Panes. */
+  split: boolean;
 };
 
 export type Command = {
@@ -76,6 +84,9 @@ export type Command = {
 };
 
 const showing = (nav: Navigation) => nav.active !== null;
+const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.settings;
+/** The row selected in the base View that shows. */
+const rowOf = (nav: Navigation) => (nav.base === 'favourites' ? nav.favourite : nav.selected);
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
@@ -110,6 +121,11 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+E',
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
   },
+  {
+    name: 'Favourites',
+    shortcut: 'Mod+Shift+D',
+    run: (c) => c.dispatch({ type: 'icon', view: 'favourites' }),
+  },
   { name: 'Settings', shortcut: 'Mod+,', run: (c) => c.dispatch({ type: 'settings' }) },
   {
     name: 'Put away Note',
@@ -135,8 +151,15 @@ export const commands: Command[] = [
   {
     name: 'Rename',
     shortcut: 'Mod+Shift+R',
-    when: (nav) => !nav.search && !nav.settings,
+    // Rows are renamed in place in the Explorer only.
+    when: (nav) => !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer'),
     run: (c) => c.rename(),
+  },
+  {
+    name: 'Favourite / unfavourite',
+    shortcut: 'Mod+D',
+    when: (nav) => !nav.search && !nav.settings,
+    run: (c) => c.toggleFavourite(),
   },
   {
     name: 'Move',
@@ -153,9 +176,23 @@ export const commands: Command[] = [
   {
     name: 'Undo',
     shortcut: 'Mod+Z',
-    when: (nav) => !showing(nav) && !nav.search && !nav.settings,
+    when: onExplorer,
     leaveFields: true,
     run: (c) => c.undo(),
+  },
+  { name: 'Split', shortcut: 'Mod+\\', run: (c) => c.dispatch({ type: 'split' }) },
+  {
+    name: 'Switch Pane',
+    shortcut: 'Mod+Shift+\\' as RegisterableHotkeyChord,
+    when: (_nav, { split }) => split,
+    run: (c) => c.dispatch({ type: 'switchPane' }),
+  },
+  {
+    // Search and the palette take Command+Enter on their own selection.
+    name: 'Open in other Pane',
+    shortcut: 'Mod+Enter',
+    when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md'),
+    run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
   },
   {
     name: 'Close other Tabs',
@@ -239,7 +276,9 @@ export const commands: Command[] = [
     when: (_nav, notebook) => notebook.themes.length > 0,
     run: (c) => c.choose('theme'),
   },
+  { name: 'Show conflicted copies', run: (c) => c.choose('conflicted') },
   { name: 'Add Notebook', run: (c) => c.addNotebook() },
+  { name: 'Check for updates', run: (c) => c.checkForUpdates() },
 ];
 
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */

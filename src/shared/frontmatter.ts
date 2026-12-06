@@ -134,3 +134,10 @@ export function removeTag(text: string, tag: string): string {
   );
   return b.join(b.lines.toSpliced(at, 1));
 }
+
+/** Whether the Note is a Favourite: `favourite: true`. */
+export const isFavourite = (text: string) => property(text, 'favourite') === 'true';
+
+/** Favourites or unfavourites: writes `favourite: true`, or removes the line. */
+export const toggleFavourite = (text: string) =>
+  isFavourite(text) ? removeProperty(text, 'favourite') : setProperty(text, 'favourite', 'true');

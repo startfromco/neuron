@@ -8,6 +8,8 @@ export type Note = {
   path: string;
   /** The file's modified date on disk, in milliseconds. */
   modified: number;
+  /** Online-only: Dropbox has not downloaded it, so it is never read until opened (spec section 16). */
+  online?: true;
 };
 
 export type Folder = {
@@ -21,9 +23,28 @@ export type Folder = {
 
 export type Item = Folder | Note;
 
+/** Spec section 16: a Conflicted copy has the words `conflicted copy` in the filename's trailing brackets. */
+export const conflicted = (path: string) => /\([^()]*conflicted copy[^()]*\)\.md$/i.test(path);
+
+/** The name a Conflicted copy sorts under: its original's, so it sits right after it. */
+const original = (item: Item) =>
+  item.kind === 'note' && conflicted(item.path)
+    ? item.name.replace(/\s*\([^()]*\)$/, '')
+    : item.name;
+
 /** Explorer order: Folders first, then Notes, both A to Z. */
 export const byName = (a: Item, b: Item) =>
-  a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
+  a.kind === b.kind
+    ? original(a).localeCompare(original(b)) || a.name.localeCompare(b.name)
+    : a.kind === 'folder'
+      ? -1
+      : 1;
+
+/** The online-only Notes in a Folder, at any depth. */
+export const onlineIn = (folder: Folder): string[] =>
+  folder.children.flatMap((item) =>
+    item.kind === 'folder' ? onlineIn(item) : item.online ? [item.path] : [],
+  );
 
 /** The Open notes and the selected row, which come back at launch. */
 export type Tabs = {
@@ -39,6 +60,8 @@ export type ExplorerState = Tabs & {
   tree: Folder | null;
   /** Paths of the unfolded Folders. */
   unfolded: string[];
+  /** The first Pane's share of the window's width when split, from a quarter to three quarters. */
+  width: number;
 };
 
 /** What a window opens on: its Notebook's name and remembered state. */
@@ -103,10 +126,14 @@ export type NeuronApi = {
   rescan: () => Promise<Folder | null>;
   saveUnfolded: (paths: string[]) => Promise<void>;
   saveTabs: (tabs: Tabs) => Promise<void>;
+  /** Remembers the split width for this Notebook on this Mac. */
+  saveWidth: (width: number) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
+  /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
+  favourites: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. */
@@ -151,6 +178,10 @@ export type NeuronApi = {
   usable: () => void;
   /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
   paste: () => void;
+  /** The newer released version the launch check found, once it has run; null when there is none or the check failed. */
+  update: () => Promise<string | null>;
+  /** Checks GitHub for a newer release again, as `update` reports it. */
+  checkForUpdates: () => Promise<string | null>;
   /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */

@@ -46,3 +46,15 @@ test('a moved Folder takes its Notes and their Links along', async () => {
   expect(links.notes().sort()).toEqual(['J/a.md', 'b.md']);
   expect(links.linksTo(['b.md'])).toEqual(['J/a.md']);
 });
+
+test('online-only Notes are never read, but Links still resolve to them', async () => {
+  const read: string[] = [];
+  const links = linkIndex(async (path) => {
+    read.push(path);
+    return path === 'a.md' ? '[[cloud]]' : '[[a]]';
+  });
+  await links.build(['a.md', 'cloud.md'], new Set(['cloud.md']));
+  expect(read).toEqual(['a.md']);
+  expect(links.linksTo(['cloud.md'])).toEqual(['a.md']);
+  expect(links.linksTo(['a.md'])).toEqual([]);
+});

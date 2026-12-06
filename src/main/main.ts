@@ -15,12 +15,20 @@ import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedPath, notesIn } from '../shared/links';
-import type { Choice, Folder, Moved, OutsideChanges, Survey } from '../shared/notebook';
+import {
+  onlineIn,
+  type Choice,
+  type Folder,
+  type Moved,
+  type OutsideChanges,
+  type Survey,
+} from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
   createFolder,
   createNote,
+  dataless,
   inNotebook,
   readFiles,
   readNote,
@@ -36,6 +44,8 @@ import { DEFAULTS, isAvatar, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { searchIndex } from './search';
 import { notebookThemes } from './themes';
+import { latestRelease } from './update';
+import { repository } from '../../package.json';
 import { changeDetector } from './watch';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -141,6 +151,7 @@ function watchNotebook(notebook: string) {
           (folder) => notesIn(folder),
           () => [], // not a Folder, or gone
         ),
+      online: (paths) => dataless(notebook, paths),
     },
     {
       hashOf: (path) => indexOf(notebook).hashOf(path),
@@ -161,6 +172,11 @@ function watchNotebook(notebook: string) {
         await indexOf(notebook).update(path);
         // A Note gone from disk keeps no Links.
         linksOf(notebook).saved(path, await readNote(notebook, path).catch(() => ''));
+      }
+      // Gone online-only: out of Search and link tracking until downloaded, and never read.
+      for (const path of changes.online) {
+        indexOf(notebook).drop(path);
+        linksOf(notebook).saved(path, '');
       }
       searchChanged(notebook);
       await explorerState(support, notebook).saveTree(tree);
@@ -218,7 +234,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
       archive ? { ...tree, children: [...tree.children, archive] } : tree,
     );
   }
-  void linksOf(notebook).build(notesIn(tree)); // in the background
+  void linksOf(notebook).build(notesIn(tree), new Set(onlineIn(tree))); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -230,6 +246,10 @@ ipcMain.handle('explorer:save-tabs', async (event, value: unknown) => {
   const strings = Array.isArray(tabs) && tabs.every((path) => typeof path === 'string');
   if (strings && (selected === null || typeof selected === 'string'))
     await stateOf(event)?.saveTabs({ tabs, selected });
+});
+ipcMain.handle('explorer:save-width', async (event, width: unknown) => {
+  if (typeof width === 'number' && width >= 0.25 && width <= 0.75)
+    await stateOf(event)?.saveWidth(width);
 });
 ipcMain.handle('note:read', (event, path: unknown) => {
   const notebook = notebookOf(event);
@@ -295,6 +315,10 @@ ipcMain.handle(
 ipcMain.handle('archive:read', (event) => {
   const notebook = notebookOf(event);
   return notebook ? archiveTree(notebook) : null;
+});
+ipcMain.handle('favourites:list', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? indexOf(notebook).favourites() : [];
 });
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = notebookOf(event);
@@ -397,6 +421,14 @@ ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
     console.log(`neuron:usable ${Date.now() - process.getCreationTime()!}`);
 });
+
+// Once at launch, after the first window is usable, so the check never delays it.
+const checkForUpdate = () => latestRelease(app.getVersion(), repository.replace(/^github:/, ''));
+let update = new Promise<void>((usable) => ipcMain.once('app:usable', () => usable())).then(
+  checkForUpdate,
+);
+ipcMain.handle('update:get', () => update);
+ipcMain.handle('update:check', () => (update = checkForUpdate()));
 
 const saveOpen = () =>
   notebooks.setOpen([...shown.values()].filter((notebook) => notebook !== null));

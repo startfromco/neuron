@@ -29,6 +29,10 @@ These checks first write the Tabs and selected row the app restores at launch (`
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
 - **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
 
+## Switch between Explorer and Favourites
+
+Every 50th Note of the test Notebook is a Favourite (200 in all); a test Notebook written before Favourites has none, and the check fails asking for a fresh one. Command+Shift+D and Command+Shift+E alternate, 15 times each, each timed from the keydown until that View has focus and, for Favourites, its rows are laid out. Favourites come from the Search index, which the runner has finished building before the checks start.
+
 ## Search
 
 Before the checks, the runner launches the app once and waits for `neuron:indexed`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then). Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.

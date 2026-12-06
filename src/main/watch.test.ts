@@ -16,6 +16,7 @@ beforeEach(() => {
       read: async (path) => files.get(path) ?? null,
       notesUnder: async (dir) =>
         [...files.keys()].filter((p) => p.startsWith(`${dir}/`) && p.endsWith('.md')),
+      online: async () => new Set(),
     },
     {
       hashOf: (path) => known.get(path),
@@ -39,7 +40,7 @@ async function play(...events: string[]) {
   await detector.flush();
 }
 
-const none: Changes = { changed: [], removed: [], moved: [], settings: [] };
+const none: Changes = { changed: [], removed: [], moved: [], online: [], settings: [] };
 
 test('repeated events with no change in contents report nothing', async () => {
   seen('a.md', 'one');
@@ -133,4 +134,33 @@ test('Notes in other dot folders are never looked at', async () => {
   files.set('.git/HEAD', 'x');
   await play('.trash/a.md', '.git/HEAD', '.git');
   expect(reports).toEqual([]);
+});
+
+test('a Note that went online-only is reported without being read; downloaded again, it is changed', async () => {
+  const read: string[] = [];
+  const online = new Set<string>();
+  files.set('Projects/new.md', 'x');
+  seen('a.md', 'one');
+  detector = changeDetector(
+    {
+      read: async (path) => (read.push(path), files.get(path) ?? null),
+      notesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
+      online: async (paths) => new Set(paths.filter((p) => online.has(p))),
+    },
+    { hashOf: (path) => known.get(path), under: () => [] },
+    async (changes) => {
+      reports.push(changes);
+      for (const path of changes.online) known.delete(path); // main takes it out of Search
+    },
+  );
+  online.add('a.md');
+  online.add('Projects/new.md');
+  await play('a.md', 'Projects');
+  await play('a.md');
+  expect(read).toEqual([]);
+  expect(reports).toEqual([{ ...none, online: ['a.md'] }]);
+
+  online.clear();
+  await play('a.md');
+  expect(reports[1]).toEqual({ ...none, changed: ['a.md'] });
 });

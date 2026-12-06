@@ -8,7 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
-import type { ExplorerState, Folder } from '../shared/notebook';
+import { conflicted, type ExplorerState, type Folder } from '../shared/notebook';
 import {
   typeName,
   draftPath,
@@ -57,6 +57,8 @@ type Props = {
   onOpen: (path: string) => void;
   /** Another View is on top: the Explorer keeps its place but takes no focus. */
   covered: boolean;
+  /** Its Pane has focus, so the Explorer may take it. */
+  focused: boolean;
   /** New Folder: the Folder whose new row shows with its name ready to type. */
   draft: string | null;
   /** The name typed on Enter, or null on Esc or leaving the row. */
@@ -81,6 +83,7 @@ export function Explorer({
   onSelect,
   onOpen,
   covered,
+  focused,
   draft,
   onFolder,
   renaming,
@@ -111,8 +114,8 @@ export function Explorer({
 
   useEffect(() => {
     // Focus is never lost on put away, nor after a name is typed.
-    if (!covered && draft === null && renaming === null) scroller.current?.focus();
-  }, [covered, draft, renaming]);
+    if (focused && !covered && draft === null && renaming === null) scroller.current?.focus();
+  }, [focused, covered, draft, renaming]);
 
   const rows = useMemo(() => {
     const all = tree ? visibleRows(tree, s.unfolded) : [];
@@ -268,6 +271,9 @@ export function Explorer({
                   />
                 ) : (
                   <span className="title">{item.name}</span>
+                )}
+                {item.kind === 'note' && conflicted(item.path) && (
+                  <span className="detail">conflicted copy</span>
                 )}
                 {action && i === index && <span className="row-action">{action}</span>}
                 <span className="detail">

@@ -30,7 +30,20 @@ export function neighbour(before: Row[], after: Row[], path: string): string | n
   return (next ?? previous)?.item.path ?? null;
 }
 
-const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+/** The Folder an item sits in, by path; `''` for the Notebook root. */
+export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
+/** Favourites (spec section 8): the Favourite Notes in `tree`, flat and A to Z. */
+export function favouriteRows(tree: Folder, favourites: ReadonlySet<string>): Row[] {
+  const rows: Row[] = [];
+  const walk = (folder: Folder) => {
+    for (const item of folder.children)
+      if (item.kind === 'folder') walk(item);
+      else if (favourites.has(item.path)) rows.push({ item, depth: 0 });
+  };
+  if (favourites.size) walk(tree);
+  return rows.sort((a, b) => a.item.name.localeCompare(b.item.name));
+}
 
 /** `unfolded` plus every Folder above `path`, so its row shows; the same set if nothing changes. */
 export function reveal(unfolded: ReadonlySet<string>, path: string): ReadonlySet<string> {

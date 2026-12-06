@@ -219,6 +219,26 @@ const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
 })()`;
 
 /**
+ * Runs in the window: Command+Shift+D and Command+Shift+E alternately, each timed from the keydown
+ * until that View has focus with its rows laid out. Fails if the Notebook has no Favourites.
+ */
+const SWITCH_FAVOURITES = `(async () => {
+  ${HELPERS}
+  const on = (label) => () => document.activeElement?.getAttribute('aria-label') === label;
+  const favourites = () => on('Favourites')() && document.querySelector('.favourites [role=option]');
+  key('D', { metaKey: true, shiftKey: true });
+  await Promise.race([until(favourites), new Promise((late) => setTimeout(late, 5000))]);
+  if (!favourites()) throw new Error('no Favourites: write the test Notebook afresh (bench/README.md)');
+  const count = document.querySelectorAll('.favourites [role=option]').length;
+  const runs = [];
+  for (let i = 0; i < 15; i++) {
+    runs.push(await timed(() => key('E', { metaKey: true, shiftKey: true }), on('Explorer')));
+    runs.push(await timed(() => key('D', { metaKey: true, shiftKey: true }), favourites));
+  }
+  return { count, runs };
+})()`;
+
+/**
  * Runs in the window: opens Search, waits for a complete index, then types each query a letter at a
  * time and times every keystroke until its results are laid out. Returns each run in ms.
  */
@@ -485,6 +505,15 @@ export const checks: Check[] = [
     async measure(run) {
       const { ms, runs } = summary((await switchAndPutAway(run)).putAways);
       return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Switch between Explorer and Favourites: keydown to the View focused',
+    budgetMs: 50,
+    async measure(run) {
+      const done = (await inPage(run, SWITCH_FAVOURITES)) as { count: number; runs: number[] };
+      const { ms, runs } = summary(done.runs);
+      return { ms, recorded: `${done.count} Favourites; runs ${runs} ms` };
     },
   },
   {

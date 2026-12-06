@@ -5,7 +5,7 @@ import { EditorState, Transaction, type TransactionSpec } from '@codemirror/stat
 import type { EditorView } from '@codemirror/view';
 import { commands, isFixed, rebind, type Command, type Context, type OpenNote } from './commands';
 import { livePreview, toggleReadMode } from './livePreview';
-import { reduce, restore, type Navigation } from './navigation';
+import { panesOf, reducePanes, restore, type Navigation, type Panes } from './navigation';
 
 /** A keydown as macOS reports it. */
 const key = (
@@ -32,37 +32,56 @@ const named = (name: string) => {
 /** Runs a Command against the navigation model, as the window does; null when it does not apply. */
 function perform(
   name: string,
-  nav: Navigation,
+  nav: Navigation | Panes,
   themes: string[] = [],
   note: OpenNote | null = null,
 ) {
   const command = named(name);
+  let w = 'panes' in nav ? nav : panesOf(nav);
   let palette = false;
   let saved = false;
   let renamed = false;
   let undone = false;
+  let favourited = false;
   let moving = false;
   let choosing: string | undefined;
   let adding = false;
   let archiving = false;
+  let checking = false;
   const context: Context = {
-    nav,
-    dispatch: (a) => (nav = reduce(nav, a)),
+    nav: w.panes[w.focus]!,
+    dispatch: (a) => (w = reducePanes(w, a)),
     togglePalette: () => (palette = !palette),
     save: () => (saved = true),
     newNote: () => {},
     newFolder: () => {},
     rename: () => (renamed = true),
     undo: () => (undone = true),
+    toggleFavourite: () => (favourited = true),
     choose: (what) => (choosing = what),
     move: () => (moving = true),
     note,
     addNotebook: () => (adding = true),
     archive: () => (archiving = true),
+    checkForUpdates: () => (checking = true),
   };
-  if (command.when && !command.when(nav, { themes, note })) return null;
+  if (command.when && !command.when(context.nav, { themes, note, split: w.panes.length > 1 }))
+    return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone, choosing, adding, moving, archiving };
+  return {
+    nav: w.panes[w.focus]!,
+    panes: w,
+    palette,
+    saved,
+    renamed,
+    undone,
+    choosing,
+    adding,
+    moving,
+    favourited,
+    checking,
+    archiving,
+  };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -72,6 +91,8 @@ test('each existing Command has its section 12 Shortcut', () => {
   const expected: [string, KeyboardEvent][] = [
     ['Command palette', key('p', { meta: true })],
     ['Explorer', key('E', { meta: true, shift: true })],
+    ['Favourites', key('D', { meta: true, shift: true })],
+    ['Favourite / unfavourite', key('d', { meta: true })],
     ['Settings', key(',', { meta: true })],
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
@@ -104,6 +125,9 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Paragraph: Task list', key('(', { meta: true, shift: true }, 'Digit9')],
     ['Insert: Link', key('k', { meta: true })],
     ['Editing: Paste as plain text', key('v', { meta: true, shift: true })],
+    ['Split', key('\\', { meta: true }, 'Backslash')],
+    ['Switch Pane', key('|', { meta: true, shift: true }, 'Backslash')],
+    ['Open in other Pane', key('Enter', { meta: true })],
   ];
   for (const [name, event] of expected) {
     const { shortcut } = named(name);
@@ -170,8 +194,14 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   );
   const note = open('word');
   for (const c of formatting) {
-    expect([c.name, c.when?.(showingB, { themes: [], note: null })]).toEqual([c.name, false]);
-    expect([c.name, c.when?.(showingB, { themes: [], note })]).toEqual([c.name, true]);
+    expect([c.name, c.when?.(showingB, { themes: [], note: null, split: false })]).toEqual([
+      c.name,
+      false,
+    ]);
+    expect([c.name, c.when?.(showingB, { themes: [], note, split: false })]).toEqual([
+      c.name,
+      true,
+    ]);
   }
   perform('Format: Bold', showingB, [], note);
   expect(note.view.state.doc.toString()).toBe('**word**');
@@ -211,6 +241,11 @@ test('Switch appearance always applies; Switch theme only when the Notebook has 
   expect(perform('Switch theme', threeTabs, ['Sepia'])?.choosing).toBe('theme');
 });
 
+test('Show conflicted copies lists them in the palette, from anywhere', () => {
+  expect(perform('Show conflicted copies', threeTabs)?.choosing).toBe('conflicted');
+  expect(perform('Show conflicted copies', showingB)?.choosing).toBe('conflicted');
+});
+
 test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {
   for (const k of ['Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
     expect([k, isFixed(k)]).toEqual([k, true]);
@@ -236,6 +271,47 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
   expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
 });
 
+test('Split adds and closes a Pane; Switch Pane applies only to a split window', () => {
+  const split = perform('Split', showingB)!.panes;
+  expect([split.panes.length, split.focus]).toEqual([2, 1]);
+  expect(perform('Switch Pane', showingB)).toBeNull();
+  expect(perform('Switch Pane', split)?.panes.focus).toBe(0);
+  expect(perform('Split', split)?.panes.panes).toHaveLength(1);
+});
+
+test('Open in other Pane opens the Note selected in the Explorer beside it', () => {
+  const onB = restore(['A.md'], 'B.md');
+  const beside = perform('Open in other Pane', onB)!.panes;
+  expect(beside.focus).toBe(1);
+  expect(beside.panes.map((p) => (p.active === null ? null : p.tabs[p.active]))).toEqual([
+    null,
+    'B.md',
+  ]);
+  expect(perform('Open in other Pane', restore([], 'Projects'))).toBeNull();
+  expect(perform('Open in other Pane', showingB)).toBeNull();
+  const onFavourite = {
+    ...restore(['A.md'], 'A.md'),
+    base: 'favourites' as const,
+    favourite: 'C.md',
+  };
+  expect(perform('Open in other Pane', onFavourite)?.panes.panes[1]?.tabs).toContain('C.md');
+});
+
+test('Command+Shift+D shows Favourites; Command+D favourites the Note that shows or the selected row', () => {
+  expect(perform('Favourites', threeTabs)?.nav.base).toBe('favourites');
+  expect(perform('Favourites', showingB)?.nav).toMatchObject({ active: null, favourite: 'B.md' });
+  expect(perform('Favourite / unfavourite', showingB)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', threeTabs)?.favourited).toBe(true);
+  expect(perform('Favourite / unfavourite', { ...threeTabs, search: true })).toBeNull();
+  expect(perform('Favourite / unfavourite', { ...threeTabs, settings: true })).toBeNull();
+});
+
+test('Rename on Favourites waits for a Note to show: its rows cannot be renamed in place', () => {
+  const favourites = { ...threeTabs, base: 'favourites' as const };
+  expect(perform('Rename', favourites)).toBeNull();
+  expect(perform('Rename', { ...favourites, active: 1 })?.renamed).toBe(true);
+});
+
 test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
   expect(perform('Add Notebook', showingB)?.adding).toBe(true);
 });
@@ -247,4 +323,8 @@ test('Archive acts on the selected row or the Note that shows, and Show Archive 
   expect(perform('Archive', { ...showingB, search: true })).toBeNull();
   expect(perform('Show Archive', showingB)?.nav).toMatchObject({ base: 'archive', active: null });
   expect(named('Show Archive').shortcut).toBeUndefined();
+});
+
+test('Check for updates runs from the palette, wherever the window is', () => {
+  expect(perform('Check for updates', showingB)?.checking).toBe(true);
 });

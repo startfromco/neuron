@@ -7,6 +7,8 @@ export type Changes = {
   removed: string[];
   /** Notes that disappeared as a file with identical contents appeared (spec section 23). */
   moved: { from: string; to: string }[];
+  /** Notes Neuron knew that went online-only (spec section 16): out of Search, never read. */
+  online: string[];
   /** Settings and Theme files under `.neuron/` whose contents changed. */
   settings: string[];
 };
@@ -22,6 +24,8 @@ type Disk = {
   read: (path: string) => Promise<string | null>;
   /** The Notes on disk anywhere under a Folder; none when it is not one. */
   notesUnder: (dir: string) => Promise<string[]>;
+  /** Which of `paths` are online-only: reading one would download it. */
+  online: (paths: string[]) => Promise<Set<string>>;
 };
 type Known = {
   /** The hash of a Note's contents as Neuron last saw them, or undefined for a Note it has not seen. */
@@ -64,10 +68,15 @@ export function changeDetector(
     }
 
     const added: { path: string; hash: string }[] = [];
-    const changes: Changes = { changed: [], removed: [], moved: [], settings };
+    const changes: Changes = { changed: [], removed: [], moved: [], online: [], settings };
     const gone = new Map<string, string>(); // path → its hash before
+    const online = await disk.online([...notes]);
     for (const path of notes) {
       const was = known.hashOf(path);
+      if (online.has(path)) {
+        if (was !== undefined) changes.online.push(path);
+        continue;
+      }
       const text = await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
       if (hash === was) continue;
@@ -84,8 +93,7 @@ export function changeDetector(
       }
     }
     changes.removed = [...gone.keys()];
-    const { changed, removed, moved } = changes;
-    if (changed.length || removed.length || moved.length || settings.length) await report(changes);
+    if (Object.values(changes).some((list) => list.length)) await report(changes);
   }
 
   /** Looks at the paths evented so far; batches run one after another. */

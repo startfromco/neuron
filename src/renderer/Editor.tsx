@@ -1,8 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { Compartment, EditorState, type Text } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Transaction, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
+import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
 import type { OpenNote } from './commands';
@@ -59,8 +59,28 @@ const create = (doc: string) =>
     extensions: [extensions, linkContext, listen.of([])],
   });
 
+/** The view showing each Note: the same Note in both Panes is two views of one Tab, kept in step. */
+const shownIn = new Map<EditorView, string>();
+const mirrored = Annotation.define<boolean>();
+
+/** Copies `view`'s typing into the other view of its Note, outside that view's undo. */
+function mirror(trs: readonly Transaction[], view: EditorView) {
+  const path = shownIn.get(view);
+  for (const [other, p] of shownIn)
+    if (other !== view && p === path)
+      for (const tr of trs)
+        if (tr.docChanged && !tr.annotation(mirrored))
+          other.dispatch({
+            changes: tr.changes,
+            annotations: [mirrored.of(true), Transaction.addToHistory.of(false)],
+            filter: false,
+          });
+}
+
 type Props = {
   path: string;
+  /** Its Pane has focus, so the Editor may take it. */
+  focused: boolean;
   /** Each Open note's editor state, kept while its Tab is open, so switching back keeps text, cursor and undo. */
   states: Map<string, EditorState>;
   onUnreadable: (path: string) => void;
@@ -86,6 +106,8 @@ type Props = {
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
+  /** Online-only: "Downloading…" shows until its text has been read. */
+  online: boolean;
 };
 
 type Notes = { notes: readonly string[]; archived: readonly string[] };
@@ -112,12 +134,19 @@ const stale = (
 export type Jump = { path: string; heading: string | null };
 
 /** What React shows for `state`: the tag row, and Search in Note's field (null when closed). */
-type Row = { tags: string[]; read: boolean; search: { query: string; count: string } | null };
+type Row = {
+  tags: string[];
+  favourite: boolean;
+  read: boolean;
+  search: { query: string; count: string } | null;
+};
 
 function rowOf(state: EditorState): Row {
   const found = findIn(state);
+  const head = state.sliceDoc(0, state.field(bodyStart));
   return {
-    tags: tags(state.sliceDoc(0, state.field(bodyStart))),
+    tags: tags(head),
+    favourite: isFavourite(head),
     read: state.field(readMode),
     search: found && {
       query: found.query,
@@ -131,6 +160,7 @@ function rowOf(state: EditorState): Row {
 }
 const sameRow = (a: Row, b: Row) =>
   a.read === b.read &&
+  a.favourite === b.favourite &&
   a.tags.join('\n') === b.tags.join('\n') &&
   a.search?.query === b.search?.query &&
   a.search?.count === b.search?.count;
@@ -144,6 +174,7 @@ function openSearch(v: EditorView, field: RefObject<HTMLInputElement | null>, qu
 /** The Editor View: the Title on its own line, the tag row, then the Note in CodeMirror. */
 export function Editor({
   path,
+  focused,
   states,
   onUnreadable,
   readOnly = false,
@@ -158,14 +189,15 @@ export function Editor({
   onAttached,
   jump,
   onFollow,
+  online,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const title = useRef<HTMLInputElement>(null);
-  const latest = useRef({ notes, files, onAttached, jump, onFollow });
+  const latest = useRef({ notes, files, onAttached, jump, onFollow, focused });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
-    latest.current = { notes, files, onAttached, jump, onFollow };
+    latest.current = { notes, files, onAttached, jump, onFollow, focused };
   });
 
   /** Moves to the followed Link's heading, or the top of the body, once per follow. */
@@ -183,7 +215,12 @@ export function Editor({
   const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<string | null>(null);
   const found = useRef<Props['find']>(undefined);
-  const [row, setRow] = useState<Row>({ tags: [], read: false, search: null });
+  const [row, setRow] = useState<Row>({
+    tags: [],
+    favourite: false,
+    read: false,
+    search: null,
+  });
   const [adding, setAdding] = useState(false);
   const sync = (state: EditorState) =>
     setRow((was) => {
@@ -207,6 +244,7 @@ export function Editor({
       dispatchTransactions(trs, view) {
         view.update(trs);
         sync(view.state);
+        mirror(trs, view);
       },
     });
     view.current = v;
@@ -237,6 +275,7 @@ export function Editor({
       if (stale(state, path, notes, files))
         state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
       v.setState(state);
+      shownIn.set(v, path);
       liveRef.current = { path, view: v, find: () => openSearch(v, field), readOnly };
       v.dispatch({
         effects: listen.reconfigure([
@@ -255,8 +294,10 @@ export function Editor({
       sync(state);
       setAdding(false);
       land(v, path);
-      if (unwritten && title.current) title.current.select();
-      else v.focus();
+      if (latest.current.focused) {
+        if (unwritten && title.current) title.current.select();
+        else v.focus();
+      }
       el.dataset.note = path; // the budget harness waits for this
       setShown(path);
     };
@@ -280,6 +321,7 @@ export function Editor({
       );
     return () => {
       current = false;
+      shownIn.delete(v);
       setShown(null);
       // A new Note's state is kept on every edit, and once written App puts its Frontmatter in it.
       if (el.dataset.note === path && !unwritten) states.set(path, v.state);
@@ -288,6 +330,11 @@ export function Editor({
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
   }, [path, unwritten, readOnly, states, onUnreadable, saver, liveRef, onEdit, land]);
+
+  // Switch Pane or a click brings focus back to the Note.
+  useEffect(() => {
+    if (focused && host.current!.dataset.note) view.current!.focus();
+  }, [focused]);
 
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
@@ -384,9 +431,13 @@ export function Editor({
                     + tag
                   </button>
                 ))}
-              {row.read && <span className="read-flag">Read mode</span>}
+              <span className="flags">
+                {row.favourite && <span>Favourite</span>}
+                {row.read && <span>Read mode</span>}
+              </span>
             </div>
           )}
+          {online && shown !== path && <p className="downloading">Downloading…</p>}
           <div ref={host} />
         </div>
       </div>
