@@ -10,7 +10,7 @@ import {
 import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { explorerState } from './explorer-state';
-import { readNote, readTree, writeNote } from './notebook';
+import { createFolder, createNote, readNote, readTree, writeNote } from './notebook';
 import { labels, registry } from './registry';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -62,6 +62,23 @@ ipcMain.handle('note:write', (event, path: unknown, text: unknown) => {
   if (!notebook || typeof path !== 'string' || typeof text !== 'string')
     throw new Error('No Notebook open');
   return writeNote(notebook, path, text);
+});
+ipcMain.handle('note:create', (event, folder: unknown, title: unknown, text: unknown) => {
+  const notebook = notebookOf(event);
+  if (
+    !notebook ||
+    typeof folder !== 'string' ||
+    typeof title !== 'string' ||
+    typeof text !== 'string'
+  )
+    throw new Error('No Notebook open');
+  return createNote(notebook, folder, title, text);
+});
+ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof parent !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  return createFolder(notebook, parent, name);
 });
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {

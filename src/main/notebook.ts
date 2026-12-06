@@ -1,4 +1,4 @@
-import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { Folder, Item } from '../shared/notebook';
 
@@ -26,10 +26,12 @@ export async function readTree(notebook: string, path = ''): Promise<Folder> {
   };
 }
 
+const outside = (notebook: string, file: string) => relative(notebook, file).split(sep)[0] === '..';
+
 /** The file of a Note. `path` comes from the renderer, so anything outside the Notebook or not a Note is refused. */
 function noteFile(notebook: string, path: string) {
   const file = resolve(notebook, path);
-  if (!path.endsWith('.md') || relative(notebook, file).split(sep)[0] === '..')
+  if (!path.endsWith('.md') || outside(notebook, file))
     throw new Error(`Not a Note in this Notebook: ${path}`);
   return file;
 }
@@ -46,4 +48,50 @@ export async function writeNote(notebook: string, path: string, text: string): P
   const temp = join(dirname(file), `.${basename(file)}.saving`);
   await writeFile(temp, text);
   await rename(temp, file);
+}
+
+/** `folder` and `name` come from the renderer: a name that is empty, hidden or holds `/ : # ^ [ ] |`, or a Folder outside the Notebook, is refused. */
+function check(notebook: string, folder: string, name: string) {
+  if (!name.trim() || name.startsWith('.') || /[/:#^[\]|]/.test(name))
+    throw new Error(`Not a name: ${name}`);
+  if (outside(notebook, resolve(notebook, folder)))
+    throw new Error(`Not in this Notebook: ${folder}`);
+}
+
+/** Tries `name`, then `name 2`, `name 3`… in `folder` until `make` finds none there. */
+async function firstFree(
+  notebook: string,
+  folder: string,
+  name: string,
+  make: (file: string) => Promise<unknown>,
+) {
+  for (let n = 1; ; n++) {
+    const path = (folder ? `${folder}/` : '') + (n === 1 ? name : `${name} ${n}`);
+    try {
+      await make(join(notebook, path));
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+/** Writes a new Note with `text` and returns its path. Written beside itself and linked into place, so it appears whole and never replaces a Note. */
+export async function createNote(notebook: string, folder: string, title: string, text: string) {
+  check(notebook, folder, title);
+  const temp = join(notebook, folder, `.${title}.creating`);
+  await writeFile(temp, text);
+  try {
+    return await firstFree(notebook, folder, title, (file) => link(temp, `${file}.md`)).then(
+      (path) => `${path}.md`,
+    );
+  } finally {
+    await unlink(temp);
+  }
+}
+
+/** Makes a new Folder and returns its path. */
+export async function createFolder(notebook: string, parent: string, name: string) {
+  check(notebook, parent, name);
+  return firstFree(notebook, parent, name, (dir) => mkdir(dir));
 }

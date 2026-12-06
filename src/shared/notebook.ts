@@ -53,6 +53,10 @@ export type NeuronApi = {
   readNote: (path: string) => Promise<string>;
   /** Replaces a Note's file with `text` in one step. */
   writeNote: (path: string, text: string) => Promise<void>;
+  /** Writes a new Note in `folder` and returns its path; a Title clash there gets " 2" appended. Never replaces a Note. */
+  createNote: (folder: string, title: string, text: string) => Promise<string>;
+  /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
+  createFolder: (parent: string, name: string) => Promise<string>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Asks for a folder and opens it as a Registered Notebook in this window. */

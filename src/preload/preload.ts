@@ -12,6 +12,8 @@ const api: NeuronApi = {
   saveTabs: (tabs) => ipcRenderer.invoke('explorer:save-tabs', tabs),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
   writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
+  createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
+  createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),
   onClosing: (next) => {
     save = next;
     return () => void (save = async () => true);
