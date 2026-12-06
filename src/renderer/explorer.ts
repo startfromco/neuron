@@ -52,6 +52,12 @@ export function reveal(unfolded: ReadonlySet<string>, path: string): ReadonlySet
   return above.length ? new Set([...unfolded, ...above]) : unfolded;
 }
 
+/** `unfolded` once the Folder at `from` is at `to`: an unfolded Folder, and those inside it, stay unfolded. */
+export function movedFolds(unfolded: ReadonlySet<string>, from: string, to: string) {
+  const next = [...unfolded].map((path) => movedPath(path, from, to));
+  return next.some((path, i) => path !== [...unfolded][i]) ? new Set(next) : unfolded;
+}
+
 /** The Explorer's keys (spec section 8). Enter on a Note is left to whoever opens Notes. */
 export function press(rows: Row[], s: Selection, key: string): Selection {
   const i = Math.max(

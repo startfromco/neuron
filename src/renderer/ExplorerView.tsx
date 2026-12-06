@@ -15,6 +15,7 @@ import {
   jump,
   neighbour,
   press,
+  movedFolds,
   reveal,
   visibleRows,
   withDraft,
@@ -73,6 +74,8 @@ type Props = {
   action?: string;
   /** Keeps the unfolded Folders for the next launch. */
   onUnfolded?: (paths: string[]) => void;
+  /** The last rename or move, so an unfolded Folder stays unfolded at its new path. */
+  moved?: { from: string; to: string } | null;
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
@@ -91,6 +94,7 @@ export function Explorer({
   label = 'Explorer',
   action,
   onUnfolded,
+  moved,
 }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = { selected: selected ?? '', unfolded };
@@ -103,6 +107,10 @@ export function Explorer({
   useLayoutEffect(() => {
     if (selected) setUnfolded((prev) => reveal(prev, selected));
   }, [selected]);
+
+  useLayoutEffect(() => {
+    if (moved) setUnfolded((prev) => movedFolds(prev, moved.from, moved.to));
+  }, [moved]);
 
   useLayoutEffect(() => {
     if (draft !== null) setUnfolded((prev) => reveal(prev, draftPath(draft)));

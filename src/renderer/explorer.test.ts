@@ -9,6 +9,7 @@ import {
   neighbour,
   placeOf,
   press,
+  movedFolds,
   reveal,
   untitled,
   visibleRows,
@@ -259,4 +260,14 @@ test('a tree read overtaken by a later one is dropped, so a rename is not undone
   pending[0]!('renamed once');
   expect(await second).toBe('renamed twice');
   expect(await first).toBeUndefined();
+});
+
+test('an unfolded Folder, and the Folders inside it, stay unfolded once it is renamed or moved', () => {
+  const unfolded = new Set(['Projects', 'Projects/Neuron', 'Areas']);
+  expect([...movedFolds(unfolded, 'Projects', 'Work')].sort()).toEqual([
+    'Areas',
+    'Work',
+    'Work/Neuron',
+  ]);
+  expect(movedFolds(unfolded, 'Inbox.md', 'Done.md')).toBe(unfolded);
 });

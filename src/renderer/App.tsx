@@ -179,6 +179,7 @@ export function App({ saved }: { saved: Opened }) {
   const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string }>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
+  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
   const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
@@ -343,6 +344,7 @@ export function App({ saved }: { saved: Opened }) {
       dispatch({ type: 'moved', from: m.from, to: m.to });
       setTree((tree) => tree && movedTree(tree, m.from, m.to));
       setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
+      setMoved({ from: m.from, to: m.to });
       void refresh();
     },
     [states, unwritten, saver, refresh, liveOf],
@@ -878,6 +880,7 @@ export function App({ saved }: { saved: Opened }) {
                     renaming={focused ? renaming : null}
                     onRename={onRename}
                     onUnfolded={window.neuron.saveUnfolded}
+                    moved={moved}
                   />
                   {(p.base === 'archive' || p.base === 'trash') && (
                     <div className="archive">
