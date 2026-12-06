@@ -22,6 +22,13 @@ A true cold start needs the disk cache purged with `sudo purge`. The harness tri
 
 `inPage()` launches the app with `--remote-debugging-port=0`, waits for `neuron:usable`, and evaluates a script in the window over the DevTools protocol. The unfold check clicks the top-level Folder with the most items, then times Right from the keydown until React has committed and the new rows are laid out (not painted), 15 times, and reports the median.
 
+## Open a Note, switch Tab, put away
+
+These checks first write the Tabs and selected row the app restores at launch (`tabs.json` under `~/Library/Application Support/Neuron`, through `explorerState`), then drive the window with `inPage()`. The Editor sets `data-note` on its host once a Note's text is in CodeMirror; a check times from the keydown until that holds and layout is done.
+
+- **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
+- **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
+
 ## Adding a check
 
 Append one entry to `checks` in `budget.ts`:
