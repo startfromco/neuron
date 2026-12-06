@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
   cleanName,
+  favouriteRows,
   jump,
   movedTree,
   placeOf,
@@ -207,5 +208,31 @@ test('a renamed Folder moves everything under it', () => {
   const t = folder('', folder('A'), folder('Work', folder('Work/Old', note('Work/Old/x'))));
   expect(movedTree(t, 'Work', 'B')).toEqual(
     folder('', folder('A'), folder('B', folder('B/Old', note('B/Old/x')))),
+  );
+});
+
+test('Favourites lists the Favourite Notes flat and A to Z, with no Folders', () => {
+  const rows = favouriteRows(
+    tree,
+    new Set(['Projects/Neuron/Spec.md', 'Inbox.md', 'Projects/Plan.md', 'Gone.md']),
+  );
+  expect(rows).toEqual([
+    { item: note('Inbox'), depth: 0 },
+    { item: note('Projects/Plan'), depth: 0 },
+    { item: note('Projects/Neuron/Spec'), depth: 0 },
+  ]);
+  expect(favouriteRows(tree, new Set())).toEqual([]);
+});
+
+test('a moved Note or Folder leaves its Folder and takes its place in the new one', () => {
+  const t = folder('', folder('Home', note('Home/z')), folder('Work', note('Work/a')), note('b'));
+  expect(movedTree(t, 'Work/a.md', 'Home/a.md')).toEqual(
+    folder('', folder('Home', note('Home/a'), note('Home/z')), folder('Work'), note('b')),
+  );
+  expect(movedTree(t, 'Work', 'Home/Work')).toEqual(
+    folder('', folder('Home', folder('Home/Work', note('Home/Work/a')), note('Home/z')), note('b')),
+  );
+  expect(movedTree(t, 'Home/z.md', 'z.md')).toEqual(
+    folder('', folder('Home'), folder('Work', note('Work/a')), note('b'), note('z')),
   );
 });

@@ -30,6 +30,7 @@ npm, Node 22.12 or later. Run `npm install` first.
 - Typecheck: `npm run typecheck` (TypeScript 7, `tsc --noEmit`)
 - Format: `npm run format` to write, `npm run format:check` to check (Oxfmt)
 - Package: `npm run package` (Electron Forge, Apple silicon) → `out/Neuron-darwin-arm64/Neuron.app`
+- Release: `npm run release -- --dry-run` to try, `npm run release -- --tap <tap checkout>` for real (see `docs/release.md`)
 - Budgets: `npm run bench:notebook` writes the 10,000-Note test Notebook to the OS temp dir; `npm run bench` packages the app and runs the budget checks (not per commit; see `bench/README.md`)
 
 Code layout: `src/main` (main process; the only place that touches files), `src/preload` (exposes `window.neuron`), `src/renderer` (React; every action is a Command: add one entry to `commands` in `src/renderer/commands.ts` and it gets its Shortcut and a palette row), `src/shared` (types used by more than one).

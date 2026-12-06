@@ -1,4 +1,4 @@
-import { linksTo, movedPath, targetsIn } from '../shared/links';
+import { linksChangedBy, linksTo, movedPath, targetsIn } from '../shared/links';
 
 /**
  * Which Notes link where (spec section 6), for rename. Built in the background from disk and kept
@@ -39,5 +39,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     notes: () => [...notes],
     /** The Notes whose Links resolve to one of `paths`. */
     linksTo: (paths: readonly string[]) => linksTo(index, paths, [...notes]),
+    /** The Notes with a Link that would open a different Note once `move` moves Notes. */
+    changedBy: (move: (path: string) => string) => linksChangedBy(index, [...notes], move),
   };
 }

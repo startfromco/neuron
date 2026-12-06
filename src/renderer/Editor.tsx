@@ -2,9 +2,10 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Compartment, EditorState, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
+import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
+import type { OpenNote } from './commands';
 import type { autosave } from './autosave';
 import { TAG } from '../shared/search-query';
 import { typeName } from './explorer';
@@ -17,14 +18,7 @@ import {
   setLinkContext,
   type Followed,
 } from './links';
-import {
-  bodyStart,
-  embedsIn,
-  livePreview,
-  readMode,
-  setEmbeds,
-  toggleReadMode,
-} from './livePreview';
+import { bodyStart, embedsIn, livePreview, readMode, setEmbeds } from './livePreview';
 import { titleOf } from './navigation';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
@@ -34,7 +28,11 @@ const extensions = [
   links,
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
-  keymap.of([...defaultKeymap.filter((binding) => binding.key !== 'Escape'), ...historyKeymap]),
+  // Command+I is Format: Italic, not selecting the parent syntax.
+  keymap.of([
+    ...defaultKeymap.filter((binding) => binding.key !== 'Escape' && binding.key !== 'Mod-i'),
+    ...historyKeymap,
+  ]),
   EditorView.lineWrapping,
   EditorView.theme({
     '&.cm-focused': { outline: 'none' },
@@ -61,7 +59,7 @@ type Props = {
   onUnreadable: (path: string) => void;
   saver: ReturnType<typeof autosave>;
   /** The Note that shows and its view, for changes from outside; null while none shows. */
-  liveRef: RefObject<{ path: string; view: EditorView } | null>;
+  liveRef: RefObject<({ path: string } & OpenNote) | null>;
   /** Every change to the text. */
   onEdit: (path: string, doc: Text) => void;
   /** A new Note not yet written: it starts empty, with its Title ready to type. */
@@ -98,12 +96,19 @@ const stale = (state: EditorState, path: string, notes: readonly string[], files
 export type Jump = { path: string; heading: string | null };
 
 /** What React shows for `state`: the tag row, and Search in Note's field (null when closed). */
-type Row = { tags: string[]; read: boolean; search: { query: string; count: string } | null };
+type Row = {
+  tags: string[];
+  favourite: boolean;
+  read: boolean;
+  search: { query: string; count: string } | null;
+};
 
 function rowOf(state: EditorState): Row {
   const found = findIn(state);
+  const head = state.sliceDoc(0, state.field(bodyStart));
   return {
-    tags: tags(state.sliceDoc(0, state.field(bodyStart))),
+    tags: tags(head),
+    favourite: isFavourite(head),
     read: state.field(readMode),
     search: found && {
       query: found.query,
@@ -117,6 +122,7 @@ function rowOf(state: EditorState): Row {
 }
 const sameRow = (a: Row, b: Row) =>
   a.read === b.read &&
+  a.favourite === b.favourite &&
   a.tags.join('\n') === b.tags.join('\n') &&
   a.search?.query === b.search?.query &&
   a.search?.count === b.search?.count;
@@ -169,7 +175,12 @@ export function Editor({
   const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<string | null>(null);
   const found = useRef<Props['find']>(undefined);
-  const [row, setRow] = useState<Row>({ tags: [], read: false, search: null });
+  const [row, setRow] = useState<Row>({
+    tags: [],
+    favourite: false,
+    read: false,
+    search: null,
+  });
   const [adding, setAdding] = useState(false);
   const sync = (state: EditorState) =>
     setRow((was) => {
@@ -196,23 +207,7 @@ export function Editor({
       },
     });
     view.current = v;
-    // shortcut: a plain key handler; the Command palette ticket makes Command+E and Command+F Commands.
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      if (e.key === 'e') {
-        e.preventDefault();
-        v.dispatch({ effects: toggleReadMode.of(null) });
-        if (!v.state.readOnly) v.focus();
-      } else if (e.key === 'f') {
-        e.preventDefault();
-        openSearch(v, field);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      v.destroy();
-    };
+    return () => v.destroy();
   }, []);
 
   useEffect(() => {
@@ -239,7 +234,7 @@ export function Editor({
       if (stale(state, path, notes, files))
         state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
       v.setState(state);
-      liveRef.current = { path, view: v };
+      liveRef.current = { path, view: v, find: () => openSearch(v, field) };
       v.dispatch({
         effects: listen.reconfigure([
           followLink.of((link) => latest.current.onFollow(link, path)),
@@ -384,7 +379,10 @@ export function Editor({
                     + tag
                   </button>
                 ))}
-              {row.read && <span className="read-flag">Read mode</span>}
+              <span className="flags">
+                {row.favourite && <span>Favourite</span>}
+                {row.read && <span>Read mode</span>}
+              </span>
             </div>
           )}
           {online && shown !== path && <p className="downloading">Downloading…</p>}

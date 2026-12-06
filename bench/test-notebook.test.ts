@@ -42,3 +42,7 @@ test('Notes Link to other Notes by Title and carry Tags', () => {
   const tagged = notes.filter((n) => /^tags:/m.test(n.content) || /(^|\s)#\w/.test(n.content));
   expect(tagged.length / notes.length).toBeGreaterThan(0.3);
 });
+
+test('one Note in 50 is a Favourite', () => {
+  expect(notes.filter((n) => n.content.includes('\nfavourite: true\n'))).toHaveLength(200);
+});

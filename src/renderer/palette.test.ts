@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { notesOf, results, type Result } from './palette';
+import { choiceRows, foldersOf, notesOf, results, type Result } from './palette';
 
 const note = (path: string): Item => ({
   kind: 'note',
@@ -91,4 +91,26 @@ test('when no Note matches, a row offers to create it; Search is always last', (
 
 test('case is ignored', () => {
   expect(list('INBOX')[0]).toBe('Inbox · ');
+});
+
+test('the Folder picker lists every Folder but the one moving and those inside it', () => {
+  const t = folder('', [folder('A', [folder('A/B', []), note('A/x')]), folder('C', [])]);
+  expect(foldersOf(t).map((o) => o.label)).toEqual(['A', 'A/B', 'C']);
+  expect(foldersOf(t, 'A').map((o) => o.label)).toEqual(['C']);
+});
+
+test('a pick-one list narrows as you type, keeps its first row, and offers to create when nothing matches', () => {
+  const root = { label: 'Notebook root', value: '' };
+  const options = [
+    { label: 'Work', value: 'Work' },
+    { label: 'Home', value: 'Home' },
+  ];
+  const labels = (query: string) =>
+    choiceRows(options, query, root, true).map((r) =>
+      r.kind === 'create' ? `Create '${r.text}'` : r.label,
+    );
+  expect(labels('')).toEqual(['Notebook root', 'Work', 'Home']);
+  expect(labels('wk')).toEqual(['Notebook root', 'Work']);
+  expect(labels(' Ideas ')).toEqual(['Notebook root', "Create 'Ideas'"]);
+  expect(choiceRows(options, 'zzz').map((r) => r.kind)).toEqual([]);
 });

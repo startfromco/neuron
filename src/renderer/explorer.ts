@@ -21,7 +21,20 @@ export function visibleRows(tree: Folder, unfolded: ReadonlySet<string>): Row[] 
   return rows;
 }
 
-const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+/** The Folder an item sits in, by path; `''` for the Notebook root. */
+export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
+/** Favourites (spec section 8): the Favourite Notes in `tree`, flat and A to Z. */
+export function favouriteRows(tree: Folder, favourites: ReadonlySet<string>): Row[] {
+  const rows: Row[] = [];
+  const walk = (folder: Folder) => {
+    for (const item of folder.children)
+      if (item.kind === 'folder') walk(item);
+      else if (favourites.has(item.path)) rows.push({ item, depth: 0 });
+  };
+  if (favourites.size) walk(tree);
+  return rows.sort((a, b) => a.item.name.localeCompare(b.item.name));
+}
 
 /** `unfolded` plus every Folder above `path`, so its row shows; the same set if nothing changes. */
 export function reveal(unfolded: ReadonlySet<string>, path: string): ReadonlySet<string> {
@@ -152,5 +165,21 @@ export function movedTree(tree: Folder, from: string, to: string): Folder {
       children,
     };
   };
-  return move(tree) as Folder;
+  const renamed = move(tree) as Folder;
+  const parent = parentOf(to);
+  if (parent === parentOf(from)) return renamed;
+  // A move: out of its old Folder, into its new one if that is listed (a rescan brings new Folders).
+  let moved: Item | undefined;
+  const out = (f: Folder): Folder => ({
+    ...f,
+    children: f.children.flatMap((c): Item[] =>
+      c.path === to ? ((moved = c), []) : c.kind === 'folder' ? [out(c)] : [c],
+    ),
+  });
+  const into = (f: Folder): Folder =>
+    f.path === parent
+      ? { ...f, children: [...f.children, moved!].sort(byName) }
+      : { ...f, children: f.children.map((c) => (c.kind === 'folder' ? into(c) : c)) };
+  const without = out(renamed);
+  return moved ? into(without) : without;
 }

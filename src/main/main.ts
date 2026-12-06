@@ -15,7 +15,14 @@ import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedPath, notesIn } from '../shared/links';
-import { onlineIn, type Folder, type Moved, type OutsideChanges } from '../shared/notebook';
+import {
+  onlineIn,
+  type Choice,
+  type Folder,
+  type Moved,
+  type OutsideChanges,
+  type Survey,
+} from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
@@ -31,11 +38,14 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import { rename, why } from './rename';
+import { move, rename, why, type Renamed } from './rename';
 import { notebookSettings } from './settings';
-import { DEFAULTS, type Settings } from '../shared/settings';
+import { DEFAULTS, isAvatar, type Settings } from '../shared/settings';
+import { confirm, survey } from './onboarding';
 import { searchIndex } from './search';
 import { notebookThemes } from './themes';
+import { latestRelease } from './update';
+import { repository } from '../../package.json';
 import { changeDetector } from './watch';
 
 const support = join(app.getPath('appData'), 'Neuron');
@@ -266,6 +276,7 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   const { settings } = await notebookSettings(notebook).load();
   return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
 });
+ipcMain.on('edit:paste', (event) => event.sender.paste());
 ipcMain.handle('attachment:open', (event, path: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string' || !/\.pdf$/i.test(path)) return;
@@ -277,6 +288,10 @@ ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
   return notebook && typeof query === 'string' && Number.isInteger(offset)
     ? indexOf(notebook).search(query, offset as number)
     : { hits: [], indexing: null };
+});
+ipcMain.handle('favourites:list', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? indexOf(notebook).favourites() : [];
 });
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = notebookOf(event);
@@ -309,18 +324,28 @@ const reindexMoved = (notebook: string, done: Moved) =>
     ]),
     ...Object.keys(done.written).map((path) => reindex(notebook, path)),
   ]);
-ipcMain.handle('item:rename', async (event, path: unknown, name: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
-    throw new Error('No Notebook open');
+/** Runs a rename or move, keeping its undo; a failure comes back as the reason, for the quiet line. */
+async function moving(notebook: string, run: Promise<Renamed>) {
   try {
-    const { undo, ...done } = await rename(notebook, path, name, linksOf(notebook));
+    const { undo, ...done } = await run;
     undos.set(notebook, undo);
     await reindexMoved(notebook, done);
     return done;
   } catch (error) {
     return { error: why(error) };
   }
+}
+ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  return moving(notebook, rename(notebook, path, name, linksOf(notebook)));
+});
+ipcMain.handle('item:move', (event, path: unknown, folder: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof path !== 'string' || typeof folder !== 'string')
+    throw new Error('No Notebook open');
+  return moving(notebook, move(notebook, path, folder, linksOf(notebook)));
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);
@@ -335,7 +360,19 @@ ipcMain.handle('explorer:undo', async (event) => {
     return { error: why(error) };
   }
 });
-ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
+ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));
+ipcMain.handle('notebook:add', async (event, choice: unknown) => {
+  const { avatar, theme, copy } = (choice ?? {}) as Partial<Record<keyof Choice, unknown>>;
+  const { notebooks: list } = await notebooks.load();
+  if (
+    !isAvatar(avatar) ||
+    typeof theme !== 'string' ||
+    theme === '' ||
+    !(copy === null || (typeof copy === 'string' && list.includes(copy)))
+  )
+    throw new Error('Not a choice Onboarding offers');
+  await add(BrowserWindow.fromWebContents(event.sender)!, { avatar, theme, copy } as Choice);
+});
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
   const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
   if (typeof x === 'number' && typeof y === 'number')
@@ -345,6 +382,14 @@ ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
     console.log(`neuron:usable ${Date.now() - process.getCreationTime()!}`);
 });
+
+// Once at launch, after the first window is usable, so the check never delays it.
+const checkForUpdate = () => latestRelease(app.getVersion(), repository.replace(/^github:/, ''));
+let update = new Promise<void>((usable) => ipcMain.once('app:usable', () => usable())).then(
+  checkForUpdate,
+);
+ipcMain.handle('update:get', () => update);
+ipcMain.handle('update:check', () => (update = checkForUpdate()));
 
 const saveOpen = () =>
   notebooks.setOpen([...shown.values()].filter((notebook) => notebook !== null));
@@ -396,6 +441,7 @@ async function createWindow(notebook: string | null) {
   });
   window.on('closed', () => {
     shown.delete(window);
+    surveyed.delete(window);
     watchShown();
     unwatch.get(window)?.();
     unwatch.delete(window);
@@ -467,13 +513,41 @@ async function chooseFolder(from: BrowserWindow | undefined, buttonLabel: string
   return canceled ? undefined : filePaths[0];
 }
 
-/** Add Notebook: a bare folder picker for now; Onboarding (#52) takes its place. */
-async function add(from: BrowserWindow | undefined) {
-  const folder = await chooseFolder(from, 'Add Notebook');
-  if (!folder) return;
-  await notebooks.add(folder);
-  await pick(folder, from, true);
+/** The folder each window's Onboarding surveyed; only that folder can be added from it. */
+const surveyed = new Map<BrowserWindow, string>();
+
+/** Onboarding's first step, a folder picker, then the second step's survey. A Registered folder just opens. */
+async function choose(window: BrowserWindow): Promise<Survey | null> {
+  const folder = await chooseFolder(window, 'Choose');
+  if (!folder) return null;
+  const { notebooks: list } = await notebooks.load();
+  if (list.includes(folder)) {
+    await pick(folder, window, true);
+    return null;
+  }
+  surveyed.set(window, folder);
+  const names = labels(list);
+  return {
+    ...(await survey(folder)),
+    notebooks: list
+      .map((path, i) => ({ path, label: names[i]! }))
+      .filter((n) => existsSync(n.path)),
+  };
 }
+
+/** Onboarding's last step: writes the choice into the surveyed folder, registers it and opens it. */
+async function add(window: BrowserWindow, choice: Choice) {
+  const folder = surveyed.get(window);
+  if (!folder) throw new Error('No folder chosen');
+  surveyed.delete(window);
+  await confirm(folder, choice);
+  await notebooks.add(folder);
+  await pick(folder, window, true);
+}
+
+/** Starts Onboarding in the window, or in a new one when none is open. */
+const onboard = (window: BrowserWindow | undefined) =>
+  window ? window.webContents.send('notebook:onboard') : void createWindow(null);
 
 async function remove(window: BrowserWindow | undefined) {
   const notebook = window && shown.get(window);
@@ -509,7 +583,7 @@ async function popup(window: BrowserWindow, at?: { x: number; y: number }) {
     ...(await notebookItems(window, true)),
     { label: 'Open Notebook in New Window', submenu: await notebookItems(window, false) },
     { type: 'separator' },
-    { label: 'Add Notebook…', click: () => void add(window) },
+    { label: 'Add Notebook…', click: () => onboard(window) },
     { label: 'Remove Notebook…', enabled: !!shown.get(window), click: () => void remove(window) },
     { type: 'separator' },
     {
@@ -557,7 +631,7 @@ void app.whenReady().then(() => {
       {
         label: 'File',
         submenu: [
-          { label: 'Add Notebook…', click: () => void add(focused()) },
+          { label: 'Add Notebook…', click: () => onboard(focused()) },
           {
             label: 'Switch Notebook…',
             accelerator: 'CommandOrControl+O',

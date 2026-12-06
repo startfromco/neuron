@@ -1,5 +1,4 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import {
   useCallback,
@@ -19,22 +18,33 @@ import {
   type Folder,
   type Moved,
   type Opened,
+  type Survey,
 } from '../shared/notebook';
 import { autosave } from './autosave';
-import { commands as defaults, rebind, type Command, type Context } from './commands';
+import {
+  commands as defaults,
+  rebind,
+  type Command,
+  type Context,
+  type OpenNote,
+} from './commands';
 import { Editor, type Jump } from './Editor';
-import { movedTree, placeOf, untitled } from './explorer';
+import { favouriteRows, movedTree, placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
+import { Favourites } from './FavouritesView';
+import { isFavourite, toggleFavourite } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import type { Settings } from '../shared/settings';
 import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
+import { bodyStart } from './livePreview';
 import { useLook } from './look';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged } from './outside';
-import { notesOf } from './palette';
+import { Onboarding } from './OnboardingView';
+import { foldersOf, notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 import { SettingsView } from './SettingsView';
@@ -59,6 +69,8 @@ function change(doc: Text, text: string) {
 // Not undoable in the Editor: Command+Z in the Explorer takes it back.
 const quietly = { annotations: Transaction.addToHistory.of(false), filter: false };
 
+/** A Note's Title or a Folder's name. */
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 /** The Settings "Switch appearance" and "Switch theme" choose in the palette. */
 type Look = 'appearance' | 'theme';
 
@@ -81,7 +93,7 @@ export function App({ saved }: { saved: Opened }) {
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
-  const live = useRef<{ path: string; view: EditorView } | null>(null);
+  const live = useRef<({ path: string } & OpenNote) | null>(null);
   const [conflicted, setConflicted] = useState<string | null>(null);
   const [tree, setTree] = useState<Folder | null>(saved.tree);
   /** New Folder: the Folder its row shows in. */
@@ -94,6 +106,18 @@ export function App({ saved }: { saved: Opened }) {
     latest.current = { nav, tree };
   });
   const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
+  /** The Favourite Notes by path, from the Search index, which reads every Note's Frontmatter. */
+  const [favourites, setFavourites] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    const load = () =>
+      void window.neuron.favourites().then((paths) => setFavourites(new Set(paths)));
+    load();
+    return window.neuron.onSearchChanged(load);
+  }, []);
+  const favouriteList = useMemo(
+    () => (tree ? favouriteRows(tree, favourites) : []),
+    [tree, favourites],
+  );
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
   const online = useMemo(() => new Set(tree ? onlineIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
@@ -114,8 +138,8 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latestPaths.current = paths;
   });
-  /** Open, closed, listing one look Setting's choices, or listing every Conflicted copy. */
-  const [palette, setPalette] = useState<boolean | Look | 'conflicted'>(false);
+  /** Open, closed, listing one look Setting's choices, listing every Conflicted copy, or picking a Folder to move a Note or Folder into. */
+  const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string }>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
   const [loaded, setLoaded] = useState(saved.settings);
@@ -162,6 +186,11 @@ export function App({ saved }: { saved: Opened }) {
     [],
   );
   useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
+  const [onboarding, addNotebook, stopOnboarding] = useOnboarding();
+  // The launch check's answer, once main has it; a failed or offline check leaves it null.
+  const [update, setUpdate] = useState<string | null>(null);
+  useEffect(() => void window.neuron.update().then(setUpdate), []);
+
   const saveSettings = (changes: Partial<typeof settings>) =>
     void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
 
@@ -277,22 +306,33 @@ export function App({ saved }: { saved: Opened }) {
     [states, unwritten, saver, refresh],
   );
 
-  /** Rename (spec section 13): the file, then every Link to it, with an Undo on the quiet line. */
-  const rename = useCallback(
-    async (path: string, name: string) => {
+  /**
+   * Rename and Move (spec section 13): the file, then every Link it changes, with an Undo on the
+   * quiet line. The item stays selected at its new place.
+   */
+  const relocate = useCallback(
+    async (path: string, verb: 'rename' | 'move', folder: string, name?: string) => {
       if (moving.current) return;
       moving.current = true;
-      const title = path.endsWith('.md') ? titleOf(path) : path.slice(path.lastIndexOf('/') + 1);
       try {
         const done = await saver.exclusive(async () => {
-          const done = await window.neuron.rename(path, name);
-          if (!('error' in done)) followMove(done);
+          const done =
+            verb === 'rename'
+              ? await window.neuron.rename(path, name!)
+              : await window.neuron.move(path, folder);
+          if (!('error' in done)) {
+            followMove(done);
+            dispatch({ type: 'select', path: done.to });
+          }
           return done;
         });
-        if ('error' in done) setQuiet({ text: `Couldn’t rename ${title}: ${done.error}` });
+        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${nameOf(path)}: ${done.error}` });
         else
           setQuiet({
-            text: `Renamed ${done.to.endsWith('.md') ? titleOf(done.to) : name}`,
+            text:
+              verb === 'rename'
+                ? `Renamed ${nameOf(done.to)}`
+                : `Moved ${nameOf(done.to)} to ${folder || 'Notebook root'}`,
             undo: true,
           });
       } finally {
@@ -300,6 +340,10 @@ export function App({ saved }: { saved: Opened }) {
       }
     },
     [saver, followMove],
+  );
+  const rename = useCallback(
+    (path: string, name: string) => relocate(path, 'rename', '', name),
+    [relocate],
   );
 
   /** Command+Z in the Explorer: the last rename, one step only. */
@@ -349,6 +393,7 @@ export function App({ saved }: { saved: Opened }) {
     if (!tree) return;
     const showing = nav.active === null ? null : nav.tabs[nav.active]!;
     if (showing) dispatch({ type: 'esc' });
+    if (nav.base !== 'explorer') dispatch({ type: 'icon', view: 'explorer' }); // the new row shows there
     setDraft(placeOf(tree, nav.selected, showing));
   }, []);
 
@@ -442,6 +487,48 @@ export function App({ saved }: { saved: Opened }) {
   if (showing && recent[0] !== showing)
     setRecent([showing, ...recent.filter((path) => path !== showing)]);
 
+  /** The row selected in the base View; Favourites shows its first row when none is. */
+  const picked =
+    nav.base === 'favourites'
+      ? (favouriteList.find((row) => row.item.path === nav.favourite) ?? favouriteList[0])?.item
+          .path
+      : nav.selected;
+
+  /** Command+D (spec section 13): the Note that shows, else the selected Note in the base View. The list follows at once. */
+  const favourite = async () => {
+    const path = showing ?? picked;
+    if (!path?.endsWith('.md') || unwritten.has(path)) return; // a new Note gets Frontmatter once written
+    const kept = live.current?.path === path ? live.current.view.state : states.get(path);
+    let on: boolean;
+    if (kept) {
+      // As the tag row edits it: the Frontmatter only, past the filter that guards it.
+      const end = kept.field(bodyStart);
+      const head = toggleFavourite(kept.sliceDoc(0, end));
+      const spec = { changes: { from: 0, to: end, insert: head }, filter: false };
+      if (live.current?.path === path) live.current.view.dispatch(spec);
+      else {
+        const state = kept.update(spec).state;
+        states.set(path, state);
+        saver.edited(path, state.doc);
+      }
+      on = isFavourite(head);
+    } else {
+      try {
+        const text = toggleFavourite(await window.neuron.readNote(path));
+        await window.neuron.writeNote(path, text);
+        on = isFavourite(text);
+      } catch {
+        return setQuiet({ text: `Couldn’t favourite ${titleOf(path)}` });
+      }
+    }
+    setFavourites((was) => {
+      const next = new Set(was);
+      if (on) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  };
+
   const context: Context = {
     nav,
     dispatch,
@@ -457,8 +544,23 @@ export function App({ saved }: { saved: Opened }) {
     },
     undo: () => void undo(),
     choose: setPalette,
+    toggleFavourite: () => void favourite(),
+    move: () => {
+      const path = showing ?? picked;
+      if (path) setPalette({ move: path });
+    },
+    addNotebook,
+    checkForUpdates: () => {
+      dispatch({ type: 'settings' });
+      void window.neuron.checkForUpdates().then(setUpdate);
+    },
+    // Read when a Command runs: the Editor sets it after this render.
+    get note() {
+      return live.current;
+    },
   };
-  const applies = (c: Command) => !c.when || c.when(nav, { themes: themeNames });
+  const applies = (c: Command) =>
+    !c.when || c.when(nav, { themes: themeNames, note: live.current });
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
     c.run(context);
@@ -471,7 +573,7 @@ export function App({ saved }: { saved: Opened }) {
             {
               hotkey: c.shortcut,
               callback: () => run(c),
-              options: { enabled: applies(c), ignoreInputs: c.leaveFields },
+              options: { enabled: () => applies(c) && !onboarding, ignoreInputs: c.leaveFields },
             },
           ]
         : [],
@@ -543,13 +645,28 @@ export function App({ saved }: { saved: Opened }) {
       }
     >
       <header className="top-bar">
-        <button type="button" aria-label="Favourites" disabled>
+        <button
+          type="button"
+          aria-label="Favourites"
+          className={
+            showing === null && !nav.search && !nav.settings && nav.base === 'favourites'
+              ? 'lit'
+              : undefined
+          }
+          tabIndex={-1}
+          onMouseDown={keepFocus}
+          onClick={() => dispatch({ type: 'icon', view: 'favourites' })}
+        >
           {icon(STAR)}
         </button>
         <button
           type="button"
           aria-label="Explorer"
-          className={showing === null && !nav.search && !nav.settings ? 'lit' : undefined}
+          className={
+            showing === null && !nav.search && !nav.settings && nav.base === 'explorer'
+              ? 'lit'
+              : undefined
+          }
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
@@ -588,12 +705,21 @@ export function App({ saved }: { saved: Opened }) {
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
-          covered={showing !== null || nav.search || nav.settings}
+          covered={showing !== null || nav.search || nav.settings || nav.base !== 'explorer'}
           draft={draft}
           onFolder={onFolder}
           renaming={renaming}
           onRename={onRename}
         />
+        {nav.base === 'favourites' && (
+          <Favourites
+            rows={favouriteList}
+            selected={nav.favourite}
+            onSelect={onSelect}
+            onOpen={onOpen}
+            covered={showing !== null || nav.search || nav.settings}
+          />
+        )}
         {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
         {showing !== null && !nav.search && !nav.settings && (
           <Editor
@@ -628,10 +754,12 @@ export function App({ saved }: { saved: Opened }) {
             loaded={loaded}
             commands={commands}
             themeProblem={themeProblem}
+            update={update}
             onSave={saveSettings}
             onClose={closeSettings}
           />
         )}
+        {onboarding && <Onboarding survey={onboarding} onClose={stopOnboarding} />}
         {loaded.problem && !failed && (
           <output className="save-notice">
             {loaded.problem === 'invalid'
@@ -700,6 +828,7 @@ export function App({ saved }: { saved: Opened }) {
         <Palette
           notes={notes}
           // The palette is open already; running it from there would only close it.
+          // oxlint-disable-next-line react/refs -- opening the palette renders afresh, and the open Note cannot change while it is open
           commands={commands.filter((c) => c.name !== 'Command palette' && applies(c))}
           recent={recent}
           onOpen={(path) => {
@@ -741,21 +870,37 @@ export function App({ saved }: { saved: Opened }) {
                     dispatch({ type: 'open', path });
                   },
                 }
-              : typeof palette === 'string'
+              : typeof palette === 'object' && tree
                 ? {
-                    options: choices[palette],
-                    current: settings[palette],
-                    onPreview: (value) => setPreview({ [palette]: value }),
-                    onPick: (value) => {
+                    options: foldersOf(tree, palette.move),
+                    first: { label: 'Notebook root', value: '' },
+                    onPick: (folder) => {
                       setPalette(false);
-                      // The preview stays until the saved file says the same, so nothing flickers.
-                      void window.neuron
-                        .saveSettings({ [palette]: value })
-                        .then(setLoaded, () => {})
-                        .finally(() => setPreview({}));
+                      void relocate(palette.move, 'move', folder);
+                    },
+                    onCreate: (name) => {
+                      setPalette(false);
+                      void window.neuron.createFolder('', name).then(
+                        (folder) => relocate(palette.move, 'move', folder),
+                        () => setQuiet({ text: `Couldn’t create ${name}` }),
+                      );
                     },
                   }
-                : undefined
+                : typeof palette === 'string'
+                  ? {
+                      options: choices[palette],
+                      current: settings[palette],
+                      onPreview: (value) => setPreview({ [palette]: value }),
+                      onPick: (value) => {
+                        setPalette(false);
+                        // The preview stays until the saved file says the same, so nothing flickers.
+                        void window.neuron
+                          .saveSettings({ [palette]: value })
+                          .then(setLoaded, () => {})
+                          .finally(() => setPreview({}));
+                      },
+                    }
+                  : undefined
           }
           onClose={closePalette}
         />
@@ -764,18 +909,37 @@ export function App({ saved }: { saved: Opened }) {
   );
 }
 
-/** A window with no Notebook yet: the add-a-Notebook step. Onboarding (#52) grows it to three steps. */
+/** Onboarding's folder choice, once surveyed; starting it shows the folder picker. Menus start it too. */
+function useOnboarding() {
+  const [survey, setSurvey] = useState<Survey | null>(null);
+  const start = useCallback(
+    () => void window.neuron.chooseFolder().then((found) => found && setSurvey(found)),
+    [],
+  );
+  const stop = useCallback(() => setSurvey(null), []);
+  useEffect(() => window.neuron.onOnboard(start), [start]);
+  return [survey, start, stop] as const;
+}
+
+/** A window with no Notebook yet: Onboarding's first step, choosing a folder. */
 export function AddNotebook() {
   useLook(STOCK, 'system');
+  const [survey, start, stop] = useOnboarding();
   return (
     <div className="window">
       <header className="top-bar" />
-      <main className="add-notebook">
-        <p>Choose a folder of Notes to open as a Notebook.</p>
-        <button type="button" onClick={() => void window.neuron.addNotebook()}>
-          Choose a folder…
-        </button>
-      </main>
+      {survey ? (
+        <main className="pane">
+          <Onboarding survey={survey} onClose={stop} />
+        </main>
+      ) : (
+        <main className="add-notebook">
+          <p>Choose a folder of Notes to open as a Notebook, or an empty folder to start one.</p>
+          <button type="button" onClick={start}>
+            Choose a folder…
+          </button>
+        </main>
+      )}
     </div>
   );
 }

@@ -1,0 +1,34 @@
+# Releasing Neuron
+
+Neuron ships unsigned through a personal Homebrew tap (spec section 19). Each release is a zip of the Apple silicon app on a GitHub Release, and the tap's cask points at it. Releases are made on the user's Mac.
+
+## Once: create the tap
+
+1. Create the public GitHub repo `startfromco/homebrew-neuron` (the `homebrew-` prefix is what lets `brew tap startfromco/neuron` find it).
+2. Clone it next to this repo, for example `git clone git@github.com:startfromco/homebrew-neuron.git ~/code/homebrew-neuron`.
+
+`npm run release` creates `Casks/neuron.rb` in it on the first run, from [`packaging/neuron.rb`](../packaging/neuron.rb).
+
+## Each release
+
+1. On `main`, with a clean tree, set `version` in `package.json` to the new plain version number (`1.2.3`; no `v`, no beta) and commit it.
+2. Check that `gh auth status` is signed in to an account that can make Releases on `startfromco/neuron` and push to the tap.
+3. Try it first: `npm run release -- --dry-run`. It packages the app, zips it into `out/Neuron-<version>-arm64.zip`, prints its sha256, writes the cask to `out/neuron.rb` and prints the commands it would run to publish.
+4. Release: `npm run release -- --tap ~/code/homebrew-neuron` (or set `NEURON_TAP`). It:
+   - packages the app with `npm run package` (`out/Neuron-darwin-arm64/Neuron.app`);
+   - zips it with `ditto -c -k --keepParent` (no DMG);
+   - creates the GitHub Release `<version>` with the zip, tagging `main`'s head (`gh release create`);
+   - writes the version and sha256 into the tap's `Casks/neuron.rb`, commits and pushes it.
+
+Users then install or update with:
+
+```sh
+brew install --cask startfromco/neuron/neuron
+brew upgrade --cask neuron
+```
+
+The cask removes the `com.apple.quarantine` mark after install, so the unsigned app opens without Gatekeeper's warning. It uses a legacy `postflight` block, which Homebrew still allows in third-party taps; official taps now need `postflight_steps`, which has no step for this.
+
+## The update check
+
+At launch, once the window is usable, Neuron asks `api.github.com/repos/<repository in package.json>/releases/latest` (10 second timeout). When that release's tag is a higher plain version than the app's, Settings shows a quiet "update available" line. A failed or offline check shows nothing. The "Check for updates" Command asks again and opens Settings. Neuron never updates itself.

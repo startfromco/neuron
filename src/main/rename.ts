@@ -7,64 +7,75 @@ type Links = ReturnType<typeof linkIndex>;
 
 /** A Note's Title or a Folder's name: the last part of its path. */
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
 /**
- * Renames the Note or Folder at `path` to `name`, then rewrites `sources` with `rewrite`, each
- * through the atomic save. A source that cannot be read stops it before anything changes; a write
- * that fails puts every file back and renames back.
+ * Moves the Note or Folder at `path` to `name` in `folder`, then rewrites the Notes `sources` names
+ * (by their paths before) with `rewrite`, each through the atomic save. A source that cannot be read
+ * moves it back; a write that fails puts every file back and moves it back.
  */
-async function renameAndWrite(
+async function moveAndWrite(
   notebook: string,
   path: string,
+  folder: string,
   name: string,
-  sources: readonly string[],
+  sources: (move: (p: string) => string) => string[],
   rewrite: (at: string, text: string, move: (p: string) => string) => string,
 ) {
-  const texts = await Promise.all(sources.map((s) => readNote(notebook, s)));
-  const to = await renameItem(notebook, path, name);
+  const to = await renameItem(notebook, path, name, folder);
   const move = (p: string) => movedPath(p, path, to);
-  const next = sources.map((s, i) => rewrite(s, texts[i]!, move));
-  const changed = sources.flatMap((s, i) => (next[i] === texts[i] ? [] : [i]));
+  const back = () => renameItem(notebook, to, nameOf(path), parentOf(path)).catch(() => {});
+  const list = sources(move);
+  const texts = await Promise.all(list.map((s) => readNote(notebook, move(s)))).catch(
+    async (error: unknown) => {
+      await back();
+      throw error;
+    },
+  );
+  const next = list.map((s, i) => rewrite(s, texts[i]!, move));
+  const changed = list.flatMap((s, i) => (next[i] === texts[i] ? [] : [i]));
   const writes = await Promise.allSettled(
-    changed.map((i) => writeNote(notebook, move(sources[i]!), next[i]!)),
+    changed.map((i) => writeNote(notebook, move(list[i]!), next[i]!)),
   );
   const failed = writes.find((w) => w.status === 'rejected');
   if (failed) {
     await Promise.allSettled(
       changed.map((i, k) =>
-        writes[k]!.status === 'fulfilled'
-          ? writeNote(notebook, move(sources[i]!), texts[i]!)
-          : null,
+        writes[k]!.status === 'fulfilled' ? writeNote(notebook, move(list[i]!), texts[i]!) : null,
       ),
     );
-    await renameItem(notebook, to, nameOf(path)).catch(() => {});
+    await back();
     throw failed.reason;
   }
-  const written = Object.fromEntries(changed.map((i) => [move(sources[i]!), next[i]!]));
+  const written = Object.fromEntries(changed.map((i) => [move(list[i]!), next[i]!]));
   return { to, written };
 }
 
-/** What a rename did, and the one step that undoes it. */
+/** What a rename or move did, and the one step that undoes it. */
 export type Renamed = Moved & { undo: () => Promise<Moved> };
 
 /**
- * Rename (spec sections 6 and 13): renames the Note or Folder at `path` to `name` and rewrites every
- * Link to it, or to anything under it, in all other Notes. Keeps `links` current.
+ * Move (spec sections 6 and 13): puts the Note or Folder at `path` in `folder`, as `name`, and
+ * rewrites every Link that would open a different Note: Links to it or to anything under it, Links
+ * its Title would take over, and its own. Keeps `links` current. This is the one step rename, move
+ * and archive share.
  */
-export async function rename(
+export async function move(
   notebook: string,
   path: string,
-  name: string,
+  folder: string,
   links: Links,
+  name = nameOf(path),
 ): Promise<Renamed> {
   const before = links.notes();
   const notes = before.filter((n) => movedPath(n, path, '\0') !== n);
   const edits = new Map<string, Edit[]>();
-  const { to, written } = await renameAndWrite(
+  const { to, written } = await moveAndWrite(
     notebook,
     path,
+    folder,
     name,
-    links.linksTo(notes),
+    (move) => links.changedBy(move),
     (at, text, move) => {
       const done = rewriteLinks(text, at, move(at), move, before, before.map(move));
       edits.set(move(at), done.edits);
@@ -80,11 +91,12 @@ export async function rename(
     notes,
     written,
     async undo() {
-      const back = await renameAndWrite(
+      const back = await moveAndWrite(
         notebook,
         to,
+        parentOf(path),
         nameOf(path),
-        Object.keys(written),
+        () => Object.keys(written),
         (at, text) => undoRewrites(text, edits.get(at)!),
       );
       links.moved(to, back.to);
@@ -93,6 +105,10 @@ export async function rename(
     },
   };
 }
+
+/** Rename (spec sections 6 and 13): a move that keeps the Folder. */
+export const rename = (notebook: string, path: string, name: string, links: Links) =>
+  move(notebook, path, parentOf(path), links, name);
 
 /** Why a rename, move, archive or trash failed, for the quiet line. */
 export function why(error: unknown) {

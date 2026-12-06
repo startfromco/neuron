@@ -150,7 +150,6 @@ export const links = [
   autocompletion({ override: [suggestTitles], icons: false }),
   Prec.high(
     keymap.of([
-      { key: 'Mod-k', run: insertLink },
       {
         key: 'Enter',
         run: (view) =>

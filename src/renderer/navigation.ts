@@ -5,8 +5,8 @@
 
 import { movedPath } from '../shared/links';
 
-/** The bottom View of the Pane. Favourites joins it with its ticket. */
-export type View = 'explorer';
+/** The bottom View of the Pane: the Explorer, or Favourites in its place. */
+export type View = 'explorer' | 'favourites';
 
 export type Navigation = {
   base: View;
@@ -16,6 +16,8 @@ export type Navigation = {
   active: number | null;
   /** The row selected in the Explorer, by path; null is the Notebook root. */
   selected: string | null;
+  /** The row selected in Favourites, by path. */
+  favourite: string | null;
   /** The Settings View shows over the rest of the Pane. */
   settings: boolean;
   /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
@@ -66,6 +68,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   tabs,
   active: null,
   selected,
+  favourite: null,
   settings: false,
   fresh: null,
   search: false,
@@ -73,11 +76,15 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   fromSearch: false,
 });
 
-// Leave the Editor for the View the Note was opened from: Search as it was left, or the Explorer with its row selected.
-const putAway = (s: Navigation, path: string): Navigation =>
+// Leave the Editor for the View the Note was opened from: Search as it was left, or the base View with its row selected.
+const putAway = (s: Navigation, path: string, base = s.base): Navigation =>
   s.fromSearch
     ? { ...s, active: null, search: true, fromSearch: false }
-    : { ...s, active: null, base: 'explorer', selected: path };
+    : { ...s, active: null, base, ...pick(base, path) };
+
+/** Selects `path` in the base View `base`. */
+const pick = (base: View, path: string | null) =>
+  base === 'favourites' ? { favourite: path } : { selected: path };
 
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
@@ -95,6 +102,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
     tabs: tabs.filter((t) => t !== fresh),
     active: active !== null && active > i ? active - 1 : active,
     selected: next.selected === fresh ? s.selected : next.selected,
+    favourite: next.favourite === fresh ? s.favourite : next.favourite,
     fresh: null,
   };
 }
@@ -117,6 +125,7 @@ function step(s: Navigation, a: Action): Navigation {
         ...s,
         tabs: s.tabs.map(move),
         selected: s.selected === null ? null : move(s.selected),
+        favourite: s.favourite === null ? null : move(s.favourite),
         fresh: s.fresh === null ? null : move(s.fresh),
       };
     }
@@ -127,7 +136,7 @@ function step(s: Navigation, a: Action): Navigation {
     case 'openResult':
       return { ...reduce(s, { type: 'open', path: a.path }), fromSearch: true };
     case 'select':
-      return { ...s, selected: a.path };
+      return { ...s, ...pick(s.base, a.path) };
     case 'switchTo':
       return a.n >= 1 && a.n <= s.tabs.length
         ? { ...s, active: a.n - 1, search: false, fromSearch: false }
@@ -160,9 +169,9 @@ function step(s: Navigation, a: Action): Navigation {
     case 'icon':
       if (a.view === 'search') return { ...s, search: !s.search };
       if (s.active !== null)
-        return putAway({ ...s, search: false, fromSearch: false }, s.tabs[s.active]!);
+        return putAway({ ...s, search: false, fromSearch: false }, s.tabs[s.active]!, a.view);
       if (s.search) return { ...s, search: false, base: a.view };
-      return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
+      return s.base === a.view ? { ...s, ...pick(a.view, null) } : { ...s, base: a.view };
     case 'search':
       return { ...s, search: true };
     case 'query':

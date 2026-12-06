@@ -9,6 +9,8 @@ type Props = {
   commands: Command[];
   /** Why the Theme the `theme` Setting names is not shown, if it is not. */
   themeProblem: ThemeProblem;
+  /** A newer released version, when the update check found one. */
+  update: string | null;
   onSave: (changes: Partial<Settings>) => void;
   onClose: () => void;
 };
@@ -47,7 +49,7 @@ const MESSAGES = {
 };
 
 /** The Settings View (spec section 17): the Notebook's `.neuron/settings.json`, shown and changed. */
-export function SettingsView({ loaded, commands, themeProblem, onSave, onClose }: Props) {
+export function SettingsView({ loaded, commands, themeProblem, update, onSave, onClose }: Props) {
   const { settings: s, problem } = loaded;
   const root = useRef<HTMLDivElement>(null);
   // Enter saves the field; Esc saves it too, then returns to where you were.
@@ -80,6 +82,11 @@ export function SettingsView({ loaded, commands, themeProblem, onSave, onClose }
     <div ref={root} className="settings" tabIndex={-1}>
       <div className="page">
         <h1>Settings</h1>
+        {update && (
+          <p className="settings-update">
+            Neuron {update} is available. Update with brew upgrade --cask neuron.
+          </p>
+        )}
         {problem && <p className="settings-problem">{MESSAGES[problem]}</p>}
         <fieldset disabled={problem !== null}>
           {section(
