@@ -1,10 +1,8 @@
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { constants, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { notesIn } from '../shared/links';
-import type { Choice, Survey } from '../shared/notebook';
+import { onlineIn, type Choice, type Survey } from '../shared/notebook';
 import { readSettings, VERSION } from '../shared/settings';
 import { readTree } from './notebook';
 import { notebookSettings } from './settings';
@@ -16,33 +14,19 @@ export const settingsIn = async (folder: string) =>
     await readFile(join(folder, '.neuron', 'settings.json'), 'utf8').catch(() => undefined),
   ).settings;
 
-/**
- * Whether any file in the folder is online-only: Dropbox marks those with the macOS `dataless`
- * flag, which `find` reads without downloading anything. Dot folders are skipped. #60 can share it.
- */
-export async function onlineOnly(folder: string) {
-  const { stdout } = await promisify(execFile)('/usr/bin/find', [
-    folder,
-    ...['-mindepth', '1', '-name', '.*', '-prune', '-o'],
-    ...['-flags', '+dataless', '-print', '-quit'],
-  ]).catch(() => ({ stdout: '' })); // an unreadable folder: no suggestion
-  return stdout !== '';
-}
-
 /** Onboarding's second step: what Neuron finds in the folder and would add. Writes nothing. */
 export async function survey(folder: string): Promise<Omit<Survey, 'notebooks'>> {
   const settings = await settingsIn(folder);
   const special = [settings.attachmentFolder, settings.archiveFolder, settings.trashFolder];
-  const [tree, themes, online] = await Promise.all([
+  const [tree, themes] = await Promise.all([
     readTree(folder, special),
     notebookThemes(folder).read(),
-    onlineOnly(folder),
   ]);
   return {
     folder,
     notes: notesIn(tree).length,
     adds: ['.neuron', ...special].filter((name) => !existsSync(join(folder, name))),
-    onlineOnly: online,
+    onlineOnly: onlineIn(tree).length > 0,
     avatar: settings.avatar,
     theme: settings.theme,
     themes: Object.keys(themes).sort(),

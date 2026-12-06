@@ -47,8 +47,8 @@ export type Context = {
   undo: () => void;
   /** Favourite or unfavourite the Note that shows, else the Note selected in the base View. */
   toggleFavourite: () => void;
-  /** Lists the Theme Setting's choices in the palette, each previewed while arrowing. */
-  choose: (what: 'appearance' | 'theme') => void;
+  /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
+  choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
   /** Starts Onboarding: choose a folder, see what it holds, pick an Avatar and Theme. */
   addNotebook: () => void;
   /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
@@ -265,6 +265,7 @@ export const commands: Command[] = [
     when: (_nav, notebook) => notebook.themes.length > 0,
     run: (c) => c.choose('theme'),
   },
+  { name: 'Show conflicted copies', run: (c) => c.choose('conflicted') },
   { name: 'Add Notebook', run: (c) => c.addNotebook() },
   { name: 'Check for updates', run: (c) => c.checkForUpdates() },
 ];

@@ -271,6 +271,7 @@ body {
   text-overflow: ellipsis;
 }
 
+.editor .downloading,
 .explorer .detail,
 .explorer .empty {
   flex: none;

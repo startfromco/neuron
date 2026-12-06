@@ -142,12 +142,15 @@ export function searchIndex(file: string, notebook: string) {
   return {
     /** Brings the index in line with the Notebook as just read: new and changed Notes in, gone ones out. */
     async sync(tree: Folder, onProgress?: () => void) {
-      const notes = notesIn(tree);
+      // Reading an online-only Note downloads it: it stays out until Dropbox has it (spec section 16).
+      const notes = notesIn(tree).filter((note) => !note.online);
       const known = new Map(
-        (db.prepare('SELECT path, modified FROM files').all() as Note[]).map((row) => [
-          row.path,
-          row.modified,
-        ]),
+        (
+          db.prepare('SELECT path, modified FROM files').all() as {
+            path: string;
+            modified: number;
+          }[]
+        ).map((row) => [row.path, row.modified]),
       );
       const live = new Set(notes.map((note) => note.path));
       write(() => {
@@ -188,6 +191,9 @@ export function searchIndex(file: string, notebook: string) {
         write(() => drop(path));
       }
     },
+
+    /** Takes a Note out of Search without reading it: it went online-only. */
+    drop: (path: string) => write(() => drop(path)),
 
     /** The hash of a Note's contents as last indexed (`contentHash`), or undefined when it is not in the index. */
     hashOf: (path: string) => (selectHash.get(path) as { hash: string } | undefined)?.hash,

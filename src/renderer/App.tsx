@@ -15,7 +15,15 @@ import {
   type RefObject,
 } from 'react';
 import { brokenPath, movedPath, notesIn, resolve } from '../shared/links';
-import type { Files, Folder, Moved, Opened, Survey } from '../shared/notebook';
+import {
+  conflicted as isConflicted,
+  onlineIn,
+  type Files,
+  type Folder,
+  type Moved,
+  type Opened,
+  type Survey,
+} from '../shared/notebook';
 import { autosave } from './autosave';
 import {
   commands as defaults,
@@ -130,6 +138,7 @@ export function App({ saved }: { saved: Opened }) {
     [tree, favourites],
   );
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
+  const online = useMemo(() => new Set(tree ? onlineIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const [jump, setJump] = useState<Jump | null>(null);
   /** The row whose name is being edited in place. */
@@ -148,8 +157,8 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latestPaths.current = paths;
   });
-  /** Open, closed, listing one look Setting's choices, or picking a Folder to move a Note or Folder into. */
-  const [palette, setPalette] = useState<boolean | Look | { move: string }>(false);
+  /** Open, closed, listing one look Setting's choices, listing every Conflicted copy, or picking a Folder to move a Note or Folder into. */
+  const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string }>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
   const [loaded, setLoaded] = useState(saved.settings);
@@ -793,6 +802,7 @@ export function App({ saved }: { saved: Opened }) {
                       onAttached={loadFiles}
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
+                      online={online.has(shows)}
                     />
                   )}
                   {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
@@ -932,18 +942,19 @@ export function App({ saved }: { saved: Opened }) {
             dispatch({ type: 'query', text });
           }}
           choice={
-            typeof palette === 'string'
+            palette === 'conflicted'
               ? {
-                  options: choices[palette],
-                  current: settings[palette],
-                  onPreview: (value) => setPreview({ [palette]: value }),
-                  onPick: (value) => {
+                  options: notes
+                    .filter((note) => isConflicted(note.path))
+                    .map((note) => ({
+                      label: note.path.slice(0, -'.md'.length),
+                      value: note.path,
+                    })),
+                  current: '',
+                  onPreview: () => {},
+                  onPick: (path) => {
                     setPalette(false);
-                    // The preview stays until the saved file says the same, so nothing flickers.
-                    void window.neuron
-                      .saveSettings({ [palette]: value })
-                      .then(setLoaded, () => {})
-                      .finally(() => setPreview({}));
+                    dispatch({ type: 'open', path });
                   },
                 }
               : typeof palette === 'object' && tree
@@ -962,7 +973,21 @@ export function App({ saved }: { saved: Opened }) {
                       );
                     },
                   }
-                : undefined
+                : typeof palette === 'string'
+                  ? {
+                      options: choices[palette],
+                      current: settings[palette],
+                      onPreview: (value) => setPreview({ [palette]: value }),
+                      onPick: (value) => {
+                        setPalette(false);
+                        // The preview stays until the saved file says the same, so nothing flickers.
+                        void window.neuron
+                          .saveSettings({ [palette]: value })
+                          .then(setLoaded, () => {})
+                          .finally(() => setPreview({}));
+                      },
+                    }
+                  : undefined
           }
           onClose={closePalette}
         />

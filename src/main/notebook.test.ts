@@ -7,6 +7,7 @@ import {
   attachmentFolder,
   createFolder,
   createNote,
+  dataless,
   inNotebook,
   readFiles,
   readNote,
@@ -253,4 +254,15 @@ test('inNotebook refuses anything outside the Notebook', () => {
   expect(inNotebook(notebook, join(notebook, '.attachment/a.png'))).toBe(true);
   expect(inNotebook(notebook, join(notebook, '../other/a.png'))).toBe(false);
   expect(inNotebook(notebook, '/etc/passwd')).toBe(false);
+});
+
+test('finds no online-only Notes in a folder that is all on disk, and lists them all as downloaded', async () => {
+  await put('Plan.md', 'text');
+  await put('Projects/Inbox.md');
+  await put('.trash/Old.md');
+
+  expect(await dataless(notebook)).toEqual(new Set());
+  expect(await dataless(notebook, ['Plan.md', 'Gone.md'])).toEqual(new Set());
+  const tree = await readTree(notebook);
+  expect(JSON.stringify(tree)).not.toContain('online');
 });

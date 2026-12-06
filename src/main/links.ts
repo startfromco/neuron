@@ -11,10 +11,12 @@ export function linkIndex(read: (path: string) => Promise<string>) {
   let notes = new Set<string>();
   const savedDuringBuild = new Set<string>();
   return {
-    async build(paths: readonly string[]) {
+    /** Reads every Note but the `online` ones: reading those downloads them (spec section 16). */
+    async build(paths: readonly string[], online: ReadonlySet<string> = new Set()) {
       savedDuringBuild.clear();
       notes = new Set(paths);
       for (const path of paths) {
+        if (online.has(path)) continue;
         const text = await read(path).catch(() => null);
         if (text !== null && !savedDuringBuild.has(path)) index.set(path, targetsIn(text, path));
       }

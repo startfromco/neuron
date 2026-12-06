@@ -15,12 +15,20 @@ import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedPath, notesIn } from '../shared/links';
-import type { Choice, Folder, Moved, OutsideChanges, Survey } from '../shared/notebook';
+import {
+  onlineIn,
+  type Choice,
+  type Folder,
+  type Moved,
+  type OutsideChanges,
+  type Survey,
+} from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
   createFolder,
   createNote,
+  dataless,
   inNotebook,
   readFiles,
   readNote,
@@ -138,6 +146,7 @@ function watchNotebook(notebook: string) {
           (folder) => notesIn(folder),
           () => [], // not a Folder, or gone
         ),
+      online: (paths) => dataless(notebook, paths),
     },
     {
       hashOf: (path) => indexOf(notebook).hashOf(path),
@@ -158,6 +167,11 @@ function watchNotebook(notebook: string) {
         await indexOf(notebook).update(path);
         // A Note gone from disk keeps no Links.
         linksOf(notebook).saved(path, await readNote(notebook, path).catch(() => ''));
+      }
+      // Gone online-only: out of Search and link tracking until downloaded, and never read.
+      for (const path of changes.online) {
+        indexOf(notebook).drop(path);
+        linksOf(notebook).saved(path, '');
       }
       searchChanged(notebook);
       await explorerState(support, notebook).saveTree(tree);
@@ -210,7 +224,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
     await explorerState(support, notebook).saveTree(tree);
     indexInBackground(notebook, tree);
   }
-  void linksOf(notebook).build(notesIn(tree)); // in the background
+  void linksOf(notebook).build(notesIn(tree), new Set(onlineIn(tree))); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {

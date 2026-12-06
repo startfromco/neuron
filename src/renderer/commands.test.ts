@@ -237,6 +237,11 @@ test('Switch appearance always applies; Switch theme only when the Notebook has 
   expect(perform('Switch theme', threeTabs, ['Sepia'])?.choosing).toBe('theme');
 });
 
+test('Show conflicted copies lists them in the palette, from anywhere', () => {
+  expect(perform('Show conflicted copies', threeTabs)?.choosing).toBe('conflicted');
+  expect(perform('Show conflicted copies', showingB)?.choosing).toBe('conflicted');
+});
+
 test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {
   for (const k of ['Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
     expect([k, isFixed(k)]).toEqual([k, true]);
