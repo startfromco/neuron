@@ -11,13 +11,22 @@ export function notebookSettings(notebook: string) {
   const dir = join(notebook, '.neuron');
   const file = join(dir, 'settings.json');
 
-  const text = () => readFile(file, 'utf8').catch(() => undefined);
+  // No file reads as none; one that is there but cannot be read reads as invalid, so it is never overwritten.
+  const text = () =>
+    readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) =>
+      error.code === 'ENOENT' ? undefined : '',
+    );
 
-  /** Reads the file and creates `.neuron` and the special folders it names, if missing. */
+  /**
+   * Reads the file and creates `.neuron` and the special folders it names, if missing. A file that
+   * cannot be read names no folders: the defaults it runs on are not made on disk.
+   */
   async function load(): Promise<Loaded> {
     const loaded = readSettings(await text());
     const { attachmentFolder, archiveFolder, trashFolder } = loaded.settings;
-    for (const name of ['.neuron', attachmentFolder, archiveFolder, trashFolder])
+    const named =
+      loaded.problem === 'invalid' ? [] : [attachmentFolder, archiveFolder, trashFolder];
+    for (const name of ['.neuron', ...named])
       await mkdir(join(notebook, name), { recursive: true });
     return loaded;
   }

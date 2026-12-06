@@ -66,6 +66,15 @@ test('a file that is not valid JSON, or from a newer Neuron, is never overwritte
   }
 });
 
+test('a file that cannot be read creates none of the default special folders', async () => {
+  await put('{ "trashFolder": "_bin_", ');
+  expect((await notebookSettings(notebook).load()).problem).toBe('invalid');
+  await rm(file());
+  await mkdir(file()); // there, but not readable as a file
+  expect((await notebookSettings(notebook).load()).problem).toBe('invalid');
+  expect(await readdir(notebook)).toEqual(['.neuron']);
+});
+
 test('Conflicted copies inside .neuron are ignored', async () => {
   await put(JSON.stringify({ textSize: 18 }));
   await put(JSON.stringify({ textSize: 30 }), "settings (Dev's conflicted copy 2026-12-06).json");

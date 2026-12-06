@@ -78,14 +78,14 @@ test('confirming writes the choice to .neuron/settings.json and adds the special
   ]);
 });
 
-test('confirming keeps a settings file Neuron cannot write safely, and still adds the folders', async () => {
+test('confirming keeps a settings file Neuron cannot write safely, and adds no folders it might name', async () => {
   await mkdir(join(folder, '.neuron'));
   await writeFile(join(folder, '.neuron', 'settings.json'), '{ broken');
 
   await confirm(folder, { avatar: 'x', theme: 'default', copy: null });
 
   expect(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8')).toBe('{ broken');
-  expect(await readdir(folder)).toContain('.trash');
+  expect(await readdir(folder)).toEqual(['.neuron']); // the file may name other folders
 });
 
 test('copying another Notebook’s Settings takes all but its Avatar, and brings its Theme file', async () => {
