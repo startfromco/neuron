@@ -220,3 +220,24 @@ test('the Explorer icon closes Search, putting away a Note under it, and keeps t
   const overEditor = run(start, open('B.md'), search, { type: 'icon', view: 'explorer' });
   expect(overEditor).toEqual({ ...start, tabs: ['B.md'], selected: 'B.md' });
 });
+
+test('a rename moves the Tab, the selection and the new Note to the new path', () => {
+  const s = run(start, open('Work/Plan.md'), open('a.md'), {
+    type: 'select',
+    path: 'Work/Plan.md',
+  });
+  const moved = run(s, { type: 'moved', from: 'Work/Plan.md', to: 'Work/Goals.md' });
+  expect(moved.tabs).toEqual(['Work/Goals.md', 'a.md']);
+  expect(moved.selected).toBe('Work/Goals.md');
+  expect(showing(moved)).toBe('a.md');
+});
+
+test('a Folder rename moves every Tab under it', () => {
+  const s = run(start, open('Work/Plan.md'), open('Work/Old/b.md'), open('Workshop.md'), {
+    type: 'select',
+    path: 'Work',
+  });
+  const moved = run(s, { type: 'moved', from: 'Work', to: 'Job' });
+  expect(moved.tabs).toEqual(['Job/Plan.md', 'Job/Old/b.md', 'Workshop.md']);
+  expect(moved.selected).toBe('Job');
+});

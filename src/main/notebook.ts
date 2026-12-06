@@ -10,10 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import type { Folder, Item } from '../shared/notebook';
-
-const byName = (a: Item, b: Item) =>
-  a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
+import { byName, type Folder, type Item } from '../shared/notebook';
 
 /** The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth. */
 export async function readTree(notebook: string, path = ''): Promise<Folder> {

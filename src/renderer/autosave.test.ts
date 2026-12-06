@@ -101,3 +101,30 @@ test('saves for the same Note never overlap, so the latest text lands last', asy
     ['a.md', 'one two'],
   ]);
 });
+
+test('a rename saves first, then later edits land on the new path only', async () => {
+  saver.edited('a.md', text('one t'));
+  let during: [string, string][] = [];
+  await saver.exclusive(async () => {
+    during = [...writes];
+    // Typing while the rename runs is kept for after it.
+    saver.edited('a.md', text('one tw'));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(writes).toEqual(during);
+    saver.moved('a.md', 'b.md');
+  });
+  expect(during).toEqual([['a.md', 'one t']]);
+  await saver.save();
+  expect(writes).toEqual([
+    ['a.md', 'one t'],
+    ['b.md', 'one tw'],
+  ]);
+});
+
+test('a Folder rename moves what is on disk too, so unchanged text is not rewritten', async () => {
+  saver.opened('Work/c.md', text('c'));
+  await saver.exclusive(async () => saver.moved('Work', 'Job'));
+  saver.edited('Job/c.md', text('c'));
+  await saver.save();
+  expect(writes).toEqual([]);
+});

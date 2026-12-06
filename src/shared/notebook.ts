@@ -19,6 +19,10 @@ export type Folder = {
 
 export type Item = Folder | Note;
 
+/** Explorer order: Folders first, then Notes, both A to Z. */
+export const byName = (a: Item, b: Item) =>
+  a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1;
+
 /** The Open notes and the selected row, which come back at launch. */
 export type Tabs = {
   /** Paths of the Open notes, in Tab order. */

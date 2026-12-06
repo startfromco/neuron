@@ -1,4 +1,5 @@
 import type { Text } from '@codemirror/state';
+import { movedPath } from '../shared/links';
 
 const PAUSE = 1000;
 
@@ -51,5 +52,22 @@ export function autosave(
       timer = setTimeout(() => void save(), PAUSE);
     },
     save,
+    /** Saves now, then runs `run` with no save in between: a rename cannot race a write to the old path. */
+    exclusive<T>(run: () => Promise<T>): Promise<T> {
+      const done = save().then(run);
+      queue = done.then(
+        () => true,
+        () => true,
+      );
+      return done;
+    },
+    /** `from` was renamed to `to`: what is kept for it and for everything under it moves too. */
+    moved(from: string, to: string) {
+      for (const map of [onDisk, unsaved])
+        for (const [path, doc] of [...map]) {
+          const now = movedPath(path, from, to);
+          if (now !== path) (map.delete(path), map.set(now, doc));
+        }
+    },
   };
 }

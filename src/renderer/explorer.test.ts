@@ -3,6 +3,7 @@ import type { Folder, Item } from '../shared/notebook';
 import {
   cleanName,
   jump,
+  movedTree,
   placeOf,
   press,
   reveal,
@@ -193,4 +194,18 @@ test('a new Folder row shows first in its Folder, one level in', () => {
 
 test('/ : # ^ [ ] | cannot be typed in a name', () => {
   expect(cleanName('a/b:c#d^e[f]g|h')).toBe('abcdefgh');
+});
+
+test('a renamed Note takes its new name and place among its siblings', () => {
+  const t = folder('', folder('Work', note('Work/a'), note('Work/c')), note('b'));
+  expect(movedTree(t, 'Work/a.md', 'Work/d.md')).toEqual(
+    folder('', folder('Work', note('Work/c'), note('Work/d')), note('b')),
+  );
+});
+
+test('a renamed Folder moves everything under it', () => {
+  const t = folder('', folder('A'), folder('Work', folder('Work/Old', note('Work/Old/x'))));
+  expect(movedTree(t, 'Work', 'B')).toEqual(
+    folder('', folder('A'), folder('B', folder('B/Old', note('B/Old/x')))),
+  );
 });
