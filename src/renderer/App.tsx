@@ -97,8 +97,10 @@ export function App({ saved }: { saved: Opened }) {
         const kept = states.get(from);
         if (!kept) return; // its Tab was closed meanwhile
         // The Editor kept the latest state, typing included; the Frontmatter goes in above it.
+        const changes = kept.changes({ from: 0, insert: head });
         const state = kept.update({
-          changes: { from: 0, insert: head },
+          changes,
+          selection: kept.selection.map(changes, 1), // a cursor at the very start stays in the body
           annotations: Transaction.addToHistory.of(false),
         }).state;
         states.delete(from);

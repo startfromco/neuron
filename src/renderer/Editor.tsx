@@ -90,13 +90,12 @@ export function Editor({ path, states, onUnreadable, saver, onEdit, unwritten, o
       );
     return () => {
       current = false;
-      if (el.dataset.note === path) states.set(path, v.state);
+      // A new Note's state is kept on every edit, and once written App puts its Frontmatter in it.
+      if (el.dataset.note === path && !unwritten) states.set(path, v.state);
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-    // `unwritten` only changes along with `path`.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, states, onUnreadable, saver, onEdit]);
+  }, [path, unwritten, states, onUnreadable, saver, onEdit]);
 
   const commitTitle = (input: HTMLInputElement) => {
     const typed = input.value.trim();
