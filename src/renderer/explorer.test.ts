@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
   cleanName,
+  favouriteRows,
   jump,
   movedTree,
   placeOf,
@@ -208,4 +209,17 @@ test('a renamed Folder moves everything under it', () => {
   expect(movedTree(t, 'Work', 'B')).toEqual(
     folder('', folder('A'), folder('B', folder('B/Old', note('B/Old/x')))),
   );
+});
+
+test('Favourites lists the Favourite Notes flat and A to Z, with no Folders', () => {
+  const rows = favouriteRows(
+    tree,
+    new Set(['Projects/Neuron/Spec.md', 'Inbox.md', 'Projects/Plan.md', 'Gone.md']),
+  );
+  expect(rows).toEqual([
+    { item: note('Inbox'), depth: 0 },
+    { item: note('Projects/Plan'), depth: 0 },
+    { item: note('Projects/Neuron/Spec'), depth: 0 },
+  ]);
+  expect(favouriteRows(tree, new Set())).toEqual([]);
 });

@@ -16,12 +16,15 @@ import type { Files, Folder, Moved, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
 import { commands as defaults, rebind, type Command, type Context } from './commands';
 import { Editor, type Jump } from './Editor';
-import { movedTree, placeOf, untitled } from './explorer';
+import { favouriteRows, movedTree, placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
+import { Favourites } from './FavouritesView';
+import { isFavourite, toggleFavourite } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import type { Settings } from '../shared/settings';
 import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
+import { bodyStart } from './livePreview';
 import { useLook } from './look';
 import { reduce, restore, titleOf } from './navigation';
 import { created } from './note';
@@ -86,6 +89,18 @@ export function App({ saved }: { saved: Opened }) {
     latest.current = { nav, tree };
   });
   const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
+  /** The Favourite Notes by path, from the Search index, which reads every Note's Frontmatter. */
+  const [favourites, setFavourites] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    const load = () =>
+      void window.neuron.favourites().then((paths) => setFavourites(new Set(paths)));
+    load();
+    return window.neuron.onSearchChanged(load);
+  }, []);
+  const favouriteList = useMemo(
+    () => (tree ? favouriteRows(tree, favourites) : []),
+    [tree, favourites],
+  );
   const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const [jump, setJump] = useState<Jump | null>(null);
@@ -340,6 +355,7 @@ export function App({ saved }: { saved: Opened }) {
     if (!tree) return;
     const showing = nav.active === null ? null : nav.tabs[nav.active]!;
     if (showing) dispatch({ type: 'esc' });
+    if (nav.base !== 'explorer') dispatch({ type: 'icon', view: 'explorer' }); // the new row shows there
     setDraft(placeOf(tree, nav.selected, showing));
   }, []);
 
@@ -423,6 +439,46 @@ export function App({ saved }: { saved: Opened }) {
   if (showing && recent[0] !== showing)
     setRecent([showing, ...recent.filter((path) => path !== showing)]);
 
+  /** Command+D (spec section 13): the Note that shows, else the selected Note in the base View. The list follows at once. */
+  const favourite = async () => {
+    const path =
+      showing ??
+      (nav.base === 'favourites'
+        ? (favouriteList.find((row) => row.item.path === nav.favourite) ?? favouriteList[0])?.item
+            .path
+        : nav.selected);
+    if (!path?.endsWith('.md') || unwritten.has(path)) return; // a new Note gets Frontmatter once written
+    const kept = live.current?.path === path ? live.current.view.state : states.get(path);
+    let on: boolean;
+    if (kept) {
+      // As the tag row edits it: the Frontmatter only, past the filter that guards it.
+      const end = kept.field(bodyStart);
+      const head = toggleFavourite(kept.sliceDoc(0, end));
+      const spec = { changes: { from: 0, to: end, insert: head }, filter: false };
+      if (live.current?.path === path) live.current.view.dispatch(spec);
+      else {
+        const state = kept.update(spec).state;
+        states.set(path, state);
+        saver.edited(path, state.doc);
+      }
+      on = isFavourite(head);
+    } else {
+      try {
+        const text = toggleFavourite(await window.neuron.readNote(path));
+        await window.neuron.writeNote(path, text);
+        on = isFavourite(text);
+      } catch {
+        return setQuiet({ text: `Couldn’t favourite ${titleOf(path)}` });
+      }
+    }
+    setFavourites((was) => {
+      const next = new Set(was);
+      if (on) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  };
+
   const context: Context = {
     nav,
     dispatch,
@@ -438,6 +494,7 @@ export function App({ saved }: { saved: Opened }) {
     },
     undo: () => void undo(),
     choose: setPalette,
+    toggleFavourite: () => void favourite(),
   };
   const applies = (c: Command) => !c.when || c.when(nav, { themes: themeNames });
   const run = (c: Command) => {
@@ -524,13 +581,28 @@ export function App({ saved }: { saved: Opened }) {
       }
     >
       <header className="top-bar">
-        <button type="button" aria-label="Favourites" disabled>
+        <button
+          type="button"
+          aria-label="Favourites"
+          className={
+            showing === null && !nav.search && !nav.settings && nav.base === 'favourites'
+              ? 'lit'
+              : undefined
+          }
+          tabIndex={-1}
+          onMouseDown={keepFocus}
+          onClick={() => dispatch({ type: 'icon', view: 'favourites' })}
+        >
           {icon(STAR)}
         </button>
         <button
           type="button"
           aria-label="Explorer"
-          className={showing === null && !nav.search && !nav.settings ? 'lit' : undefined}
+          className={
+            showing === null && !nav.search && !nav.settings && nav.base === 'explorer'
+              ? 'lit'
+              : undefined
+          }
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
@@ -569,12 +641,21 @@ export function App({ saved }: { saved: Opened }) {
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
-          covered={showing !== null || nav.search || nav.settings}
+          covered={showing !== null || nav.search || nav.settings || nav.base !== 'explorer'}
           draft={draft}
           onFolder={onFolder}
           renaming={renaming}
           onRename={onRename}
         />
+        {nav.base === 'favourites' && (
+          <Favourites
+            rows={favouriteList}
+            selected={nav.favourite}
+            onSelect={onSelect}
+            onOpen={onOpen}
+            covered={showing !== null || nav.search || nav.settings}
+          />
+        )}
         {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
         {showing !== null && !nav.search && !nav.settings && (
           <Editor

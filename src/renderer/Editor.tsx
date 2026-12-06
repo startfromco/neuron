@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Compartment, EditorState, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { addTag, frontmatterEnd, removeTag, tags } from '../shared/frontmatter';
+import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
 import type { autosave } from './autosave';
@@ -89,12 +89,19 @@ const stale = (state: EditorState, path: string, notes: readonly string[], files
 export type Jump = { path: string; heading: string | null };
 
 /** What React shows for `state`: the tag row, and Search in Note's field (null when closed). */
-type Row = { tags: string[]; read: boolean; search: { query: string; count: string } | null };
+type Row = {
+  tags: string[];
+  favourite: boolean;
+  read: boolean;
+  search: { query: string; count: string } | null;
+};
 
 function rowOf(state: EditorState): Row {
   const found = findIn(state);
+  const head = state.sliceDoc(0, state.field(bodyStart));
   return {
-    tags: tags(state.sliceDoc(0, state.field(bodyStart))),
+    tags: tags(head),
+    favourite: isFavourite(head),
     read: state.field(readMode),
     search: found && {
       query: found.query,
@@ -108,6 +115,7 @@ function rowOf(state: EditorState): Row {
 }
 const sameRow = (a: Row, b: Row) =>
   a.read === b.read &&
+  a.favourite === b.favourite &&
   a.tags.join('\n') === b.tags.join('\n') &&
   a.search?.query === b.search?.query &&
   a.search?.count === b.search?.count;
@@ -159,7 +167,12 @@ export function Editor({
   const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<string | null>(null);
   const found = useRef<Props['find']>(undefined);
-  const [row, setRow] = useState<Row>({ tags: [], read: false, search: null });
+  const [row, setRow] = useState<Row>({
+    tags: [],
+    favourite: false,
+    read: false,
+    search: null,
+  });
   const [adding, setAdding] = useState(false);
   const sync = (state: EditorState) =>
     setRow((was) => {
@@ -357,7 +370,10 @@ export function Editor({
                     + tag
                   </button>
                 ))}
-              {row.read && <span className="read-flag">Read mode</span>}
+              <span className="flags">
+                {row.favourite && <span>Favourite</span>}
+                {row.read && <span>Read mode</span>}
+              </span>
             </div>
           )}
           <div ref={host} />
