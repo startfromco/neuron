@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { jump, press, visibleRows, type Selection } from './explorer';
+import { jump, press, reveal, visibleRows, type Selection } from './explorer';
 
 const note = (path: string): Item => ({
   kind: 'note',
@@ -115,6 +115,17 @@ test('typing jumps to the next visible row whose Title starts with the letters, 
   expect(jump(rows, 'Projects', 'P')).toBe('Projects/Plan.md');
   expect(jump(rows, 'Areas', 'Spec')).toBe('Areas');
   expect(jump([], 'Areas', 'ab')).toBe('Areas');
+});
+
+test('revealing a row unfolds the Folders above it, and changes nothing when they are unfolded', () => {
+  expect([...reveal(new Set(['Areas']), 'Projects/Neuron/Spec.md')].sort()).toEqual([
+    'Areas',
+    'Projects',
+    'Projects/Neuron',
+  ]);
+  const unfolded = new Set(['Projects']);
+  expect(reveal(unfolded, 'Projects/Plan.md')).toBe(unfolded);
+  expect(reveal(unfolded, 'Inbox.md')).toBe(unfolded);
 });
 
 test('a selection that is no longer visible counts as the first row', () => {

@@ -21,6 +21,13 @@ export function visibleRows(tree: Folder, unfolded: ReadonlySet<string>): Row[] 
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
+/** `unfolded` plus every Folder above `path`, so its row shows; the same set if nothing changes. */
+export function reveal(unfolded: ReadonlySet<string>, path: string): ReadonlySet<string> {
+  const above: string[] = [];
+  for (let p = parentOf(path); p; p = parentOf(p)) if (!unfolded.has(p)) above.push(p);
+  return above.length ? new Set([...unfolded, ...above]) : unfolded;
+}
+
 /** The Explorer's keys (spec section 8). Enter on a Note is left to whoever opens Notes. */
 export function press(rows: Row[], s: Selection, key: string): Selection {
   const i = Math.max(
