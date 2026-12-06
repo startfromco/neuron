@@ -1,14 +1,23 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { autosave } from './autosave';
+import {
+  followLink,
+  headingLine,
+  linkContext,
+  links,
+  setLinkContext,
+  type Followed,
+} from './links';
 import { livePreview, toggleReadMode } from './livePreview';
 import { titleOf } from './navigation';
 
 // Search in Note adds its extensions here.
 const extensions = [
   livePreview,
+  links,
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
   keymap.of([...defaultKeymap.filter((binding) => binding.key !== 'Escape'), ...historyKeymap]),
@@ -28,12 +37,38 @@ type Props = {
   states: Map<string, EditorState>;
   onUnreadable: (path: string) => void;
   saver: ReturnType<typeof autosave>;
+  /** Every Note in the Notebook, by path, which Links resolve against. */
+  notes: readonly string[];
+  /** Where the last followed Link lands. */
+  jump: Jump | null;
+  onFollow: (link: Followed, from: string) => void;
 };
 
+/** A followed Link's Note, opened at its heading, or at the top. */
+export type Jump = { path: string; heading: string | null };
+
 /** The Editor View: the Title on its own line, then the Note in CodeMirror. */
-export function Editor({ path, states, onUnreadable, saver }: Props) {
+export function Editor({ path, states, onUnreadable, saver, notes, jump, onFollow }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
+  const latest = useRef({ notes, jump, onFollow });
+  const landed = useRef<Jump | null>(null);
+  useEffect(() => {
+    latest.current = { notes, jump, onFollow };
+  });
+
+  /** Moves to the followed Link's heading, or the top, once per follow. */
+  const land = useCallback((v: EditorView, path: string) => {
+    const j = latest.current.jump;
+    if (!j || j === landed.current || j.path !== path) return;
+    landed.current = j;
+    const line = j.heading === null ? null : headingLine(v.state, j.heading);
+    const at = line === null ? 0 : v.state.doc.line(line).from;
+    v.dispatch({
+      selection: { anchor: at },
+      effects: EditorView.scrollIntoView(at, { y: 'start' }),
+    });
+  }, []);
 
   useEffect(() => {
     const v = new EditorView({ parent: host.current! });
@@ -57,7 +92,11 @@ export function Editor({ path, states, onUnreadable, saver }: Props) {
     const el = host.current!;
     let current = true;
     const show = (state: EditorState) => {
+      const { notes } = latest.current;
+      if (state.field(linkContext).notes !== notes)
+        state = state.update({ effects: setLinkContext.of({ path, notes }) }).state;
       v.setState(state);
+      land(v, path);
       v.focus();
       el.dataset.note = path; // the budget harness waits for this
     };
@@ -71,6 +110,8 @@ export function Editor({ path, states, onUnreadable, saver }: Props) {
             doc,
             extensions: [
               extensions,
+              linkContext.init(() => ({ path, notes: latest.current.notes })),
+              followLink.of((link) => latest.current.onFollow(link, path)),
               EditorView.updateListener.of((u) => {
                 if (u.docChanged) saver.edited(path, u.state.doc);
               }),
@@ -88,7 +129,19 @@ export function Editor({ path, states, onUnreadable, saver }: Props) {
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, states, onUnreadable, saver]);
+  }, [path, states, onUnreadable, saver, land]);
+
+  // The Notebook changed: Links in the showing Note resolve afresh.
+  useEffect(() => {
+    const v = view.current!;
+    if (host.current!.dataset.note === path && v.state.field(linkContext, false)?.notes !== notes)
+      v.dispatch({ effects: setLinkContext.of({ path, notes }) });
+  }, [notes, path]);
+
+  // A Link to a heading in the Note that already shows.
+  useEffect(() => {
+    if (jump && host.current!.dataset.note === jump.path) land(view.current!, jump.path);
+  }, [jump, land]);
 
   return (
     <div className="editor">

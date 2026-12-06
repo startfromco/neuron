@@ -1,9 +1,19 @@
 import type { EditorState } from '@codemirror/state';
-import { useCallback, useEffect, useReducer, useRef, useState, type MouseEvent } from 'react';
-import type { Opened } from '../shared/notebook';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
+import { brokenPath, notesIn, resolve } from '../shared/links';
+import type { Folder, Opened } from '../shared/notebook';
 import { autosave } from './autosave';
-import { Editor } from './Editor';
+import { Editor, type Jump } from './Editor';
 import { Explorer } from './ExplorerView';
+import type { Followed } from './links';
 import { reduce, restore, titleOf, type Action } from './navigation';
 
 const SAVE_PAUSE = 300;
@@ -40,9 +50,26 @@ export function App({ saved }: { saved: Opened }) {
   const [failed, setFailed] = useState(false);
   const [saver] = useState(() => autosave(window.neuron.writeNote, setFailed));
   const latest = useRef(nav);
+  const [tree, setTree] = useState<Folder | null>(saved.tree);
+  const notes = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
+  const latestNotes = useRef(notes);
+  const [jump, setJump] = useState<Jump | null>(null);
   useEffect(() => {
     latest.current = nav;
+    latestNotes.current = notes;
   });
+
+  // Draw from the saved list at once, then correct it from a fresh read.
+  useEffect(() => {
+    const draw = (next: Folder | null) => {
+      if (!next) return;
+      setTree(next);
+      // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
+      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
+    };
+    draw(saved.tree);
+    void window.neuron.rescan().then(draw);
+  }, [saved]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -86,6 +113,18 @@ export function App({ saved }: { saved: Opened }) {
   const onSelect = useCallback((path: string) => dispatch({ type: 'select', path }), []);
   const onOpen = useCallback((path: string) => dispatch({ type: 'open', path }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
+  // A Link opens its Note in a Tab; a Broken link first creates it beside the linking Note.
+  const onFollow = useCallback(async (link: Followed, from: string) => {
+    let path = resolve(link.target, from, latestNotes.current);
+    if (!path) {
+      path = brokenPath(link.target, from);
+      await window.neuron.createNote(path);
+      const next = await window.neuron.rescan();
+      if (next) setTree(next);
+    }
+    setJump({ path, heading: link.heading });
+    dispatch({ type: 'open', path });
+  }, []);
 
   return (
     <div className="window">
@@ -124,13 +163,22 @@ export function App({ saved }: { saved: Opened }) {
       <main className="pane">
         <Explorer
           saved={saved}
+          tree={tree}
           selected={nav.selected}
           onSelect={onSelect}
           onOpen={onOpen}
           covered={showing !== null}
         />
         {showing !== null && (
-          <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
+          <Editor
+            path={showing}
+            states={states}
+            onUnreadable={onUnreadable}
+            saver={saver}
+            notes={notes}
+            jump={jump}
+            onFollow={onFollow}
+          />
         )}
         {failed && (
           <output className="save-notice">

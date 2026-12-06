@@ -54,7 +54,7 @@ function better(a: string, b: string, here: string) {
 }
 
 /** A Markdown link's address as a Link target, relative to `from`; null if it is not a Note. */
-function markdownTarget(url: string, from: string): string | null {
+export function markdownTarget(url: string, from: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return null;
   const parts: string[] = [];
   for (const part of (folderOf(from) + decodeURI(url).replace(/\.md$/, '')).split('/')) {

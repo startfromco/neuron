@@ -29,8 +29,10 @@ function shortDate(ms: number) {
 }
 
 type Props = {
-  /** The saved list and unfolded Folders, drawn at once. */
+  /** The saved unfolded Folders. */
   saved: ExplorerState;
+  /** The Notebook as last read. */
+  tree: Folder | null;
   /** The selected row's path; null is the Notebook root. */
   selected: string | null;
   onSelect: (path: string) => void;
@@ -40,24 +42,11 @@ type Props = {
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
-export function Explorer({ saved, selected, onSelect, onOpen, covered }: Props) {
-  const [tree, setTree] = useState<Folder | null>(saved.tree);
+export function Explorer({ saved, tree, selected, onSelect, onOpen, covered }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = { selected: selected ?? '', unfolded };
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
-
-  // Draw from the saved list at once, then correct it from a fresh read.
-  useEffect(() => {
-    const draw = (next: Folder | null) => {
-      if (!next) return;
-      setTree(next);
-      // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
-      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
-    };
-    draw(saved.tree);
-    void window.neuron.rescan().then(draw);
-  }, [saved]);
 
   // A row selected from outside (put away, launch) shows with its Folders unfolded.
   useLayoutEffect(() => {

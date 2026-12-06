@@ -106,5 +106,7 @@ test('createNote makes an empty Note, with its Folders, and never replaces one',
   await writeNote(notebook, 'Ideas/New/Sync conflicts.md', 'kept');
   await createNote(notebook, 'Ideas/New/Sync conflicts.md');
   expect(await readNote(notebook, 'Ideas/New/Sync conflicts.md')).toBe('kept');
-  await expect(createNote(notebook, '../outside.md')).rejects.toThrow();
+  await expect(createNote(notebook, '../outside.md')).rejects.toThrow(
+    'Not a Note in this Notebook',
+  );
 });

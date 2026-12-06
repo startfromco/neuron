@@ -1,15 +1,19 @@
 import { ensureSyntaxTree } from '@codemirror/language';
+import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { EditorState, RangeSet, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
+import { headingLine, insertLink, linkAt, linkContext, suggestTitles } from './links';
 import { inline, livePreview, preview, readMode, tickTask, toggleReadMode } from './livePreview';
 
-/** A Note with the cursor at `|` (removed from the text). */
+const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
+
+/** A Note at Work/Plan.md with the cursor at `|` (removed from the text). */
 function note(text: string) {
   const at = text.indexOf('|');
   return EditorState.create({
     doc: text.replace('|', ''),
     selection: { anchor: Math.max(at, 0) },
-    extensions: livePreview,
+    extensions: [livePreview, linkContext.init(() => ({ path: 'Work/Plan.md', notes: NOTES }))],
   });
 }
 
@@ -155,4 +159,74 @@ test('a keystroke in a 100 KB Note redraws the preview well inside a frame', () 
   }
   times.sort((a, b) => a - b);
   expect(times[15]).toBeLessThan(8);
+});
+
+test('a Link shows its Title, underlined; a Broken link is dashed', () => {
+  const s = note('|\nSee [[roadmap]] and [[Sync conflicts]].');
+  expect(shown(s, 2)).toBe('See roadmap and Sync conflicts.');
+  expect(classesAt(s, textAt(s, 'roadmap'), textAt(s, 'roadmap') + 7)).toEqual(['md-link']);
+  const broken = textAt(s, 'Sync');
+  expect(classesAt(s, broken, broken + 4)).toEqual(['md-link', 'md-link-broken']);
+});
+
+test('[[Title|shown text]] shows only the text after the bar; the cursor line shows it all', () => {
+  const s = note('|\n[[Ideas/Roadmap#Q1|Q1 ideas]]');
+  expect(shown(s, 2)).toBe('Q1 ideas');
+  expect(classesAt(s, textAt(s, 'Q1 ideas'), textAt(s, 'Q1 ideas') + 8)).toEqual(['md-link']);
+  expect(shown(note('|[[Roadmap|r]]'), 1)).toBe('[[Roadmap|r]]');
+});
+
+test('[text](note.md) renders as a Link; a web address is left alone; an Embed is not a Link', () => {
+  const s = note('|\n[the plan](Plan.md) [web](https://x.org) ![[Roadmap]]');
+  expect(shown(s, 2)).toBe('the plan [web](https://x.org) ![[Roadmap]]');
+  expect(classesAt(s, textAt(s, 'the plan'), textAt(s, 'the plan') + 8)).toEqual(['md-link']);
+});
+
+test('linkAt finds the Link at a position, with its heading', () => {
+  const s = note('|[[Roadmap#Next|r]] and [x](../Roadmap.md) and [[New]]');
+  expect(linkAt(s, 3)).toEqual({ target: 'Roadmap', heading: 'Next' });
+  expect(linkAt(s, textAt(s, 'x]'))).toEqual({ target: 'Roadmap', heading: null });
+  expect(linkAt(s, textAt(s, 'New'))).toEqual({ target: 'New', heading: null });
+  expect(linkAt(s, textAt(s, ' and'))).toBeNull();
+});
+
+test('headingLine finds a heading by its text, ignoring case', () => {
+  const s = note('# Top\ntext\n## Next steps ##\n|');
+  expect(headingLine(s, 'next STEPS')).toBe(3);
+  expect(headingLine(s, 'missing')).toBeNull();
+});
+
+test('typing inside [[ suggests Note Titles and writes the Link Neuron writes', () => {
+  const s = note('See [[road|]]');
+  const result = suggestTitles(
+    new CompletionContext(s, s.selection.main.head, true),
+  ) as CompletionResult;
+  expect(result.from).toBe(textAt(s, 'road'));
+  expect(result.options.map((o) => [o.label, o.detail])).toEqual([
+    ['Plan', 'Work'],
+    ['Roadmap', ''],
+    ['Roadmap', 'Ideas'],
+  ]);
+  let after = s;
+  const view = {
+    state: s,
+    dispatch: (tr: TransactionSpec) => void (after = s.update(tr).state),
+  };
+  const apply = result.options[2]!.apply as (
+    v: unknown,
+    c: unknown,
+    from: number,
+    to: number,
+  ) => void;
+  apply(view, result.options[2], result.from, s.selection.main.head);
+  expect(after.doc.toString()).toBe('See [[Ideas/Roadmap|Roadmap]]');
+  expect(after.selection.main.head).toBe(after.doc.length);
+  expect(suggestTitles(new CompletionContext(note('no link|'), 7, true))).toBeNull();
+});
+
+test('Insert: Link writes [[]] with the cursor inside', () => {
+  let s = note('a |b');
+  insertLink({ state: s, dispatch: (tr: TransactionSpec) => void (s = s.update(tr).state) });
+  expect(s.doc.toString()).toBe('a [[]]b');
+  expect(s.selection.main.head).toBe(4);
 });
