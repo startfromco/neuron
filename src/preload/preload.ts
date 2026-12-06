@@ -50,6 +50,7 @@ const api: NeuronApi = {
     ipcRenderer.on('notebook:onboard', listener);
     return () => void ipcRenderer.off('notebook:onboard', listener);
   },
+  notebookCommand: (command) => ipcRenderer.invoke('notebook:command', command),
   notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
   files: () => ipcRenderer.invoke('notebook:files'),
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),

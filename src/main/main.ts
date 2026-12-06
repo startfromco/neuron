@@ -487,6 +487,12 @@ ipcMain.handle('notebook:add', async (event, choice: unknown) => {
     throw new Error('Not a choice Onboarding offers');
   await add(BrowserWindow.fromWebContents(event.sender)!, { avatar, theme, copy } as Choice);
 });
+ipcMain.handle('notebook:command', (event, command: unknown) => {
+  const window = BrowserWindow.fromWebContents(event.sender)!;
+  if (command === 'switch') return notebookList(window, true);
+  if (command === 'window') return notebookList(window, false);
+  if (command === 'remove') return remove(window);
+});
 ipcMain.handle('notebook:menu', (event, at: unknown) => {
   const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
   if (typeof x === 'number' && typeof y === 'number')
@@ -702,14 +708,12 @@ async function notebookItems(from: BrowserWindow | undefined, replace: boolean) 
   }));
 }
 
-/** The Avatar's menu: the Registered Notebooks, add a Notebook, Settings. */
-async function popup(window: BrowserWindow, at?: { x: number; y: number }) {
+/** The Avatar's menu (spec section 7): the Registered Notebooks, add a Notebook, Settings. */
+async function popup(window: BrowserWindow, at: { x: number; y: number }) {
   const menu = Menu.buildFromTemplate([
     ...(await notebookItems(window, true)),
-    { label: 'Open Notebook in New Window', submenu: await notebookItems(window, false) },
     { type: 'separator' },
     { label: 'Add Notebook…', click: () => onboard(window) },
-    { label: 'Remove Notebook…', enabled: !!shown.get(window), click: () => void remove(window) },
     { type: 'separator' },
     {
       label: 'Settings',
@@ -717,8 +721,13 @@ async function popup(window: BrowserWindow, at?: { x: number; y: number }) {
       click: () => window.webContents.send('settings:open'),
     },
   ]);
-  // shortcut: from the keyboard it opens near the top bar's right end, not under the Avatar.
-  menu.popup({ window, ...(at ?? { x: window.getContentBounds().width - 240, y: 40 }) });
+  menu.popup({ window, ...at });
+}
+
+/** Switch Notebook and Open Notebook in new window: the Registered Notebooks, near the top bar's right end. */
+async function notebookList(window: BrowserWindow, replace: boolean) {
+  const menu = Menu.buildFromTemplate(await notebookItems(window, replace));
+  menu.popup({ window, x: window.getContentBounds().width - 240, y: 40 });
 }
 
 async function openAtLaunch() {
@@ -741,8 +750,6 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'neuron-file', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-const focused = () => BrowserWindow.getFocusedWindow() ?? undefined;
-
 void app.whenReady().then(() => {
   protocol.handle('neuron-file', (request) => {
     const file = decodeURIComponent(new URL(request.url).pathname);
@@ -753,29 +760,7 @@ void app.whenReady().then(() => {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       { role: 'appMenu' },
-      {
-        label: 'File',
-        submenu: [
-          { label: 'Add Notebook…', click: () => onboard(focused()) },
-          {
-            label: 'Switch Notebook…',
-            accelerator: 'CommandOrControl+O',
-            click: () => {
-              const window = focused();
-              if (window) void popup(window);
-            },
-          },
-          {
-            label: 'Open Notebook in New Window…',
-            click: async () => {
-              const window = focused();
-              const menu = Menu.buildFromTemplate(await notebookItems(window, false));
-              menu.popup(window ? { window } : {});
-            },
-          },
-          { label: 'Remove Notebook…', click: () => void remove(focused()) },
-        ],
-      },
+      // No File menu: the Notebook Commands are in the palette, where `shortcuts` can rebind Command+O.
       { role: 'editMenu' },
       // Not the stock View menu: Reload throws away unsaved typing, Force Reload takes Command+Shift+R (Rename), and zoom is no Setting.
       { label: 'View', submenu: [{ role: 'togglefullscreen' }] },

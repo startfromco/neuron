@@ -174,6 +174,8 @@ export type NeuronApi = {
   addNotebook: (choice: Choice) => Promise<void>;
   /** Runs `start` when Add Notebook is chosen from a menu. Returns a function that stops it. */
   onOnboard: (start: () => void) => () => void;
+  /** Switch Notebook and Open Notebook in new window list the Registered Notebooks; Remove Notebook asks, then forgets this one. */
+  notebookCommand: (command: 'switch' | 'window' | 'remove') => Promise<void>;
   /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */

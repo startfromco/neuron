@@ -310,7 +310,17 @@ export const commands: Command[] = [
     run: (c) => c.choose('theme'),
   },
   { name: 'Show conflicted copies', run: (c) => c.choose('conflicted') },
+  {
+    name: 'Switch Notebook',
+    shortcut: 'Mod+O',
+    run: () => void window.neuron.notebookCommand('switch'),
+  },
   { name: 'Add Notebook', run: (c) => c.addNotebook() },
+  { name: 'Remove Notebook', run: () => void window.neuron.notebookCommand('remove') },
+  {
+    name: 'Open Notebook in new window',
+    run: () => void window.neuron.notebookCommand('window'),
+  },
   { name: 'Check for updates', run: (c) => c.checkForUpdates() },
 ];
 
