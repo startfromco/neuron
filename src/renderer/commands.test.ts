@@ -32,6 +32,8 @@ function perform(name: string, nav: Navigation) {
     dispatch: (a) => (nav = reduce(nav, a)),
     togglePalette: () => (palette = !palette),
     save: () => (saved = true),
+    newNote: () => {},
+    newFolder: () => {},
   };
   command.run(context);
   return { nav, palette, saved };
@@ -47,6 +49,8 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Put away Note', key('Escape')],
     ['Close Note', key('w', { meta: true })],
     ['Save', key('s', { meta: true })],
+    ['New Note', key('n', { meta: true })],
+    ['New Folder', key('N', { meta: true, shift: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
       `Go to Tab ${i + 1}`,
       key(String(i + 1), { meta: true }),

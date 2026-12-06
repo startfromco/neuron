@@ -398,6 +398,10 @@ export const checks: Check[] = [
     name: 'Unfold a Folder: keydown to the new rows laid out',
     budgetMs: 16,
     async measure(run) {
+      // Earlier checks reveal Notes, which unfolds and scrolls to them; start from the top, all folded.
+      const state = explorerState(SUPPORT, run.notebook);
+      await state.saveUnfolded([]);
+      await state.saveTabs({ tabs: [], selected: null });
       const { items, runs } = (await inPage(run, UNFOLD)) as { items: number; runs: number[] };
       const ms = Math.round(median(runs) * 10) / 10;
       return {

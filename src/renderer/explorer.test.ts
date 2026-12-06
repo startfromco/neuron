@@ -1,6 +1,16 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { jump, press, reveal, visibleRows, type Selection } from './explorer';
+import {
+  cleanName,
+  jump,
+  placeOf,
+  press,
+  reveal,
+  untitled,
+  visibleRows,
+  withDraft,
+  type Selection,
+} from './explorer';
 
 const note = (path: string): Item => ({
   kind: 'note',
@@ -149,4 +159,38 @@ test('unfolding a Folder in a 10,000-Note Notebook takes well under 16 ms', () =
   const took = performance.now() - start;
   expect(rows.length).toBe(10_100);
   expect(took).toBeLessThan(16);
+});
+
+test('New Note and New Folder land in the selected Folder, beside the selected Note, in the Folder of the Note showing, or at the root', () => {
+  expect(placeOf(tree, 'Projects/Neuron', null)).toBe('Projects/Neuron');
+  expect(placeOf(tree, 'Projects/Plan.md', null)).toBe('Projects');
+  expect(placeOf(tree, 'Inbox.md', 'Projects/Neuron/Spec.md')).toBe('Projects/Neuron');
+  // Nothing selected: the Explorer highlights its first row, so that is where new things go.
+  expect(placeOf(tree, null, null)).toBe('Areas');
+  expect(placeOf(folder(''), null, null)).toBe('');
+  expect(placeOf(tree, 'Gone.md', null)).toBe('');
+});
+
+test('new Notes are named Untitled, then Untitled 2, inside their Folder', () => {
+  const t = folder('', note('Untitled'), note('untitled 2'), folder('P', note('P/Plan')));
+  expect(untitled(t, '')).toBe('Untitled 3.md');
+  expect(untitled(t, 'P')).toBe('P/Untitled.md');
+});
+
+test('a new Folder row shows first in its Folder, one level in', () => {
+  const rows = withDraft(visibleRows(tree, new Set(['Projects'])), 'Projects');
+  expect(rows.map((r) => `${'  '.repeat(r.depth)}${r.item.path}`)).toEqual([
+    'Areas',
+    'Projects',
+    '  Projects/',
+    '  Projects/Neuron',
+    '  Projects/Plan.md',
+    'Inbox.md',
+    'Ideas.md',
+  ]);
+  expect(withDraft(visibleRows(tree, new Set()), '')[0]!.item.path).toBe('/');
+});
+
+test('/ : # ^ [ ] | cannot be typed in a name', () => {
+  expect(cleanName('a/b:c#d^e[f]g|h')).toBe('abcdefgh');
 });

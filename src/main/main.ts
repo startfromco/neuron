@@ -13,7 +13,7 @@ import { notesIn } from '../shared/links';
 import type { Folder } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
-import { createNote, readNote, readTree, writeNote } from './notebook';
+import { createFolder, createNote, readNote, readTree, writeNote } from './notebook';
 import { labels, registry } from './registry';
 import { searchIndex } from './search';
 
@@ -113,14 +113,6 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
 });
-ipcMain.handle('note:create', async (event, title: unknown, folder: unknown = '') => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof title !== 'string' || typeof folder !== 'string')
-    throw new Error('No Notebook open');
-  const path = await createNote(notebook, title, folder);
-  void reindex(notebook, path);
-  return path;
-});
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string' || typeof text !== 'string')
@@ -134,6 +126,26 @@ ipcMain.handle('search:query', (event, query: unknown, offset: unknown) => {
   return notebook && typeof query === 'string' && Number.isInteger(offset)
     ? indexOf(notebook).search(query, offset as number)
     : { hits: [], indexing: null };
+});
+ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
+  const notebook = notebookOf(event);
+  if (
+    !notebook ||
+    typeof folder !== 'string' ||
+    typeof title !== 'string' ||
+    typeof text !== 'string'
+  )
+    throw new Error('No Notebook open');
+  const path = await createNote(notebook, folder, title, text);
+  linksOf(notebook).saved(path, text);
+  void reindex(notebook, path);
+  return path;
+});
+ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof parent !== 'string' || typeof name !== 'string')
+    throw new Error('No Notebook open');
+  return createFolder(notebook, parent, name);
 });
 ipcMain.handle('notebook:add', (event) => add(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:menu', (event, at: unknown) => {

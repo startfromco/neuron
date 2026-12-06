@@ -467,6 +467,23 @@ body {
   color: var(--text-faint);
 }
 
+/* The Title of a new Note and the name of a new Folder, typed where the text will sit. */
+input.note-title,
+.explorer input.title {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+input.note-title {
+  display: block;
+  font-size: 30px;
+  font-weight: bold;
+}
+
 /* Search in Note: a small field floating at the Pane's top right. */
 .search-in-note {
   position: absolute;
