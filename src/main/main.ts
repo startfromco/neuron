@@ -767,7 +767,6 @@ void app.whenReady().then(() => {
           },
           {
             label: 'Open Notebook in New Window…',
-            accelerator: 'CommandOrControl+Shift+O',
             click: async () => {
               const window = focused();
               const menu = Menu.buildFromTemplate(await notebookItems(window, false));
@@ -778,20 +777,8 @@ void app.whenReady().then(() => {
         ],
       },
       { role: 'editMenu' },
-      // The stock View menu's Force Reload takes Command+Shift+R, which is Rename.
-      {
-        label: 'View',
-        submenu: [
-          { role: 'reload' },
-          { role: 'toggleDevTools' },
-          { type: 'separator' },
-          { role: 'resetZoom' },
-          { role: 'zoomIn' },
-          { role: 'zoomOut' },
-          { type: 'separator' },
-          { role: 'togglefullscreen' },
-        ],
-      },
+      // Not the stock View menu: Reload throws away unsaved typing, Force Reload takes Command+Shift+R (Rename), and zoom is no Setting.
+      { label: 'View', submenu: [{ role: 'togglefullscreen' }] },
       { role: 'windowMenu' },
     ]),
   );
