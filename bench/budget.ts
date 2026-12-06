@@ -452,6 +452,20 @@ export const checks: Check[] = [
     },
   },
   {
+    name: 'Filtered Search per keystroke: typing with #tag to the results laid out',
+    budgetMs: 50,
+    async measure(run) {
+      await launch(run, 'indexed');
+      const { ms, runs } = summary(
+        (await inPage(
+          run,
+          TYPE_IN_SEARCH(['#work garden plan', 'summer #home #idea']),
+        )) as number[],
+      );
+      return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
     name: 'First open of a Notebook: process start to a usable Explorer',
     budgetMs: 2000,
     async measure(run) {

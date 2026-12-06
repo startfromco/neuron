@@ -34,6 +34,7 @@ These checks first write the Tabs and selected row the app restores at launch (`
 Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
 
 - **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+F opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
+- **Filtered Search per keystroke**: the same, typing `#work garden plan` and `summer #home #idea`, so most keystrokes carry a Tag filter and some are Tags alone.
 - **First open of a Notebook**: each run first deletes the Notebook's folder under `~/Library/Application Support/Neuron/Notebooks`, including its `search.db`. One check times process start to `neuron:usable`, the other process start to `neuron:indexed`.
 
 ## Command palette
