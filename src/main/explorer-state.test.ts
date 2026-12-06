@@ -59,3 +59,10 @@ test('treats a broken saved file as missing', async () => {
 
   expect((await notes.load()).unfolded).toEqual([]);
 });
+
+test('remembers the window size and position, per Notebook', async () => {
+  const bounds = { x: 10, y: 20, width: 900, height: 600 };
+  await explorerState(support, '/Users/me/Notes').saveBounds(bounds);
+  expect(await explorerState(support, '/Users/me/Notes').loadBounds()).toEqual(bounds);
+  expect(await explorerState(support, '/Users/me/Work').loadBounds()).toBeNull();
+});
