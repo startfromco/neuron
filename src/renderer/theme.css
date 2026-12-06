@@ -3,12 +3,18 @@
   color-scheme: light dark;
   --canvas: #fafaf8;
   --text: #1c1c1a;
+  --text-muted: #66665f;
+  --border: #e2e2de;
+  --selection: #e6e6e1;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --canvas: #1b1b1a;
     --text: #e4e4df;
+    --text-muted: #a1a19a;
+    --border: #30302e;
+    --selection: #3a3a37;
   }
 }
 
@@ -17,14 +23,80 @@ body {
   background: var(--canvas);
   color: var(--text);
   font:
-    14px system-ui,
+    14px/1.5 system-ui,
     -apple-system,
     sans-serif;
 }
 
-ul {
-  max-width: 640px;
-  margin: 48px auto;
-  padding: 0 24px;
-  list-style: none;
+/* The Explorer: one centred column, rows a fixed 30px so the list can be virtualised. */
+.explorer {
+  height: 100vh;
+  overflow: auto;
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+
+.explorer .column {
+  position: relative;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.explorer .slot {
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+}
+
+.explorer .row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.explorer .row.selected {
+  background: var(--selection);
+}
+
+/* Deeper than the column allows, the Sidelines give way before the Title does. */
+.explorer .sidelines {
+  display: flex;
+  align-self: stretch;
+  min-width: 0;
+  overflow: hidden;
+  margin-right: -4px;
+}
+
+.explorer .sidelines i {
+  flex: none;
+  width: 18px;
+  margin-left: 5px;
+  border-left: 1px solid var(--border);
+}
+
+.explorer .chevron {
+  flex: none;
+  width: 12px;
+  color: var(--text-muted);
+}
+
+.explorer .title {
+  flex: 1 0 8em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explorer .detail,
+.explorer .empty {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }

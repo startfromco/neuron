@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { listNotes } from './notebook';
+import type { Folder, Item } from '../shared/notebook';
+import { readTree } from './notebook';
 
 let notebook: string;
 
@@ -19,22 +20,46 @@ async function put(path: string) {
   await writeFile(join(notebook, path), '');
 }
 
-test('lists the Title of every Note at every depth, skipping dot folders and other files', async () => {
-  await put('Inbox.md');
+const outline = (items: Item[]): unknown[] =>
+  items.map((item) =>
+    item.kind === 'folder' ? { [item.name]: outline(item.children) } : item.name,
+  );
+
+test('reads Folders first, then Notes, both A to Z, skipping dot folders at every depth and other files', async () => {
+  await put('inbox.md');
+  await put('Archive notes.md');
   await put('Projects/Neuron/Walking skeleton.md');
   await put('Projects/Inbox.md');
   await put('Projects/diagram.png');
+  await put('areas/.gitkeep');
   await put('README.txt');
   await put('.trash/Old.md');
   await put('.git/HEAD.md');
   await put('Projects/.obsidian/workspace.md');
 
-  const notes = await listNotes(notebook);
+  const tree = await readTree(notebook);
 
-  expect(notes.map((note) => note.title)).toEqual(['Inbox', 'Inbox', 'Walking skeleton']);
-  expect(notes.map((note) => note.path)).toEqual([
-    join(notebook, 'Inbox.md'),
-    join(notebook, 'Projects/Inbox.md'),
-    join(notebook, 'Projects/Neuron/Walking skeleton.md'),
+  expect(outline(tree.children)).toEqual([
+    { areas: [] },
+    { Projects: [{ Neuron: ['Walking skeleton'] }, 'Inbox'] },
+    'Archive notes',
+    'inbox',
   ]);
+});
+
+test('gives each item its path inside the Notebook and each Note its modified date', async () => {
+  await put('Projects/Plan.md');
+  const when = new Date('2026-11-03T10:00:00Z');
+  await utimes(join(notebook, 'Projects/Plan.md'), when, when);
+
+  const tree = await readTree(notebook);
+
+  const projects = tree.children[0] as Folder;
+  expect(projects.path).toBe('Projects');
+  expect(projects.children[0]).toEqual({
+    kind: 'note',
+    name: 'Plan',
+    path: 'Projects/Plan.md',
+    modified: when.getTime(),
+  });
 });

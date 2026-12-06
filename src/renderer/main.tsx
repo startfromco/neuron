@@ -1,6 +1,7 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NeuronApi, Note } from '../shared/notebook';
+import type { NeuronApi } from '../shared/notebook';
+import { Explorer } from './ExplorerView';
 import './theme.css';
 
 declare global {
@@ -9,22 +10,8 @@ declare global {
   }
 }
 
-function NoteList() {
-  const [notes, setNotes] = useState<Note[]>([]);
-  useEffect(() => {
-    void window.neuron.listNotes().then(setNotes);
-  }, []);
-  return (
-    <ul>
-      {notes.map((note) => (
-        <li key={note.path}>{note.title}</li>
-      ))}
-    </ul>
-  );
-}
-
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <NoteList />
+    <Explorer />
   </StrictMode>,
 );

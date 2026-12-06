@@ -1,12 +1,25 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
-import { resolve } from 'node:path';
-import { listNotes } from './notebook';
+import { join, resolve } from 'node:path';
+import { explorerState } from './explorer-state';
+import { readTree } from './notebook';
 
 // The Notebook is the first app argument: `Neuron.app/Contents/MacOS/Neuron ~/Notes`, or `npm run dev -- ~/Notes`.
 const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-'));
 const notebook = arg ? resolve(arg) : undefined;
 
-ipcMain.handle('notebook:list-notes', () => (notebook ? listNotes(notebook) : []));
+const state = notebook && explorerState(join(app.getPath('appData'), 'Neuron'), notebook);
+
+ipcMain.handle('explorer:load', () => (state ? state.load() : { tree: null, unfolded: [] }));
+ipcMain.handle('explorer:rescan', async () => {
+  if (!notebook || !state) return null;
+  const tree = await readTree(notebook);
+  await state.saveTree(tree);
+  return tree;
+});
+ipcMain.handle('explorer:save-unfolded', async (_event, paths: unknown) => {
+  if (state && Array.isArray(paths) && paths.every((path) => typeof path === 'string'))
+    await state.saveUnfolded(paths);
+});
 
 function createWindow() {
   const window = new BrowserWindow({
