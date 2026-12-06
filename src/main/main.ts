@@ -76,6 +76,14 @@ const linksOf = (notebook: string) => {
 
 const notebookOf = (event: IpcMainInvokeEvent) =>
   shown.get(BrowserWindow.fromWebContents(event.sender)!) ?? null;
+/** The window's Notebook, for a handler that cannot work without one. */
+const openNotebook = (event: IpcMainInvokeEvent) => {
+  const notebook = notebookOf(event);
+  if (!notebook) throw new Error('No Notebook open');
+  return notebook;
+};
+/** For a renderer call whose arguments are not what the handler takes. */
+const badArguments = () => new Error('Bad arguments');
 const stateOf = (event: IpcMainInvokeEvent) => {
   const notebook = notebookOf(event);
   return notebook ? explorerState(support, notebook) : undefined;
@@ -245,9 +253,8 @@ ipcMain.handle('explorer:load', async (event) => {
   };
 });
 ipcMain.handle('settings:save', (event, changes: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof changes !== 'object' || changes === null)
-    throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof changes !== 'object' || changes === null) throw badArguments();
   // Only the keys v1 knows; the file's other keys are kept by the save itself.
   const known = Object.entries(changes).filter(([key]) => key in DEFAULTS);
   return notebookSettings(notebook).save(Object.fromEntries(known) as Partial<Settings>);
@@ -286,28 +293,26 @@ ipcMain.handle('explorer:save-width', async (event, width: unknown) => {
     await stateOf(event)?.saveWidth(width);
 });
 ipcMain.handle('note:read', (event, path: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof path !== 'string') throw badArguments();
   return readNote(notebook, path);
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
-  const notebook = notebookOf(event);
+  const notebook = openNotebook(event);
   if (
-    !notebook ||
     typeof path !== 'string' ||
     typeof text !== 'string' ||
     !(expected === undefined || typeof expected === 'string')
   )
-    throw new Error('No Notebook open');
+    throw badArguments();
   if (!(await writeNote(notebook, path, text, expected))) return false;
   linksOf(notebook).saved(path, text);
   void reindex(notebook, path);
   return true;
 });
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string' || typeof text !== 'string')
-    throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof path !== 'string' || typeof text !== 'string') throw badArguments();
   const copy = await writeConflictedCopy(notebook, path, text);
   void reindex(notebook, copy);
   return copy;
@@ -319,14 +324,9 @@ ipcMain.handle('notebook:files', async (event) => {
   return { root: notebook, files: await readFiles(notebook, settings.attachmentFolder) };
 });
 ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, bytes: unknown) => {
-  const notebook = notebookOf(event);
-  if (
-    !notebook ||
-    typeof from !== 'string' ||
-    typeof name !== 'string' ||
-    !(bytes instanceof Uint8Array)
-  )
-    throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof from !== 'string' || typeof name !== 'string' || !(bytes instanceof Uint8Array))
+    throw badArguments();
   const { settings } = await notebookSettings(notebook).load();
   return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
 });
@@ -382,23 +382,17 @@ ipcMain.handle('favourites:list', (event) => {
   return notebook ? indexOf(notebook).favourites() : [];
 });
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
-  const notebook = notebookOf(event);
-  if (
-    !notebook ||
-    typeof folder !== 'string' ||
-    typeof title !== 'string' ||
-    typeof text !== 'string'
-  )
-    throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof folder !== 'string' || typeof title !== 'string' || typeof text !== 'string')
+    throw badArguments();
   const path = await createNote(notebook, folder, title, text);
   linksOf(notebook).saved(path, text);
   void reindex(notebook, path);
   return path;
 });
 ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof parent !== 'string' || typeof name !== 'string')
-    throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof parent !== 'string' || typeof name !== 'string') throw badArguments();
   return createFolder(notebook, parent, name);
 });
 /** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
@@ -424,15 +418,13 @@ async function moving(notebook: string, run: Promise<Renamed>) {
   }
 }
 ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string' || typeof name !== 'string')
-    throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof path !== 'string' || typeof name !== 'string') throw badArguments();
   return moving(notebook, rename(notebook, path, name, linksOf(notebook)));
 });
 ipcMain.handle('item:move', (event, path: unknown, folder: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string' || typeof folder !== 'string')
-    throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof path !== 'string' || typeof folder !== 'string') throw badArguments();
   return moving(notebook, move(notebook, path, folder, linksOf(notebook)));
 });
 for (const [channel, archiving] of [
@@ -440,23 +432,23 @@ for (const [channel, archiving] of [
   ['item:unarchive', false],
 ] as const)
   ipcMain.handle(channel, async (event, path: unknown) => {
-    const notebook = notebookOf(event);
-    if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+    const notebook = openNotebook(event);
+    if (typeof path !== 'string') throw badArguments();
     const { archiveFolder } = (await notebookSettings(notebook).load()).settings;
     const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
     if (!archiving && !isIn(archiveFolder, path)) throw new Error('Not in the Archive');
     return moving(notebook, mirror(notebook, path, from, to, linksOf(notebook)));
   });
 ipcMain.handle('item:trash', async (event, path: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof path !== 'string') throw badArguments();
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (isIn(trashFolder, path)) throw new Error('Already in the Trash');
   return moving(notebook, trash(notebook, path, trashFolder, linksOf(notebook), new Date()));
 });
 ipcMain.handle('item:restore', async (event, path: unknown) => {
-  const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
+  const notebook = openNotebook(event);
+  if (typeof path !== 'string') throw badArguments();
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (!isIn(trashFolder, path)) throw new Error('Not in the Trash');
   return moving(notebook, restore(notebook, path, trashFolder, linksOf(notebook)));
