@@ -26,8 +26,8 @@ export type Action =
   | { type: 'esc' }
   /** Command+W: close the Note that shows. */
   | { type: 'close' }
-  /** The control on a Tab: `n` counts from 1. */
-  | { type: 'closeTab'; n: number }
+  /** The control on a Tab, or a Note that can no longer be read. */
+  | { type: 'closeTab'; path: string }
   | { type: 'icon'; view: View };
 
 /** The state at launch: the saved Tabs and selection, with the Explorer showing. */
@@ -70,10 +70,11 @@ export function reduce(s: Navigation, a: Action): Navigation {
       return putAway({ ...s, tabs: s.tabs.filter((t) => t !== path) }, path);
     }
     case 'closeTab': {
-      if (a.n < 1 || a.n > s.tabs.length) return s;
-      if (a.n - 1 === s.active) return reduce(s, { type: 'close' });
-      const tabs = s.tabs.filter((_, i) => i !== a.n - 1);
-      const active = s.active !== null && a.n - 1 < s.active ? s.active - 1 : s.active;
+      const i = s.tabs.indexOf(a.path);
+      if (i === -1) return s;
+      if (i === s.active) return reduce(s, { type: 'close' });
+      const tabs = s.tabs.filter((t) => t !== a.path);
+      const active = s.active !== null && i < s.active ? s.active - 1 : s.active;
       return { ...s, tabs, active };
     }
     case 'icon':
@@ -81,3 +82,6 @@ export function reduce(s: Navigation, a: Action): Navigation {
       return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
   }
 }
+
+/** A Note's Title: its filename without the extension. */
+export const titleOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);

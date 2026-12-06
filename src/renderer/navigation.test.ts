@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { reduce, restore, type Action, type Navigation } from './navigation';
+import { reduce, restore, titleOf, type Action, type Navigation } from './navigation';
 
 const run = (s: Navigation, ...actions: Action[]) => actions.reduce(reduce, s);
 const start = restore([], null);
@@ -67,14 +67,17 @@ test('closing the Note that shows lands where Esc would, minus the Tab, and the 
 
 test("a Tab's control closes that Tab, keeping the Note that shows", () => {
   const s = run(start, open('A.md'), open('B.md'), open('C.md'));
-  const before = reduce(s, { type: 'closeTab', n: 1 });
+  const before = reduce(s, { type: 'closeTab', path: 'A.md' });
   expect(before.tabs).toEqual(['B.md', 'C.md']);
   expect(showing(before)).toBe('C.md');
-  const after = reduce({ ...s, active: 0 }, { type: 'closeTab', n: 3 });
+  const after = reduce({ ...s, active: 0 }, { type: 'closeTab', path: 'C.md' });
   expect(showing(after)).toBe('A.md');
-  expect(reduce(s, { type: 'closeTab', n: 3 })).toEqual(reduce(s, { type: 'close' }));
+  expect(reduce(s, { type: 'closeTab', path: 'C.md' })).toEqual(reduce(s, { type: 'close' }));
   const away = reduce(s, { type: 'esc' });
-  expect(reduce(away, { type: 'closeTab', n: 2 })).toEqual({ ...away, tabs: ['A.md', 'C.md'] });
+  expect(reduce(away, { type: 'closeTab', path: 'B.md' })).toEqual({
+    ...away,
+    tabs: ['A.md', 'C.md'],
+  });
 });
 
 test('the Explorer icon puts the Note away, or on the Explorer goes back to the Notebook root', () => {
@@ -82,4 +85,9 @@ test('the Explorer icon puts the Note away, or on the Explorer goes back to the 
   expect(showing(s)).toBe(null);
   expect(s.selected).toBe('Projects/B.md');
   expect(reduce(s, { type: 'icon', view: 'explorer' }).selected).toBe(null);
+});
+
+test("a Tab shows the Note's Title, its filename without the extension", () => {
+  expect(titleOf('Projects/Neuron/Walking skeleton.md')).toBe('Walking skeleton');
+  expect(titleOf('Inbox.md')).toBe('Inbox');
 });

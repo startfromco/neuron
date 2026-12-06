@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { NeuronApi } from '../shared/notebook';
-import { Explorer } from './ExplorerView';
+import { App } from './App';
 import './theme.css';
 
 declare global {
@@ -10,8 +10,10 @@ declare global {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Explorer />
-  </StrictMode>,
+void window.neuron.loadExplorer().then((saved) =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App saved={saved} />
+    </StrictMode>,
+  ),
 );

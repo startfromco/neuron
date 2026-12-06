@@ -72,7 +72,7 @@ test('reads a Note by its path inside the Notebook', async () => {
 
 test('refuses paths outside the Notebook and files that are not Notes', async () => {
   await writeFile(join(notebook, 'secret.txt'), 'no');
-  await expect(readNote(notebook, '../outside.md')).rejects.toThrow();
-  await expect(readNote(notebook, '/etc/hosts.md')).rejects.toThrow();
-  await expect(readNote(notebook, 'secret.txt')).rejects.toThrow();
+  await expect(readNote(notebook, '../outside.md')).rejects.toThrow('Not a Note in this Notebook');
+  await expect(readNote(notebook, '/etc/hosts.md')).rejects.toThrow('Not a Note in this Notebook');
+  await expect(readNote(notebook, 'secret.txt')).rejects.toThrow('Not a Note in this Notebook');
 });

@@ -42,7 +42,9 @@ function createWindow() {
     width: 1100,
     height: 750,
     title: notebook ?? 'Neuron',
-    titleBarStyle: 'hiddenInset', // the traffic lights sit in the app's own top bar
+    // The traffic lights sit in the app's own 40px top bar.
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: 16, y: 14 },
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) void window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);

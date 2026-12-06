@@ -4,6 +4,7 @@
   --canvas: #fafaf8;
   --text: #1c1c1a;
   --text-muted: #66665f;
+  --text-faint: #8e8e87;
   --border: #e2e2de;
   --selection: #e6e6e1;
 }
@@ -13,6 +14,7 @@
     --canvas: #1b1b1a;
     --text: #e4e4df;
     --text-muted: #a1a19a;
+    --text-faint: #73736d;
     --border: #30302e;
     --selection: #3a3a37;
   }
@@ -28,9 +30,119 @@ body {
     sans-serif;
 }
 
+/* The window: the top bar over one Pane; the Tab list sits on the Pane's left edge. */
+.window {
+  display: grid;
+  grid-template-rows: 40px 1fr;
+  height: 100vh;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  -webkit-app-region: drag;
+}
+
+.top-bar button {
+  display: flex;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-faint);
+  -webkit-app-region: no-drag;
+}
+
+.top-bar button.lit {
+  color: var(--text);
+  background: var(--selection);
+}
+
+.pane {
+  position: relative;
+  min-height: 0;
+}
+
+.tab-list {
+  position: absolute;
+  top: 16px;
+  left: 12px;
+  width: 180px;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.tab.active {
+  color: var(--text);
+}
+
+.tab button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 3px 4px;
+}
+
+.tab-show {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-number {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-close {
+  visibility: hidden;
+}
+
+.tab:hover .tab-close {
+  visibility: visible;
+}
+
+/* The Editor: on top of the Explorer, one 680px centred column. */
+.editor {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--canvas);
+}
+
+.editor .page {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 24px 16px 40vh;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.note-title {
+  margin: 0 0 16px;
+  font-size: 30px;
+  font-weight: bold;
+  line-height: 1.25;
+}
+
 /* The Explorer: one centred column, rows a fixed 30px so the list can be virtualised. */
 .explorer {
-  height: 100vh;
+  height: 100%;
   overflow: auto;
   outline: none;
   cursor: default;

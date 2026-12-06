@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { Folder } from '../shared/notebook';
-import { jump, press, visibleRows, type Selection } from './explorer';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { ExplorerState, Folder } from '../shared/notebook';
+import { jump, press, reveal, visibleRows, type Selection } from './explorer';
 
 const ROW = 30;
 const TYPING_PAUSE = 1000;
@@ -28,10 +28,22 @@ function shortDate(ms: number) {
   });
 }
 
+type Props = {
+  /** The saved list and unfolded Folders, drawn at once. */
+  saved: ExplorerState;
+  /** The selected row's path; null is the Notebook root. */
+  selected: string | null;
+  onSelect: (path: string) => void;
+  onOpen: (path: string) => void;
+  /** Another View is on top: the Explorer keeps its place but takes no focus. */
+  covered: boolean;
+};
+
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
-export function Explorer() {
-  const [tree, setTree] = useState<Folder | null>(null);
-  const [s, setS] = useState<Selection>({ selected: '', unfolded: new Set() });
+export function Explorer({ saved, selected, onSelect, onOpen, covered }: Props) {
+  const [tree, setTree] = useState<Folder | null>(saved.tree);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
+  const s: Selection = { selected: selected ?? '', unfolded };
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -43,13 +55,22 @@ export function Explorer() {
       // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
       requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
     };
-    void window.neuron.loadExplorer().then((saved) => {
-      setS((prev) => ({ ...prev, unfolded: new Set(saved.unfolded) }));
-      draw(saved.tree);
-      void window.neuron.rescan().then(draw);
-    });
-    scroller.current?.focus();
-  }, []);
+    draw(saved.tree);
+    void window.neuron.rescan().then(draw);
+  }, [saved]);
+
+  // A row selected from outside (put away, launch) shows with its Folders unfolded.
+  useLayoutEffect(() => {
+    if (selected) setUnfolded((prev) => reveal(prev, selected));
+  }, [selected]);
+
+  useEffect(() => {
+    void window.neuron.saveUnfolded([...unfolded]);
+  }, [unfolded]);
+
+  useEffect(() => {
+    if (!covered) scroller.current?.focus(); // focus is never lost on put away
+  }, [covered]);
 
   const rows = useMemo(() => (tree ? visibleRows(tree, s.unfolded) : []), [tree, s.unfolded]);
   const index = Math.max(
@@ -77,8 +98,8 @@ export function Explorer() {
   }, [virtualizer, index, rows]);
 
   function update(next: Selection) {
-    if (next.unfolded !== s.unfolded) void window.neuron.saveUnfolded([...next.unfolded]);
-    setS(next);
+    setUnfolded(next.unfolded);
+    if (next.selected !== s.selected) onSelect(next.selected);
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -87,7 +108,9 @@ export function Explorer() {
     if (now - typed.current.at > TYPING_PAUSE) typed.current.text = '';
     if (e.key.length === 1 && (e.key !== ' ' || typed.current.text)) {
       typed.current = { text: typed.current.text + e.key, at: now };
-      setS({ ...s, selected: jump(rows, rows[index]?.item.path ?? '', typed.current.text) });
+      onSelect(jump(rows, rows[index]?.item.path ?? '', typed.current.text));
+    } else if (e.key === 'Enter' && rows[index]?.item.kind === 'note') {
+      onOpen(rows[index].item.path);
     } else if (KEYS.has(e.key)) {
       update(press(rows, { ...s, selected: rows[index]?.item.path ?? '' }, e.key));
     } else return;
@@ -101,6 +124,7 @@ export function Explorer() {
       role="tree"
       aria-label="Explorer"
       tabIndex={0}
+      inert={covered}
       aria-activedescendant={rows.length ? `row-${index}` : undefined}
       onKeyDown={onKeyDown}
     >
@@ -124,8 +148,13 @@ export function Explorer() {
                 aria-level={depth + 1}
                 aria-selected={i === index}
                 aria-expanded={item.kind === 'folder' ? open : undefined}
-                onClick={() => setS({ ...s, selected: item.path })}
-                onDoubleClick={() => update(press(rows, { ...s, selected: item.path }, 'Enter'))}
+                data-path={item.path}
+                onClick={() => onSelect(item.path)}
+                onDoubleClick={() =>
+                  item.kind === 'note'
+                    ? onOpen(item.path)
+                    : update(press(rows, { ...s, selected: item.path }, 'Enter'))
+                }
               >
                 {sidelines(depth)}
                 <span className="chevron">{item.kind === 'folder' ? (open ? '▾' : '▸') : ''}</span>
