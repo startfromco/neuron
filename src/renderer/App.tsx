@@ -1,6 +1,6 @@
 import type { EditorState } from '@codemirror/state';
 import { useCallback, useEffect, useReducer, useState, type MouseEvent } from 'react';
-import type { ExplorerState } from '../shared/notebook';
+import type { Opened } from '../shared/notebook';
 import { Editor } from './Editor';
 import { Explorer } from './ExplorerView';
 import { reduce, restore, titleOf, type Action } from './navigation';
@@ -32,7 +32,7 @@ const LIST = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 
 /** The window: top bar, Tab list, and the Pane with the Explorer and the Editor on top of it. */
-export function App({ saved }: { saved: ExplorerState }) {
+export function App({ saved }: { saved: Opened }) {
   const [nav, dispatch] = useReducer(reduce, saved, (s) => restore(s.tabs, s.selected));
   const [states] = useState(() => new Map<string, EditorState>());
   const showing = nav.active === null ? null : nav.tabs[nav.active]!;
@@ -84,6 +84,20 @@ export function App({ saved }: { saved: ExplorerState }) {
         <button type="button" aria-label="Search" disabled>
           {icon(LENS)}
         </button>
+        <button
+          type="button"
+          className="avatar"
+          aria-label={`Notebook ${saved.name}`}
+          title={saved.name}
+          tabIndex={-1}
+          onMouseDown={keepFocus}
+          onClick={(e) => {
+            const { left, bottom } = e.currentTarget.getBoundingClientRect();
+            void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
+          }}
+        >
+          {Array.from(saved.name)[0]?.toUpperCase()}
+        </button>
       </header>
       <main className="pane">
         <Explorer
@@ -121,6 +135,21 @@ export function App({ saved }: { saved: ExplorerState }) {
             </div>
           ))}
         </nav>
+      </main>
+    </div>
+  );
+}
+
+/** A window with no Notebook yet: the add-a-Notebook step. Onboarding (#52) grows it to three steps. */
+export function AddNotebook() {
+  return (
+    <div className="window">
+      <header className="top-bar" />
+      <main className="add-notebook">
+        <p>Choose a folder of Notes to open as a Notebook.</p>
+        <button type="button" onClick={() => void window.neuron.addNotebook()}>
+          Choose a folder…
+        </button>
       </main>
     </div>
   );
