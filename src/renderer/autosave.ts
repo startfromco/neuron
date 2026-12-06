@@ -66,7 +66,9 @@ export function autosave(
       for (const map of [onDisk, unsaved])
         for (const [path, doc] of [...map]) {
           const now = movedPath(path, from, to);
-          if (now !== path) (map.delete(path), map.set(now, doc));
+          if (now === path) continue;
+          map.delete(path);
+          map.set(now, doc);
         }
     },
   };
