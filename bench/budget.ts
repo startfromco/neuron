@@ -298,7 +298,11 @@ const TYPE_FRAMES = `(async () => {
   key('1', { metaKey: true });
   await until(() => document.querySelector('.editor [data-note]'));
   await frame();
-  const line = () => getSelection().anchorNode.parentElement.closest('.cm-line');
+  // The anchor is the line itself until CodeMirror moves it into a text node.
+  const line = () => {
+    const node = getSelection().anchorNode;
+    return (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement).closest('.cm-line');
+  };
   const target = document.querySelectorAll('.cm-line')[1];
   getSelection().collapse(target, target.childNodes.length);
   await frame();
