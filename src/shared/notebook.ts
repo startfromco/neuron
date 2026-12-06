@@ -48,3 +48,21 @@ export type NeuronApi = {
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
 };
+
+/** Wrap the matched words in a search hit's `title` and `excerpt`. */
+export const MATCH_START = '\u0002';
+export const MATCH_END = '\u0003';
+
+export type SearchHit = {
+  path: string;
+  /** The Title, matched words wrapped in MATCH_START and MATCH_END. */
+  title: string;
+  /** A few words of the body around the best match, marked the same way. */
+  excerpt: string;
+};
+
+export type SearchResults = {
+  hits: SearchHit[];
+  /** How far the background indexing has got, or null when the index is complete. */
+  indexing: { done: number; total: number } | null;
+};

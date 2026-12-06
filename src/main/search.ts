@@ -1,0 +1,184 @@
+import { mkdirSync, rmSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  MATCH_END,
+  MATCH_START,
+  type Folder,
+  type Note,
+  type SearchHit,
+  type SearchResults,
+} from '../shared/notebook';
+import { matchQuery } from './search-query';
+
+/** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
+const SCHEMA = 1;
+/** Notes read and written per step of a sync, between which main gets the event loop back. */
+const BATCH = 200;
+const PAGE = 50;
+
+const CREATE = `
+  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL);
+  CREATE VIRTUAL TABLE notes USING fts5(title, body, tags, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
+  PRAGMA user_version = ${SCHEMA};
+`;
+
+/** Opens the index, or throws away whatever is at `file` (broken, old schema) and starts empty. */
+function open(file: string, retry = true): DatabaseSync {
+  mkdirSync(dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  try {
+    const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
+    if (user_version === 0) db.exec(CREATE);
+    else if (user_version !== SCHEMA) throw new Error(`index schema ${user_version}`);
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL');
+    return db;
+  } catch (error) {
+    db.close();
+    if (!retry) throw error;
+    for (const f of [file, `${file}-wal`, `${file}-shm`]) rmSync(f, { force: true });
+    return open(file, false);
+  }
+}
+
+/** A Note's body without its Frontmatter, and the Frontmatter `tags` (block list, inline list or one string). */
+export function splitNote(text: string): { body: string; tags: string[] } {
+  const frontmatter = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!frontmatter) return { body: text, tags: [] };
+  const body = text.slice(frontmatter[0].length);
+  const lines = (frontmatter[1] ?? '').split(/\r?\n/);
+  const at = lines.findIndex((line) => /^tags:/.test(line));
+  if (at === -1) return { body, tags: [] };
+  const value = lines[at]!.slice('tags:'.length).trim();
+  const unquote = (tag: string) => tag.trim().replace(/^(["'])(.*)\1$/, '$2');
+  if (value.startsWith('[')) return { body, tags: value.slice(1, -1).split(',').map(unquote) };
+  if (value) return { body, tags: [unquote(value)] };
+  const block = [];
+  for (const line of lines.slice(at + 1)) {
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (!item) break;
+    block.push(unquote(item[1]!));
+  }
+  return { body, tags: block };
+}
+
+function notesIn(folder: Folder): Note[] {
+  return folder.children.flatMap((item) => (item.kind === 'note' ? [item] : notesIn(item)));
+}
+
+/**
+ * The Search index of one Notebook: a disposable SQLite FTS5 database at `file`, rebuilt from the
+ * Notes whenever it is missing or broken. Writes run in short steps so main is never held up for long.
+ */
+export function searchIndex(file: string, notebook: string) {
+  const db = open(file);
+  const upsert = db.prepare(
+    'INSERT INTO files (path, modified) VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified RETURNING id',
+  );
+  const removeFile = db.prepare('DELETE FROM files WHERE path = ? RETURNING id');
+  const removeText = db.prepare('DELETE FROM notes WHERE rowid = ?');
+  const addText = db.prepare('INSERT INTO notes (rowid, title, body, tags) VALUES (?, ?, ?, ?)');
+  // Words in the Title first, then bm25 over Title, body and Tags, then the newer Note.
+  const select = db.prepare(`
+    SELECT files.path,
+      highlight(notes, 0, :start, :end) AS title,
+      snippet(notes, 1, :start, :end, '…', 12) AS excerpt
+    FROM notes JOIN files ON files.id = notes.rowid
+    WHERE notes MATCH :match
+    ORDER BY notes.rowid IN (SELECT rowid FROM notes WHERE notes MATCH :inTitle) DESC, rank, files.modified DESC
+    LIMIT ${PAGE} OFFSET :offset
+  `);
+  let indexing: SearchResults['indexing'] = null;
+
+  function write(change: () => void) {
+    db.exec('BEGIN');
+    try {
+      change();
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  function put(path: string, modified: number, text: string) {
+    const { id } = upsert.get(path, modified) as { id: number };
+    const { body, tags } = splitNote(text);
+    removeText.run(id);
+    addText.run(id, basename(path, '.md'), body, tags.join(' '));
+  }
+
+  function drop(path: string) {
+    const row = removeFile.get(path) as { id: number } | undefined;
+    if (row) removeText.run(row.id);
+  }
+
+  return {
+    /** Brings the index in line with the Notebook as just read: new and changed Notes in, gone ones out. */
+    async sync(tree: Folder, onProgress?: () => void) {
+      const notes = notesIn(tree);
+      const known = new Map(
+        (db.prepare('SELECT path, modified FROM files').all() as Note[]).map((row) => [
+          row.path,
+          row.modified,
+        ]),
+      );
+      const live = new Set(notes.map((note) => note.path));
+      write(() => {
+        for (const path of known.keys()) if (!live.has(path)) drop(path);
+      });
+      const stale = notes.filter((note) => known.get(note.path) !== note.modified);
+      indexing = { done: 0, total: stale.length };
+      for (let i = 0; i < stale.length; i += BATCH) {
+        const batch = stale.slice(i, i + BATCH);
+        const texts = await Promise.all(
+          batch.map((note) => readFile(join(notebook, note.path), 'utf8').catch(() => null)),
+        );
+        write(() =>
+          batch.forEach((note, j) => {
+            const text = texts[j];
+            if (text == null) drop(note.path); // gone since the tree was read
+            else put(note.path, note.modified, text);
+          }),
+        );
+        indexing = { done: i + batch.length, total: stale.length };
+        onProgress?.();
+        await new Promise(setImmediate);
+      }
+      indexing = null;
+      onProgress?.();
+    },
+
+    /** Reindexes one Note after Neuron saved, created or removed it. Call it after the file is written. */
+    async update(path: string) {
+      try {
+        const [text, { mtimeMs }] = await Promise.all([
+          readFile(join(notebook, path), 'utf8'),
+          stat(join(notebook, path)),
+        ]);
+        write(() => put(path, mtimeMs, text));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        write(() => drop(path));
+      }
+    },
+
+    /** The best 50 Notes for what was typed, from `offset`, with what is indexed so far. */
+    search(query: string, offset: number): SearchResults {
+      const phrases = matchQuery(query);
+      const hits = phrases.length
+        ? (select.all({
+            start: MATCH_START,
+            end: MATCH_END,
+            match: phrases.join(' '),
+            inTitle: phrases.map((phrase) => `title : ${phrase}`).join(' '),
+            offset,
+          }) as SearchHit[])
+        : [];
+      return { hits, indexing };
+    },
+
+    close: () => db.close(),
+  };
+}
