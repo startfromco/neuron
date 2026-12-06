@@ -17,6 +17,7 @@ const api: NeuronApi = {
     ipcRenderer.on('search:changed', handler);
     return () => void ipcRenderer.off('search:changed', handler);
   },
+  createNote: (title) => ipcRenderer.invoke('note:create', title),
   writeNote: (path, text) => ipcRenderer.invoke('note:write', path, text),
   onClosing: (next) => {
     save = next;

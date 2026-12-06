@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type { Folder } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import { readNote, readTree, writeNote } from './notebook';
+import { createNote, readNote, readTree, writeNote } from './notebook';
 import { labels, registry } from './registry';
 import { searchIndex } from './search';
 
@@ -99,6 +99,13 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   const notebook = notebookOf(event);
   if (!notebook || typeof path !== 'string') throw new Error('No Notebook open');
   return readNote(notebook, path);
+});
+ipcMain.handle('note:create', async (event, title: unknown) => {
+  const notebook = notebookOf(event);
+  if (!notebook || typeof title !== 'string') throw new Error('No Notebook open');
+  const path = await createNote(notebook, title);
+  void reindex(notebook, path);
+  return path;
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown) => {
   const notebook = notebookOf(event);

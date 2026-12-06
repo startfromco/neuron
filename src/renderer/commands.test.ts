@@ -1,0 +1,98 @@
+import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
+import { expect, test } from 'vitest';
+import { commands, isFixed, type Context } from './commands';
+import { reduce, restore, type Navigation } from './navigation';
+
+/** A keydown as macOS reports it. */
+const key = (key: string, mods: { meta?: true; ctrl?: true; shift?: true } = {}) =>
+  ({
+    type: 'keydown',
+    key,
+    code: '',
+    metaKey: !!mods.meta,
+    ctrlKey: !!mods.ctrl,
+    shiftKey: !!mods.shift,
+    altKey: false,
+  }) as KeyboardEvent;
+
+const named = (name: string) => {
+  const command = commands.find((c) => c.name === name);
+  if (!command) throw new Error(`no Command named ${name}`);
+  return command;
+};
+
+/** Runs a Command against the navigation model, as the window does; null when it does not apply. */
+function perform(name: string, nav: Navigation) {
+  const command = named(name);
+  if (command.when && !command.when(nav)) return null;
+  let palette = false;
+  let saved = false;
+  const context: Context = {
+    nav,
+    dispatch: (a) => (nav = reduce(nav, a)),
+    togglePalette: () => (palette = !palette),
+    save: () => (saved = true),
+  };
+  command.run(context);
+  return { nav, palette, saved };
+}
+
+const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
+const showingB = { ...threeTabs, active: 1 };
+
+test('each existing Command has its section 12 Shortcut', () => {
+  const expected: [string, KeyboardEvent][] = [
+    ['Command palette', key('p', { meta: true })],
+    ['Explorer', key('E', { meta: true, shift: true })],
+    ['Put away Note', key('Escape')],
+    ['Close Note', key('w', { meta: true })],
+    ['Save', key('s', { meta: true })],
+    ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
+      `Go to Tab ${i + 1}`,
+      key(String(i + 1), { meta: true }),
+    ]),
+    ['Next Tab', key('Tab', { ctrl: true })],
+    ['Previous Tab', key('Tab', { ctrl: true, shift: true })],
+  ];
+  for (const [name, event] of expected) {
+    const { shortcut } = named(name);
+    expect([name, shortcut && matchesKeyboardEvent(event, shortcut, 'mac')]).toEqual([name, true]);
+  }
+  expect(named('Close other Tabs').shortcut).toBeUndefined();
+});
+
+test('names are unique and no two Commands share a Shortcut', () => {
+  const names = commands.map((c) => c.name);
+  const shortcuts = commands.flatMap((c) => c.shortcut ?? []);
+  expect(new Set(names).size).toBe(names.length);
+  expect(new Set(shortcuts).size).toBe(shortcuts.length);
+});
+
+test('Commands drive the navigation model', () => {
+  expect(perform('Go to Tab 3', threeTabs)?.nav.active).toBe(2);
+  expect(perform('Next Tab', showingB)?.nav.active).toBe(2);
+  expect(perform('Previous Tab', showingB)?.nav.active).toBe(0);
+  expect(perform('Close Note', showingB)?.nav.tabs).toEqual(['A.md', 'C.md']);
+  expect(perform('Close other Tabs', showingB)?.nav.tabs).toEqual(['B.md']);
+  expect(perform('Put away Note', showingB)?.nav).toMatchObject({ active: null, selected: 'B.md' });
+  expect(perform('Explorer', showingB)?.nav.active).toBe(null);
+  expect(perform('Command palette', threeTabs)?.palette).toBe(true);
+  expect(perform('Save', showingB)?.saved).toBe(true);
+});
+
+test('a Command applies only where it can act', () => {
+  const none = restore([], null);
+  expect(perform('Close Note', threeTabs)).toBeNull();
+  expect(perform('Put away Note', threeTabs)).toBeNull();
+  expect(perform('Close other Tabs', threeTabs)).toBeNull();
+  expect(perform('Go to Tab 4', threeTabs)).toBeNull();
+  expect(perform('Next Tab', none)).toBeNull();
+  expect(perform('Explorer', none)).not.toBeNull();
+});
+
+test('Esc, the arrows and Enter are fixed; other keys may be rebound', () => {
+  for (const k of ['Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+    expect([k, isFixed(k)]).toEqual([k, true]);
+  for (const k of ['Mod+Enter', 'Mod+P', 'Control+Tab'])
+    expect([k, isFixed(k)]).toEqual([k, false]);
+});

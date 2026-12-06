@@ -243,6 +243,31 @@ const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
 })()`;
 
 /**
+ * Runs in the window: Command+P, then types `text` one letter at a time and times each keystroke
+ * from the input event to the new results committed and laid out (not painted). Every keystroke
+ * matches across all Notes.
+ */
+const PALETTE = (text: string) => `(async () => {
+  ${HELPERS}
+  key('p', { metaKey: true });
+  await until(() => document.activeElement?.getAttribute('aria-label') === 'Command palette');
+  const field = document.activeElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const runs = [];
+  for (const typed of ${JSON.stringify(text)}.split('').map((_, i, all) => all.slice(0, i + 1).join(''))) {
+    await frame();
+    const start = performance.now();
+    setValue.call(field, typed);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((committed) => setTimeout(committed)); // React commits in a microtask
+    document.body.getBoundingClientRect();
+    runs.push(performance.now() - start);
+    if (!document.querySelector('#palette-list').textContent.includes(typed.trim())) throw new Error('no results for ' + typed);
+  }
+  return runs;
+})()`;
+
+/**
  * Runs in the window: shows the Note in Tab 1, puts the cursor at the end of its first body
  * line, then times typing one character (through the browser's own insertText, the path a
  * real key takes) until CodeMirror has redrawn and laid out the line, 40 times. Then types
@@ -397,6 +422,14 @@ export const checks: Check[] = [
     async measure(run) {
       const { ms, runs } = summary((await switchAndPutAway(run)).switches);
       return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Command palette: results per keystroke',
+    budgetMs: 50,
+    async measure(run) {
+      const { ms, runs } = summary((await inPage(run, PALETTE('notes in index'))) as number[]);
+      return { ms, recorded: `typing "notes in index"; runs ${runs} ms` };
     },
   },
   {
