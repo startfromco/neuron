@@ -43,6 +43,7 @@ function perform(
   let undone = false;
   let choosing: string | undefined;
   let adding = false;
+  let checking = false;
   const context: Context = {
     nav,
     dispatch: (a) => (nav = reduce(nav, a)),
@@ -55,10 +56,11 @@ function perform(
     choose: (what) => (choosing = what),
     note,
     addNotebook: () => (adding = true),
+    checkForUpdates: () => (checking = true),
   };
   if (command.when && !command.when(nav, { themes, note })) return null;
   command.run(context);
-  return { nav, palette, saved, renamed, undone, choosing, adding };
+  return { nav, palette, saved, renamed, undone, choosing, adding, checking };
 }
 
 const threeTabs = restore(['A.md', 'B.md', 'C.md'], null);
@@ -225,4 +227,8 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
 
 test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
   expect(perform('Add Notebook', showingB)?.adding).toBe(true);
+});
+
+test('Check for updates runs from the palette, wherever the window is', () => {
+  expect(perform('Check for updates', showingB)?.checking).toBe(true);
 });

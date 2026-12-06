@@ -45,6 +45,8 @@ export type Context = {
   choose: (what: 'appearance' | 'theme') => void;
   /** Starts Onboarding: choose a folder, see what it holds, pick an Avatar and Theme. */
   addNotebook: () => void;
+  /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
+  checkForUpdates: () => void;
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
 };
@@ -222,6 +224,7 @@ export const commands: Command[] = [
     run: (c) => c.choose('theme'),
   },
   { name: 'Add Notebook', run: (c) => c.addNotebook() },
+  { name: 'Check for updates', run: (c) => c.checkForUpdates() },
 ];
 
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */

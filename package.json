@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "A local-first markdown notes app for macOS",
+  "repository": "github:startfromco/neuron",
   "main": ".vite/build/main.cjs",
   "scripts": {
     "dev": "electron-forge start --",
@@ -12,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "package": "electron-forge package --platform=darwin --arch=arm64",
+    "release": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release.ts",
     "bench:notebook": "node --experimental-strip-types bench/make-notebook.ts",
     "bench": "npm run package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/run.ts"
   },

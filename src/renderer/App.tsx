@@ -161,6 +161,10 @@ export function App({ saved }: { saved: Opened }) {
   );
   useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
   const [onboarding, addNotebook, stopOnboarding] = useOnboarding();
+  // The launch check's answer, once main has it; a failed or offline check leaves it null.
+  const [update, setUpdate] = useState<string | null>(null);
+  useEffect(() => void window.neuron.update().then(setUpdate), []);
+
   const saveSettings = (changes: Partial<typeof settings>) =>
     void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
 
@@ -457,6 +461,10 @@ export function App({ saved }: { saved: Opened }) {
     undo: () => void undo(),
     choose: setPalette,
     addNotebook,
+    checkForUpdates: () => {
+      dispatch({ type: 'settings' });
+      void window.neuron.checkForUpdates().then(setUpdate);
+    },
     // Read when a Command runs: the Editor sets it after this render.
     get note() {
       return live.current;
@@ -632,6 +640,7 @@ export function App({ saved }: { saved: Opened }) {
             loaded={loaded}
             commands={commands}
             themeProblem={themeProblem}
+            update={update}
             onSave={saveSettings}
             onClose={closeSettings}
           />

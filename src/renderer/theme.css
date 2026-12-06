@@ -563,7 +563,8 @@ input.note-title {
   outline-offset: 1px;
 }
 
-.settings-problem {
+.settings-problem,
+.settings-update {
   color: var(--text-muted);
 }
 
