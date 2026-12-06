@@ -3,16 +3,16 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ExplorerState, Folder, Tabs } from '../shared/notebook';
 
+/** Where this Mac keeps one Notebook's own files under `support`: Explorer state and the Search index. */
+export const notebookDir = (support: string, notebook: string) =>
+  join(support, 'Notebooks', createHash('sha256').update(notebook).digest('hex').slice(0, 16));
+
 /**
  * The Explorer's state for one Notebook, kept on this Mac under `support`
  * (`~/Library/Application Support/Neuron`) and never synced.
  */
 export function explorerState(support: string, notebook: string) {
-  const dir = join(
-    support,
-    'Notebooks',
-    createHash('sha256').update(notebook).digest('hex').slice(0, 16),
-  );
+  const dir = notebookDir(support, notebook);
 
   async function read<T>(name: string, fallback: T): Promise<T> {
     try {

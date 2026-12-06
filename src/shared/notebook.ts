@@ -45,6 +45,10 @@ export type NeuronApi = {
   saveTabs: (tabs: Tabs) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
+  /** The best 50 Notes for what was typed in Search, from `offset`. */
+  search: (query: string, offset: number) => Promise<SearchResults>;
+  /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
+  onSearchChanged: (listener: () => void) => () => void;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
 };
