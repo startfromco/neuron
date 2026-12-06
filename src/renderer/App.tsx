@@ -152,7 +152,7 @@ export function App({ saved }: { saved: Opened }) {
         <button
           type="button"
           aria-label="Explorer"
-          className={showing === null ? 'lit' : undefined}
+          className={showing === null && !nav.settings ? 'lit' : undefined}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}

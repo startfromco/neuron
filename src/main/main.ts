@@ -39,6 +39,7 @@ ipcMain.handle('explorer:load', async (event) => {
   if (!notebook) return null;
   const window = BrowserWindow.fromWebContents(event.sender)!;
   const settings = notebookSettings(notebook);
+  const loaded = await settings.load(); // creates `.neuron` before the watch needs it
   unwatch.get(window)?.();
   unwatch.set(
     window,
@@ -46,7 +47,7 @@ ipcMain.handle('explorer:load', async (event) => {
   );
   return {
     name: basename(notebook),
-    settings: await settings.load(),
+    settings: loaded,
     ...(await stateOf(event)!.load()),
   };
 });
