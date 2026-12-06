@@ -33,7 +33,7 @@ The metadata block at the top of a Note's file, hidden when the Note is shown.
 _Avoid_: Metadata, header, YAML
 
 **Property**:
-One named entry in a Note's Frontmatter, such as created, tags or favourite. Neuron keeps Properties it does not know exactly as written.
+One named entry in a Note's Frontmatter, such as created, tags, favourite or trashed. Neuron keeps Properties it does not know exactly as written.
 _Avoid_: Field, attribute, key
 
 **Tag**:
@@ -59,11 +59,11 @@ A Note the user has marked to keep within reach. The verbs are favourite and unf
 _Avoid_: Star, starred, pin, bookmark
 
 **Archive**:
-Where Notes go to be out of the way but kept indefinitely. An archived Note remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
+Where Notes go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes can be read but not edited. An archived Note remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
 _Avoid_: Hide, stash
 
 **Trash**:
-Where Notes wait for deletion until the retention period ends. A trashed Note remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
+Where Notes wait for deletion until the retention period ends, and the View that lists them. Trashed Notes can be read but not edited. A trashed Note remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
 _Avoid_: Bin, recycle bin, deleted items
 
 **Delete**:
@@ -73,7 +73,7 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Favourites, the Editor, Search or Settings. Each Pane shows one View at a time.
+What fills a Pane's centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time.
 _Avoid_: Screen, page, layer
 
 **Explorer**:
