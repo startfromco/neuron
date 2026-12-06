@@ -37,10 +37,16 @@ export function Explorer() {
 
   // Draw from the saved list at once, then correct it from a fresh read.
   useEffect(() => {
+    const draw = (next: Folder | null) => {
+      if (!next) return;
+      setTree(next);
+      // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
+      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
+    };
     void window.neuron.loadExplorer().then((saved) => {
-      if (saved.tree) setTree(saved.tree);
       setS((prev) => ({ ...prev, unfolded: new Set(saved.unfolded) }));
-      void window.neuron.rescan().then((fresh) => fresh && setTree(fresh));
+      draw(saved.tree);
+      void window.neuron.rescan().then(draw);
     });
     scroller.current?.focus();
   }, []);
