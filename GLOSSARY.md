@@ -100,6 +100,14 @@ _Avoid_: Find, global search
 The overlay that jumps to a Note by Title and runs commands.
 _Avoid_: Command centre, quick switcher, launcher
 
+**Command**:
+A named action Neuron can run, such as New Note or Split. Every Command can be run from the Command palette.
+_Avoid_: Action, operation
+
+**Shortcut**:
+The key combination that runs a Command. Each has a default, and a Notebook's Settings can change it.
+_Avoid_: Hotkey, keybinding, key binding
+
 **Edit mode**:
 The state of an open Note in which it can be changed.
 _Avoid_: Write mode, source mode
