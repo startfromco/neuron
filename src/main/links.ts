@@ -10,9 +10,15 @@ export function linkIndex(read: (path: string) => Promise<string>) {
   /** Every Note in the Notebook, which Links resolve against. */
   let notes = new Set<string>();
   const savedDuringBuild = new Set<string>();
+  /** Moves so far, so a build from a tree read before one can be dropped. */
+  let moves = 0;
   return {
-    /** Reads every Note but the `online` ones: reading those downloads them (spec section 16). */
-    async build(paths: readonly string[], online: ReadonlySet<string> = new Set()) {
+    /**
+     * Reads every Note but the `online` ones: reading those downloads them (spec section 16).
+     * `readAt` is `moves()` from before `paths` were read: a move since then makes them stale.
+     */
+    async build(paths: readonly string[], online: ReadonlySet<string> = new Set(), readAt = moves) {
+      if (readAt !== moves) return;
       savedDuringBuild.clear();
       notes = new Set(paths);
       for (const path of paths) {
@@ -28,6 +34,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     },
     /** The Note or Folder at `from` is now at `to`. */
     moved(from: string, to: string) {
+      moves++;
       const move = (path: string) => movedPath(path, from, to);
       notes = new Set([...notes].map(move));
       for (const [path, targets] of [...index]) {
@@ -38,11 +45,13 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     },
     /** The Note or Folder at `path` left the Notebook (archived or trashed): its Notes no longer link or resolve. */
     gone(path: string) {
+      moves++;
       const under = (p: string) => movedPath(p, path, '\0') !== p;
       notes = new Set([...notes].filter((p) => !under(p)));
       for (const p of [...index.keys()]) if (under(p)) index.delete(p);
     },
     notes: () => [...notes],
+    moves: () => moves,
     /** The Notes whose Links resolve to one of `paths`. */
     linksTo: (paths: readonly string[]) => linksTo(index, paths, [...notes]),
     /** The Notes with a Link that would open a different Note once `move` moves Notes. */

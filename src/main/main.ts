@@ -255,6 +255,8 @@ ipcMain.handle('settings:save', (event, changes: unknown) => {
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
+  // A rename while the tree is read would make it stale for the link index.
+  const readAt = linksOf(notebook).moves();
   const tree = await explorerTree(notebook);
   // The window may have switched Notebook while it read.
   if (notebookOf(event) === notebook) {
@@ -266,7 +268,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
       archive ? { ...tree, children: [...tree.children, archive] } : tree,
     );
   }
-  void linksOf(notebook).build(notesIn(tree), new Set(onlineIn(tree))); // in the background
+  void linksOf(notebook).build(notesIn(tree), new Set(onlineIn(tree)), readAt); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {

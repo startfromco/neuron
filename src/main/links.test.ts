@@ -30,6 +30,19 @@ test('a save during a build is not undone by the build’s older read', async ()
   expect(links.linksTo(['b.md'])).toEqual([]);
 });
 
+test('a build from a tree read before a rename does not undo the rename', async () => {
+  const disk: Record<string, string> = { 'Plan.md': '', 'a.md': '[[Plan]]' };
+  const links = linkIndex(async (path) => disk[path]!);
+  await links.build(Object.keys(disk));
+  const readAt = links.moves();
+  const stale = Object.keys(disk); // the rescan's tree, read before the rename
+  links.moved('Plan.md', 'Goals.md');
+  links.saved('a.md', '[[Goals]]');
+  await links.build(stale, new Set(), readAt);
+  expect(links.notes().sort()).toEqual(['Goals.md', 'a.md']);
+  expect(links.linksTo(['Goals.md'])).toEqual(['a.md']);
+});
+
 test('a Note that cannot be read is left out', async () => {
   const links = linkIndex(async () => {
     throw new Error('gone');
