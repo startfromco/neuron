@@ -321,6 +321,10 @@ body {
   background: var(--canvas);
 }
 
+.search[hidden] {
+  display: none;
+}
+
 .search-column {
   width: 100%;
   max-width: 600px;

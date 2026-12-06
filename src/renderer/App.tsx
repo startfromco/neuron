@@ -14,6 +14,7 @@ import { autosave } from './autosave';
 import { commands, type Command, type Context } from './commands';
 import { Editor } from './Editor';
 import { Explorer } from './ExplorerView';
+import { findQuery } from '../shared/search-query';
 import { reduce, restore, titleOf } from './navigation';
 import { notesOf } from './palette';
 import { Palette } from './PaletteView';
@@ -49,6 +50,9 @@ export function App({ saved }: { saved: Opened }) {
   const [palette, setPalette] = useState(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
+  // Search in Note for the Search result just opened; dropped once that Note stops showing.
+  const [find, setFind] = useState<{ path: string; query: string }>();
+  if (find && (nav.search || showing !== find.path)) setFind(undefined);
 
   // Draw from the saved list at once, then correct it from a fresh read.
   useEffect(() => {
@@ -116,6 +120,14 @@ export function App({ saved }: { saved: Opened }) {
   const onOpen = useCallback((path: string) => dispatch({ type: 'open', path }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
   const onQuery = useCallback((text: string) => dispatch({ type: 'query', text }), []);
+  const onOpenResult = useCallback(
+    (path: string) => {
+      dispatch({ type: 'openResult', path });
+      const query = findQuery(nav.query);
+      setFind(query ? { path, query } : undefined);
+    },
+    [nav.query],
+  );
 
   return (
     <div className="window">
@@ -169,9 +181,18 @@ export function App({ saved }: { saved: Opened }) {
         />
         {/* Under Search the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
         {showing !== null && !nav.search && (
-          <Editor path={showing} states={states} onUnreadable={onUnreadable} saver={saver} />
+          <Editor
+            path={showing}
+            states={states}
+            onUnreadable={onUnreadable}
+            saver={saver}
+            find={find}
+          />
         )}
-        {nav.search && <Search query={nav.query} onQuery={onQuery} onOpen={onOpen} />}
+        {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
+        {(nav.search || nav.query) && (
+          <Search shown={nav.search} query={nav.query} onQuery={onQuery} onOpen={onOpenResult} />
+        )}
         {failed && (
           <output className="save-notice">
             Couldn’t save. Your text is kept and saving will try again as you type.

@@ -161,11 +161,13 @@ export function Editor({ path, states, onUnreadable, saver, find }: Props) {
     };
   }, [path, states, onUnreadable, saver]);
 
-  // Opens Search in Note for `find` once, as soon as its Note is shown.
+  // Opens Search in Note for `find` once, as soon as its Note is shown, at the first match.
   useEffect(() => {
     if (!find || find === found.current || shown !== find.path) return;
     found.current = find;
-    openSearch(view.current!, field, find.query);
+    const v = view.current!;
+    v.dispatch({ selection: { anchor: v.state.field(bodyStart) } });
+    openSearch(v, field, find.query);
   }, [find, shown]);
 
   return (

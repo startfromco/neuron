@@ -14,6 +14,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     selected: 'B.md',
     search: false,
     query: '',
+    fromSearch: false,
   });
 });
 
@@ -126,11 +127,43 @@ test('the Search icon opens Search and closes it again, keeping the query', () =
   expect(showing(closed)).toBe('A.md');
 });
 
-test('opening a result shows the Note in a Tab', () => {
-  const s = run(start, search, typed('plan'), open('Projects/Plan.md'));
+const result = (path: string): Action => ({ type: 'openResult', path });
+
+test('opening a result shows the Note in a Tab and keeps the query for Command+Shift+F', () => {
+  const s = run(start, search, typed('plan'), result('Projects/Plan.md'));
   expect(s.search).toBe(false);
   expect(s.tabs).toEqual(['Projects/Plan.md']);
   expect(showing(s)).toBe('Projects/Plan.md');
+  expect(run(s, search)).toMatchObject({ search: true, query: 'plan' });
+});
+
+test('Esc or Close on a Note opened from Search returns to the results; once', () => {
+  const opened = run(
+    start,
+    { type: 'select', path: 'A.md' },
+    search,
+    typed('plan'),
+    result('B.md'),
+  );
+  const back = run(opened, { type: 'esc' });
+  expect(back).toMatchObject({ search: true, query: 'plan', active: null, selected: 'A.md' });
+  expect(back.tabs).toEqual(['B.md']);
+  expect(run(opened, { type: 'close' })).toMatchObject({ search: true, query: 'plan', tabs: [] });
+  // Shown again from the Tab list, it returns to the Explorer.
+  expect(
+    run(back, { type: 'icon', view: 'search' }, { type: 'switchTo', n: 1 }, { type: 'esc' }),
+  ).toMatchObject({ search: false, active: null, query: 'plan' });
+});
+
+test('the Explorer icon on a Note opened from Search goes to the Explorer', () => {
+  const s = run(start, search, typed('plan'), result('B.md'), { type: 'icon', view: 'explorer' });
+  expect(s).toMatchObject({ search: false, active: null, selected: 'B.md' });
+});
+
+test('Esc in Search over a Note opened from it clears the query; the next Esc goes to the Explorer', () => {
+  const s = run(start, search, typed('plan'), result('B.md'), search, { type: 'esc' });
+  expect(s).toMatchObject({ search: false, query: '', active: 0 });
+  expect(run(s, { type: 'esc' })).toMatchObject({ search: false, active: null, selected: 'B.md' });
 });
 
 test('the Explorer icon closes Search, putting away a Note under it, and keeps the selection', () => {
