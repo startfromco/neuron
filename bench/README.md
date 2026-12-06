@@ -33,6 +33,10 @@ These checks first write the Tabs and selected row the app restores at launch (`
 
 Command+P opens the palette; the check then types "notes in index" one letter at a time, setting the field and firing `input` as typing does, and times each keystroke until React has committed the results and they are laid out. Each keystroke matches across every Note, so it reports the median keystroke.
 
+## Keystroke in a 100 KB Note
+
+The test Notebook has no Note near 100 KB, so this check writes its own Notebook to the OS temp dir with one Note of about 100 KB that uses every style live preview renders, and restores it as Tab 1. It types with `document.execCommand('insertText')`, the browser's own input path, at the end of the first body line, and times each character until the line holds it and layout is done, 40 times. It then records the longest frame gap while typing one character per frame and while scrolling 40 px per frame; a gap over one frame is a dropped frame.
+
 ## Type in a 100 KB Note
 
 Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Command+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
