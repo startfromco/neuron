@@ -1,5 +1,14 @@
 import { expect, test } from 'vitest';
-import { reduce, restore, titleOf, type Action, type Navigation } from './navigation';
+import {
+  reduce,
+  reducePanes,
+  restore,
+  titleOf,
+  panesOf,
+  type Action,
+  type Navigation,
+  type Panes,
+} from './navigation';
 
 const run = (s: Navigation, ...actions: Action[]) => actions.reduce(reduce, s);
 const start = restore([], null);
@@ -267,4 +276,84 @@ test('a Note moved outside keeps its Tab, its place and the selection under its 
   const moved = reduce(s, { type: 'moved', from: 'A.md', to: 'Archive/A.md' });
   expect(moved).toEqual({ ...s, tabs: ['Archive/A.md', 'B.md'], selected: 'Archive/A.md' });
   expect(reduce(s, { type: 'moved', from: 'C.md', to: 'D.md' })).toEqual(s);
+});
+
+// Split view (spec section 15): two Panes, each its own Navigation, one Tab list.
+const shown = (w: Panes, pane: number) => showing(w.panes[pane]!);
+const twoTabs = reduce(restore(['A.md', 'B.md'], 'A.md'), { type: 'switchTo', n: 1 });
+const one = panesOf(twoTabs);
+const split = reducePanes(one, { type: 'split' });
+
+test('Split adds a second Pane on the Explorer, which takes focus; again closes the focused Pane', () => {
+  expect(split.panes).toHaveLength(2);
+  expect(split.focus).toBe(1);
+  expect(split.panes[1]).toEqual(restore(['A.md', 'B.md'], 'A.md'));
+  expect(shown(split, 0)).toBe('A.md');
+  const closed = reducePanes(split, { type: 'split' });
+  expect(closed).toEqual({ panes: [twoTabs], focus: 0 });
+  const other = reducePanes(reducePanes(split, { type: 'switchPane' }), { type: 'split' });
+  expect(other.panes).toEqual([split.panes[1]]);
+});
+
+test('keys act on the focused Pane only; Switch Pane moves focus', () => {
+  const opened = reducePanes(split, { type: 'open', path: 'B.md' });
+  expect([shown(opened, 0), shown(opened, 1)]).toEqual(['A.md', 'B.md']);
+  const back = reducePanes(reducePanes(opened, { type: 'switchPane' }), { type: 'esc' });
+  expect(back.focus).toBe(0);
+  expect([shown(back, 0), shown(back, 1)]).toEqual([null, 'B.md']);
+  expect(back.panes[0]!.selected).toBe('A.md');
+  expect(reducePanes(one, { type: 'switchPane' })).toBe(one);
+});
+
+test('both Panes share one Tab list: opening, closing and renaming reach the other Pane', () => {
+  const opened = reducePanes(split, { type: 'open', path: 'C.md' });
+  expect(opened.panes[0]!.tabs).toEqual(['A.md', 'B.md', 'C.md']);
+  // Closing a Tab before the other Pane's keeps it on its Note.
+  const closedB = reducePanes(opened, { type: 'closeTab', path: 'B.md' });
+  expect([shown(closedB, 0), shown(closedB, 1)]).toEqual(['A.md', 'C.md']);
+  // Closing the Tab the other Pane shows puts that Pane away.
+  const closedA = reducePanes(opened, { type: 'closeTab', path: 'A.md' });
+  expect(shown(closedA, 0)).toBe(null);
+  expect(closedA.panes[0]!.tabs).toEqual(['B.md', 'C.md']);
+  const moved = reducePanes(opened, { type: 'moved', from: 'A.md', to: 'Z.md' });
+  expect([shown(moved, 0), moved.panes[1]!.tabs[0]]).toEqual(['Z.md', 'Z.md']);
+});
+
+test('the same Note can show in both Panes, as one Tab', () => {
+  const both = reducePanes(split, { type: 'switchTo', n: 1 });
+  expect([shown(both, 0), shown(both, 1)]).toEqual(['A.md', 'A.md']);
+  expect(both.panes[0]!.tabs).toEqual(['A.md', 'B.md']);
+});
+
+test('opening in the other Pane adds it if needed, shows the Note there and focuses it', () => {
+  const beside = reducePanes(one, { type: 'beside', action: { type: 'open', path: 'B.md' } });
+  expect(beside.focus).toBe(1);
+  expect([shown(beside, 0), shown(beside, 1)]).toEqual(['A.md', 'B.md']);
+  const back = reducePanes(beside, { type: 'beside', action: { type: 'open', path: 'C.md' } });
+  expect(back.focus).toBe(0);
+  expect(shown(back, 0)).toBe('C.md');
+  expect(back.panes[1]!.tabs).toEqual(['A.md', 'B.md', 'C.md']);
+});
+
+test('an action in a Pane by click focuses that Pane', () => {
+  const clicked = reducePanes(split, { type: 'in', pane: 0, action: { type: 'esc' } });
+  expect(clicked.focus).toBe(0);
+  expect(shown(clicked, 0)).toBe(null);
+});
+
+test('closing a Pane showing an untyped new Note makes it vanish from the Tab list', () => {
+  const fresh = reducePanes(split, { type: 'new', path: 'Untitled.md' });
+  expect(fresh.panes[0]!.tabs).toContain('Untitled.md');
+  const closed = reducePanes(fresh, { type: 'split' });
+  expect(closed.panes[0]!.tabs).toEqual(['A.md', 'B.md']);
+});
+
+test('a written new Note keeps its Tab in both Panes', () => {
+  const fresh = reducePanes(split, { type: 'new', path: 'Untitled.md' });
+  const kept = reducePanes(fresh, { type: 'keep', path: 'Untitled.md' });
+  const written = reducePanes(kept, { type: 'created', from: 'Untitled.md', to: 'Idea.md' });
+  expect(shown(written, 1)).toBe('Idea.md');
+  expect(written.panes[1]!.selected).toBe('Idea.md');
+  expect(written.panes[0]!.tabs).toEqual(['A.md', 'B.md', 'Idea.md']);
+  expect(written.panes[0]!.selected).toBe('A.md');
 });

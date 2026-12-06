@@ -172,3 +172,70 @@ function step(s: Navigation, a: Action): Navigation {
 
 /** A Note's Title: its filename without the extension. */
 export const titleOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+
+/**
+ * Split view (spec section 15): one or two Panes, each running the navigation model by itself.
+ * The Tab list is the window's: every Pane holds the same `tabs`, kept in step here.
+ */
+export type Panes = { panes: Navigation[]; focus: number };
+
+export type PaneAction =
+  | Action
+  /** Command+\: add a second Pane, or close the focused one. */
+  | { type: 'split' }
+  /** Command+Shift+\. */
+  | { type: 'switchPane' }
+  /** An action in Pane `pane` by a click there, which focuses it. */
+  | { type: 'in'; pane: number; action: Action }
+  /** Command+Enter: an action in the other Pane, added if need be, which takes focus. */
+  | { type: 'beside'; action: Action };
+
+export const panesOf = (nav: Navigation): Panes => ({ panes: [nav], focus: 0 });
+
+/** `pane` with the window's new Tab list: it keeps its Note, or puts it away if its Tab closed. */
+function follow(pane: Navigation, tabs: string[]): Navigation {
+  if (pane.tabs === tabs) return pane;
+  const path = pane.active === null ? null : pane.tabs[pane.active]!;
+  if (path === null || tabs.includes(path))
+    return { ...pane, tabs, active: path === null ? null : tabs.indexOf(path) };
+  return { ...reduce(pane, { type: 'closeTab', path }), tabs };
+}
+
+/** Runs `a` in Pane `i`, which takes focus, and brings the other Pane in step. */
+function inPane(w: Panes, i: number, a: Action): Panes {
+  // Renames reach every Pane alike; a written new Note is selected only where it shows.
+  if (a.type === 'moved' || a.type === 'created') {
+    const panes = w.panes.map((p) =>
+      a.type === 'created' && p.tabs[p.active ?? -1] === a.from
+        ? reduce(p, a)
+        : reduce(p, { type: 'moved', from: a.from, to: a.to }),
+    );
+    return { ...w, panes };
+  }
+  const pane = reduce(w.panes[i]!, a);
+  const panes = w.panes.map((p, j) => (j === i ? pane : follow(p, pane.tabs)));
+  return { panes, focus: i };
+}
+
+export function reducePanes(w: Panes, a: PaneAction): Panes {
+  switch (a.type) {
+    case 'split': {
+      const focused = w.panes[w.focus]!;
+      if (w.panes.length === 1)
+        return { panes: [focused, restore(focused.tabs, focused.selected)], focus: 1 };
+      // Leaving the Pane puts its Note away first, so an untyped new Note vanishes.
+      const left = reduce(focused, { type: 'icon', view: 'explorer' });
+      return { panes: [follow(w.panes[1 - w.focus]!, left.tabs)], focus: 0 };
+    }
+    case 'switchPane':
+      return w.panes.length === 1 ? w : { ...w, focus: 1 - w.focus };
+    case 'in':
+      return inPane(w, a.pane, a.action);
+    case 'beside': {
+      const split = w.panes.length === 1 ? reducePanes(w, { type: 'split' }) : w;
+      return inPane(split, w.panes.length === 1 ? 1 : 1 - w.focus, a.action);
+    }
+    default:
+      return inPane(w, w.focus, a);
+  }
+}
