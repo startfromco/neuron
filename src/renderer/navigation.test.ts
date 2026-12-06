@@ -1,0 +1,85 @@
+import { expect, test } from 'vitest';
+import { reduce, restore, type Action, type Navigation } from './navigation';
+
+const run = (s: Navigation, ...actions: Action[]) => actions.reduce(reduce, s);
+const start = restore([], null);
+const open = (path: string): Action => ({ type: 'open', path });
+const showing = (s: Navigation) => (s.active === null ? null : s.tabs[s.active]);
+
+test('launch restores the Tabs and the selected row, with the Explorer showing', () => {
+  expect(restore(['A.md', 'B.md'], 'B.md')).toEqual({
+    base: 'explorer',
+    tabs: ['A.md', 'B.md'],
+    active: null,
+    selected: 'B.md',
+  });
+});
+
+test('opening a Note shows it in the Editor and adds a Tab in opening order; reopening reuses the Tab', () => {
+  const s = run(start, open('A.md'), open('Projects/B.md'), open('A.md'));
+  expect(s.tabs).toEqual(['A.md', 'Projects/B.md']);
+  expect(showing(s)).toBe('A.md');
+});
+
+test('Esc puts the Note away to the Explorer with its row selected; the Tab stays', () => {
+  const s = run(start, { type: 'select', path: 'Inbox.md' }, open('Projects/B.md'), {
+    type: 'esc',
+  });
+  expect(s).toEqual({ ...start, tabs: ['Projects/B.md'], selected: 'Projects/B.md' });
+});
+
+test('Esc on the Explorer does nothing', () => {
+  const s = run(start, open('A.md'), { type: 'esc' });
+  expect(reduce(s, { type: 'esc' })).toBe(s);
+});
+
+test('a Note shown from the Tab list is put away to the Explorer', () => {
+  const s = run(restore(['A.md', 'B.md'], 'A.md'), { type: 'switchTo', n: 2 }, { type: 'esc' });
+  expect(showing(s)).toBe(null);
+  expect(s.base).toBe('explorer');
+  expect(s.selected).toBe('B.md');
+});
+
+test('Command+number shows that Tab, the ninth for 9, and ignores numbers past the last Tab', () => {
+  const nine = run(start, ...Array.from({ length: 10 }, (_, i) => open(`${i + 1}.md`)));
+  expect(showing(reduce(nine, { type: 'switchTo', n: 9 }))).toBe('9.md');
+  expect(showing(reduce(nine, { type: 'switchTo', n: 1 }))).toBe('1.md');
+  const two = run(start, open('A.md'), open('B.md'));
+  expect(reduce(two, { type: 'switchTo', n: 3 })).toBe(two);
+});
+
+test('Control+Tab and Control+Shift+Tab step through the Tabs, wrapping round', () => {
+  const s = run(start, open('A.md'), open('B.md'), open('C.md'));
+  expect(showing(reduce(s, { type: 'step', by: 1 }))).toBe('A.md');
+  expect(showing(reduce(s, { type: 'step', by: -1 }))).toBe('B.md');
+  const away = reduce(s, { type: 'esc' });
+  expect(showing(reduce(away, { type: 'step', by: 1 }))).toBe('A.md');
+  expect(showing(reduce(away, { type: 'step', by: -1 }))).toBe('C.md');
+  expect(reduce(start, { type: 'step', by: 1 })).toBe(start);
+});
+
+test('closing the Note that shows lands where Esc would, minus the Tab, and the Tabs close up', () => {
+  const s = run(start, open('A.md'), open('B.md'), open('C.md'), { type: 'switchTo', n: 2 });
+  const closed = reduce(s, { type: 'close' });
+  expect(closed).toEqual({ ...start, tabs: ['A.md', 'C.md'], selected: 'B.md' });
+  expect(reduce(closed, { type: 'close' })).toBe(closed);
+});
+
+test("a Tab's control closes that Tab, keeping the Note that shows", () => {
+  const s = run(start, open('A.md'), open('B.md'), open('C.md'));
+  const before = reduce(s, { type: 'closeTab', n: 1 });
+  expect(before.tabs).toEqual(['B.md', 'C.md']);
+  expect(showing(before)).toBe('C.md');
+  const after = reduce({ ...s, active: 0 }, { type: 'closeTab', n: 3 });
+  expect(showing(after)).toBe('A.md');
+  expect(reduce(s, { type: 'closeTab', n: 3 })).toEqual(reduce(s, { type: 'close' }));
+  const away = reduce(s, { type: 'esc' });
+  expect(reduce(away, { type: 'closeTab', n: 2 })).toEqual({ ...away, tabs: ['A.md', 'C.md'] });
+});
+
+test('the Explorer icon puts the Note away, or on the Explorer goes back to the Notebook root', () => {
+  const s = run(start, open('Projects/B.md'), { type: 'icon', view: 'explorer' });
+  expect(showing(s)).toBe(null);
+  expect(s.selected).toBe('Projects/B.md');
+  expect(reduce(s, { type: 'icon', view: 'explorer' }).selected).toBe(null);
+});

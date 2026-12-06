@@ -1,0 +1,83 @@
+/**
+ * The navigation model (spec section 7), ported from the `reduce` in
+ * prototypes/navigation-model.html. Pure: the window renders whatever it returns.
+ */
+
+/** The bottom View of the Pane. Favourites joins it with its ticket. */
+export type View = 'explorer';
+
+export type Navigation = {
+  base: View;
+  /** Open notes by path, in the order they were opened: the Tab list. */
+  tabs: string[];
+  /** Index into `tabs` of the Note showing in the Editor, or null when `base` shows. */
+  active: number | null;
+  /** The row selected in the Explorer, by path; null is the Notebook root. */
+  selected: string | null;
+};
+
+export type Action =
+  | { type: 'open'; path: string }
+  | { type: 'select'; path: string | null }
+  /** Command+1 to 9 and clicking a Tab: `n` counts from 1. */
+  | { type: 'switchTo'; n: number }
+  /** Control+Tab is 1, Control+Shift+Tab is -1. */
+  | { type: 'step'; by: 1 | -1 }
+  | { type: 'esc' }
+  /** Command+W: close the Note that shows. */
+  | { type: 'close' }
+  /** The control on a Tab: `n` counts from 1. */
+  | { type: 'closeTab'; n: number }
+  | { type: 'icon'; view: View };
+
+/** The state at launch: the saved Tabs and selection, with the Explorer showing. */
+export const restore = (tabs: string[], selected: string | null): Navigation => ({
+  base: 'explorer',
+  tabs,
+  active: null,
+  selected,
+});
+
+// Leave the Editor for the View the Note was opened from, with its row selected. Only the Explorer exists so far.
+const putAway = (s: Navigation, path: string): Navigation => ({
+  ...s,
+  active: null,
+  base: 'explorer',
+  selected: path,
+});
+
+export function reduce(s: Navigation, a: Action): Navigation {
+  switch (a.type) {
+    case 'open': {
+      const tabs = s.tabs.includes(a.path) ? s.tabs : [...s.tabs, a.path];
+      return { ...s, tabs, active: tabs.indexOf(a.path) };
+    }
+    case 'select':
+      return { ...s, selected: a.path };
+    case 'switchTo':
+      return a.n >= 1 && a.n <= s.tabs.length ? { ...s, active: a.n - 1 } : s;
+    case 'step': {
+      const n = s.tabs.length;
+      if (!n) return s;
+      const from = s.active ?? (a.by === 1 ? -1 : n);
+      return { ...s, active: (from + a.by + n) % n };
+    }
+    case 'esc':
+      return s.active === null ? s : putAway(s, s.tabs[s.active]!);
+    case 'close': {
+      if (s.active === null) return s;
+      const path = s.tabs[s.active]!;
+      return putAway({ ...s, tabs: s.tabs.filter((t) => t !== path) }, path);
+    }
+    case 'closeTab': {
+      if (a.n < 1 || a.n > s.tabs.length) return s;
+      if (a.n - 1 === s.active) return reduce(s, { type: 'close' });
+      const tabs = s.tabs.filter((_, i) => i !== a.n - 1);
+      const active = s.active !== null && a.n - 1 < s.active ? s.active - 1 : s.active;
+      return { ...s, tabs, active };
+    }
+    case 'icon':
+      if (s.active !== null) return putAway(s, s.tabs[s.active]!);
+      return s.base === a.view ? { ...s, selected: null } : { ...s, base: a.view };
+  }
+}
