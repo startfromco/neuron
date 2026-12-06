@@ -23,9 +23,14 @@ export const attachments = (path: string, saved: () => Promise<unknown>) => {
         names.push(written.slice(written.lastIndexOf('/') + 1));
       }
       await saved();
-      const insert = names.map((n) => `![[${n}]]`).join('\n');
       // shortcut: lands at the old position if the Note was edited while saving; map it through if that bites.
       const from = Math.min(at, view.state.doc.length);
+      const line = view.state.doc.lineAt(from);
+      // Each Embed on its own line, which is where an image shows.
+      const insert =
+        (from > line.from ? '\n' : '') +
+        names.map((n) => `![[${n}]]`).join('\n') +
+        (from < line.to ? '\n' : '');
       view.dispatch({ changes: { from, insert }, selection: { anchor: from + insert.length } });
     })().catch(() => {}); // shortcut: a file that could not be saved writes nothing; tell the user if that bites
     return true;
@@ -43,7 +48,7 @@ export const attachments = (path: string, saved: () => Promise<unknown>) => {
     },
     drop(e, view) {
       const dropped = [...(e.dataTransfer?.files ?? [])].filter((f) => !f.name.endsWith('.md'));
-      const at = view.posAtCoords(e) ?? view.state.selection.main.head;
+      const at = view.posAtCoords(e, false);
       const handled = attach(
         view,
         dropped.map((file) => ({ file, name: file.name })),

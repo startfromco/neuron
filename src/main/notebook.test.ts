@@ -182,6 +182,11 @@ test('an Attachment is saved flat into the attachment folder, numbered on a clas
   expect(await saveAttachment(notebook, 'Plan.md', 'photo.png', bytes)).toBe(
     '.attachment/photo 2.png',
   );
+  // Embeds find files by name anywhere, so a name used in any Folder clashes too.
+  await put('Work/Chart.PNG');
+  expect(await saveAttachment(notebook, 'Plan.md', 'chart.png', bytes)).toBe(
+    '.attachment/chart 1.png',
+  );
   expect([...(await readFile(join(notebook, '.attachment/photo.png')))]).toEqual([1, 2, 3]);
   for (const name of ['../x.png', 'a/b.png', '.hidden', '', 'Note.md'])
     await expect(saveAttachment(notebook, 'Plan.md', name, bytes)).rejects.toThrow(

@@ -127,8 +127,12 @@ export async function saveAttachment(
   await mkdir(join(notebook, folder), { recursive: true });
   const dot = name.lastIndexOf('.');
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  // An Embed finds its file by name anywhere, so a name taken in any Folder is a clash.
+  // shortcut: walks the whole Notebook per save; keep a name index if saving many files at once is slow.
+  const taken = new Set((await readFiles(notebook)).map((p) => basename(p).toLowerCase()));
   for (let n = 0; ; n++) {
     const path = join(folder, n ? `${stem} ${n}${ext}` : name);
+    if (taken.has(basename(path).toLowerCase())) continue;
     try {
       await writeFile(join(notebook, path), bytes, { flag: 'wx' });
       return path;
