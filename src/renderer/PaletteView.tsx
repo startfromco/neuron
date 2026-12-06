@@ -117,7 +117,8 @@ export function Palette({
           spellCheck={false}
           onChange={(e) => {
             setQuery(e.target.value);
-            setIndex(0);
+            // Typing selects the best match, under a first row that stays put.
+            setIndex(first && e.target.value.trim() ? 1 : 0);
           }}
           onKeyDown={onKeyDown}
         />
