@@ -16,6 +16,8 @@ A check FAILs when its number misses the budget by more than 20%. Anything a che
 
 The renderer calls `window.neuron.usable()` two frames after it has painted the Explorer. When `NEURON_BENCH=1` is set, main then prints `neuron:usable <ms since process start>` to stdout, and `launch()` in `budget.ts` reads it.
 
+The run first prints the power source (`pmset -g batt`); the budgets are for battery power.
+
 A true cold start needs the disk cache purged with `sudo purge`. The harness tries `sudo -n purge` and otherwise records the first launch, noting that it was not a true cold start.
 
 ## Unfold a Folder

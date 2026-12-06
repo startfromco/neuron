@@ -1,4 +1,5 @@
 // Runs every budget check against the packaged app. Usage: npm run bench -- [notebook folder]
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,6 +13,9 @@ if (!existsSync(notebook))
 
 // The warm checks assume a settled Notebook: an index still building in main slows every open.
 await launch({ app, notebook }, 'indexed');
+
+// The budgets hold on battery (spec section 3), so say which power this run had.
+console.log(spawnSync('pmset', ['-g', 'batt'], { encoding: 'utf8' }).stdout.split('\n')[0]);
 
 let failed = false;
 for (const check of checks) {
