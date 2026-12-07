@@ -15,6 +15,16 @@ type Props = {
   onClose: () => void;
 };
 
+// Settings: one quiet column of labelled rows. Onboarding borrows these for its own column.
+/** The View: on top of the Explorer, scrolling on its own. Focused by script, so no ring. */
+export const VIEW = 'absolute inset-0 overflow-auto bg-paper outline-none';
+export const COLUMN = 'mx-auto my-0 max-w-[520px] px-4 pt-6 pb-[40vh]';
+export const TITLE = 'mt-0 mx-0 mb-4 text-title';
+export const ROW = 'flex items-center justify-between gap-4 py-1.5 border-b border-rule';
+/** Fields draw their edge in graphite, never in rule. */
+export const FIELD =
+  'box-border w-50 h-7 px-1.5 py-1 border border-graphite rounded-field bg-sheet text-ink [font:inherit]';
+
 /** What a Settings row reads and writes, typed by hand. Saves on Enter or on leaving the field. */
 function Field(props: {
   label: string;
@@ -24,9 +34,10 @@ function Field(props: {
 }) {
   const number = typeof props.value === 'number';
   return (
-    <label className="setting">
+    <label className={ROW}>
       <span>{props.label}</span>
       <input
+        className={FIELD}
         // A new value from the file resets the field.
         key={props.value}
         type={number ? 'number' : 'text'}
@@ -73,28 +84,29 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
   };
   const section = (title: string, children: ReactNode) => (
     <section>
-      <h2>{title}</h2>
+      <h2 className="mt-6 mx-0 mb-2 text-pencil text-label font-semibold">{title}</h2>
       {children}
     </section>
   );
 
   return (
-    <div ref={root} className="settings" tabIndex={-1}>
-      <div className="page">
-        <h1>Settings</h1>
+    <div ref={root} className={VIEW} tabIndex={-1}>
+      <div className={COLUMN}>
+        <h1 className={TITLE}>Settings</h1>
         {update && (
-          <p className="settings-update">
+          <p className="text-pencil">
             Neuron {update} is available. Update with brew upgrade --cask neuron.
           </p>
         )}
-        {problem && <p className="settings-problem">{MESSAGES[problem]}</p>}
-        <fieldset disabled={problem !== null}>
+        {problem && <p className="text-pencil">{MESSAGES[problem]}</p>}
+        <fieldset className="m-0 p-0 border-0" disabled={problem !== null}>
           {section(
             'Look',
             <>
-              <label className="setting">
+              <label className={ROW}>
                 <span>Appearance</span>
                 <select
+                  className={FIELD}
                   value={s.appearance}
                   onChange={(e) =>
                     onSave({ appearance: e.currentTarget.value as Settings['appearance'] })
@@ -107,7 +119,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
               </label>
               <Field label="Theme" value={s.theme} onCommit={text('theme')} />
               {themeProblem && (
-                <p className="settings-problem">
+                <p className="text-pencil">
                   {themeProblem === 'missing'
                     ? `There’s no .neuron/themes/${s.theme}.json, so Neuron shows its stock Theme.`
                     : themeProblem === 'faint'

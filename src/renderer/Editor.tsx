@@ -365,14 +365,15 @@ export function Editor({
 
   return (
     <>
-      <div className="editor">
-        <div className="page">
+      {/* On top of the Explorer, one centred column as wide as the Settings say. */}
+      <div className="editor absolute inset-0 overflow-auto bg-paper">
+        <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
           {/* A textarea, so a long Title wraps instead of running out of sight. */}
           <textarea
             ref={title}
             key={path}
             rows={1}
-            className="note-title"
+            className="note-title mx-0 mt-0 mb-4 block w-full resize-none border-0 bg-transparent p-0 text-inherit [font-family:inherit] text-title font-bold outline-none [field-sizing:content]"
             aria-label="Title"
             aria-multiline="false"
             defaultValue={titleOf(path)}
@@ -396,14 +397,15 @@ export function Editor({
           />
           {/* A new Note gets its Frontmatter once written, so tags wait until then. */}
           {!unwritten && (
-            <div className="tag-row">
+            // Plain muted `#tag` words, then a faint "+ tag".
+            <div className="-mt-2.5 mb-6 flex flex-wrap items-baseline gap-2.5 text-small text-pencil">
               {row.tags.map((t) => (
-                <span key={t} className="tag">
+                <span key={t} className="group">
                   #{t}
                   {!row.read && (
                     <button
                       type="button"
-                      className="tag-remove"
+                      className="invisible ml-0.5 border-0 bg-transparent p-0 text-graphite [font:inherit] group-hover:visible focus-visible:visible"
                       aria-label={`Remove tag ${t}`}
                       onClick={() => editTags((head) => removeTag(head, t))}
                     >
@@ -415,7 +417,7 @@ export function Editor({
               {!row.read &&
                 (adding ? (
                   <input
-                    className="tag-input"
+                    className="w-[12ch] border-0 bg-transparent p-0 text-ink [font:inherit] outline-none"
                     aria-label="New tag"
                     ref={(el) => el?.focus()}
                     onBlur={() => setAdding(false)}
@@ -430,23 +432,34 @@ export function Editor({
                     }}
                   />
                 ) : (
-                  <button type="button" className="tag-add" onClick={() => setAdding(true)}>
+                  <button
+                    type="button"
+                    className="border-0 bg-transparent p-0 text-graphite [font:inherit]"
+                    onClick={() => setAdding(true)}
+                  >
                     + tag
                   </button>
                 ))}
-              <span className="flags">
+              {/* The quiet labels, at the row's right end. */}
+              <span className="ml-auto flex gap-2.5 text-graphite">
                 {row.favourite && <span>Favourite</span>}
                 {row.read && <span>Read mode</span>}
               </span>
             </div>
           )}
-          {online && shown !== path && <p className="downloading">Downloading…</p>}
+          {online && shown !== path && (
+            <p className="downloading flex-none text-label text-pencil tabular-nums">
+              Downloading…
+            </p>
+          )}
           <div ref={host} />
         </div>
       </div>
       {row.search && (
-        <div className="search-in-note">
+        // A small field floating at the Pane's top right.
+        <div className="absolute top-3 right-4 flex w-[280px] items-center gap-2.5 rounded-float border border-rule bg-sheet px-2.5 py-[5px] text-small shadow-float">
           <input
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-ink [font:inherit] outline-none placeholder:text-graphite"
             ref={field}
             aria-label="Search in Note"
             placeholder="Search in Note"
@@ -463,7 +476,7 @@ export function Editor({
               }
             }}
           />
-          <output>{row.search.count}</output>
+          <output className="text-pencil tabular-nums">{row.search.count}</output>
         </div>
       )}
     </>

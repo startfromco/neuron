@@ -5,6 +5,9 @@ import { choiceRows, results, type Entry, type Option, type Result } from './pal
 
 type Row = Result<Command> | ({ kind: 'option' } & Option);
 
+/** A row's quiet part: a Folder, the `>` before a Command, its Shortcut. */
+const dim = 'whitespace-nowrap text-label text-pencil';
+
 type Props = {
   notes: Entry[];
   /** The Commands that apply where the user is. */
@@ -108,12 +111,19 @@ export function Palette({
 
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc closes it from the field
-    <div className="palette" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-10" onClick={(e) => e.target === e.currentTarget && onClose()}>
       {/* A <dialog> shown modal would take Esc and the top layer from the palette's own handling. */}
-      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-      <div className="palette-box" role="dialog" aria-modal="true" aria-label="Command palette">
+      {/* A field over one list, near the top of the window. */}
+      <div
+        className="mx-auto mt-14 w-[min(560px,calc(100%-32px))] overflow-hidden rounded-palette border border-rule bg-sheet shadow-palette"
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+      >
         <input
           ref={field}
+          className="box-border w-full border-0 border-b border-rule bg-transparent px-3.5 py-3 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none"
           role="combobox"
           aria-label="Command palette"
           aria-expanded="true"
@@ -130,8 +140,13 @@ export function Palette({
           onKeyDown={onKeyDown}
         />
         {/* Rows hold a Folder path and a Shortcut beside the name, which <select> cannot show. */}
-        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-        <div id="palette-list" role="listbox" aria-label="Results">
+        <div
+          id="palette-list"
+          className="max-h-[360px] overflow-auto p-1.5"
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+          role="listbox"
+          aria-label="Results"
+        >
           {rows.map((row, i) => (
             // Keys are handled once, on the field, which points at this row with aria-activedescendant.
             // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
@@ -151,36 +166,36 @@ export function Palette({
               tabIndex={-1}
               aria-selected={i === index}
               aria-disabled={row.kind === 'search' && !onSearch}
-              className={i === index ? 'palette-row selected' : 'palette-row'}
+              className="flex cursor-default items-baseline gap-2.5 rounded-row px-2 py-[5px] aria-selected:bg-highlight"
               onMouseMove={() => setIndex(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(row)}
             >
               {row.kind === 'note' && (
                 <>
-                  <span className="title">{row.note.title}</span>
-                  <span className="dim">{row.note.folder}</span>
+                  <span className="truncate">{row.note.title}</span>
+                  <span className={dim}>{row.note.folder}</span>
                 </>
               )}
               {row.kind === 'command' && (
                 <>
-                  <span className="mark">&gt;</span>
-                  <span className="title">{row.command.name}</span>
+                  <span className={dim}>&gt;</span>
+                  <span className="truncate">{row.command.name}</span>
                   {row.command.shortcut && (
-                    <kbd className="dim">
+                    <kbd className={`${dim} ml-auto [font-family:inherit]`}>
                       {format(row.command.shortcut, { separatorToken: '' }) as string}
                     </kbd>
                   )}
                 </>
               )}
-              {row.kind === 'option' && <span className="title">{row.label}</span>}
+              {row.kind === 'option' && <span className="truncate">{row.label}</span>}
               {row.kind === 'create' && (
-                <span className="title">
+                <span className="truncate">
                   Create {choice ? 'Folder' : 'Note'} '{row.text}'
                 </span>
               )}
               {row.kind === 'search' && (
-                <span className="title dim">Search Notes for '{row.text}'</span>
+                <span className={`truncate ${dim}`}>Search Notes for '{row.text}'</span>
               )}
             </div>
           ))}

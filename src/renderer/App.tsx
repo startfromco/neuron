@@ -91,6 +91,15 @@ const icon = (d: string) => (
     <path d={d} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
   </svg>
 );
+// A top-bar icon: lit while its View is on.
+const barButton = (lit: boolean) =>
+  lit
+    ? 'flex px-3 py-1 border-none rounded-row bg-highlight text-ink [-webkit-app-region:no-drag]'
+    : 'flex px-3 py-1 border-none rounded-row bg-transparent text-graphite [-webkit-app-region:no-drag]';
+// `save-notice` stays as the bench's hook. A failed save: quiet, out of the text's way.
+const NOTICE =
+  'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
+const TAB_BUTTON = 'border-none bg-transparent text-inherit [font:inherit] px-1 py-[3px]';
 const STAR = 'M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z';
 const LIST = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
@@ -780,7 +789,7 @@ export function App({ saved }: { saved: Opened }) {
 
   return (
     <div
-      className="window"
+      className="grid grid-rows-[40px_1fr] h-screen"
       style={
         {
           '--font': settings.font,
@@ -790,15 +799,16 @@ export function App({ saved }: { saved: Opened }) {
       }
     >
       {/* Under the palette the window is out of reach, so VoiceOver stays in it. */}
-      <header className="top-bar" inert={!!palette}>
+      <header
+        className="relative flex justify-center items-center gap-1 [-webkit-app-region:drag]"
+        inert={!!palette}
+      >
         <button
           type="button"
           aria-label="Favourites"
-          className={
-            showing === null && !nav.search && !nav.settings && nav.base === 'favourites'
-              ? 'lit'
-              : undefined
-          }
+          className={barButton(
+            showing === null && !nav.search && !nav.settings && nav.base === 'favourites',
+          )}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'favourites' })}
@@ -808,11 +818,9 @@ export function App({ saved }: { saved: Opened }) {
         <button
           type="button"
           aria-label="Explorer"
-          className={
-            showing === null && !nav.search && !nav.settings && nav.base === 'explorer'
-              ? 'lit'
-              : undefined
-          }
+          className={barButton(
+            showing === null && !nav.search && !nav.settings && nav.base === 'explorer',
+          )}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
@@ -822,7 +830,7 @@ export function App({ saved }: { saved: Opened }) {
         <button
           type="button"
           aria-label="Search"
-          className={nav.search && !nav.settings ? 'lit' : undefined}
+          className={barButton(nav.search && !nav.settings)}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'search' })}
@@ -831,7 +839,8 @@ export function App({ saved }: { saved: Opened }) {
         </button>
         <button
           type="button"
-          className="avatar"
+          // The Notebook's Avatar: a monochrome circle at the top bar's right end.
+          className="absolute right-3 flex justify-center items-center w-6 h-6 p-0 border-none rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
           aria-label={`Notebook ${saved.name}`}
           title={saved.name}
           tabIndex={-1}
@@ -844,8 +853,13 @@ export function App({ saved }: { saved: Opened }) {
           {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
         </button>
       </header>
-      <div className={split.panes.length > 1 ? 'body split' : 'body'} inert={!!palette}>
-        <main className="panes">
+      {/* Below the top bar: the Tab list on the left edge, over one Pane or beside two. */}
+      <div className="relative flex min-h-0" inert={!!palette}>
+        <main
+          className={
+            split.panes.length > 1 ? 'flex-1 flex min-w-0 ml-[204px]' : 'flex-1 flex min-w-0'
+          }
+        >
           {split.panes.map((p, i) => {
             const focused = i === split.focus;
             const shows = showingIn(p);
@@ -853,8 +867,9 @@ export function App({ saved }: { saved: Opened }) {
             return (
               <Fragment key={i}>
                 {i > 0 && (
+                  // The line between Panes, dragged to resize them.
                   <div
-                    className="divider"
+                    className="flex-none flex justify-center w-[11px] cursor-col-resize touch-none after:w-px after:bg-rule hover:after:bg-pencil"
                     onPointerDown={resize}
                     onDoubleClick={() => {
                       setWidth(0.5);
@@ -864,7 +879,12 @@ export function App({ saved }: { saved: Opened }) {
                 )}
                 {/* A click anywhere in the unfocused Pane focuses it. */}
                 <section
-                  className={focused || split.panes.length === 1 ? 'pane' : 'pane dimmed'}
+                  // The unfocused Pane: dimmed, with no border or header.
+                  className={
+                    focused || split.panes.length === 1
+                      ? 'relative flex-[1_1_0] min-w-0 min-h-0'
+                      : 'relative flex-[1_1_0] min-w-0 min-h-0 opacity-50'
+                  }
                   aria-label={split.panes.length > 1 ? (i ? 'Right Pane' : 'Left Pane') : undefined}
                   data-pane={i}
                   style={{ flexGrow: split.panes.length === 1 ? 1 : i ? 1 - width : width }}
@@ -886,7 +906,7 @@ export function App({ saved }: { saved: Opened }) {
                     moved={moved}
                   />
                   {(p.base === 'archive' || p.base === 'trash') && (
-                    <div className="archive">
+                    <div className="absolute inset-0 bg-paper">
                       <Explorer
                         key={p.base}
                         tree={p.base === 'archive' ? archive : trashed}
@@ -976,26 +996,26 @@ export function App({ saved }: { saved: Opened }) {
         {/* One live region, always there, so VoiceOver reads each notice as it appears. */}
         <output className="notices">
           {loaded.problem && !failed && (
-            <span className="save-notice">
+            <span className={NOTICE}>
               {loaded.problem === 'invalid'
                 ? 'Settings file isn’t valid JSON; using the defaults.'
                 : 'Settings file is from a newer Neuron; changes aren’t saved.'}
             </span>
           )}
           {failed ? (
-            <span className="save-notice">
+            <span className={NOTICE}>
               Couldn’t save. Your text is kept and saving will try again as you type.
             </span>
           ) : (
             quiet && (
-              <span className="save-notice" key={quiet.text}>
+              <span className={NOTICE} key={quiet.text}>
                 {quiet.text}
                 {quiet.undo && (
                   <>
                     {' · '}
                     <button
                       type="button"
-                      className="quiet-undo"
+                      className="p-0 border-none bg-transparent text-inherit [font:inherit] underline cursor-pointer"
                       onMouseDown={keepFocus}
                       onClick={() => void undo()}
                     >
@@ -1007,33 +1027,41 @@ export function App({ saved }: { saved: Opened }) {
             )
           )}
           {conflicted && (
-            <span className="save-notice">
+            <span className={NOTICE}>
               Changed elsewhere: your typing is kept in “{titleOf(conflicted)}”.
             </span>
           )}
         </output>
-        <nav className="tab-list" aria-label="Tabs">
+        <nav className="absolute top-4 left-3 w-[180px] flex flex-col text-small" aria-label="Tabs">
           {nav.tabs.map((path, i) => (
             <div
               key={path}
+              // Split: both visible Notes in full ink, the focused one in bold.
               className={
-                i === nav.active ? 'tab active' : visible.includes(path) ? 'tab shown' : 'tab'
+                i === nav.active
+                  ? split.panes.length > 1
+                    ? 'group flex items-center text-ink font-[600]'
+                    : 'group flex items-center text-ink'
+                  : visible.includes(path)
+                    ? 'group flex items-center text-ink'
+                    : 'group flex items-center text-pencil'
               }
             >
               <button
                 type="button"
-                className="tab-show"
+                className={`${TAB_BUTTON} flex-1 min-w-0 flex gap-2 text-left whitespace-nowrap`}
                 tabIndex={-1}
                 aria-current={i === nav.active ? 'page' : undefined}
                 onMouseDown={keepFocus}
                 onClick={() => dispatch({ type: 'switchTo', n: i + 1 })}
               >
-                <span className="tab-number">{i + 1}</span>
-                <span className="tab-title">{titleOf(path)}</span>
+                <span className="text-graphite tabular-nums">{i + 1}</span>
+                <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
               </button>
               <button
                 type="button"
-                className="tab-close"
+                // Hidden by opacity, not visibility, so VoiceOver can still reach it.
+                className={`${TAB_BUTTON} opacity-0 group-hover:opacity-100`}
                 aria-label={`Close ${titleOf(path)}`}
                 tabIndex={-1}
                 onMouseDown={keepFocus}
@@ -1156,14 +1184,14 @@ export function AddNotebook() {
   useLook(STOCK, 'system');
   const [survey, start, stop] = useOnboarding();
   return (
-    <div className="window">
-      <header className="top-bar" />
+    <div className="grid grid-rows-[40px_1fr] h-screen">
+      <header className="relative flex justify-center items-center gap-1 [-webkit-app-region:drag]" />
       {survey ? (
-        <main className="pane">
+        <main className="relative flex-[1_1_0] min-w-0 min-h-0">
           <Onboarding survey={survey} onClose={stop} />
         </main>
       ) : (
-        <main className="add-notebook">
+        <main className="flex flex-col items-center justify-center gap-2 text-pencil">
           <p>Choose a folder of Notes to open as a Notebook, or an empty folder to start one.</p>
           <button type="button" onClick={start}>
             Choose a folder…

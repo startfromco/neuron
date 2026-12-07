@@ -27,10 +27,29 @@ const ROW = 30;
 const TYPING_PAUSE = 1000;
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
 
+/*
+ * Class strings shared with Favourites. The class names before the utilities are hooks:
+ * `.explorer`, `.title`, `.detail` and `.selected` are found by Favourites, bench and editor.css.
+ */
+// The Explorer: one centred column, rows a fixed 30px so the list can be virtualised.
+export const explorerList =
+  'explorer group/tree h-full overflow-auto outline-none cursor-default select-none';
+export const column = 'column relative max-w-[520px] mx-auto';
+export const row = 'row flex gap-2.5 items-center h-7.5 px-2.5 rounded-row box-border';
+// Keys go elsewhere: the selected row stays found but steps back, as in a Mac list.
+export const selectedRow = `${row} selected bg-highlight group-not-focus-within/tree:bg-code-paper`;
+export const title = 'title flex-[1_0_8em] truncate';
+export const detail = 'detail flex-none text-pencil text-label tabular-nums';
+export const empty = 'empty flex-none text-pencil text-label tabular-nums';
+const chevron = 'chevron flex-none w-3 text-pencil';
+// The name of a new or renamed row, typed where the text will sit.
+const field = `${title} w-full p-0 border-none bg-transparent text-inherit [font:inherit] outline-none`;
+
+// Deeper than the column allows, the Sidelines give way before the Title does.
 const sidelines = (depth: number) => (
-  <span className="sidelines">
+  <span className="sidelines flex self-stretch min-w-0 overflow-hidden -mr-1">
     {Array.from({ length: depth }, (_, d) => (
-      <i key={d} />
+      <i key={d} className="flex-none w-[18px] ml-[5px] border-l border-l-rule" />
     ))}
   </span>
 );
@@ -193,7 +212,7 @@ export function Explorer({
   return (
     <div
       ref={scroller}
-      className="explorer"
+      className={explorerList}
       role="tree"
       aria-label={label}
       tabIndex={0}
@@ -201,30 +220,30 @@ export function Explorer({
       aria-activedescendant={rows.length ? `row-${index}` : undefined}
       onKeyDown={onKeyDown}
     >
-      <div className="column" style={{ height: virtualizer.getTotalSize() }}>
+      <div className={column} style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map(({ index: i, key, start, size }) => {
           const { item, depth } = rows[i]!;
           if (draft !== null && item.path === draftPath(draft))
             return (
               <div
                 key={key}
-                className="slot"
+                className="slot absolute top-0 inset-x-4"
                 style={{ height: size, transform: `translateY(${start}px)` }}
               >
                 <div
                   id={`row-${i}`}
-                  className="row selected"
+                  className={selectedRow}
                   role="treeitem"
                   aria-level={depth + 1}
                   aria-posinset={place.pos[i]}
                   aria-setsize={place.size[i]}
                 >
                   {sidelines(depth)}
-                  <span className="chevron" aria-hidden="true">
+                  <span className={chevron} aria-hidden="true">
                     ▸
                   </span>
                   <input
-                    className="title"
+                    className={field}
                     aria-label="New Folder name"
                     // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
                     autoFocus
@@ -258,7 +277,7 @@ export function Explorer({
           return (
             <div
               key={key}
-              className="slot"
+              className="slot absolute top-0 inset-x-4"
               style={{ height: size, transform: `translateY(${start}px)` }}
             >
               {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
@@ -266,7 +285,7 @@ export function Explorer({
               <div
                 id={`row-${i}`}
                 tabIndex={-1}
-                className={i === index ? 'row selected' : 'row'}
+                className={i === index ? selectedRow : row}
                 role="treeitem"
                 aria-level={depth + 1}
                 aria-posinset={place.pos[i]}
@@ -283,12 +302,12 @@ export function Explorer({
                 }
               >
                 {sidelines(depth)}
-                <span className="chevron" aria-hidden="true">
+                <span className={chevron} aria-hidden="true">
                   {item.kind === 'folder' ? (open ? '▾' : '▸') : ''}
                 </span>
                 {item.path === renaming ? (
                   <input
-                    className="title"
+                    className={field}
                     aria-label={`Rename ${item.name}`}
                     defaultValue={item.name}
                     // Rename puts the cursor in the name with all of it selected.
@@ -303,21 +322,23 @@ export function Explorer({
                     onBlur={() => onRename(null)}
                   />
                 ) : (
-                  <span className="title">{item.name}</span>
+                  <span className={title}>{item.name}</span>
                 )}
                 {item.kind === 'note' && conflicted(item.path) && (
-                  <span className="detail">conflicted copy</span>
+                  <span className={detail}>conflicted copy</span>
                 )}
-                {action && i === index && <span className="row-action">{action}</span>}
-                <span className="detail">
+                {action && i === index && (
+                  <span className="row-action flex-none text-graphite text-label">{action}</span>
+                )}
+                <span className={detail}>
                   {item.kind === 'folder' ? count : shortDate(item.modified)}
                 </span>
               </div>
               {emptyOpen(i) && (
                 // The Folder's own row already says "empty".
-                <div className="row empty" aria-hidden="true">
+                <div className={`${row} ${empty}`} aria-hidden="true">
                   {sidelines(depth + 1)}
-                  <span className="chevron" />
+                  <span className={chevron} />
                   Empty folder
                 </div>
               )}

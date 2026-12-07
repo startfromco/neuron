@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Survey } from '../shared/notebook';
 import { isAvatar } from '../shared/settings';
+import { COLUMN, FIELD, ROW, TITLE, VIEW } from './SettingsView';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
 const DEFAULT = 'default';
@@ -38,16 +39,17 @@ export function Onboarding({ survey, onClose }: { survey: Survey; onClose: () =>
   };
 
   return (
-    <div ref={root} className="settings onboarding" tabIndex={-1}>
+    // The Settings column, with its two buttons at the foot.
+    <div ref={root} className={VIEW} tabIndex={-1}>
       <form
-        className="page"
+        className={`${COLUMN} text-ink`}
         onSubmit={(e) => {
           e.preventDefault();
           if (step === 2) setStep(3);
           else add();
         }}
       >
-        <h1>{name}</h1>
+        <h1 className={TITLE}>{name}</h1>
         {step === 2 ? (
           <>
             <p>
@@ -70,7 +72,7 @@ export function Onboarding({ survey, onClose }: { survey: Survey; onClose: () =>
               <p>It adds nothing to the folder.</p>
             )}
             {survey.onlineOnly && (
-              <p className="settings-problem">
+              <p className="text-pencil">
                 Some files here are online-only, so Neuron can’t search them until they download. In
                 Dropbox, make this folder “Available offline”.
               </p>
@@ -78,9 +80,10 @@ export function Onboarding({ survey, onClose }: { survey: Survey; onClose: () =>
           </>
         ) : (
           <>
-            <label className="setting">
+            <label className={ROW}>
               <span>Avatar</span>
               <input
+                className={FIELD}
                 value={avatar}
                 placeholder={Array.from(name)[0]?.toUpperCase()}
                 aria-label="Avatar: one or two characters or an emoji"
@@ -90,9 +93,10 @@ export function Onboarding({ survey, onClose }: { survey: Survey; onClose: () =>
                 }
               />
             </label>
-            <label className="setting">
+            <label className={ROW}>
               <span>Theme</span>
               <select
+                className={FIELD}
                 value={theme}
                 disabled={copy !== null}
                 onChange={(e) => setTheme(e.currentTarget.value)}
@@ -105,9 +109,13 @@ export function Onboarding({ survey, onClose }: { survey: Survey; onClose: () =>
               </select>
             </label>
             {survey.notebooks.length > 0 && (
-              <label className="setting">
+              <label className={ROW}>
                 <span>Or copy Settings from</span>
-                <select value={copy ?? ''} onChange={(e) => setCopy(e.currentTarget.value || null)}>
+                <select
+                  className={FIELD}
+                  value={copy ?? ''}
+                  onChange={(e) => setCopy(e.currentTarget.value || null)}
+                >
                   <option value="">None</option>
                   {survey.notebooks.map((n) => (
                     <option key={n.path} value={n.path}>
@@ -119,7 +127,7 @@ export function Onboarding({ survey, onClose }: { survey: Survey; onClose: () =>
             )}
           </>
         )}
-        <p className="onboarding-actions">
+        <p className="flex justify-end gap-2 mt-6">
           <button type="button" onClick={onClose}>
             Cancel
           </button>

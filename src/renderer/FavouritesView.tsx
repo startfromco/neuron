@@ -2,6 +2,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { parentOf } from '../shared/notebook';
 import { jump, press, type Row } from './explorer';
+import { column, detail, empty, explorerList, row, selectedRow, title } from './ExplorerView';
 
 const TYPING_PAUSE = 1000;
 const NONE: ReadonlySet<string> = new Set();
@@ -53,7 +54,8 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
   return (
     <div
       ref={list}
-      className="explorer favourites"
+      // The Explorer's column over the Explorer, its rows in flow rather than virtualised.
+      className={`${explorerList} favourites absolute inset-0 bg-paper`}
       role="listbox"
       aria-label="Favourites"
       tabIndex={0}
@@ -62,25 +64,25 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
       onKeyDown={onKeyDown}
     >
       {/* shortcut: not virtualised like the Explorer; fine for hundreds of Favourites, virtualise if Notebooks favourite thousands. */}
-      <div className="column">
+      <div className={`${column} px-4 py-6`}>
         {rows.map(({ item }, i) => (
           // Keys are handled once, on the list, which points at this row with aria-activedescendant.
           // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
           <div
             key={item.path}
             id={`favourite-${i}`}
-            className={i === index ? 'row selected' : 'row'}
+            className={i === index ? selectedRow : row}
             role="option"
             aria-selected={i === index}
             tabIndex={-1}
             onClick={() => onSelect(item.path)}
             onDoubleClick={() => onOpen(item.path)}
           >
-            <span className="title">{item.name}</span>
-            <span className="detail">{parentOf(item.path)}</span>
+            <span className={title}>{item.name}</span>
+            <span className={detail}>{parentOf(item.path)}</span>
           </div>
         ))}
-        {!rows.length && <div className="row empty">No Favourites</div>}
+        {!rows.length && <div className={`${row} ${empty}`}>No Favourites</div>}
       </div>
     </div>
   );

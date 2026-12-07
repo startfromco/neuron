@@ -11,6 +11,9 @@ import {
 
 const PAGE = 50;
 
+// The hint under the field: a 600px column with no auto margin, so a wide Pane shows it at the left.
+const line = 'm-0 box-border w-full max-w-[600px] px-4 pt-1.5 text-small text-graphite';
+
 /** Text with the matched words marked by the index, drawn with the `searchMatch` tint. */
 function marked(text: string) {
   return text.split(MATCH_START).map((part, i) => {
@@ -18,7 +21,7 @@ function marked(text: string) {
     const [match, rest] = part.split(MATCH_END);
     return (
       <Fragment key={i}>
-        <mark>{match}</mark>
+        <mark className="rounded-mark bg-found text-inherit">{match}</mark>
         {rest}
       </Fragment>
     );
@@ -126,16 +129,18 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
   }
 
   return (
+    // On top of the Explorer or the Editor: the field above the results in one centred column.
     <div
-      className="search"
+      className="search absolute inset-0 flex flex-col bg-paper [&[hidden]]:hidden"
       hidden={!shown}
       data-query={results.query ?? undefined}
       data-indexing={results.indexing ? '' : undefined}
     >
-      <div className="search-column">
+      <div className="mx-auto box-border w-full max-w-[600px] px-4 pt-6">
+        {/* Fields draw their edge in graphite: rule is too quiet to find an empty field by. */}
         <input
           ref={field}
-          className="search-field"
+          className="search-field box-border w-full rounded-row border border-graphite bg-transparent px-2.5 py-2 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none focus:border-focus"
           type="search"
           role="combobox"
           aria-label="Search"
@@ -149,23 +154,21 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
           onKeyDown={onKeyDown}
         />
         {results.indexing && (
-          <p className="search-line">
+          <p className="m-0 pt-2.5 text-small text-graphite">
             Indexing {results.indexing.done.toLocaleString()} of{' '}
             {results.indexing.total.toLocaleString()} Notes…
           </p>
         )}
       </div>
       {!query.trim() ? (
-        <p className="search-column search-line">
-          Type words to find Notes; #tag filters, "quotes" match a phrase
-        </p>
+        <p className={line}>Type words to find Notes; #tag filters, "quotes" match a phrase</p>
       ) : results.query === query && !rows ? (
-        <p className="search-column search-line">No matches</p>
+        <p className={line}>No matches</p>
       ) : (
         <div
           ref={list}
           id="search-results"
-          className="search-results"
+          className="m-0 flex-1 cursor-default list-none overflow-auto px-[max(16px,calc(50%-284px))] pt-3 pb-6"
           role="listbox"
           aria-label="Results"
           onScroll={loadMore}
@@ -179,13 +182,15 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
               role="option"
               tabIndex={-1}
               aria-selected={i === index}
-              className="hit"
+              className="rounded-row px-2.5 py-1.5 aria-selected:bg-highlight"
               onMouseDown={keepFocus}
               onClick={() => choose(i)}
             >
-              <div className="hit-line">
-                <span className="hit-title">{marked(hit.title)}</span>
-                <span className="hit-folder">
+              <div className="flex gap-2 truncate">
+                <span className="max-w-[70%] flex-none overflow-hidden text-ellipsis">
+                  {marked(hit.title)}
+                </span>
+                <span className="min-w-0 overflow-hidden text-ellipsis text-graphite">
                   {i < results.hits.length
                     ? parentOf(hit.path)
                     : ['Archive', parentOf(hit.path.slice(hit.path.indexOf('/') + 1))]
@@ -193,7 +198,7 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
                         .join(' · ')}
                 </span>
               </div>
-              <div className="hit-line hit-excerpt">{marked(hit.excerpt)}</div>
+              <div className="block truncate text-small text-pencil">{marked(hit.excerpt)}</div>
             </div>
           ))}
           {offer && (
@@ -203,7 +208,7 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
               role="option"
               tabIndex={-1}
               aria-selected={index === hits.length}
-              className="hit hit-archive"
+              className="rounded-row px-2.5 py-1.5 text-small text-graphite aria-selected:bg-highlight"
               onMouseDown={keepFocus}
               onClick={showArchive}
             >
