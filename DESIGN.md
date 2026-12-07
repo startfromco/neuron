@@ -2,146 +2,146 @@
 name: Neuron
 description: A calm, monochrome, keyboard-first Markdown notebook shared by a person and their agents.
 colors:
-  paper: "#fafaf8"
-  sheet: "#ffffff"
-  ink: "#1c1c1a"
-  pencil: "#52524c"
-  graphite: "#666660"
-  rule: "#e2e2de"
-  highlight: "#e6e6e1"
-  code-paper: "#f0f0ec"
-  found: "#d9d9d2"
-  error-ink: "#3a3a37"
-  night-paper: "#1b1b1a"
-  night-sheet: "#232322"
-  night-ink: "#e4e4df"
-  night-pencil: "#b4b4ae"
-  night-graphite: "#989892"
-  night-rule: "#30302e"
-  night-highlight: "#2f2f2d"
-  night-code-paper: "#252524"
-  night-found: "#454541"
-  night-error-ink: "#c9c9c4"
+  paper: '#fafaf8'
+  sheet: '#ffffff'
+  ink: '#1c1c1a'
+  pencil: '#52524c'
+  graphite: '#666660'
+  rule: '#e2e2de'
+  highlight: '#e6e6e1'
+  code-paper: '#f0f0ec'
+  found: '#d9d9d2'
+  error-ink: '#3a3a37'
+  night-paper: '#1b1b1a'
+  night-sheet: '#232322'
+  night-ink: '#e4e4df'
+  night-pencil: '#b4b4ae'
+  night-graphite: '#989892'
+  night-rule: '#30302e'
+  night-highlight: '#2f2f2d'
+  night-code-paper: '#252524'
+  night-found: '#454541'
+  night-error-ink: '#c9c9c4'
 typography:
   note-title:
-    fontFamily: "system-ui, -apple-system, sans-serif"
-    fontSize: "30px"
+    fontFamily: 'system-ui, -apple-system, sans-serif'
+    fontSize: '30px'
     fontWeight: 700
     lineHeight: 1.25
   heading-1:
-    fontFamily: "system-ui, -apple-system, sans-serif"
-    fontSize: "1.5em"
+    fontFamily: 'system-ui, -apple-system, sans-serif'
+    fontSize: '1.5em'
     fontWeight: 650
     lineHeight: 1.3
   heading-2:
-    fontFamily: "system-ui, -apple-system, sans-serif"
-    fontSize: "1.22em"
+    fontFamily: 'system-ui, -apple-system, sans-serif'
+    fontSize: '1.22em'
     fontWeight: 650
     lineHeight: 1.3
   body:
-    fontFamily: "system-ui, -apple-system, sans-serif"
-    fontSize: "15px"
+    fontFamily: 'system-ui, -apple-system, sans-serif'
+    fontSize: '15px'
     fontWeight: 400
     lineHeight: 1.65
   interface:
-    fontFamily: "system-ui, -apple-system, sans-serif"
-    fontSize: "14px"
+    fontFamily: 'system-ui, -apple-system, sans-serif'
+    fontSize: '14px'
     fontWeight: 400
     lineHeight: 1.5
   small:
-    fontFamily: "system-ui, -apple-system, sans-serif"
-    fontSize: "13px"
+    fontFamily: 'system-ui, -apple-system, sans-serif'
+    fontSize: '13px'
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "system-ui, -apple-system, sans-serif"
-    fontSize: "12px"
+    fontFamily: 'system-ui, -apple-system, sans-serif'
+    fontSize: '12px'
     fontWeight: 600
     lineHeight: 1.5
   code:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
-    fontSize: "0.88em"
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+    fontSize: '0.88em'
     fontWeight: 400
 rounded:
-  mark: "2px"
-  field: "4px"
-  row: "6px"
-  float: "8px"
-  palette: "10px"
-  avatar: "50%"
+  mark: '2px'
+  field: '4px'
+  row: '6px'
+  float: '8px'
+  palette: '10px'
+  avatar: '50%'
 spacing:
-  hair: "4px"
-  tight: "8px"
-  row: "10px"
-  gutter: "16px"
-  page: "24px"
+  hair: '4px'
+  tight: '8px'
+  row: '10px'
+  gutter: '16px'
+  page: '24px'
 components:
   top-bar-button:
-    textColor: "{colors.graphite}"
-    rounded: "{rounded.row}"
-    padding: "4px 12px"
+    textColor: '{colors.graphite}'
+    rounded: '{rounded.row}'
+    padding: '4px 12px'
   top-bar-button-lit:
-    backgroundColor: "{colors.highlight}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.row}"
-    padding: "4px 12px"
+    backgroundColor: '{colors.highlight}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.row}'
+    padding: '4px 12px'
   explorer-row:
-    textColor: "{colors.ink}"
-    rounded: "{rounded.row}"
-    padding: "0 10px"
-    height: "30px"
+    textColor: '{colors.ink}'
+    rounded: '{rounded.row}'
+    padding: '0 10px'
+    height: '30px'
   explorer-row-selected:
-    backgroundColor: "{colors.highlight}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.row}"
-    padding: "0 10px"
-    height: "30px"
+    backgroundColor: '{colors.highlight}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.row}'
+    padding: '0 10px'
+    height: '30px'
   explorer-row-selected-unfocused:
-    backgroundColor: "{colors.code-paper}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.row}"
-    padding: "0 10px"
-    height: "30px"
+    backgroundColor: '{colors.code-paper}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.row}'
+    padding: '0 10px'
+    height: '30px'
   tab:
-    textColor: "{colors.pencil}"
-    typography: "{typography.small}"
-    padding: "3px 4px"
+    textColor: '{colors.pencil}'
+    typography: '{typography.small}'
+    padding: '3px 4px'
   tab-active:
-    textColor: "{colors.ink}"
-    typography: "{typography.small}"
-    padding: "3px 4px"
+    textColor: '{colors.ink}'
+    typography: '{typography.small}'
+    padding: '3px 4px'
   search-field:
-    textColor: "{colors.ink}"
-    rounded: "{rounded.row}"
-    padding: "8px 10px"
+    textColor: '{colors.ink}'
+    rounded: '{rounded.row}'
+    padding: '8px 10px'
   settings-field:
-    backgroundColor: "{colors.sheet}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.field}"
-    padding: "4px 6px"
-    width: "200px"
-    height: "28px"
+    backgroundColor: '{colors.sheet}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.field}'
+    padding: '4px 6px'
+    width: '200px'
+    height: '28px'
   palette:
-    backgroundColor: "{colors.sheet}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.palette}"
-    width: "560px"
+    backgroundColor: '{colors.sheet}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.palette}'
+    width: '560px'
   palette-row-selected:
-    backgroundColor: "{colors.highlight}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.row}"
-    padding: "5px 8px"
+    backgroundColor: '{colors.highlight}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.row}'
+    padding: '5px 8px'
   search-hit-selected:
-    backgroundColor: "{colors.highlight}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.row}"
-    padding: "6px 10px"
+    backgroundColor: '{colors.highlight}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.row}'
+    padding: '6px 10px'
   inline-code:
-    backgroundColor: "{colors.code-paper}"
-    textColor: "{colors.ink}"
-    typography: "{typography.code}"
-    rounded: "{rounded.field}"
-    padding: "0.1em 0.35em"
+    backgroundColor: '{colors.code-paper}'
+    textColor: '{colors.ink}'
+    typography: '{typography.code}'
+    rounded: '{rounded.field}'
+    padding: '0.1em 0.35em'
 ---
 
 # Design System: Neuron
@@ -157,6 +157,7 @@ The page is one centred column in one Pane (two in a Split). The chrome is a 40p
 Colour is deliberately absent. The palette is warm-neutral greys, two lists (light and dark), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
 
 **Key Characteristics:**
+
 - Greys only: links are underlined, destructive Commands are plain words, focus is an ink ring.
 - One column, centred, at the Editor width (680px by default); the canvas runs edge to edge as one flat colour.
 - The system font everywhere; hierarchy by weight (400, 600, 650, 700) and by shade.
@@ -168,6 +169,7 @@ Colour is deliberately absent. The palette is warm-neutral greys, two lists (lig
 Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrored for night.
 
 ### Neutral
+
 - **Paper** ({colors.paper}; night {colors.night-paper}): the window, top bar and Tab list. One flat colour, no translucency, no vibrancy.
 - **Sheet** ({colors.sheet}; night {colors.night-sheet}): whatever floats above the page: the Command palette, menus, Settings fields.
 - **Ink** ({colors.ink}; night {colors.night-ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in the stock Theme).
@@ -180,6 +182,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 - **Error ink** ({colors.error-ink}; night {colors.night-error-ink}): error messages; a darker grey, not red.
 
 ### Named Rules
+
 **The No Hue Rule.** The stock Theme carries no colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
 
 **The 4.5 Floor Rule.** Every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite.
@@ -195,6 +198,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 **Character:** One family, the Mac's own, so the app reads as part of the system rather than as a brand. Hierarchy comes from weight and a short size scale, not from a second face.
 
 ### Hierarchy
+
 - **Note title** (700, 30px, 1.25): the Title at the top of a Note and the Settings heading. It wraps; it is never clipped.
 - **Heading 1** (650, 1.5em of body, 1.3): `#` headings in a Note, with half an em of space above.
 - **Heading 2** (650, 1.22em, 1.3): `##` headings; deeper headings stay at body size, weight 650.
@@ -205,6 +209,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 - **Code** (400, 0.88em mono): inline code and code blocks.
 
 ### Named Rules
+
 **The Marks Fade Rule.** Markdown marks (`#`, `**`, `>`) show in graphite at weight 400 while the cursor is on their line and vanish elsewhere. The text, not the syntax, carries the weight.
 
 **The Weight Not Size Rule.** A new level of emphasis is a step in weight or shade first; a new size is the last resort.
@@ -224,10 +229,12 @@ There are no breakpoints. A desktop window only changes width, and the column si
 Flat by default. The page, the top bar and the Tab list are one surface in one colour. Depth exists only for the two things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow.
 
 ### Shadow Vocabulary
+
 - **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette, the only modal surface.
 - **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right.
 
 ### Named Rules
+
 **The One Surface Rule.** If it is part of the page, it has no shadow and no border box. Only something that covers the page may lift off it.
 
 ## Shapes
@@ -237,12 +244,14 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 ## Components
 
 ### Buttons
+
 - **Character:** words and icons, not boxes. Buttons have no fill or border at rest.
 - **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding. The current View is lit: ink on highlight.
 - **Text buttons:** "Undo" and similar are plain words, underlined, in the surrounding colour.
 - **Focus:** a 2px ink ring, 1px out, on every control reached by keyboard.
 
 ### Inputs / Fields
+
 - **Style:** 1px graphite edge, no fill (Search) or sheet fill (Settings), 4 to 6px corners, the inherited font.
 - **Settings fields:** 200px wide, 28px tall, select and text inputs identical.
 - **Search field:** full column width, 15px text, 8px by 10px padding; the native clear button is replaced by a grey cross.
@@ -250,24 +259,29 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 - **Inline name fields** (Note Title, a row being renamed) have no box at all: the text is edited where it sits.
 
 ### Lists (Explorer, palette, Search results)
+
 - **Row:** 30px, 10px padding, 6px corners, Title in ink, date or count right-aligned in pencil.
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
 - **Depth:** Sidelines, 1px rule-coloured verticals every 18px, show nesting; they give way before the Title does.
 - **Overflow:** names end in an ellipsis; nothing is cut mid-letter.
 
 ### Command palette
+
 - **Style:** sheet box, 560px wide, 56px from the top, 1px rule border, 10px corners, the Palette shadow.
 - **Field:** borderless, 15px, rule line beneath. Rows show the Command, its group in pencil and its Shortcut at the right edge.
 - **Modal:** the page behind is inert while it is open.
 
 ### Tab list
+
 - **Style:** numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one in a Split at weight 600.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
 
 ### Tag row
+
 - **Style:** plain `#tag` words in pencil at 13px under the Title, then a graphite "+ tag". No chips, no pills.
 
 ### Live Markdown
+
 - **Links:** underlined ink. Broken links: dashed underline, pencil.
 - **Code:** code paper fill, mono at 0.88em; blocks get 14px padding.
 - **Quotes:** 2px graphite bar, 14px in, pencil italic.
@@ -276,6 +290,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 ## Do's and Don'ts
 
 ### Do:
+
 - **Do** take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in light and dark.
 - **Do** show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.
 - **Do** keep one centred column at the Editor width, with a 16px gutter.
@@ -284,6 +299,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 - **Do** keep state changes instant.
 
 ### Don't:
+
 - **Don't** use hue anywhere in the stock Theme: no blue links, no red errors, no coloured badges.
 - **Don't** add a sidebar, toolbar, right-click menu or banner.
 - **Don't** put shadows or boxes on anything that is part of the page.

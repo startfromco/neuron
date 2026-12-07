@@ -1,0 +1,25 @@
+/*
+ * Every colour is one of the Theme's twelve roles (spec section 18), set on the page as CSS
+ * variables by `look.ts` from `src/shared/default-theme.json` or the Notebook's Theme file:
+ * --canvas --surface --text --text-muted --text-faint --border --selection --focus --accent
+ * --code-background --search-match --error.
+ */
+::selection {
+  background: var(--selection);
+}
+
+/* One focus ring for every control reached by keyboard; fields that keep a caret opt out below. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--text);
+  font:
+    14px/1.5 system-ui,
+    -apple-system,
+    sans-serif;
+}

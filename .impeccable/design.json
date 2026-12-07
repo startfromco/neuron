@@ -4,7 +4,21 @@
   "title": "Design System: Neuron",
   "extensions": {
     "colorMeta": {
-      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#fafaf8", "tonalRamp": ["#1b1b1a", "#30302e", "#52524c", "#666660", "#989892", "#d9d9d2", "#e6e6e1", "#fafaf8"] },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fafaf8",
+        "tonalRamp": [
+          "#1b1b1a",
+          "#30302e",
+          "#52524c",
+          "#666660",
+          "#989892",
+          "#d9d9d2",
+          "#e6e6e1",
+          "#fafaf8"
+        ]
+      },
       "sheet": { "role": "neutral", "displayName": "Sheet", "canonical": "#ffffff" },
       "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1c1c1a" },
       "pencil": { "role": "neutral", "displayName": "Pencil", "canonical": "#52524c" },
@@ -16,15 +30,35 @@
       "error-ink": { "role": "neutral", "displayName": "Error ink", "canonical": "#3a3a37" }
     },
     "typographyMeta": {
-      "note-title": { "displayName": "Note title", "purpose": "A Note's Title and the Settings heading; wraps, never clips." },
-      "body": { "displayName": "Body", "purpose": "Note text at the textSize Setting, in the editorWidth column." },
-      "interface": { "displayName": "Interface", "purpose": "Explorer and palette rows, Settings labels." },
+      "note-title": {
+        "displayName": "Note title",
+        "purpose": "A Note's Title and the Settings heading; wraps, never clips."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Note text at the textSize Setting, in the editorWidth column."
+      },
+      "interface": {
+        "displayName": "Interface",
+        "purpose": "Explorer and palette rows, Settings labels."
+      },
       "small": { "displayName": "Small", "purpose": "Tab list, tag row, Search excerpts." },
-      "label": { "displayName": "Label", "purpose": "Settings section headings, the Avatar letter." }
+      "label": {
+        "displayName": "Label",
+        "purpose": "Settings section headings, the Avatar letter."
+      }
     },
     "shadows": [
-      { "name": "palette", "value": "0 12px 32px rgb(0 0 0 / 0.16)", "purpose": "The Command palette, the only modal surface." },
-      { "name": "float", "value": "0 2px 12px rgb(0 0 0 / 8%)", "purpose": "Search in Note, floating at a Pane's top right." }
+      {
+        "name": "palette",
+        "value": "0 12px 32px rgb(0 0 0 / 0.16)",
+        "purpose": "The Command palette, the only modal surface."
+      },
+      {
+        "name": "float",
+        "value": "0 2px 12px rgb(0 0 0 / 8%)",
+        "purpose": "Search in Note, floating at a Pane's top right."
+      }
     ],
     "motion": [],
     "breakpoints": []
@@ -97,12 +131,36 @@
       "No motion: state changes are instant, matching the \"never wait\" budget."
     ],
     "rules": [
-      { "name": "The No Hue Rule", "body": "The stock Theme carries no colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.", "section": "colors" },
-      { "name": "The 4.5 Floor Rule", "body": "Every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. With Increase Contrast on, each grey steps one place toward ink.", "section": "colors" },
-      { "name": "The Twelve Roles Rule", "body": "Every colour in the UI is one of the twelve Theme roles, set as CSS variables. A rebuild introduces no thirteenth.", "section": "colors" },
-      { "name": "The Marks Fade Rule", "body": "Markdown marks show in graphite at weight 400 while the cursor is on their line and vanish elsewhere.", "section": "typography" },
-      { "name": "The Weight Not Size Rule", "body": "A new level of emphasis is a step in weight or shade first; a new size is the last resort.", "section": "typography" },
-      { "name": "The One Surface Rule", "body": "If it is part of the page, it has no shadow and no border box. Only something that covers the page may lift off it.", "section": "elevation" }
+      {
+        "name": "The No Hue Rule",
+        "body": "The stock Theme carries no colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The 4.5 Floor Rule",
+        "body": "Every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. With Increase Contrast on, each grey steps one place toward ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The Twelve Roles Rule",
+        "body": "Every colour in the UI is one of the twelve Theme roles, set as CSS variables. A rebuild introduces no thirteenth.",
+        "section": "colors"
+      },
+      {
+        "name": "The Marks Fade Rule",
+        "body": "Markdown marks show in graphite at weight 400 while the cursor is on their line and vanish elsewhere.",
+        "section": "typography"
+      },
+      {
+        "name": "The Weight Not Size Rule",
+        "body": "A new level of emphasis is a step in weight or shade first; a new size is the last resort.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Surface Rule",
+        "body": "If it is part of the page, it has no shadow and no border box. Only something that covers the page may lift off it.",
+        "section": "elevation"
+      }
     ],
     "dos": [
       "Do take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in light and dark.",
