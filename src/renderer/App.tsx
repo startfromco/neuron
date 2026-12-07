@@ -633,8 +633,8 @@ export function App({ saved }: { saved: Opened }) {
     newNote,
     newFolder,
     rename: () => {
-      const title = document.querySelector<HTMLInputElement>(
-        `[data-pane="${split.focus}"] input.note-title`,
+      const title = document.querySelector<HTMLTextAreaElement>(
+        `[data-pane="${split.focus}"] textarea.note-title`,
       );
       if (showing !== null && title) return title.select(); // select() also focuses it
       const row = nav.selected ?? tree?.children[0]?.path;
@@ -1029,7 +1029,7 @@ export function App({ saved }: { saved: Opened }) {
                 onClick={() => dispatch({ type: 'switchTo', n: i + 1 })}
               >
                 <span className="tab-number">{i + 1}</span>
-                {titleOf(path)}
+                <span className="tab-title">{titleOf(path)}</span>
               </button>
               <button
                 type="button"

@@ -201,6 +201,10 @@ test('/ : # ^ [ ] | cannot be typed in a name', () => {
   expect(cleanName('a/b:c#d^e[f]g|h')).toBe('abcdefgh');
 });
 
+test('a name pasted across lines keeps its words on one line', () => {
+  expect(cleanName('Two\nlines\r\nand\rhere')).toBe('Two lines and here');
+});
+
 test('a renamed Note takes its new name and place among its siblings', () => {
   const t = folder('', folder('Work', note('Work/a'), note('Work/c')), note('b'));
   expect(movedTree(t, 'Work/a.md', 'Work/d.md')).toEqual(

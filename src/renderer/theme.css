@@ -170,6 +170,10 @@ body {
   gap: 8px;
   text-align: left;
   white-space: nowrap;
+}
+
+.tab-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -575,7 +579,7 @@ body {
 }
 
 /* A Note's Title and the name of a new or renamed row, typed where the text will sit. */
-input.note-title,
+textarea.note-title,
 .explorer input.title {
   width: 100%;
   padding: 0;
@@ -585,10 +589,13 @@ input.note-title,
   font: inherit;
   outline: none;
 }
-input.note-title {
+textarea.note-title {
   display: block;
   font-size: 30px;
   font-weight: bold;
+  line-height: 1.25;
+  resize: none;
+  field-sizing: content;
 }
 
 /* Settings: one quiet column of labelled rows. */
@@ -632,7 +639,9 @@ input.note-title {
 
 .setting input,
 .setting select {
+  box-sizing: border-box;
   width: 200px;
+  height: 28px;
   padding: 4px 6px;
   border: 1px solid var(--text-faint);
   border-radius: 4px;

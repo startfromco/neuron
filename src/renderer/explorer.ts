@@ -166,11 +166,12 @@ export function positions(rows: Row[]): { pos: number[]; size: number[] } {
   return { pos, size };
 }
 
-/** A Title or Folder name with `/ : # ^ [ ] |` taken out: they cannot be typed in one. */
-export const cleanName = (name: string) => name.replace(/[/:#^[\]|]/g, '');
+/** A Title or Folder name with `/ : # ^ [ ] |` taken out and line breaks as spaces: they cannot be typed in one. */
+export const cleanName = (name: string) =>
+  name.replace(/[/:#^[\]|]/g, '').replace(/\r\n?|\n/g, ' ');
 
 /** Takes out of a name field what cannot be typed in a name, keeping the cursor in place. */
-export function typeName(input: HTMLInputElement) {
+export function typeName(input: HTMLInputElement | HTMLTextAreaElement) {
   const clean = cleanName(input.value);
   if (clean === input.value) return;
   const at = input.selectionStart! - (input.value.length - clean.length);

@@ -516,6 +516,9 @@ async function createWindow(notebook: string | null) {
   const window = new BrowserWindow({
     width: 1100,
     height: 750,
+    // The Tab list and a readable Editor column both need room.
+    minWidth: 720,
+    minHeight: 400,
     ...bounds,
     title: notebook ? basename(notebook) : 'Neuron',
     // The traffic lights sit in the app's own 40px top bar.

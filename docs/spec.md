@@ -97,7 +97,7 @@ From [Note file format](https://github.com/startfromco/neuron/issues/14), amende
 
 - The Title is the filename without `.md`. Neuron never reads a Title from a first heading or a `title` Property.
 - Editing the Title renames the file on Enter or blur.
-- `/ : # ^ [ ] |` cannot be typed in a Title. Existing files that contain them still open.
+- `/ : # ^ [ ] |` cannot be typed in a Title. Existing files that contain them still open. A pasted line break becomes a space; a long Title wraps on screen.
 - The same Title may exist in different Folders. A clash inside one Folder gets " 2" appended. New Notes are named "Untitled", then "Untitled 2".
 
 **Properties Neuron owns**: `created`, `tags`, `favourite`, `trashed`. It writes nothing else.

@@ -193,7 +193,7 @@ export function Editor({
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
-  const title = useRef<HTMLInputElement>(null);
+  const title = useRef<HTMLTextAreaElement>(null);
   const latest = useRef({ notes, files, onAttached, jump, onFollow, focused });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
@@ -357,7 +357,7 @@ export function Editor({
     openSearch(v, field, find.query);
   }, [find, shown]);
 
-  const commitTitle = (input: HTMLInputElement) => {
+  const commitTitle = (input: HTMLTextAreaElement) => {
     const typed = input.value.trim();
     if (typed && typed !== titleOf(path)) onTitle(path, typed);
     else input.value = titleOf(path);
@@ -367,11 +367,14 @@ export function Editor({
     <>
       <div className="editor">
         <div className="page">
-          <input
+          {/* A textarea, so a long Title wraps instead of running out of sight. */}
+          <textarea
             ref={title}
             key={path}
+            rows={1}
             className="note-title"
             aria-label="Title"
+            aria-multiline="false"
             defaultValue={titleOf(path)}
             readOnly={readOnly}
             onChange={(e) => typeName(e.currentTarget)}
