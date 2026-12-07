@@ -5,8 +5,8 @@ const light = {
   canvas: '#fafaf8',
   surface: '#ffffff',
   text: '#1c1c1a',
-  textMuted: '#66665f',
-  textFaint: '#8e8e87',
+  textMuted: '#52524c',
+  textFaint: '#666660',
   border: '#e2e2de',
   selection: '#e6e6e1',
   focus: '#1c1c1a',
@@ -19,14 +19,14 @@ const dark = {
   canvas: '#1b1b1a',
   surface: '#232322',
   text: '#e4e4df',
-  textMuted: '#a1a19a',
-  textFaint: '#73736d',
+  textMuted: '#b4b4ae',
+  textFaint: '#989892',
   border: '#30302e',
-  selection: '#3a3a37',
+  selection: '#2f2f2d',
   focus: '#e4e4df',
   accent: '#e4e4df',
   codeBackground: '#252524',
-  searchMatch: '#50504b',
+  searchMatch: '#454541',
   error: '#c9c9c4',
 };
 
@@ -55,12 +55,34 @@ function contrast(a: string, b: string) {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-test('stock body text meets 4.5 to 1 contrast in both appearances', () => {
-  for (const appearance of ['light', 'dark'] as const) {
-    const { colours } = coloursOf(stock(), appearance, false);
-    expect(contrast(colours.text, colours.canvas)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(colours.text, colours.surface)).toBeGreaterThanOrEqual(4.5);
-  }
+test('every stock text role meets 4.5 to 1 on each background it sits on, with or without Increase Contrast', () => {
+  const grounds = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
+  // Search marks sit in Titles and excerpts, which are `text` and `textMuted`.
+  const pairs = [
+    ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
+      grounds.map((bg) => [fg, bg] as const),
+    ),
+    ['text', 'searchMatch'],
+    ['textMuted', 'searchMatch'],
+  ] as const;
+  for (const appearance of ['light', 'dark'] as const)
+    for (const more of [false, true]) {
+      const { colours } = coloursOf(stock(), appearance, false, more);
+      for (const [fg, bg] of pairs)
+        expect(
+          contrast(colours[fg], colours[bg]),
+          `${appearance}${more ? ' more' : ''}: ${fg} on ${bg}`,
+        ).toBeGreaterThanOrEqual(4.5);
+    }
+});
+
+test('Increase Contrast moves each grey one step toward text', () => {
+  expect(coloursOf(stock(), 'light', false, true).colours).toEqual({
+    ...light,
+    textMuted: light.text,
+    textFaint: light.textMuted,
+    border: light.textFaint,
+  });
 });
 
 test('a Theme file is used; its missing roles fall back to the stock Theme', () => {

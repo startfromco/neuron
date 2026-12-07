@@ -52,13 +52,24 @@ export function themeOf(
   return { theme, problem: null };
 }
 
-/** The colours to show: a Theme with one list stays in it; otherwise `appearance`, with `system` following the Mac. */
+/**
+ * The colours to show: a Theme with one list stays in it; otherwise `appearance`, with `system`
+ * following the Mac. With the Mac's Increase Contrast on, each grey moves one step toward `text`.
+ */
 export function coloursOf(
   theme: Theme,
   appearance: 'system' | 'light' | 'dark',
   systemDark: boolean,
+  moreContrast = false,
 ): { scheme: Scheme; colours: Colours } {
   const wanted: Scheme = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
   const scheme: Scheme = theme.light && theme.dark ? wanted : theme.dark ? 'dark' : 'light';
-  return { scheme, colours: { ...stock[scheme], ...theme[scheme] } };
+  const colours = { ...stock[scheme], ...theme[scheme] };
+  if (moreContrast)
+    Object.assign(colours, {
+      textMuted: colours.text,
+      textFaint: colours.textMuted,
+      border: colours.textFaint,
+    });
+  return { scheme, colours };
 }

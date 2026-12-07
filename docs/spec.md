@@ -509,17 +509,17 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21) and [Edito
 | `canvas` | the window, top bar and Tab list: one flat colour, no translucency | `#fafaf8` | `#1b1b1a` |
 | `surface` | the Command palette and menus | `#ffffff` | `#232322` |
 | `text` | body text | `#1c1c1a` | `#e4e4df` |
-| `textMuted` | dates, counts, Tags | `#66665f` | `#a1a19a` |
-| `textFaint` | placeholders and markdown marks; never body text | `#8e8e87` | `#73736d` |
+| `textMuted` | dates, counts, Tags | `#52524c` | `#b4b4ae` |
+| `textFaint` | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#666660` | `#989892` |
 | `border` | Sidelines and dividers | `#e2e2de` | `#30302e` |
-| `selection` | selected rows and selected text | `#e6e6e1` | `#3a3a37` |
+| `selection` | selected rows and selected text | `#e6e6e1` | `#2f2f2d` |
 | `focus` | the keyboard focus ring | `#1c1c1a` | `#e4e4df` |
 | `accent` | Links; the same as `text` in the stock Theme | `#1c1c1a` | `#e4e4df` |
 | `codeBackground` | code blocks and inline code | `#f0f0ec` | `#252524` |
-| `searchMatch` | highlighted matches | `#d9d9d2` | `#50504b` |
+| `searchMatch` | highlighted matches | `#d9d9d2` | `#454541` |
 | `error` | error messages | `#3a3a37` | `#c9c9c4` |
 
-**Monochrome.** The stock Theme is greys with no colour. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Body text must meet 4.5 to 1 contrast.
+**Monochrome.** The stock Theme is greys with no colour. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Every text role in the stock Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`. With the Mac's Increase Contrast on, each grey moves one step darker or lighter: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` as `textFaint`.
 
 **Theme files.**
 
