@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T18:00:00Z",
+  "title": "Design System: Neuron",
+  "extensions": {
+    "colorMeta": {
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#fafaf8", "tonalRamp": ["#1b1b1a", "#30302e", "#52524c", "#666660", "#989892", "#d9d9d2", "#e6e6e1", "#fafaf8"] },
+      "sheet": { "role": "neutral", "displayName": "Sheet", "canonical": "#ffffff" },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1c1c1a" },
+      "pencil": { "role": "neutral", "displayName": "Pencil", "canonical": "#52524c" },
+      "graphite": { "role": "neutral", "displayName": "Graphite", "canonical": "#666660" },
+      "rule": { "role": "neutral", "displayName": "Rule", "canonical": "#e2e2de" },
+      "highlight": { "role": "neutral", "displayName": "Highlight", "canonical": "#e6e6e1" },
+      "code-paper": { "role": "neutral", "displayName": "Code paper", "canonical": "#f0f0ec" },
+      "found": { "role": "neutral", "displayName": "Found", "canonical": "#d9d9d2" },
+      "error-ink": { "role": "neutral", "displayName": "Error ink", "canonical": "#3a3a37" }
+    },
+    "typographyMeta": {
+      "note-title": { "displayName": "Note title", "purpose": "A Note's Title and the Settings heading; wraps, never clips." },
+      "body": { "displayName": "Body", "purpose": "Note text at the textSize Setting, in the editorWidth column." },
+      "interface": { "displayName": "Interface", "purpose": "Explorer and palette rows, Settings labels." },
+      "small": { "displayName": "Small", "purpose": "Tab list, tag row, Search excerpts." },
+      "label": { "displayName": "Label", "purpose": "Settings section headings, the Avatar letter." }
+    },
+    "shadows": [
+      { "name": "palette", "value": "0 12px 32px rgb(0 0 0 / 0.16)", "purpose": "The Command palette, the only modal surface." },
+      { "name": "float", "value": "0 2px 12px rgb(0 0 0 / 8%)", "purpose": "Search in Note, floating at a Pane's top right." }
+    ],
+    "motion": [],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Top bar button",
+      "kind": "button",
+      "refersTo": "top-bar-button",
+      "description": "Icon button in the 40px top bar; the current View is lit.",
+      "html": "<div class=\"ds-bar\"><button class=\"ds-bar-btn\" aria-label=\"Favourites\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z\"/></svg></button><button class=\"ds-bar-btn lit\" aria-label=\"Explorer\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button><button class=\"ds-bar-btn\" aria-label=\"Search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-4-4\"/></svg></button></div>",
+      "css": ".ds-bar { display: flex; gap: 4px; justify-content: center; background: #fafaf8; padding: 8px; } .ds-bar-btn { display: flex; padding: 4px 12px; border: 0; border-radius: 6px; background: none; color: #666660; } .ds-bar-btn.lit { color: #1c1c1a; background: #e6e6e1; } .ds-bar-btn:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
+    },
+    {
+      "name": "Explorer row",
+      "kind": "custom",
+      "refersTo": "explorer-row",
+      "description": "A Folder or Note row: Title in ink, date in pencil; selected rows fill with highlight.",
+      "html": "<div class=\"ds-tree\"><div class=\"ds-row\"><span class=\"ds-t\">Welcome</span><span class=\"ds-d\">today</span></div><div class=\"ds-row selected\"><span class=\"ds-t\">Plan</span><span class=\"ds-d\">today</span></div><div class=\"ds-row\"><span class=\"ds-t\">A rather long Note title that keeps going past the column</span><span class=\"ds-d\">3 Dec</span></div></div>",
+      "css": ".ds-tree { width: 360px; background: #fafaf8; padding: 8px; font: 14px/1.5 system-ui, sans-serif; color: #1c1c1a; } .ds-row { display: flex; gap: 10px; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px; } .ds-row.selected { background: #e6e6e1; } .ds-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-d { color: #52524c; font-size: 12px; }"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Full-column field with a graphite edge that turns ink on focus.",
+      "html": "<input class=\"ds-search\" type=\"search\" placeholder=\"Search\">",
+      "css": ".ds-search { width: 360px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #666660; border-radius: 6px; background: none; color: #1c1c1a; font: 15px system-ui, sans-serif; outline: none; } .ds-search:focus { border-color: #1c1c1a; } .ds-search::placeholder { color: #666660; }"
+    },
+    {
+      "name": "Settings field",
+      "kind": "input",
+      "refersTo": "settings-field",
+      "description": "Labelled row with a 200px by 28px field; selects match text inputs.",
+      "html": "<div class=\"ds-setting\"><label for=\"ds-ts\">Text size</label><input id=\"ds-ts\" value=\"15\"></div>",
+      "css": ".ds-setting { width: 420px; display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #e2e2de; font: 14px system-ui, sans-serif; color: #1c1c1a; } .ds-setting input { box-sizing: border-box; width: 200px; height: 28px; padding: 4px 6px; border: 1px solid #666660; border-radius: 4px; background: #ffffff; color: #1c1c1a; font: inherit; } .ds-setting input:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
+    },
+    {
+      "name": "Command palette",
+      "kind": "custom",
+      "refersTo": "palette",
+      "description": "The one floating modal: sheet box, rule border, 10px corners, palette shadow.",
+      "html": "<div class=\"ds-pal\"><input class=\"ds-pal-in\" value=\"new\"><div class=\"ds-pal-list\"><div class=\"ds-pal-row sel\"><span>New Note</span><kbd>⌘N</kbd></div><div class=\"ds-pal-row\"><span>New Folder</span><span class=\"ds-dim\">Explorer</span><kbd>⇧⌘N</kbd></div></div></div>",
+      "css": ".ds-pal { width: 420px; background: #ffffff; border: 1px solid #e2e2de; border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.16); overflow: hidden; font: 14px/1.5 system-ui, sans-serif; color: #1c1c1a; } .ds-pal-in { box-sizing: border-box; width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid #e2e2de; font: inherit; font-size: 15px; outline: none; } .ds-pal-list { padding: 6px; } .ds-pal-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 8px; border-radius: 6px; } .ds-pal-row.sel { background: #e6e6e1; } .ds-dim { color: #52524c; font-size: 12px; } .ds-pal-row kbd { margin-left: auto; font-family: inherit; }"
+    },
+    {
+      "name": "Tab list",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Numbered open Notes on the Pane's left edge; on-screen Notes in ink.",
+      "html": "<nav class=\"ds-tabs\"><div class=\"ds-tab on\"><span class=\"ds-n\">1</span><span class=\"ds-tt\">A rather long Note title that keeps going</span></div><div class=\"ds-tab\"><span class=\"ds-n\">2</span><span class=\"ds-tt\">Plan</span></div></nav>",
+      "css": ".ds-tabs { width: 180px; display: flex; flex-direction: column; font: 13px/1.5 system-ui, sans-serif; background: #fafaf8; padding: 8px; } .ds-tab { display: flex; gap: 8px; padding: 3px 4px; color: #52524c; white-space: nowrap; } .ds-tab.on { color: #1c1c1a; } .ds-n { color: #666660; font-variant-numeric: tabular-nums; } .ds-tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }"
+    },
+    {
+      "name": "Tag row",
+      "kind": "chip",
+      "description": "Plain #tag words under the Title, never chips.",
+      "html": "<div class=\"ds-tags\"><span>#work</span><span>#draft</span><button class=\"ds-add\">+ tag</button></div>",
+      "css": ".ds-tags { display: flex; gap: 10px; align-items: baseline; font: 13px system-ui, sans-serif; color: #52524c; } .ds-add { padding: 0; border: 0; background: none; color: #666660; font: inherit; } .ds-add:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Ledger",
+    "overview": "Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.",
+    "keyCharacteristics": [
+      "Greys only: links are underlined, destructive Commands are plain words, focus is an ink ring.",
+      "One column, centred, at the Editor width (680px by default); the canvas runs edge to edge as one flat colour.",
+      "The system font everywhere; hierarchy by weight (400, 600, 650, 700) and by shade.",
+      "Flat: depth appears only on things that float above the page (the Command palette, Search in Note).",
+      "No motion: state changes are instant, matching the \"never wait\" budget."
+    ],
+    "rules": [
+      { "name": "The No Hue Rule", "body": "The stock Theme carries no colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.", "section": "colors" },
+      { "name": "The 4.5 Floor Rule", "body": "Every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. With Increase Contrast on, each grey steps one place toward ink.", "section": "colors" },
+      { "name": "The Twelve Roles Rule", "body": "Every colour in the UI is one of the twelve Theme roles, set as CSS variables. A rebuild introduces no thirteenth.", "section": "colors" },
+      { "name": "The Marks Fade Rule", "body": "Markdown marks show in graphite at weight 400 while the cursor is on their line and vanish elsewhere.", "section": "typography" },
+      { "name": "The Weight Not Size Rule", "body": "A new level of emphasis is a step in weight or shade first; a new size is the last resort.", "section": "typography" },
+      { "name": "The One Surface Rule", "body": "If it is part of the page, it has no shadow and no border box. Only something that covers the page may lift off it.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in light and dark.",
+      "Do show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.",
+      "Do keep one centred column at the Editor width, with a 16px gutter.",
+      "Do add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button.",
+      "Do ellipsise or wrap long names; never clip them.",
+      "Do keep state changes instant."
+    ],
+    "donts": [
+      "Don't use hue anywhere in the stock Theme: no blue links, no red errors, no coloured badges.",
+      "Don't add a sidebar, toolbar, right-click menu or banner.",
+      "Don't put shadows or boxes on anything that is part of the page.",
+      "Don't use rule-coloured edges on fields; they are too faint to find.",
+      "Don't add translucency or vibrancy to the canvas.",
+      "Don't add animation; there is none in the app."
+    ]
+  }
+}
