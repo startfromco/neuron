@@ -109,7 +109,9 @@ export function Palette({
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc closes it from the field
     <div className="palette" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="palette-box">
+      {/* A <dialog> shown modal would take Esc and the top layer from the palette's own handling. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div className="palette-box" role="dialog" aria-modal="true" aria-label="Command palette">
         <input
           ref={field}
           role="combobox"

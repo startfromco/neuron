@@ -8,6 +8,7 @@ import {
   movedTree,
   neighbour,
   placeOf,
+  positions,
   press,
   movedFolds,
   reveal,
@@ -282,4 +283,11 @@ test('an unfolded Folder, and the Folders inside it, stay unfolded once it is re
     'Work/Neuron',
   ]);
   expect(movedFolds(unfolded, 'Inbox.md', 'Done.md')).toBe(unfolded);
+});
+
+test('positions counts each row among its siblings, past unfolded Folders', () => {
+  const tree = folder('', folder('A', note('A/x'), note('A/y')), note('b'), note('c'));
+  const rows = visibleRows(tree, new Set(['A']));
+  expect(rows.map((r) => r.item.path)).toEqual(['A', 'A/x.md', 'A/y.md', 'b.md', 'c.md']);
+  expect(positions(rows)).toEqual({ pos: [1, 1, 2, 2, 3], size: [3, 2, 2, 3, 3] });
 });

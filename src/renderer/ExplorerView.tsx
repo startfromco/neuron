@@ -16,6 +16,7 @@ import {
   neighbour,
   press,
   movedFolds,
+  positions,
   reveal,
   visibleRows,
   withDraft,
@@ -129,6 +130,7 @@ export function Explorer({
     const all = tree ? visibleRows(tree, s.unfolded) : [];
     return draft === null ? all : withDraft(all, draft);
   }, [tree, s.unfolded, draft]);
+  const place = useMemo(() => positions(rows), [rows]);
   // A selected row that left (archived, trashed, gone outside) hands the selection to its neighbour.
   const before = useRef(rows);
   useEffect(() => {
@@ -214,9 +216,13 @@ export function Explorer({
                   className="row selected"
                   role="treeitem"
                   aria-level={depth + 1}
+                  aria-posinset={place.pos[i]}
+                  aria-setsize={place.size[i]}
                 >
                   {sidelines(depth)}
-                  <span className="chevron">▸</span>
+                  <span className="chevron" aria-hidden="true">
+                    ▸
+                  </span>
                   <input
                     className="title"
                     aria-label="New Folder name"
@@ -235,6 +241,20 @@ export function Explorer({
               </div>
             );
           const open = item.kind === 'folder' && s.unfolded.has(item.path);
+          const count = item.kind === 'folder' ? item.children.length : 0;
+          // VoiceOver reads the row by this, not as a bare number after the name.
+          const spoken = [
+            item.name,
+            item.kind === 'note' && conflicted(item.path) && 'conflicted copy',
+            action && i === index && action,
+            item.kind === 'folder'
+              ? count
+                ? `${count} ${count === 1 ? 'item' : 'items'}`
+                : 'empty'
+              : `modified ${shortDate(item.modified)}`,
+          ]
+            .filter(Boolean)
+            .join(', ');
           return (
             <div
               key={key}
@@ -249,6 +269,9 @@ export function Explorer({
                 className={i === index ? 'row selected' : 'row'}
                 role="treeitem"
                 aria-level={depth + 1}
+                aria-posinset={place.pos[i]}
+                aria-setsize={place.size[i]}
+                aria-label={item.path === renaming ? undefined : spoken}
                 aria-selected={i === index}
                 aria-expanded={item.kind === 'folder' ? open : undefined}
                 data-path={item.path}
@@ -260,7 +283,9 @@ export function Explorer({
                 }
               >
                 {sidelines(depth)}
-                <span className="chevron">{item.kind === 'folder' ? (open ? '▾' : '▸') : ''}</span>
+                <span className="chevron" aria-hidden="true">
+                  {item.kind === 'folder' ? (open ? '▾' : '▸') : ''}
+                </span>
                 {item.path === renaming ? (
                   <input
                     className="title"
@@ -285,11 +310,12 @@ export function Explorer({
                 )}
                 {action && i === index && <span className="row-action">{action}</span>}
                 <span className="detail">
-                  {item.kind === 'folder' ? item.children.length : shortDate(item.modified)}
+                  {item.kind === 'folder' ? count : shortDate(item.modified)}
                 </span>
               </div>
               {emptyOpen(i) && (
-                <div className="row empty">
+                // The Folder's own row already says "empty".
+                <div className="row empty" aria-hidden="true">
                   {sidelines(depth + 1)}
                   <span className="chevron" />
                   Empty folder

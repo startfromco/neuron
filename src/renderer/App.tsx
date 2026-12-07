@@ -789,7 +789,8 @@ export function App({ saved }: { saved: Opened }) {
         } as CSSProperties
       }
     >
-      <header className="top-bar">
+      {/* Under the palette the window is out of reach, so VoiceOver stays in it. */}
+      <header className="top-bar" inert={!!palette}>
         <button
           type="button"
           aria-label="Favourites"
@@ -843,8 +844,8 @@ export function App({ saved }: { saved: Opened }) {
           {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
         </button>
       </header>
-      <div className={split.panes.length > 1 ? 'body split' : 'body'}>
-        <div className="panes">
+      <div className={split.panes.length > 1 ? 'body split' : 'body'} inert={!!palette}>
+        <main className="panes">
           {split.panes.map((p, i) => {
             const focused = i === split.focus;
             const shows = showingIn(p);
@@ -862,8 +863,9 @@ export function App({ saved }: { saved: Opened }) {
                   />
                 )}
                 {/* A click anywhere in the unfocused Pane focuses it. */}
-                <main
+                <section
                   className={focused || split.panes.length === 1 ? 'pane' : 'pane dimmed'}
+                  aria-label={split.panes.length > 1 ? (i ? 'Right Pane' : 'Left Pane') : undefined}
                   data-pane={i}
                   style={{ flexGrow: split.panes.length === 1 ? 1 : i ? 1 - width : width }}
                   onMouseDownCapture={() => focused || dispatch({ type: 'switchPane' })}
@@ -966,47 +968,50 @@ export function App({ saved }: { saved: Opened }) {
                   {focused && onboarding && (
                     <Onboarding survey={onboarding} onClose={stopOnboarding} />
                   )}
-                </main>
+                </section>
               </Fragment>
             );
           })}
-        </div>
-        {loaded.problem && !failed && (
-          <output className="save-notice">
-            {loaded.problem === 'invalid'
-              ? 'Settings file isn’t valid JSON; using the defaults.'
-              : 'Settings file is from a newer Neuron; changes aren’t saved.'}
-          </output>
-        )}
-        {failed ? (
-          <output className="save-notice">
-            Couldn’t save. Your text is kept and saving will try again as you type.
-          </output>
-        ) : (
-          quiet && (
-            <output className="save-notice" key={quiet.text}>
-              {quiet.text}
-              {quiet.undo && (
-                <>
-                  {' · '}
-                  <button
-                    type="button"
-                    className="quiet-undo"
-                    onMouseDown={keepFocus}
-                    onClick={() => void undo()}
-                  >
-                    Undo
-                  </button>
-                </>
-              )}
-            </output>
-          )
-        )}
-        {conflicted && (
-          <output className="save-notice">
-            Changed elsewhere: your typing is kept in “{titleOf(conflicted)}”.
-          </output>
-        )}
+        </main>
+        {/* One live region, always there, so VoiceOver reads each notice as it appears. */}
+        <output className="notices">
+          {loaded.problem && !failed && (
+            <span className="save-notice">
+              {loaded.problem === 'invalid'
+                ? 'Settings file isn’t valid JSON; using the defaults.'
+                : 'Settings file is from a newer Neuron; changes aren’t saved.'}
+            </span>
+          )}
+          {failed ? (
+            <span className="save-notice">
+              Couldn’t save. Your text is kept and saving will try again as you type.
+            </span>
+          ) : (
+            quiet && (
+              <span className="save-notice" key={quiet.text}>
+                {quiet.text}
+                {quiet.undo && (
+                  <>
+                    {' · '}
+                    <button
+                      type="button"
+                      className="quiet-undo"
+                      onMouseDown={keepFocus}
+                      onClick={() => void undo()}
+                    >
+                      Undo
+                    </button>
+                  </>
+                )}
+              </span>
+            )
+          )}
+          {conflicted && (
+            <span className="save-notice">
+              Changed elsewhere: your typing is kept in “{titleOf(conflicted)}”.
+            </span>
+          )}
+        </output>
         <nav className="tab-list" aria-label="Tabs">
           {nav.tabs.map((path, i) => (
             <div

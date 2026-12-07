@@ -150,6 +150,22 @@ export function withDraft(rows: Row[], parent: string): Row[] {
   return [...rows.slice(0, at + 1), draft, ...rows.slice(at + 1)];
 }
 
+/** Each row's place among its siblings, 1-based, and how many siblings it has, for `aria-posinset` and `aria-setsize`. */
+export function positions(rows: Row[]): { pos: number[]; size: number[] } {
+  const pos: number[] = [];
+  const size: number[] = [];
+  const groups: number[][] = []; // by depth: the open run of siblings
+  const close = (from: number) =>
+    groups.splice(from).forEach((g) => g.forEach((i) => (size[i] = g.length)));
+  rows.forEach(({ depth }, i) => {
+    close(depth + 1);
+    (groups[depth] ??= []).push(i);
+    pos[i] = groups[depth].length;
+  });
+  close(0);
+  return { pos, size };
+}
+
 /** A Title or Folder name with `/ : # ^ [ ] |` taken out: they cannot be typed in one. */
 export const cleanName = (name: string) => name.replace(/[/:#^[\]|]/g, '');
 

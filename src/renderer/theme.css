@@ -8,6 +8,12 @@
   background: var(--selection);
 }
 
+/* One focus ring for every control reached by keyboard; fields that keep a caret opt out below. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
 body {
   margin: 0;
   background: var(--canvas);
@@ -173,12 +179,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Hidden by opacity, not visibility, so VoiceOver can still reach it. */
 .tab-close {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .tab:hover .tab-close {
-  visibility: visible;
+  opacity: 1;
 }
 
 /* The Editor and Settings: on top of the Explorer, one centred column as wide as the Settings say. */
@@ -240,6 +247,11 @@ body {
 
 .explorer .row.selected {
   background: var(--selection);
+}
+
+/* Keys go elsewhere: the selected row stays found but steps back, as in a Mac list. */
+.explorer:not(:focus-within) .row.selected {
+  background: var(--code-background);
 }
 
 /* Deeper than the column allows, the Sidelines give way before the Title does. */
@@ -393,6 +405,10 @@ body {
   font: inherit;
   font-size: 15px;
   outline: none;
+}
+
+.search-field:focus {
+  border-color: var(--focus);
 }
 
 /* The native clear button is system blue; the CSP blocks a data: icon, so cut a grey cross. */
@@ -651,12 +667,6 @@ input.note-title {
   background: none;
   color: var(--text);
   font: inherit;
-}
-
-.setting input:focus-visible,
-.setting select:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
 }
 
 .settings-problem,
