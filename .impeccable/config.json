@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none",
+        "createdAt": "2026-12-07T22:49:44.675Z",
+        "reason": "agent triage: detector read the Tailwind arbitrary class [font-family:inherit] as a font name; the field inherits the documented system-ui stack"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "inherit] text-title font-bold outline-none [field-sizing:content]",
+        "createdAt": "2026-12-07T22:49:44.710Z",
+        "reason": "agent triage: detector read the Tailwind arbitrary class [font-family:inherit] as a font name; the field inherits the documented system-ui stack"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none focus:border-focus",
+        "createdAt": "2026-12-07T22:49:44.750Z",
+        "reason": "agent triage: detector read the Tailwind arbitrary class [font-family:inherit] as a font name; the field inherits the documented system-ui stack"
+      }
+    ]
+  }
+}
