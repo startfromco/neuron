@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { coloursOf, themeOf } from './theme';
+import { TEXT_PAIRS, contrast, coloursOf, themeOf } from './theme';
 
 const light = {
   canvas: '#fafaf8',
@@ -42,33 +42,11 @@ test('system appearance follows the Mac', () => {
   expect(coloursOf(stock(), 'system', false).scheme).toBe('light');
 });
 
-/** WCAG 2 contrast ratio of two #rrggbb colours. */
-function contrast(a: string, b: string) {
-  const luminance = (hex: string) => {
-    const [r, g, bl] = [1, 3, 5].map((i) => {
-      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
-  };
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi! + 0.05) / (lo! + 0.05);
-}
-
 test('every stock text role meets 4.5 to 1 on each background it sits on, with or without Increase Contrast', () => {
-  const grounds = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
-  // Search marks sit in Titles and excerpts, which are `text` and `textMuted`.
-  const pairs = [
-    ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
-      grounds.map((bg) => [fg, bg] as const),
-    ),
-    ['text', 'searchMatch'],
-    ['textMuted', 'searchMatch'],
-  ] as const;
   for (const appearance of ['light', 'dark'] as const)
     for (const more of [false, true]) {
       const { colours } = coloursOf(stock(), appearance, false, more);
-      for (const [fg, bg] of pairs)
+      for (const [fg, bg] of TEXT_PAIRS)
         expect(
           contrast(colours[fg], colours[bg]),
           `${appearance}${more ? ' more' : ''}: ${fg} on ${bg}`,
@@ -137,4 +115,12 @@ test('a broken or missing Theme file falls back to the stock Theme, with the pro
     expect(read.problem).toBe(problem);
     expect(read.theme).toEqual(stock());
   }
+});
+
+test('a Theme with text below 4.5 to 1 is still used, with the problem', () => {
+  const files = { pale: JSON.stringify({ version: 1, light: { textFaint: '#bbb' } }) };
+  const { theme, problem } = themeOf('pale', files);
+  expect(problem).toBe('faint');
+  expect(coloursOf(theme, 'light', false).colours.textFaint).toBe('#bbb');
+  expect(contrast('#000', '#fff')).toBeCloseTo(21);
 });

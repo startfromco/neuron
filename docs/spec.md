@@ -527,6 +527,7 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21) and [Edito
 - File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing roles fall back to the stock Theme. A Theme with only one list stays in that appearance whatever `appearance` says.
 - The stock Theme is built as a file of the same shape.
 - If the file is broken or missing, Neuron uses the stock Theme and says so quietly.
+- If some text in the file falls below 4.5 to 1 against a background it sits on, Neuron still uses it and says so quietly in Settings.
 - No custom CSS and no palettes generated from seed colours, ever.
 
 **Commands.** "Switch appearance" lists System, Light and Dark. "Switch theme" lists Default plus any Theme files and only appears when the Notebook has one. Both preview while arrowing; Enter keeps the choice, Esc puts back the old one.

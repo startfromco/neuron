@@ -110,7 +110,9 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                 <p className="settings-problem">
                   {themeProblem === 'missing'
                     ? `There’s no .neuron/themes/${s.theme}.json, so Neuron shows its stock Theme.`
-                    : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows its stock Theme.`}
+                    : themeProblem === 'faint'
+                      ? `Some text in .neuron/themes/${s.theme}.json is below 4.5 to 1 contrast, so it may be hard to read.`
+                      : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows its stock Theme.`}
                 </p>
               )}
               <Field label="Font" value={s.font} onCommit={text('font')} />

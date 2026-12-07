@@ -9,8 +9,11 @@ export type Role = keyof typeof stock.light;
 export type Colours = Record<Role, string>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
-/** `missing`: no file by the name the `theme` Setting gives. `invalid`: not a Theme file. */
-export type ThemeProblem = 'missing' | 'invalid' | null;
+/**
+ * `missing`: no file by the name the `theme` Setting gives. `invalid`: not a Theme file.
+ * `faint`: used, but some text in it falls below 4.5 to 1 contrast.
+ */
+export type ThemeProblem = 'missing' | 'invalid' | 'faint' | null;
 
 export const STOCK: Theme = stock;
 /** The `theme` Setting naming the stock Theme. */
@@ -49,8 +52,39 @@ export function themeOf(
   const theme: Theme = {};
   if (isObject(raw.light)) theme.light = list(raw.light);
   if (isObject(raw.dark)) theme.dark = list(raw.dark);
-  return { theme, problem: null };
+  return { theme, problem: readable(theme) ? null : 'faint' };
 }
+
+/** WCAG 2 contrast ratio of two hex colours. shortcut: alpha is ignored, as if opaque; blend over the background if translucent Themes appear. */
+export function contrast(a: string, b: string) {
+  const luminance = (hex: string) => {
+    const h = hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
+    const [r, g, bl] = [0, 2, 4].map((i) => {
+      const c = parseInt(h.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+const GROUNDS = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
+/** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts. */
+export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
+  ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
+    GROUNDS.map((bg) => [fg, bg] as const),
+  ),
+  ['text', 'searchMatch'],
+  ['textMuted', 'searchMatch'],
+];
+
+/** Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each appearance it has. */
+const readable = (theme: Theme) =>
+  (['light', 'dark'] as const).every((appearance) => {
+    const { colours } = coloursOf(theme, appearance, false);
+    return TEXT_PAIRS.every(([fg, bg]) => contrast(colours[fg], colours[bg]) >= 4.5);
+  });
 
 /**
  * The colours to show: a Theme with one list stays in it; otherwise `appearance`, with `system`
