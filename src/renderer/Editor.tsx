@@ -22,13 +22,13 @@ import {
   bodyStart,
   embedsIn,
   livePreview,
+  noteTextStyle,
   readMode,
   setEmbeds,
   toggleReadMode,
 } from './livePreview';
 import { titleOf } from '../shared/notebook';
-import { look, peekState } from './peek';
-import { findIn, goCurrent, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
+import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
 const extensions = [
   livePreview,
@@ -41,7 +41,7 @@ const extensions = [
     ...defaultKeymap.filter((binding) => binding.key !== 'Escape' && binding.key !== 'Mod-i'),
     ...historyKeymap,
   ]),
-  look,
+  noteTextStyle,
 ];
 
 // Each shown state gets the listener and Link following for the path it shows under, so a new Note keeps its state once written.
@@ -475,73 +475,5 @@ export function Editor({
         </div>
       )}
     </>
-  );
-}
-
-/**
- * The Peek: Search's selected result, the Note in Read mode, at its first match, every match tinted.
- * It takes no clicks or keys; the cursor stays in Search's field.
- */
-export function Peek({
-  path,
-  query,
-  notes,
-  files,
-}: {
-  path: string;
-  query: string;
-  notes: Notes;
-  files: Files | null;
-}) {
-  const host = useRef<HTMLDivElement>(null);
-  // One view for every Note shown: a new selection swaps in its state.
-  const view = useRef<EditorView | null>(null);
-  // A new query re-highlights the shown view; only a new Note is read again.
-  const latest = useRef(query);
-
-  useEffect(() => {
-    let current = true;
-    const el = host.current!;
-    window.neuron.readNote(path).then(
-      (doc) => {
-        if (!current) return;
-        const state = peekState(doc, latest.current, contextOf(path, notes, files));
-        if (view.current) view.current.setState(state);
-        else view.current = new EditorView({ parent: el, state });
-        goCurrent(view.current);
-        el.dataset.note = path; // the budget harness waits for this
-      },
-      () => {}, // unreadable: the Peek stays blank, and Enter reports it as usual
-    );
-    return () => {
-      current = false;
-      delete el.dataset.note;
-      view.current?.setState(EditorState.create()); // blank until the next Note is read
-    };
-  }, [path, notes, files]);
-
-  useEffect(
-    () => () => {
-      view.current?.destroy();
-      view.current = null;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    latest.current = query;
-    // Re-tint once typing settles, so a 1 MB Note shown doesn't cost every keystroke.
-    const settled = setTimeout(() => {
-      const v = view.current;
-      if (v?.state.doc.length && findIn(v.state)?.query !== query) goSearch(v, setSearch.of(query));
-    }, 150);
-    return () => clearTimeout(settled);
-  }, [query]);
-
-  return (
-    <div className="pointer-events-none mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
-      <div className="mb-4 text-title font-bold">{titleOf(path)}</div>
-      <div ref={host} />
-    </div>
   );
 }

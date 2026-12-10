@@ -5,12 +5,12 @@ import {
   MATCH_END,
   MATCH_START,
   parentOf,
-  type Files,
   type SearchHit,
   type SearchResults,
 } from '../shared/notebook';
 import { findQuery } from '../shared/search-query';
-import { Peek } from './Editor';
+import type { Context } from './links';
+import { Peek } from './peek';
 
 const PAGE = 50;
 /** The narrowest Pane that shows the Peek beside the results. */
@@ -49,8 +49,7 @@ type Props = {
   /** Esc: Search closes and its query clears. */
   onClose: () => void;
   /** What Links and images in the Peek resolve against. */
-  notes: { notes: readonly string[]; archived: readonly string[] };
-  files: Files | null;
+  links: Omit<Context, 'path'>;
 };
 
 /** The Search View: a field, then the Notes that match, best first; in a wide Pane, the selected one in the Peek beside them. */
@@ -62,8 +61,7 @@ export function Search({
   onBeside,
   focused,
   onClose,
-  notes,
-  files,
+  links,
 }: Props) {
   // `archive` holds the Archive's hits once asked for, listed below the others.
   const [results, setResults] = useState<
@@ -83,12 +81,12 @@ export function Search({
   const [wide, setWide] = useState(false);
   useEffect(() => {
     // Hidden under an opened result it measures 0, which is not a narrow Pane.
-    const sized = new ResizeObserver(([entry]) => {
+    const widthObserver = new ResizeObserver(([entry]) => {
       const { width } = entry!.contentRect;
       if (width) setWide(width >= WIDE);
     });
-    sized.observe(root.current!);
-    return () => sized.disconnect();
+    widthObserver.observe(root.current!);
+    return () => widthObserver.disconnect();
   }, []);
 
   // The cursor belongs in the field whenever Search shows.
@@ -256,10 +254,13 @@ export function Search({
         // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
         <div
           className="search-peek min-w-0 flex-1 overflow-auto border-l border-rule"
+          // A scroller is a Tab stop by default; the Peek stays out of the focus order.
+          tabIndex={-1}
           onMouseDown={keepFocus}
         >
-          {query.trim() && hits[index] && (
-            <Peek path={hits[index].path} query={findQuery(query)} notes={notes} files={files} />
+          {/* Only once the results are this query's, so a new query never tints the old selection. */}
+          {query.trim() && results.query === query && hits[index] && (
+            <Peek path={hits[index].path} query={findQuery(query)} links={links} />
           )}
         </div>
       )}

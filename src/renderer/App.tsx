@@ -186,6 +186,11 @@ export function App({ saved }: { saved: Opened }) {
   // One rename or undo at a time: Enter then blur would otherwise send the same rename twice.
   const moving = useRef(false);
   const [files, setFiles] = useState<Files | null>(null);
+  /** What Links and images in Search's Peek resolve against. */
+  const peekLinks = useMemo(
+    () => ({ ...linkable, files: files?.files, root: files?.root }),
+    [linkable, files],
+  );
   const loadFiles = useCallback(() => window.neuron.files().then(setFiles), []);
   useEffect(() => {
     latestPaths.current = paths;
@@ -973,8 +978,7 @@ export function App({ saved }: { saved: Opened }) {
                       }}
                       onBeside={beside}
                       onClose={() => act({ type: 'esc' })}
-                      notes={linkable}
-                      files={files}
+                      links={peekLinks}
                     />
                   )}
                   {p.settings && (

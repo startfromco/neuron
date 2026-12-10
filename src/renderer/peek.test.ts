@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { expect, test } from 'vitest';
-import { linkContext } from './links';
+import { resolve } from '../shared/links';
+import { linkAt, linkContext } from './links';
 import { readMode } from './livePreview';
 import { peekState } from './peek';
 import { findIn } from './searchInNote';
@@ -39,7 +40,9 @@ test('an empty query has no matches', () => {
 });
 
 test('Links resolve from the Note’s Folder', () => {
-  expect(peekState('[[Other]]', '', context).field(linkContext)).toEqual(context);
+  const s = peekState('[[Other]]', '', { ...context, notes: ['Other.md', 'Projects/Other.md'] });
+  const { path, notes } = s.field(linkContext);
+  expect(resolve(linkAt(s, 2)!.target, path, notes)).toBe('Projects/Other.md');
 });
 
 test('a 1 MB Note shows with every match tinted inside the 50 ms budget', () => {

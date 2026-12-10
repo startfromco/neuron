@@ -914,3 +914,14 @@ const rendering = [
 ];
 
 export const livePreview = [rendering, embeds];
+
+/** How a Note's text is set, in the Editor and in the Peek: wrapped, at the Note's line height, with no padding or focus outline. */
+export const noteTextStyle = [
+  EditorView.lineWrapping,
+  EditorView.theme({
+    '&.cm-focused': { outline: 'none' },
+    '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65' },
+    '.cm-content': { padding: '0', caretColor: 'var(--text)' },
+    '.cm-line': { padding: '0' },
+  }),
+];

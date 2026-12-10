@@ -177,7 +177,7 @@ const restoreAtLaunch = (notebook: string, tabs: string[], selected: string) =>
   });
 
 /**
- * In-window helpers for the Editor checks: `key` presses a key where focus is, `until` resolves
+ * In-window helpers for the checks: `key` presses a key where focus is, `until` resolves
  * as soon as `ok()` holds after a DOM or focus change, and `timed` times one action to `ok`,
  * up to layout (not paint).
  */
@@ -201,6 +201,25 @@ const HELPERS = `
     await until(ok);
     document.body.getBoundingClientRect();
     return performance.now() - start;
+  };
+  // Search: Command+Shift+P to the field focused; typeSearch sets the field as typing does;
+  // searched holds once a query's results show and the index is complete; needPeek fails without the Peek.
+  const openSearch = async () => {
+    key('p', { metaKey: true, shiftKey: true });
+    await until(() => document.activeElement?.classList.contains('search-field'));
+  };
+  const typeSearch = (text) => {
+    const field = document.querySelector('.search-field');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const searched = (text) => () => {
+    const search = document.querySelector('.search');
+    return search?.dataset.query === text && !('indexing' in search.dataset);
+  };
+  const needPeek = () => {
+    if (!document.querySelector('.search-peek'))
+      throw new Error('no Peek: the Search View is ' + document.querySelector('.search').clientWidth + 'px wide, under 900px');
   };
 `;
 
@@ -263,21 +282,16 @@ const SWITCH_FAVOURITES = `(async () => {
  */
 const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
   ${HELPERS}
-  key('p', { metaKey: true, shiftKey: true });
-  await until(() => document.activeElement?.classList.contains('search-field'));
-  const field = document.activeElement;
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  const type = (text) => { setValue.call(field, text); field.dispatchEvent(new Event('input', { bubbles: true })); };
-  const shown = (text) => () => document.querySelector('.search')?.dataset.query === text;
-  type('index');
-  await until(() => shown('index')() && !('indexing' in document.querySelector('.search').dataset));
-  if (!document.querySelector('.search-peek')) throw new Error('no Peek: the Search View is under 900px wide');
+  await openSearch();
+  typeSearch('index');
+  await until(searched('index'));
+  needPeek();
   const runs = [];
   for (const query of ${JSON.stringify(queries)}) {
-    type('');
-    await until(shown(''));
+    typeSearch('');
+    await until(searched(''));
     for (let i = 1; i <= query.length; i++)
-      runs.push(await timed(() => type(query.slice(0, i)), shown(query.slice(0, i))));
+      runs.push(await timed(() => typeSearch(query.slice(0, i)), searched(query.slice(0, i))));
   }
   return runs;
 })()`;
@@ -291,16 +305,10 @@ const SEARCH_LARGE = 'note idea plan meeting draft project review garden';
  */
 const BROWSE_SEARCH = (query: string) => `(async () => {
   ${HELPERS}
-  key('p', { metaKey: true, shiftKey: true });
-  await until(() => document.activeElement?.classList.contains('search-field'));
-  const field = document.activeElement;
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  setValue.call(field, ${JSON.stringify(query)});
-  field.dispatchEvent(new Event('input', { bubbles: true }));
-  const search = document.querySelector('.search');
-  await until(() => search.dataset.query === ${JSON.stringify(query)} && !('indexing' in search.dataset));
-  if (!document.querySelector('.search-peek'))
-    throw new Error('no Peek: the Search View is ' + search.clientWidth + 'px wide, under 900px');
+  await openSearch();
+  typeSearch(${JSON.stringify(query)});
+  await until(searched(${JSON.stringify(query)}));
+  needPeek();
   const peeked = () => document.querySelector('.search-peek [data-note]')?.dataset.note;
   await until(peeked);
   const paths = [peeked()], runs = [];
@@ -309,7 +317,7 @@ const BROWSE_SEARCH = (query: string) => `(async () => {
     runs.push(await timed(() => key('ArrowDown'), () => peeked() && peeked() !== before));
     paths.push(peeked());
   }
-  return { width: search.clientWidth, paths, runs };
+  return { width: document.querySelector('.search').clientWidth, paths, runs };
 })()`;
 
 /**
