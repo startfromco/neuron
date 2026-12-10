@@ -412,3 +412,25 @@ test('Restore works in the Trash View; Show Trash and Empty Trash run from the p
   for (const name of ['Restore', 'Show Trash', 'Empty Trash'])
     expect(named(name).shortcut).toBeUndefined();
 });
+
+test('Search is on Command+Shift+P, beside the Command palette on Command+P', () => {
+  const { shortcut } = named('Search');
+  expect(
+    shortcut && matchesKeyboardEvent(key('P', { meta: true, shift: true }), shortcut, 'mac'),
+  ).toBe(true);
+  expect(shortcut && matchesKeyboardEvent(key('p', { meta: true }), shortcut, 'mac')).toBe(false);
+});
+
+test("no Command claims Command+Shift+F, Search's old Shortcut", () => {
+  const claiming = commands.filter(
+    (c) =>
+      c.shortcut && matchesKeyboardEvent(key('F', { meta: true, shift: true }), c.shortcut, 'mac'),
+  );
+  expect(claiming.map((c) => c.name)).toEqual([]);
+});
+
+test('a shortcuts override of Search still applies', () => {
+  const list = rebind(commands, { Search: 'Mod+Shift+F' });
+  expect(shortcutOf(list, 'Search')).toBe('Mod+Shift+F');
+  expect(shortcutOf(list, 'Command palette')).toBe('Mod+P');
+});
