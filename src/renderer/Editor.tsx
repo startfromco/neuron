@@ -27,7 +27,7 @@ import {
   toggleReadMode,
 } from './livePreview';
 import { titleOf } from '../shared/notebook';
-import { look, previewState } from './preview';
+import { look, peekState } from './peek';
 import { findIn, goCurrent, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
 const extensions = [
@@ -479,10 +479,10 @@ export function Editor({
 }
 
 /**
- * Search's preview of a result: the Note in Read mode, at its first match, every match tinted.
+ * The Peek: Search's selected result, the Note in Read mode, at its first match, every match tinted.
  * It takes no clicks or keys; the cursor stays in Search's field.
  */
-export function Preview({
+export function Peek({
   path,
   query,
   notes,
@@ -494,7 +494,7 @@ export function Preview({
   files: Files | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  // One view for every Note previewed: a new selection swaps in its state.
+  // One view for every Note shown: a new selection swaps in its state.
   const view = useRef<EditorView | null>(null);
   // A new query re-highlights the shown view; only a new Note is read again.
   const latest = useRef(query);
@@ -505,13 +505,13 @@ export function Preview({
     window.neuron.readNote(path).then(
       (doc) => {
         if (!current) return;
-        const state = previewState(doc, latest.current, contextOf(path, notes, files));
+        const state = peekState(doc, latest.current, contextOf(path, notes, files));
         if (view.current) view.current.setState(state);
         else view.current = new EditorView({ parent: el, state });
         goCurrent(view.current);
         el.dataset.note = path; // the budget harness waits for this
       },
-      () => {}, // unreadable: the preview stays blank, and Enter reports it as usual
+      () => {}, // unreadable: the Peek stays blank, and Enter reports it as usual
     );
     return () => {
       current = false;

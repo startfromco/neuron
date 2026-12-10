@@ -13,7 +13,7 @@ Every build decision is judged against these.
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
 - **Calm and monochrome.** Greys only. No sidebar, no toolbar, no right-click menu, no banners, no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
-- **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. Search in a wide Pane is the one exception: its results sit beside a preview (section 11).
+- **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. Search in a wide Pane is the one exception: its results sit beside the Peek (section 11).
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
 - **Config first.** All Settings are JSON inside the Notebook, editable by hand or by an agent, and they sync with the folder.
 
@@ -284,11 +284,11 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 - Empty query: the field and one dim hint line (`#tag` to filter, quotes for a phrase).
 - No results: one line, "No matches", plus the Archive row if the Archive has any. Search does not offer to create a Note.
 
-**Preview.** In a Pane 900px or wider, the results are a fixed 360px column on the left and the selected Note shows on the right.
+**Peek.** In a Pane 900px or wider, the results are a fixed 360px column on the left and the selected Note shows on the right.
 
-- The preview is the Note in Read mode, scrolled to its first match, with every match tinted. It follows the selection.
+- The Peek is the Note in Read mode, scrolled to its first match, with every match tinted. It follows the selection.
 - It scrolls with the mouse and takes nothing else: no cursor, no Links to follow, no stepping between matches. The cursor stays in the field.
-- A click selects a row; a double-click or Enter opens it. In a narrower Pane there is no preview and a click opens, as Enter does.
+- A click selects a row; a double-click or Enter opens it. In a narrower Pane there is no Peek and a click opens, as Enter does.
 - With no query or no results the right side is blank. The Search icon stays lit until a result is opened.
 
 **Opening a result.**

@@ -10,10 +10,10 @@ import {
   type SearchResults,
 } from '../shared/notebook';
 import { findQuery } from '../shared/search-query';
-import { Preview } from './Editor';
+import { Peek } from './Editor';
 
 const PAGE = 50;
-/** The narrowest Pane that shows the preview beside the results. */
+/** The narrowest Pane that shows the Peek beside the results. */
 const WIDE = 900;
 
 // The hint under the field: a 600px column with no auto margin, so a wide Pane shows it at the left.
@@ -48,12 +48,12 @@ type Props = {
   focused: boolean;
   /** Esc: Search closes and its query clears. */
   onClose: () => void;
-  /** What Links and images in the preview resolve against. */
+  /** What Links and images in the Peek resolve against. */
   notes: { notes: readonly string[]; archived: readonly string[] };
   files: Files | null;
 };
 
-/** The Search View: a field, then the Notes that match, best first; in a wide Pane, the selected one previewed beside them. */
+/** The Search View: a field, then the Notes that match, best first; in a wide Pane, the selected one in the Peek beside them. */
 export function Search({
   shown,
   query,
@@ -158,7 +158,7 @@ export function Search({
   }
 
   return (
-    // On top of the Explorer or the Editor: the field above the results in one centred column, or in a wide Pane a fixed column with the preview beside it.
+    // On top of the Explorer or the Editor: the field above the results in one centred column, or in a wide Pane a fixed column with the Peek beside it.
     <div
       ref={root}
       className="search absolute inset-0 flex bg-paper [&[hidden]]:hidden"
@@ -215,7 +215,7 @@ export function Search({
                 aria-selected={i === index}
                 className="rounded-row px-2.5 py-1.5 aria-selected:bg-highlight"
                 onMouseDown={keepFocus}
-                // Beside the preview a click only selects; alone, it opens as Enter does.
+                // Beside the Peek a click only selects; alone, it opens as Enter does.
                 onClick={() => (wide ? setSelected(i) : choose(i))}
                 onDoubleClick={() => choose(i)}
               >
@@ -255,11 +255,11 @@ export function Search({
       {wide && (
         // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
         <div
-          className="search-preview min-w-0 flex-1 overflow-auto border-l border-rule"
+          className="search-peek min-w-0 flex-1 overflow-auto border-l border-rule"
           onMouseDown={keepFocus}
         >
           {query.trim() && hits[index] && (
-            <Preview path={hits[index].path} query={findQuery(query)} notes={notes} files={files} />
+            <Peek path={hits[index].path} query={findQuery(query)} notes={notes} files={files} />
           )}
         </div>
       )}

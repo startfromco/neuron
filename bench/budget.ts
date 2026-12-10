@@ -271,7 +271,7 @@ const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
   const shown = (text) => () => document.querySelector('.search')?.dataset.query === text;
   type('index');
   await until(() => shown('index')() && !('indexing' in document.querySelector('.search').dataset));
-  if (!document.querySelector('.search-preview')) throw new Error('no preview: the Search View is under 900px wide');
+  if (!document.querySelector('.search-peek')) throw new Error('no Peek: the Search View is under 900px wide');
   const runs = [];
   for (const query of ${JSON.stringify(queries)}) {
     type('');
@@ -286,8 +286,8 @@ const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
 const SEARCH_LARGE = 'note idea plan meeting draft project review garden';
 
 /**
- * Runs in the window: opens Search on `query` and, with the preview beside the results, presses Down
- * 49 times, each timed until the preview shows the newly selected Note laid out. Fails without the preview.
+ * Runs in the window: opens Search on `query` and, with the Peek beside the results, presses Down
+ * 49 times, each timed until the Peek shows the newly selected Note laid out. Fails without the Peek.
  */
 const BROWSE_SEARCH = (query: string) => `(async () => {
   ${HELPERS}
@@ -299,15 +299,15 @@ const BROWSE_SEARCH = (query: string) => `(async () => {
   field.dispatchEvent(new Event('input', { bubbles: true }));
   const search = document.querySelector('.search');
   await until(() => search.dataset.query === ${JSON.stringify(query)} && !('indexing' in search.dataset));
-  if (!document.querySelector('.search-preview'))
-    throw new Error('no preview: the Search View is ' + search.clientWidth + 'px wide, under 900px');
-  const previewed = () => document.querySelector('.search-preview [data-note]')?.dataset.note;
-  await until(previewed);
-  const paths = [previewed()], runs = [];
+  if (!document.querySelector('.search-peek'))
+    throw new Error('no Peek: the Search View is ' + search.clientWidth + 'px wide, under 900px');
+  const peeked = () => document.querySelector('.search-peek [data-note]')?.dataset.note;
+  await until(peeked);
+  const paths = [peeked()], runs = [];
   for (let i = 0; i < 49; i++) {
-    const before = previewed();
-    runs.push(await timed(() => key('ArrowDown'), () => previewed() && previewed() !== before));
-    paths.push(previewed());
+    const before = peeked();
+    runs.push(await timed(() => key('ArrowDown'), () => peeked() && peeked() !== before));
+    paths.push(peeked());
   }
   return { width: search.clientWidth, paths, runs };
 })()`;
@@ -665,7 +665,7 @@ export const checks: Check[] = [
     },
   },
   {
-    name: 'Browse Search results: Down to the preview laid out',
+    name: 'Browse Search results: Down to the Peek laid out',
     budgetMs: 50,
     async measure(run) {
       await launch(run, 'indexed');
