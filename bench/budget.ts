@@ -271,6 +271,7 @@ const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
   const shown = (text) => () => document.querySelector('.search')?.dataset.query === text;
   type('index');
   await until(() => shown('index')() && !('indexing' in document.querySelector('.search').dataset));
+  if (!document.querySelector('.search-preview')) throw new Error('no preview: the Search View is under 900px wide');
   const runs = [];
   for (const query of ${JSON.stringify(queries)}) {
     type('');
@@ -279,6 +280,36 @@ const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
       runs.push(await timed(() => type(query.slice(0, i)), shown(query.slice(0, i))));
   }
   return runs;
+})()`;
+
+/** Search for a query whose first 50 results hold all five 1 MB Notes of the test Notebook, in the middle. */
+const SEARCH_LARGE = 'note idea plan meeting draft project review garden';
+
+/**
+ * Runs in the window: opens Search on `query` and, with the preview beside the results, presses Down
+ * 49 times, each timed until the preview shows the newly selected Note laid out. Fails without the preview.
+ */
+const BROWSE_SEARCH = (query: string) => `(async () => {
+  ${HELPERS}
+  key('p', { metaKey: true, shiftKey: true });
+  await until(() => document.activeElement?.classList.contains('search-field'));
+  const field = document.activeElement;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setValue.call(field, ${JSON.stringify(query)});
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  const search = document.querySelector('.search');
+  await until(() => search.dataset.query === ${JSON.stringify(query)} && !('indexing' in search.dataset));
+  if (!document.querySelector('.search-preview'))
+    throw new Error('no preview: the Search View is ' + search.clientWidth + 'px wide, under 900px');
+  const previewed = () => document.querySelector('.search-preview [data-note]')?.dataset.note;
+  await until(previewed);
+  const paths = [previewed()], runs = [];
+  for (let i = 0; i < 49; i++) {
+    const before = previewed();
+    runs.push(await timed(() => key('ArrowDown'), () => previewed() && previewed() !== before));
+    paths.push(previewed());
+  }
+  return { width: search.clientWidth, paths, runs };
 })()`;
 
 /**
@@ -631,6 +662,32 @@ export const checks: Check[] = [
         )) as number[],
       );
       return { ms, recorded: `runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Browse Search results: Down to the preview laid out',
+    budgetMs: 50,
+    async measure(run) {
+      await launch(run, 'indexed');
+      const large = new Set(
+        notesBySize(run.notebook)
+          .filter((note) => note.bytes > 500_000)
+          .map((note) => note.path),
+      );
+      const done = (await inPage(run, BROWSE_SEARCH(SEARCH_LARGE))) as {
+        width: number;
+        paths: string[];
+        runs: number[];
+      };
+      // Run i lands on paths[i + 1]; the median hides the 1 MB Notes, so they are listed apart.
+      const big = done.runs.filter((_, i) => large.has(done.paths[i + 1]!));
+      if (!big.length) throw new Error(`no 1 MB Note among the results for ${SEARCH_LARGE}`);
+      const { ms, runs } = summary(done.runs);
+      const max = Math.max(...done.runs).toFixed(1);
+      return {
+        ms,
+        recorded: `Search ${done.width}px wide; max ${max} ms; 1 MB Notes ${summary(big).runs} ms; runs ${runs} ms`,
+      };
     },
   },
   {

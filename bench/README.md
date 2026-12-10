@@ -41,7 +41,10 @@ Before the checks, the runner launches the app once and waits for `neuron:indexe
 
 - **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+P opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
 - **Filtered Search per keystroke**: the same, typing `#work garden plan` and `summer #home #idea`, so most keystrokes carry a Tag filter and some are Tags alone.
+- **Browse Search results**: types `note idea plan meeting draft project review garden`, whose first 50 results hold all five 1 MB Notes, then presses Down 49 times, each timed from the keydown until the preview shows the newly selected Note laid out (the preview sets `data-note` on its host once the Note's text is in CodeMirror and scrolled to its first match). It reports the median, and records the max and the runs that landed on a 1 MB Note.
 - **First open of a Notebook**: each run first deletes the Notebook's folder under the run's support folder, including its `search.db`. One check times process start to `neuron:usable`, the other process start to `neuron:indexed`.
+
+The keystroke and browse checks measure with the preview showing, and fail if `.search-preview` is missing. The bench needs no window change for that: its support folder is new each run, so the window opens at its default 1100 by 750 and the Search View, which spans the window, is over 900px wide.
 
 ## Command palette
 
