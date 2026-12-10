@@ -89,6 +89,11 @@ export const searchInNote = [
 /** Applies a Search in Note effect, then selects the current match and scrolls it into view. */
 export function goSearch(view: EditorView, effect: StateEffect<unknown>) {
   view.dispatch({ effects: effect });
+  goCurrent(view);
+}
+
+/** Selects the current match and scrolls it into view. */
+export function goCurrent(view: EditorView) {
   const found = findIn(view.state);
   const m = found?.matches[found.current];
   if (m)

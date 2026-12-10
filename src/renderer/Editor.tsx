@@ -28,7 +28,7 @@ import {
 } from './livePreview';
 import { titleOf } from '../shared/notebook';
 import { look, previewState } from './preview';
-import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
+import { findIn, goCurrent, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
 const extensions = [
   livePreview,
@@ -494,35 +494,44 @@ export function Preview({
   files: Files | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<EditorView | null>(null);
+  // One view for every Note previewed: a new selection swaps in its state.
+  const view = useRef<EditorView | null>(null);
   // A new query re-highlights the shown view; only a new Note is read again.
   const latest = useRef(query);
 
   useEffect(() => {
     let current = true;
-    let v: EditorView | undefined;
+    const el = host.current!;
     window.neuron.readNote(path).then(
       (doc) => {
         if (!current) return;
-        v = new EditorView({
-          parent: host.current!,
-          state: previewState(doc, latest.current, contextOf(path, notes, files)),
-        });
-        setView(v);
+        const state = previewState(doc, latest.current, contextOf(path, notes, files));
+        if (view.current) view.current.setState(state);
+        else view.current = new EditorView({ parent: el, state });
+        goCurrent(view.current);
+        el.dataset.note = path; // the budget harness waits for this
       },
       () => {}, // unreadable: the preview stays blank, and Enter reports it as usual
     );
     return () => {
       current = false;
-      v?.destroy();
-      setView(null);
+      delete el.dataset.note;
+      view.current?.setState(EditorState.create()); // blank until the next Note is read
     };
   }, [path, notes, files]);
 
+  useEffect(
+    () => () => {
+      view.current?.destroy();
+      view.current = null;
+    },
+    [],
+  );
+
   useEffect(() => {
     latest.current = query;
-    if (view) goSearch(view, setSearch.of(query));
-  }, [view, query]);
+    if (view.current?.state.doc.length) goSearch(view.current, setSearch.of(query));
+  }, [query]);
 
   return (
     <div className="pointer-events-none mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
