@@ -4,33 +4,35 @@ Where each check of `docs/spec.md` section 24 stands for v1, and the budget run 
 
 ## Budget run (section 3)
 
-`npm run bench` on the reference Mac (MacBookPro18,1, M1 Pro, 16 GB), packaged app, the 10,000-Note test Notebook. Run on 2026-12-06 **on AC power**: the agent could not unplug the Mac. Every row of the section 3 table has a check, and every check passed.
+`npm run bench` on the reference Mac (MacBookPro18,1, M1 Pro, 16 GB), packaged app, the 10,000-Note test Notebook. Run on 2026-12-10 **on AC power**: the agent could not unplug the Mac. Every row of the section 3 table has a check, and every check passed. The Search checks ran with the preview showing: the window opens at 1100px, so the Search View is 1100px wide ([#69](https://github.com/startfromco/neuron/issues/69)).
 
 | Check | Measured | Budget |
 |---|---|---|
-| Launch, warm start | 480 ms | 800 ms |
-| Unfold a Folder (133 items) | 1.3 ms | 16 ms |
-| Open a Note up to 100 KB | 8.6 ms | 50 ms |
-| Open a 1 MB Note | 10.9 ms | 200 ms |
-| Switch Tab | 5.9 ms | 50 ms |
-| Command palette per keystroke | 1.4 ms | 50 ms |
-| Put away with Esc | 1.4 ms | 50 ms |
-| Switch between Explorer, Favourites and Search | 2.1 ms | 50 ms |
-| Search per keystroke | 14.8 ms | 50 ms |
-| Filtered Search per keystroke | 11.8 ms | 50 ms |
-| First open: Explorer usable | 602 ms | 2 s |
-| First open: Search complete | 3,164 ms | 10 s |
-| Keystroke to screen in a 100 KB Note | 4.2 ms | 16 ms |
+| Launch, warm start | 506 ms | 800 ms |
+| Unfold a Folder (133 items) | 1.4 ms | 16 ms |
+| Open a Note up to 100 KB | 8.9 ms | 50 ms |
+| Open a 1 MB Note | 11.2 ms | 200 ms |
+| Switch Tab | 5.6 ms | 50 ms |
+| Command palette per keystroke | 1.6 ms | 50 ms |
+| Put away with Esc | 1.6 ms | 50 ms |
+| Switch between Explorer, Favourites and Search | 2.7 ms | 50 ms |
+| Search per keystroke | 16.5 ms | 50 ms |
+| Filtered Search per keystroke | 13.7 ms | 50 ms |
+| Browse Search results with the preview (Down, 49 times) | 14.7 ms median, 162 ms max | 50 ms |
+| First open: Explorer usable | 553 ms | 2 s |
+| First open: Search complete | 3,058 ms | 10 s |
+| Keystroke to screen in a 100 KB Note | 3.7 ms | 16 ms |
 | No dropped frames typing or scrolling (120 Hz) | 0 frames | 0 |
-| Type in a 100 KB Note | 13.9 ms | 16 ms |
-| Rename a Note 100 others link to | 45 ms | 200 ms |
-| Memory, 10 Open notes, every app process | 355 MB | 400 MB |
+| Type in a 100 KB Note | 14.0 ms | 16 ms |
+| Rename a Note 100 others link to | 50 ms | 200 ms |
+| Memory, 10 Open notes, every app process | 311 MB | 400 MB |
 
 These are the numbers from the final run, after the last change. Found and fixed during the run:
 
 - **Rename was dropped about two runs in three.** A tree read started after one rename could land after the next and put the old name back, so the selection moved to another row and the open rename field was lost. Now only the latest read applies.
 - **A rename sometimes rewrote no Links.** The Explorer rescans after each rename and rebuilds the link index from the tree it read. A rename that landed during the tree read made that tree stale: the renamed Note dropped out of the index, and later renames found nothing to rewrite (an earlier run's 2.7 ms was this case). A build from a tree read before a move is now dropped. Rename takes 45 ms with all 100 Links rewritten.
 - **One Search keystroke took 1.6 s.** Typing `s` with a 1 MB Note on the results page: FTS5's `snippet()` scores every match against every other. `#work g` took 60 ms for the same reason. Long Notes now get their excerpt without it: `s` takes 14 ms, `#work g` 7 ms. The median hid this, so read the raw runs as well as the verdict.
+- **Previewing a 1 MB Note in Search took 2.3 s** ([#69](https://github.com/startfromco/neuron/issues/69)). Each new selection built a fresh preview, then searched the Note a second time when the view mounted, and that second search ran over the whole parsed Note. The preview now keeps one view, swaps in each Note's state and only scrolls to the match the state already found. Small Notes take 15 ms at the median (25 ms before). **Still over budget:** each 1 MB Note takes 152 to 162 ms, nearly all of it parsing the whole Note so that matches in hidden Markdown are skipped. That is within the 200 ms budget for opening a 1 MB Note but over 50 ms per action. Holding Down through results stalls for about 160 ms on each 1 MB Note. The user should decide whether to accept this or to parse less.
 
 Still needs the user:
 
