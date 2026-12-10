@@ -203,7 +203,12 @@ function step(s: Navigation, a: Action): Navigation {
  * Split view (spec section 15): one or two Panes, each running the navigation model by itself.
  * The Tab list is the window's: every Pane holds the same `tabs`, kept in step here.
  */
-export type Panes = { panes: Navigation[]; focus: number };
+export type Panes = {
+  panes: Navigation[];
+  focus: number;
+  /** Search split the window to show the Peek: closing Search takes the second Pane away again. */
+  made?: boolean;
+};
 
 export type PaneAction =
   | Action
@@ -240,10 +245,25 @@ function inPane(w: Panes, i: number, a: Action): Panes {
   }
   const pane = reduce(w.panes[i]!, a);
   const panes = w.panes.map((p, j) => (j === i ? pane : follow(p, pane.tabs)));
-  return { panes, focus: i };
+  return { ...w, panes, focus: i };
 }
 
+/** Search shows the Peek in the other Pane (spec section 11), so it always opens in a Split. */
 export function reducePanes(w: Panes, a: PaneAction): Panes {
+  const next = reduceSplit(w, a);
+  const opened = next.panes.findIndex((p, i) => p.search && !w.panes[i]?.search);
+  if (next.panes.length === 1 && opened === 0) {
+    const p = next.panes[0]!;
+    return { panes: [p, restore(p.tabs, p.selected)], focus: 0, made: true };
+  }
+  if (!next.made) return next;
+  // A result opened beside makes the Split the user's; otherwise Search closing takes it away.
+  if (a.type === 'beside') return { panes: next.panes, focus: next.focus };
+  const closed = next.panes.findIndex((p, i) => !p.search && w.panes[i]?.search);
+  return closed === -1 ? next : { panes: [next.panes[closed]!], focus: 0 };
+}
+
+function reduceSplit(w: Panes, a: PaneAction): Panes {
   switch (a.type) {
     case 'split': {
       const focused = w.panes[w.focus]!;

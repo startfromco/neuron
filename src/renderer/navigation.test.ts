@@ -424,3 +424,35 @@ test('a move carries the Favourites selection to the new path', () => {
   );
   expect(reduce(s, { type: 'moved', from: 'Work', to: 'Job' }).favourite).toBe('Job/Plan.md');
 });
+
+test('Search splits the window for the Peek, and Esc takes that Split away', () => {
+  const searched = reducePanes(one, { type: 'search' });
+  expect(searched.panes).toHaveLength(2);
+  expect(searched.focus).toBe(0);
+  expect(searched.panes[0]!.search).toBe(true);
+  expect(searched.panes[1]).toEqual(restore(['A.md', 'B.md'], 'A.md'));
+  expect(reducePanes(searched, { type: 'esc' })).toEqual({
+    panes: [{ ...twoTabs, query: '' }],
+    focus: 0,
+  });
+  const toggled = reducePanes(searched, { type: 'icon', view: 'search' });
+  expect(toggled.panes).toHaveLength(1);
+});
+
+test('Search in a Split keeps it; Esc leaves the other Pane as it was', () => {
+  const searched = reducePanes(split, { type: 'search' });
+  expect(searched.panes[1]!.search).toBe(true);
+  expect(searched.panes[0]).toBe(split.panes[0]);
+  const closed = reducePanes(searched, { type: 'esc' });
+  expect(closed.panes).toHaveLength(2);
+  expect(closed.panes[0]).toBe(split.panes[0]);
+});
+
+test('a result opened beside Search keeps Search and the Split', () => {
+  const searched = reducePanes(one, { type: 'search' });
+  const opened = reducePanes(searched, { type: 'beside', action: { type: 'open', path: 'B.md' } });
+  expect(opened.panes[0]!.search).toBe(true);
+  expect(shown(opened, 1)).toBe('B.md');
+  const back = reducePanes(reducePanes(opened, { type: 'switchPane' }), { type: 'esc' });
+  expect(back.panes).toHaveLength(2);
+});

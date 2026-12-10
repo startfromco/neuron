@@ -55,6 +55,7 @@ import { Onboarding } from './OnboardingView';
 import { foldersOf, notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
+import { Peek } from './peek';
 import { SettingsView } from './SettingsView';
 
 const SAVE_PAUSE = 300;
@@ -191,6 +192,8 @@ export function App({ saved }: { saved: Opened }) {
     () => ({ ...linkable, files: files?.files, root: files?.root }),
     [linkable, files],
   );
+  /** Search's selected result, shown in the Peek in the other Pane. */
+  const [peeked, setPeeked] = useState<string | null>(null);
   const loadFiles = useCallback(() => window.neuron.files().then(setFiles), []);
   useEffect(() => {
     latestPaths.current = paths;
@@ -750,6 +753,12 @@ export function App({ saved }: { saved: Opened }) {
   const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
   const beside = (path: string) => dispatch({ type: 'beside', action: { type: 'open', path } });
+  /** Enter on a Search result: the Note opens in the Peek's Pane, at the query's first match. */
+  const openBeside = (path: string) => {
+    beside(path);
+    const query = findQuery(nav.query);
+    setFind(query ? { path, query } : undefined);
+  };
   // A Link opens its Note in a Tab in its Pane; a Broken link first creates it beside the linking Note.
   const onFollow = useCallback(
     async (pane: number, link: Followed, from: string) => {
@@ -869,6 +878,9 @@ export function App({ saved }: { saved: Opened }) {
             const focused = i === split.focus;
             const shows = showingIn(p);
             const act = (action: Action) => dispatch({ type: 'in', pane: i, action });
+            // Search in the focused Pane shows its selected result here, over what this Pane shows.
+            const searching = split.panes[split.focus]!;
+            const peek = !focused && searching.search && !searching.settings;
             return (
               <Fragment key={i}>
                 {i > 0 && (
@@ -886,14 +898,14 @@ export function App({ saved }: { saved: Opened }) {
                 <section
                   // The unfocused Pane: dimmed, with no border or header.
                   className={
-                    focused || split.panes.length === 1
+                    focused || peek || split.panes.length === 1
                       ? 'relative flex-[1_1_0] min-w-0 min-h-0'
                       : 'relative flex-[1_1_0] min-w-0 min-h-0 opacity-50'
                   }
                   aria-label={split.panes.length > 1 ? (i ? 'Right Pane' : 'Left Pane') : undefined}
                   data-pane={i}
                   style={{ flexGrow: split.panes.length === 1 ? 1 : i ? 1 - width : width }}
-                  onMouseDownCapture={() => focused || dispatch({ type: 'switchPane' })}
+                  onMouseDownCapture={() => focused || peek || dispatch({ type: 'switchPane' })}
                 >
                   <Explorer
                     tree={tree}
@@ -971,15 +983,25 @@ export function App({ saved }: { saved: Opened }) {
                       focused={focused}
                       query={p.query}
                       onQuery={(text) => act({ type: 'query', text })}
-                      onOpen={(path) => {
-                        act({ type: 'openResult', path });
-                        const query = findQuery(p.query);
-                        setFind(query ? { path, query } : undefined);
-                      }}
-                      onBeside={beside}
+                      onOpen={openBeside}
+                      onBeside={openBeside}
                       onClose={() => act({ type: 'esc' })}
-                      links={peekLinks}
+                      onSelect={setPeeked}
                     />
+                  )}
+                  {peek && (
+                    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+                    <div
+                      className="search-peek absolute inset-0 overflow-auto bg-paper"
+                      // A scroller is a Tab stop by default; the Peek stays out of the focus order.
+                      tabIndex={-1}
+                      // Clicking or scrolling the Peek leaves the cursor in Search's field.
+                      onMouseDown={keepFocus}
+                    >
+                      {peeked && (
+                        <Peek path={peeked} query={findQuery(searching.query)} links={peekLinks} />
+                      )}
+                    </div>
                   )}
                   {p.settings && (
                     <SettingsView

@@ -219,7 +219,7 @@ const HELPERS = `
   };
   const needPeek = () => {
     if (!document.querySelector('.search-peek'))
-      throw new Error('no Peek: the Search View is ' + document.querySelector('.search').clientWidth + 'px wide, under 900px');
+      throw new Error('no Peek: Search did not show it in the other Pane');
   };
 `;
 
@@ -300,7 +300,7 @@ const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
 const SEARCH_LARGE = 'note idea plan meeting draft project review garden';
 
 /**
- * Runs in the window: opens Search on `query` and, with the Peek beside the results, presses Down
+ * Runs in the window: opens Search on `query` and, with the Peek in the other Pane, presses Down
  * 49 times, each timed until the Peek shows the newly selected Note laid out. Fails without the Peek.
  */
 const BROWSE_SEARCH = (query: string) => `(async () => {

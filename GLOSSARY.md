@@ -97,11 +97,11 @@ The View that shows an Open note, on top of the Explorer, in either mode.
 _Avoid_: Preview, reader, canvas
 
 **Search**:
-The View that finds Notes by their contents. It opens on top of whichever View is showing, and in a wide Pane shows the selected result in the Peek beside the list.
+The View that finds Notes by their contents. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
 _Avoid_: Find, global search
 
 **Peek**:
-The selected Search result, shown read-only beside the result list in a wide Pane.
+The selected Search result, shown read-only in the Pane beside Search.
 _Avoid_: Preview
 
 **Conflicted copy**:
