@@ -27,18 +27,8 @@ import {
   toggleReadMode,
 } from './livePreview';
 import { titleOf } from '../shared/notebook';
+import { look, previewState } from './preview';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
-
-/** How a Note's text is set, in the Editor and in Search's preview. */
-const look = [
-  EditorView.lineWrapping,
-  EditorView.theme({
-    '&.cm-focused': { outline: 'none' },
-    '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65' },
-    '.cm-content': { padding: '0', caretColor: 'var(--text)' },
-    '.cm-line': { padding: '0' },
-  }),
-];
 
 const extensions = [
   livePreview,
@@ -505,6 +495,8 @@ export function Preview({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<EditorView | null>(null);
+  // A new query re-highlights the shown view; only a new Note is read again.
+  const latest = useRef(query);
 
   useEffect(() => {
     let current = true;
@@ -512,20 +504,9 @@ export function Preview({
     window.neuron.readNote(path).then(
       (doc) => {
         if (!current) return;
-        // shortcut: embedded Notes show empty here, read them in as the Editor does if that is missed.
-        const state = EditorState.create({
-          doc,
-          extensions: [
-            livePreview,
-            searchInNote,
-            look,
-            EditorView.editable.of(false),
-            linkContext.init(() => contextOf(path, notes, files)),
-          ],
-        });
         v = new EditorView({
           parent: host.current!,
-          state: state.update({ effects: toggleReadMode.of(null) }).state,
+          state: previewState(doc, latest.current, contextOf(path, notes, files)),
         });
         setView(v);
       },
@@ -539,6 +520,7 @@ export function Preview({
   }, [path, notes, files]);
 
   useEffect(() => {
+    latest.current = query;
     if (view) goSearch(view, setSearch.of(query));
   }, [view, query]);
 
