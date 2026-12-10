@@ -75,6 +75,12 @@ Still needs the user:
 |---|---|
 | Archive matches counted within 50 ms on 10,000 Notes | **done** [#64](https://github.com/startfromco/neuron/issues/64): the count runs with every first page and costs the same however many Notes are archived. `s`, which matches all 10,000 Notes, takes 14 ms with the count. |
 | How a quoted phrase or `#tag` carries into Search in Note | **done** [#47](https://github.com/startfromco/neuron/issues/47). |
+| Preview: two columns in a Pane 900px wide or more, one below it, on resize and on Split | **done** [#68](https://github.com/startfromco/neuron/issues/68): pass, scripted. `window.resizeTo` 1100 → 850 → 1100: two columns, one, two; 900px two, 899px one. Command+\\ at 1100: a 443px Pane, one column; Command+\\ again, two. |
+| Preview: a click selects a row and a double-click opens it in two columns; a click opens in one | **done** [#68](https://github.com/startfromco/neuron/issues/68): pass, scripted with DevTools mouse input. At 1100px a click selected and previewed the row with Search still shown; a double-click opened it in the Editor. At 850px one click opened it. |
+| Preview: clicking or scrolling it leaves the cursor in the search field | **done in part** [#68](https://github.com/startfromco/neuron/issues/68): pass, scripted. After a DevTools click and a 600px wheel event on the preview (it scrolled), the search field still had focus. **Open**: a real trackpad scroll, which needs a person. |
+| Preview: the right side is blank with an empty query and with "No matches" | **done** [#68](https://github.com/startfromco/neuron/issues/68): pass, scripted. The preview column is there with no text in both cases. |
+| Preview: the "Show N matches in Archive" row shows none | **done** [#68](https://github.com/startfromco/neuron/issues/68): pass, scripted on a Notebook with two archived Notes. With the row selected the preview is empty; Enter lists both and previews the first. |
+| The Search icon stays lit while browsing and goes out when a result opens | **done** [#68](https://github.com/startfromco/neuron/issues/68): pass, scripted (`bg-highlight` on the icon). Lit after a row click and on reopening Search; out after a double-click or a one-column click opened a result. |
 
 ### Files and sync
 
