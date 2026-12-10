@@ -530,7 +530,12 @@ export function Peek({
 
   useEffect(() => {
     latest.current = query;
-    if (view.current?.state.doc.length) goSearch(view.current, setSearch.of(query));
+    // Re-tint once typing settles, so a 1 MB Note shown doesn't cost every keystroke.
+    const settled = setTimeout(() => {
+      const v = view.current;
+      if (v?.state.doc.length && findIn(v.state)?.query !== query) goSearch(v, setSearch.of(query));
+    }, 150);
+    return () => clearTimeout(settled);
   }, [query]);
 
   return (

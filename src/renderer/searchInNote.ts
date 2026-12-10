@@ -1,4 +1,4 @@
-import { StateEffect, StateField, type EditorState } from '@codemirror/state';
+import { Facet, StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { Decoration, EditorView, keymap } from '@codemirror/view';
 import { hiddenRanges } from './livePreview';
@@ -12,10 +12,13 @@ export const setSearch = StateEffect.define<string | null>();
 /** Steps to the next (1) or previous (-1) match, wrapping round. */
 export const stepSearch = StateEffect.define<1 | -1>();
 
+/** Whether matching first finishes the parse (if quick), so matches in hidden marks are skipped; the Peek turns it off for long Notes. */
+export const finishParse = Facet.define<boolean, boolean>({ combine: (on) => on.every(Boolean) });
+
 function matchesOf(state: EditorState, query: string): Match[] {
   if (!query) return [];
   const re = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
-  ensureSyntaxTree(state, state.doc.length, 200); // marks come from the parse, so finish it if quick
+  if (state.facet(finishParse)) ensureSyntaxTree(state, state.doc.length, 200); // marks come from the parse, so finish it if quick
   const hidden = hiddenRanges(state);
   const out: Match[] = [];
   for (const m of state.doc.toString().matchAll(re)) {

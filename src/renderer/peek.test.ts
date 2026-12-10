@@ -41,3 +41,13 @@ test('an empty query has no matches', () => {
 test('Links resolve from the Note’s Folder', () => {
   expect(peekState('[[Other]]', '', context).field(linkContext)).toEqual(context);
 });
+
+test('a 1 MB Note shows with every match tinted inside the 50 ms budget', () => {
+  const para = 'A plan with **bold**, a [[Link]] and a #tag in a paragraph.\n\n';
+  const doc = para.repeat(Math.ceil(1_000_000 / para.length));
+  peekState(doc, 'plan', context); // warm up
+  const start = performance.now();
+  const s = peekState(doc, 'plan', context);
+  expect(performance.now() - start).toBeLessThan(50);
+  expect(findIn(s)!.matches.length).toBe(Math.ceil(1_000_000 / para.length));
+});
