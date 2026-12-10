@@ -33,13 +33,13 @@ These checks first write the Tabs and selected row the app restores at launch (`
 
 ## Switch between Explorer, Favourites and Search
 
-Every 50th Note of the test Notebook is a Favourite (200 in all); a test Notebook written before Favourites has none, and the check fails asking for a fresh one. Command+Shift+F, Command+Shift+E and Command+Shift+D take turns, 10 times each, each timed from the keydown until Search's field, the Explorer or Favourites has focus and, for Favourites, its rows are laid out. Favourites come from the Search index, which the runner has finished building before the checks start.
+Every 50th Note of the test Notebook is a Favourite (200 in all); a test Notebook written before Favourites has none, and the check fails asking for a fresh one. Command+Shift+P, Command+Shift+E and Command+Shift+D take turns, 10 times each, each timed from the keydown until Search's field, the Explorer or Favourites has focus and, for Favourites, its rows are laid out. Favourites come from the Search index, which the runner has finished building before the checks start.
 
 ## Search
 
 Before the checks, the runner launches the app once and waits for `neuron:indexed`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then). Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
 
-- **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+F opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
+- **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+P opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
 - **Filtered Search per keystroke**: the same, typing `#work garden plan` and `summer #home #idea`, so most keystrokes carry a Tag filter and some are Tags alone.
 - **First open of a Notebook**: each run first deletes the Notebook's folder under the run's support folder, including its `search.db`. One check times process start to `neuron:usable`, the other process start to `neuron:indexed`.
 

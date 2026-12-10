@@ -5,11 +5,16 @@ import {
   MATCH_END,
   MATCH_START,
   parentOf,
+  type Files,
   type SearchHit,
   type SearchResults,
 } from '../shared/notebook';
+import { findQuery } from '../shared/search-query';
+import { Preview } from './Editor';
 
 const PAGE = 50;
+/** The narrowest Pane that shows the preview beside the results. */
+const WIDE = 900;
 
 // The hint under the field: a 600px column with no auto margin, so a wide Pane shows it at the left.
 const line = 'm-0 box-border w-full max-w-[600px] px-4 pt-1.5 text-small text-graphite';
@@ -43,10 +48,23 @@ type Props = {
   focused: boolean;
   /** Esc: Search closes and its query clears. */
   onClose: () => void;
+  /** What Links and images in the preview resolve against. */
+  notes: { notes: readonly string[]; archived: readonly string[] };
+  files: Files | null;
 };
 
-/** The Search View: a field, then the Notes that match, best first. */
-export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClose }: Props) {
+/** The Search View: a field, then the Notes that match, best first; in a wide Pane, the selected one previewed beside them. */
+export function Search({
+  shown,
+  query,
+  onQuery,
+  onOpen,
+  onBeside,
+  focused,
+  onClose,
+  notes,
+  files,
+}: Props) {
   // `archive` holds the Archive's hits once asked for, listed below the others.
   const [results, setResults] = useState<
     SearchResults & { query: string | null; more: boolean; archive: SearchHit[] | null }
@@ -61,6 +79,17 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
   const loading = useRef(false);
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    // Hidden under an opened result it measures 0, which is not a narrow Pane.
+    const sized = new ResizeObserver(([entry]) => {
+      const { width } = entry!.contentRect;
+      if (width) setWide(width >= WIDE);
+    });
+    sized.observe(root.current!);
+    return () => sized.disconnect();
+  }, []);
 
   // The cursor belongs in the field whenever Search shows.
   useEffect(() => {
@@ -129,92 +158,108 @@ export function Search({ shown, query, onQuery, onOpen, onBeside, focused, onClo
   }
 
   return (
-    // On top of the Explorer or the Editor: the field above the results in one centred column.
+    // On top of the Explorer or the Editor: the field above the results in one centred column, or in a wide Pane a fixed column with the preview beside it.
     <div
-      className="search absolute inset-0 flex flex-col bg-paper [&[hidden]]:hidden"
+      ref={root}
+      className="search absolute inset-0 flex bg-paper [&[hidden]]:hidden"
       hidden={!shown}
       data-query={results.query ?? undefined}
       data-indexing={results.indexing ? '' : undefined}
     >
-      <div className="mx-auto box-border w-full max-w-[600px] px-4 pt-6">
-        {/* Fields draw their edge in graphite: rule is too quiet to find an empty field by. */}
-        <input
-          ref={field}
-          className="search-field box-border w-full rounded-row border border-graphite bg-transparent px-2.5 py-2 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none focus:border-focus"
-          type="search"
-          role="combobox"
-          aria-label="Search"
-          aria-expanded={rows > 0}
-          aria-controls="search-results"
-          aria-activedescendant={rows ? `hit-${index}` : undefined}
-          placeholder="Search Notes"
-          spellCheck={false}
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        {results.indexing && (
-          <p className="m-0 pt-2.5 text-small text-graphite">
-            Indexing {results.indexing.done.toLocaleString()} of{' '}
-            {results.indexing.total.toLocaleString()} Notes…
-          </p>
+      <div className={`flex min-w-0 flex-col ${wide ? 'w-[360px] flex-none' : 'flex-1'}`}>
+        <div className="mx-auto box-border w-full max-w-[600px] px-4 pt-6">
+          {/* Fields draw their edge in graphite: rule is too quiet to find an empty field by. */}
+          <input
+            ref={field}
+            className="search-field box-border w-full rounded-row border border-graphite bg-transparent px-2.5 py-2 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none focus:border-focus"
+            type="search"
+            role="combobox"
+            aria-label="Search"
+            aria-expanded={rows > 0}
+            aria-controls="search-results"
+            aria-activedescendant={rows ? `hit-${index}` : undefined}
+            placeholder="Search Notes"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          {results.indexing && (
+            <p className="m-0 pt-2.5 text-small text-graphite">
+              Indexing {results.indexing.done.toLocaleString()} of{' '}
+              {results.indexing.total.toLocaleString()} Notes…
+            </p>
+          )}
+        </div>
+        {!query.trim() ? (
+          <p className={line}>Type words to find Notes; #tag filters, "quotes" match a phrase</p>
+        ) : results.query === query && !rows ? (
+          <p className={line}>No matches</p>
+        ) : (
+          <div
+            ref={list}
+            id="search-results"
+            className="m-0 flex-1 cursor-default list-none overflow-auto px-[max(16px,calc(50%-284px))] pt-3 pb-6"
+            role="listbox"
+            aria-label="Results"
+            onScroll={loadMore}
+          >
+            {hits.map((hit, i) => (
+              // The field handles the keys, pointing at this row with aria-activedescendant.
+              // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
+              <div
+                key={hit.path}
+                id={`hit-${i}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === index}
+                className="rounded-row px-2.5 py-1.5 aria-selected:bg-highlight"
+                onMouseDown={keepFocus}
+                // Beside the preview a click only selects; alone, it opens as Enter does.
+                onClick={() => (wide ? setSelected(i) : choose(i))}
+                onDoubleClick={() => choose(i)}
+              >
+                <div className="flex gap-2 truncate">
+                  <span className="max-w-[70%] flex-none overflow-hidden text-ellipsis">
+                    {marked(hit.title)}
+                  </span>
+                  <span className="min-w-0 overflow-hidden text-ellipsis text-graphite">
+                    {i < results.hits.length
+                      ? parentOf(hit.path)
+                      : ['Archive', parentOf(hit.path.slice(hit.path.indexOf('/') + 1))]
+                          .filter(Boolean)
+                          .join(' · ')}
+                  </span>
+                </div>
+                <div className="block truncate text-small text-pencil">{marked(hit.excerpt)}</div>
+              </div>
+            ))}
+            {offer && (
+              // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
+              <div
+                id={`hit-${hits.length}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={index === hits.length}
+                className="rounded-row px-2.5 py-1.5 text-small text-graphite aria-selected:bg-highlight"
+                onMouseDown={keepFocus}
+                onClick={showArchive}
+              >
+                Show {results.archived.toLocaleString()}{' '}
+                {results.archived === 1 ? 'match' : 'matches'} in Archive
+              </div>
+            )}
+          </div>
         )}
       </div>
-      {!query.trim() ? (
-        <p className={line}>Type words to find Notes; #tag filters, "quotes" match a phrase</p>
-      ) : results.query === query && !rows ? (
-        <p className={line}>No matches</p>
-      ) : (
+      {wide && (
+        // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
         <div
-          ref={list}
-          id="search-results"
-          className="m-0 flex-1 cursor-default list-none overflow-auto px-[max(16px,calc(50%-284px))] pt-3 pb-6"
-          role="listbox"
-          aria-label="Results"
-          onScroll={loadMore}
+          className="search-preview min-w-0 flex-1 overflow-auto border-l border-rule"
+          onMouseDown={keepFocus}
         >
-          {hits.map((hit, i) => (
-            // The field handles the keys, pointing at this row with aria-activedescendant.
-            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
-            <div
-              key={hit.path}
-              id={`hit-${i}`}
-              role="option"
-              tabIndex={-1}
-              aria-selected={i === index}
-              className="rounded-row px-2.5 py-1.5 aria-selected:bg-highlight"
-              onMouseDown={keepFocus}
-              onClick={() => choose(i)}
-            >
-              <div className="flex gap-2 truncate">
-                <span className="max-w-[70%] flex-none overflow-hidden text-ellipsis">
-                  {marked(hit.title)}
-                </span>
-                <span className="min-w-0 overflow-hidden text-ellipsis text-graphite">
-                  {i < results.hits.length
-                    ? parentOf(hit.path)
-                    : ['Archive', parentOf(hit.path.slice(hit.path.indexOf('/') + 1))]
-                        .filter(Boolean)
-                        .join(' · ')}
-                </span>
-              </div>
-              <div className="block truncate text-small text-pencil">{marked(hit.excerpt)}</div>
-            </div>
-          ))}
-          {offer && (
-            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
-            <div
-              id={`hit-${hits.length}`}
-              role="option"
-              tabIndex={-1}
-              aria-selected={index === hits.length}
-              className="rounded-row px-2.5 py-1.5 text-small text-graphite aria-selected:bg-highlight"
-              onMouseDown={keepFocus}
-              onClick={showArchive}
-            >
-              Show {results.archived.toLocaleString()}{' '}
-              {results.archived === 1 ? 'match' : 'matches'} in Archive
-            </div>
+          {query.trim() && hits[index] && (
+            <Preview path={hits[index].path} query={findQuery(query)} notes={notes} files={files} />
           )}
         </div>
       )}

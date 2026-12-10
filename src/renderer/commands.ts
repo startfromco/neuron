@@ -150,7 +150,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Search',
-    shortcut: 'Mod+Shift+F',
+    shortcut: 'Mod+Shift+P',
     run: (c) => c.dispatch({ type: 'search' }),
   },
   { name: 'Save now', shortcut: 'Mod+S', run: (c) => c.save() },

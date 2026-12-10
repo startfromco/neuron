@@ -47,7 +47,7 @@ export type Action =
   /** Close every Tab but the one that shows. */
   | { type: 'closeOthers' }
   | { type: 'icon'; view: View | 'search' }
-  /** Command+Shift+F. */
+  /** Command+Shift+P. */
   | { type: 'search' }
   | { type: 'query'; text: string }
   /** Command+, or the Avatar menu's Settings item. */

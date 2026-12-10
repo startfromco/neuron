@@ -29,6 +29,17 @@ import {
 import { titleOf } from '../shared/notebook';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 
+/** How a Note's text is set, in the Editor and in Search's preview. */
+const look = [
+  EditorView.lineWrapping,
+  EditorView.theme({
+    '&.cm-focused': { outline: 'none' },
+    '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65' },
+    '.cm-content': { padding: '0', caretColor: 'var(--text)' },
+    '.cm-line': { padding: '0' },
+  }),
+];
+
 const extensions = [
   livePreview,
   searchInNote,
@@ -40,13 +51,7 @@ const extensions = [
     ...defaultKeymap.filter((binding) => binding.key !== 'Escape' && binding.key !== 'Mod-i'),
     ...historyKeymap,
   ]),
-  EditorView.lineWrapping,
-  EditorView.theme({
-    '&.cm-focused': { outline: 'none' },
-    '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65' },
-    '.cm-content': { padding: '0', caretColor: 'var(--text)' },
-    '.cm-line': { padding: '0' },
-  }),
+  look,
 ];
 
 // Each shown state gets the listener and Link following for the path it shows under, so a new Note keeps its state once written.
@@ -480,5 +485,67 @@ export function Editor({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Search's preview of a result: the Note in Read mode, at its first match, every match tinted.
+ * It takes no clicks or keys; the cursor stays in Search's field.
+ */
+export function Preview({
+  path,
+  query,
+  notes,
+  files,
+}: {
+  path: string;
+  query: string;
+  notes: Notes;
+  files: Files | null;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<EditorView | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    let v: EditorView | undefined;
+    window.neuron.readNote(path).then(
+      (doc) => {
+        if (!current) return;
+        // shortcut: embedded Notes show empty here, read them in as the Editor does if that is missed.
+        const state = EditorState.create({
+          doc,
+          extensions: [
+            livePreview,
+            searchInNote,
+            look,
+            EditorView.editable.of(false),
+            linkContext.init(() => contextOf(path, notes, files)),
+          ],
+        });
+        v = new EditorView({
+          parent: host.current!,
+          state: state.update({ effects: toggleReadMode.of(null) }).state,
+        });
+        setView(v);
+      },
+      () => {}, // unreadable: the preview stays blank, and Enter reports it as usual
+    );
+    return () => {
+      current = false;
+      v?.destroy();
+      setView(null);
+    };
+  }, [path, notes, files]);
+
+  useEffect(() => {
+    if (view) goSearch(view, setSearch.of(query));
+  }, [view, query]);
+
+  return (
+    <div className="pointer-events-none mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
+      <div className="mb-4 text-title font-bold">{titleOf(path)}</div>
+      <div ref={host} />
+    </div>
   );
 }

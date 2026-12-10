@@ -235,7 +235,7 @@ const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
 })()`;
 
 /**
- * Runs in the window: Command+Shift+F, Command+Shift+E and Command+Shift+D in turn, each timed from
+ * Runs in the window: Command+Shift+P, Command+Shift+E and Command+Shift+D in turn, each timed from
  * the keydown until Search, the Explorer or Favourites has focus, Favourites with its rows laid out.
  * Fails if the Notebook has no Favourites.
  */
@@ -250,7 +250,7 @@ const SWITCH_FAVOURITES = `(async () => {
   const runs = [];
   const search = () => document.activeElement?.classList.contains('search-field');
   for (let i = 0; i < 10; i++) {
-    runs.push(await timed(() => key('F', { metaKey: true, shiftKey: true }), search));
+    runs.push(await timed(() => key('P', { metaKey: true, shiftKey: true }), search));
     runs.push(await timed(() => key('E', { metaKey: true, shiftKey: true }), on('Explorer')));
     runs.push(await timed(() => key('D', { metaKey: true, shiftKey: true }), favourites));
   }
@@ -263,7 +263,7 @@ const SWITCH_FAVOURITES = `(async () => {
  */
 const TYPE_IN_SEARCH = (queries: string[]) => `(async () => {
   ${HELPERS}
-  key('f', { metaKey: true, shiftKey: true });
+  key('p', { metaKey: true, shiftKey: true });
   await until(() => document.activeElement?.classList.contains('search-field'));
   const field = document.activeElement;
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;

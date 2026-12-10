@@ -198,7 +198,7 @@ test('the Search icon opens Search and closes it again, keeping the query', () =
 
 const result = (path: string): Action => ({ type: 'openResult', path });
 
-test('opening a result shows the Note in a Tab and keeps the query for Command+Shift+F', () => {
+test('opening a result shows the Note in a Tab and keeps the query for Command+Shift+P', () => {
   const s = run(start, search, typed('plan'), result('Projects/Plan.md'));
   expect(s.search).toBe(false);
   expect(s.tabs).toEqual(['Projects/Plan.md']);

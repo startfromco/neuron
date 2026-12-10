@@ -973,6 +973,8 @@ export function App({ saved }: { saved: Opened }) {
                       }}
                       onBeside={beside}
                       onClose={() => act({ type: 'esc' })}
+                      notes={linkable}
+                      files={files}
                     />
                   )}
                   {p.settings && (
