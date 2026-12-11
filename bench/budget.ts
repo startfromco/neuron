@@ -1,6 +1,6 @@
 /** The budget checks of docs/spec.md section 3. See bench/README.md to add one. */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -192,8 +192,11 @@ const HELPERS = `
     addEventListener('focusin', check);
   });
   const frame = () => new Promise((settled) => requestAnimationFrame(() => setTimeout(settled)));
-  const showing = (path) => () => document.querySelector('.editor [data-note]')?.dataset.note === path;
-  const explorer = () => !document.querySelector('.editor') && document.activeElement?.getAttribute('role') === 'tree';
+  // A Note in the Editor, or a Drawing on the board with its canvas drawn and ready.
+  const showing = (path) => () => (document.querySelector('.editor [data-note]')?.dataset.note ?? document.querySelector('[data-drawing]')?.dataset.drawing) === path;
+  const explorer = () => !document.querySelector('.editor, .drawing-board') && document.activeElement?.getAttribute('role') === 'tree';
+  // DrawingBoard's module sets this as it loads, with Excalidraw.
+  const excalidraw = () => 'EXCALIDRAW_ASSET_PATH' in window;
   const timed = async (act, ok) => {
     await frame();
     const start = performance.now();
@@ -525,6 +528,57 @@ async function timeRename(run: Run) {
   }
 }
 
+/** The test Notebook's Drawing of 1,000 elements with an image, at its root. */
+const TEST_DRAWING = 'Test drawing.excalidraw';
+
+function testDrawing(notebook: string) {
+  if (!existsSync(join(notebook, TEST_DRAWING)))
+    throw new Error(`no ${TEST_DRAWING}: write the test Notebook afresh (bench/README.md)`);
+  return TEST_DRAWING;
+}
+
+/**
+ * Runs in the window: fails if launch loaded any of Excalidraw, then times Command+1 to the
+ * restored Drawing's canvas drawn and ready, Excalidraw's code loaded included.
+ */
+const FIRST_DRAWING = (path: string) => `(async () => {
+  ${HELPERS}
+  if (excalidraw()) throw new Error('launch loaded Excalidraw');
+  return timed(() => key('1', { metaKey: true }), showing(${JSON.stringify(path)}));
+})()`;
+
+/** Launches 5 times with the test Drawing restored as Tab 1, timing its first showing each time. */
+async function firstDrawing(run: Run) {
+  const path = testDrawing(run.notebook);
+  await restoreAtLaunch(run.notebook, [path], path);
+  const runs = [];
+  for (let i = 0; i < 5; i++) runs.push((await inPage(run, FIRST_DRAWING(path))) as number);
+  return summary(runs);
+}
+
+/**
+ * Runs in the window: opens the selected Drawing once so Excalidraw is loaded, then 11 times
+ * times Enter to its canvas ready and Esc to the Explorer focused.
+ */
+const OPEN_DRAWING = (path: string) => `(async () => {
+  ${HELPERS}
+  const path = ${JSON.stringify(path)};
+  const opens = [], putAways = [];
+  for (let i = 0; i < 12; i++) {
+    document.querySelector('[role=tree]').focus();
+    const open = await timed(() => key('Enter'), showing(path));
+    const putAway = await timed(() => key('Escape'), explorer);
+    if (i) { opens.push(open); putAways.push(putAway); }
+  }
+  return { opens, putAways };
+})()`;
+
+async function openDrawing(run: Run) {
+  const path = testDrawing(run.notebook);
+  await restoreAtLaunch(run.notebook, [], path);
+  return (await inPage(run, OPEN_DRAWING(path))) as { opens: number[]; putAways: number[] };
+}
+
 /** Runs in the window: shows each restored Tab in turn with Control+Tab, so every Open note has been in the Editor. */
 const SHOW_EVERY_TAB = (paths: string[]) => `(async () => {
   ${HELPERS}
@@ -560,13 +614,14 @@ function footprintMB(pids: number[]) {
   return bytes / 1024 / 1024;
 }
 
-/** Restores the 10 largest Notes of the Notebook as Tabs, shows each, then sums the app's memory. */
+/** Restores the 10 largest Notes and the test Drawing as Tabs, shows each, the Drawing last, then sums the app's memory. */
 async function memoryWithTenOpen(run: Run) {
   const notes = notesBySize(run.notebook)
     .slice(-10)
     .map((note) => note.path);
-  await restoreAtLaunch(run.notebook, notes, notes[0]!);
-  return (await inPage(run, SHOW_EVERY_TAB(notes), (_, pid) => {
+  const tabs = [...notes, testDrawing(run.notebook)];
+  await restoreAtLaunch(run.notebook, tabs, notes[0]!);
+  return (await inPage(run, SHOW_EVERY_TAB(tabs), (_, pid) => {
     const pids = processTree(pid);
     return { mb: Math.round(footprintMB(pids)), processes: pids.length };
   })) as { mb: number; processes: number };
@@ -747,12 +802,39 @@ export const checks: Check[] = [
     measure: timeRename,
   },
   {
-    name: 'Memory with the test Notebook and 10 Open notes, every process of the app',
+    name: 'Memory with the test Notebook, 10 Open notes and one Drawing showing, every process of the app',
     budgetMs: 400,
     unit: 'MB',
     async measure(run) {
       const { mb, processes } = await memoryWithTenOpen(run);
-      return { ms: mb, recorded: `the 10 largest Notes shown in turn; ${processes} processes` };
+      return {
+        ms: mb,
+        recorded: `the 10 largest Notes shown in turn, then ${TEST_DRAWING}; ${processes} processes`,
+      };
+    },
+  },
+  {
+    name: 'First Drawing of a session: Command+1 to the canvas ready, Excalidraw loaded included',
+    budgetMs: 400,
+    async measure(run) {
+      const { ms, runs } = await firstDrawing(run);
+      return { ms, recorded: `${TEST_DRAWING}, 1,000 elements; one launch each; runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Open a Drawing: Enter to the canvas ready, Excalidraw already loaded',
+    budgetMs: 100,
+    async measure(run) {
+      const { ms, runs } = summary((await openDrawing(run)).opens);
+      return { ms, recorded: `${TEST_DRAWING}, 1,000 elements; runs ${runs} ms` };
+    },
+  },
+  {
+    name: 'Put away a Drawing with Esc: keydown to the Explorer focused',
+    budgetMs: 50,
+    async measure(run) {
+      const { ms, runs } = summary((await openDrawing(run)).putAways);
+      return { ms, recorded: `runs ${runs} ms` };
     },
   },
 ];

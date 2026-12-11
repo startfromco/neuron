@@ -1,4 +1,4 @@
-/** The generated test Notebook of docs/spec.md section 3: 10,000 Notes, the same on every run. */
+/** The generated test Notebook of docs/spec.md section 3: 10,000 Notes and 100 Drawings, the same on every run. */
 
 const NOTES = 10_000;
 const LARGE = [17, 2025, 4711, 7777, 9001]; // indexes of the Notes that are about 1 MB
@@ -65,4 +65,70 @@ export function* testNotebook(): Generator<{ path: string; content: string }> {
     const folder = random() < 0.05 ? '' : pick(folders);
     yield { path: `${folder}${titles[i]}.md`, content: frontmatter + body };
   }
+
+  // Drawings come last from a PRNG of their own, so every Note stays as it was.
+  const sketch = rng(89);
+  for (let i = 0; i < DRAWINGS; i++) {
+    const folder = i === 0 ? '' : folders[Math.floor(sketch() * folders.length)];
+    const name = i === 0 ? 'Test drawing' : `Sketch ${i}`;
+    const elements = Array.from(
+      { length: i === 0 ? 1000 : 3 + Math.floor(sketch() * 10) },
+      (_, n) => element(n, i),
+    );
+    const files =
+      i === 0 ? { image: { id: 'image', mimeType: 'image/png', dataURL: PNG, created: 0 } } : {};
+    const scene = {
+      type: 'excalidraw',
+      version: 2,
+      source: 'neuron-bench',
+      elements,
+      appState: {},
+      files,
+    };
+    yield { path: `${folder}${name}.excalidraw`, content: JSON.stringify(scene) };
+  }
+}
+
+const DRAWINGS = 100;
+/** Excalidraw's font families (FONT_FAMILY in @excalidraw/excalidraw), every one shipped. */
+const FONTS = [1, 2, 3, 5, 6, 7, 8, 9];
+const SHAPES = ['rectangle', 'ellipse', 'diamond', 'arrow', 'text'];
+/** A 1x1 PNG: the test Drawing's one image. */
+const PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+/** Element `n` of Drawing `d`, on a grid; the test Drawing's first element is its image. Excalidraw fills in the rest when it loads. */
+function element(n: number, d: number) {
+  const base = {
+    id: `${d}-${n}`,
+    seed: n + 1,
+    x: (n % 40) * 200,
+    y: Math.floor(n / 40) * 120,
+    width: 160,
+    height: 80,
+  };
+  if (d === 0 && n === 0)
+    return { ...base, type: 'image', fileId: 'image', status: 'saved', scale: [1, 1] };
+  const type = SHAPES[n % SHAPES.length];
+  if (type === 'arrow')
+    return {
+      ...base,
+      type,
+      points: [
+        [0, 0],
+        [160, 80],
+      ],
+    };
+  if (type === 'text') {
+    const text = `Label ${n}`;
+    return {
+      ...base,
+      type,
+      text,
+      originalText: text,
+      fontSize: 20,
+      fontFamily: FONTS[Math.floor(n / 5) % FONTS.length],
+    };
+  }
+  return { ...base, type };
 }

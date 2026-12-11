@@ -40,12 +40,13 @@ const UI = {
   },
 };
 
-/** Once the scene has loaded, fits the drawing to the window, as Excalidraw's Shift+1 does. */
-const fit = (api: ExcalidrawImperativeAPI) => {
+/** Once the scene has loaded, fits the drawing to the window, as Excalidraw's Shift+1 does, then calls `ready`. */
+const fit = (api: ExcalidrawImperativeAPI, ready: () => void) => {
   const stop = api.onChange((elements, appState) => {
     if (appState.isLoading) return;
     stop();
     if (elements.length) api.scrollToContent(undefined, { fitToContent: true, animate: false });
+    ready();
   });
 };
 
@@ -140,6 +141,8 @@ export default function DrawingBoard({
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
   const [scene, setScene] = useState<object | null>();
   const board = useRef<ExcalidrawImperativeAPI | null>(null);
+  // The bench waits for `data-drawing`: the canvas drawn and ready, as `data-note` is for the Editor.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
     void saver
@@ -228,12 +231,12 @@ export default function DrawingBoard({
   if (scene === null)
     return <div className="p-6 text-center text-graphite">This Drawing can’t be read</div>;
   return (
-    <div className="drawing-board h-full">
+    <div className="drawing-board h-full" data-drawing={ready ? path : undefined}>
       <Excalidraw
         initialData={scene}
         excalidrawAPI={(a) => {
           board.current = a;
-          fit(a);
+          fit(a, () => setReady(true));
           setApi(a);
         }}
         UIOptions={UI}

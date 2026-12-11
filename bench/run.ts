@@ -19,6 +19,11 @@ await launch({ app, notebook }, 'indexed');
 
 // The budgets hold on battery (spec section 3), so say which power this run had.
 console.log(spawnSync('pmset', ['-g', 'batt'], { encoding: 'utf8' }).stdout.split('\n')[0]);
+// App size is recorded, never judged (spec section 3).
+const kb = Number(
+  spawnSync('du', ['-sk', resolve(app, '../../..')], { encoding: 'utf8' }).stdout.split('\t')[0],
+);
+console.log(`App size: ${Math.round(kb / 1024)} MB`);
 
 let failed = false;
 for (const check of checks) {

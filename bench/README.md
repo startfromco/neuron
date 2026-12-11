@@ -8,7 +8,7 @@ pnpm bench                  # packages the app, runs every check, exits 1 if any
 pnpm bench ~/some/notebook  # either command takes another folder
 ```
 
-The test Notebook (`test-notebook.ts`) is 10,000 Notes in nested Folders, with Links and Tags, a median of about 1 KB and five Notes of about 1 MB. It is the same on every run. Never commit it.
+The test Notebook (`test-notebook.ts`) is 10,000 Notes in nested Folders, with Links and Tags, a median of about 1 KB and five Notes of about 1 MB, plus 100 Drawings: `Test drawing.excalidraw` at the root, 1,000 elements (shapes, arrows, text in each of Excalidraw's fonts, one image), and 99 small ones. The Drawings come from a PRNG of their own, so the Notes are byte for byte what they were. It is the same on every run. Never commit it.
 
 A check FAILs when its number misses the budget by more than 20%. Anything a check records (a true cold start, raw runs) is printed but never fails the run.
 
@@ -16,7 +16,7 @@ A check FAILs when its number misses the budget by more than 20%. Anything a che
 
 The renderer calls `window.neuron.usable()` two frames after it has painted the Explorer. When `NEURON_BENCH=1` is set, main then prints `neuron:usable <ms since process start>` to stdout, and `launch()` in `budget.ts` reads it.
 
-The run first prints the power source (`pmset -g batt`); the budgets are for battery power.
+The run first prints the power source (`pmset -g batt`); the budgets are for battery power. It then prints the app's size on disk, recorded and never judged.
 
 A true cold start needs the disk cache purged with `sudo purge`. The harness tries `sudo -n purge` and otherwise records the first launch, noting that it was not a true cold start.
 
@@ -64,9 +64,17 @@ Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each li
 
 ## Memory with 10 Open notes
 
-Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) as Tabs, shows each in the Editor with Control+Tab, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 400 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
+Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) and the test Drawing as Tabs, shows each with Control+Tab, the Drawing last, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 400 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
 
 The unfold check first saves the Notebook with nothing unfolded and no Tabs, since earlier checks reveal Notes deep in the tree.
+
+## Drawings
+
+The Drawing board sets `data-drawing` on `.drawing-board` once Excalidraw has loaded the scene and fitted it to the window: the canvas drawn and ready. `DrawingBoard`'s module sets `window.EXCALIDRAW_ASSET_PATH` as it loads, so its absence means launch loaded none of Excalidraw. The budgets are first guesses (spec section 3), to be tuned after their first run.
+
+- **First Drawing of a session**: `Test drawing.excalidraw` is restored as Tab 1. Each of 5 launches fails if Excalidraw is already loaded, then times Command+1 until the canvas is ready, Excalidraw's code included.
+- **Open a Drawing** and **Put away a Drawing**: the test Drawing is selected at launch; Enter opens it once to load Excalidraw, then 11 times Enter is timed to the canvas ready and Esc to the Explorer focused.
+- **Memory** shows the test Drawing last, after the 10 largest Notes.
 
 ## Adding a check
 
