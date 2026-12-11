@@ -77,7 +77,7 @@ Measured under exactly that policy:
 | What | Result | Needed |
 | --- | --- | --- |
 | Scripts, styles, lazy chunks, fonts from disk | Work | Nothing |
-| Icons in Excalidraw's CSS (`data:image/svg+xml`) | Blocked, 7 errors; some toolbar and cursor icons missing | Add `data:` to `img-src` |
+| Icons that Excalidraw's CSS and code load as `data:image/svg+xml` | Blocked; 7 image errors in the run, this and the next row together | Add `data:` to `img-src` |
 | An image placed on the canvas (kept as a data URL) | Blocked; the image does not draw | The same `data:` |
 | PNG export | Works | Nothing |
 | SVG export | Works, but font subsetting is skipped (below) | `'unsafe-eval'` to fix; not recommended |
@@ -99,7 +99,7 @@ Measured from the scratch build (bytes on disk, not compressed):
 | of which: loaded when the board opens | 1.09 MB | 5 |
 | of which: 54 translation files (English is separate, 601 bytes) | 1.1 MB | 54 |
 | of which: font subsetting (WebAssembly inlined) | 1.8 MB | 1 |
-| of which: Mermaid and its dependencies (by subtraction) | about 3.4 MB | about 80 |
+| of which: everything else, almost all Mermaid and its dependencies (by subtraction) | about 3.5 MB | about 80 |
 | CSS | 142 KB | 1 |
 | UI font (Assistant), bundled by the CSS | 81 KB | 4 |
 | Canvas fonts, copied to `fonts/` | 13.1 MB | 234 |
