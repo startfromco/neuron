@@ -2,12 +2,13 @@
  * The Drawing board (spec section 26): Excalidraw filling the window below the Launchbar. The only
  * file that imports Excalidraw, loaded with `lazy` on the first Drawing, so launch loads none of it.
  */
-import { Excalidraw } from '@excalidraw/excalidraw';
+import { Excalidraw, hashElementsVersion, serializeAsJSON } from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import './drawingBoard.css';
 import { useEffect, useState } from 'react';
 import type { Scheme } from '../shared/theme';
+import { drawingChanges, type autosave } from './autosave';
 
 declare global {
   interface Window {
@@ -40,24 +41,29 @@ const fit = (api: ExcalidrawImperativeAPI) => {
 };
 
 /**
- * Reads `path` once per mount and shows it, titled `title`, in the Notebook's `scheme`; leaving
- * unmounts it, so returning re-reads with undo afresh. Nothing is written: saving is a later ticket.
+ * Reads `path` once per mount, after any save still due, and shows it, titled `title`, in the
+ * Notebook's `scheme`; leaving unmounts it, so returning re-reads with undo afresh. Real changes
+ * autosave through `saver`; leaving saves at once.
  */
 export default function DrawingBoard({
   path,
   title,
   scheme,
+  saver,
 }: {
   path: string;
   title: string;
   scheme: Scheme;
+  saver: ReturnType<typeof autosave>;
 }) {
+  const [changed] = useState(() => drawingChanges(saver, path));
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
   const [scene, setScene] = useState<object | null>();
   useEffect(() => {
     let live = true;
-    window.neuron
-      .readDrawing(path)
+    void saver
+      .save()
+      .then(() => window.neuron.readDrawing(path))
       .then((text) => JSON.parse(text) as unknown)
       .then(
         (json) => live && setScene(json && typeof json === 'object' ? json : null),
@@ -65,8 +71,9 @@ export default function DrawingBoard({
       );
     return () => {
       live = false;
+      void saver.save(); // leaving the Drawing, switching Tab, closing the Tab
     };
-  }, [path]);
+  }, [path, saver]);
   if (scene === undefined) return null;
   if (scene === null)
     return <div className="p-6 text-center text-graphite">This Drawing can’t be read</div>;
@@ -80,6 +87,12 @@ export default function DrawingBoard({
         renderTopRightUI={() => (
           <span className="self-center px-2 text-small text-pencil">{title}</span>
         )}
+        onChange={(elements, appState, files) =>
+          appState.isLoading ||
+          changed(hashElementsVersion(elements), appState, () =>
+            serializeAsJSON(elements, appState, files, 'local'),
+          )
+        }
       />
     </div>
   );

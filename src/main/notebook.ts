@@ -129,12 +129,30 @@ function noteFile(notebook: string, path: string) {
   return file;
 }
 
-/** A Drawing's JSON text. `path` comes from the renderer, so anything outside the Notebook or not a Drawing is refused. */
-export async function readDrawing(notebook: string, path: string): Promise<string> {
+/** The file of a Drawing. `path` comes from the renderer, so anything outside the Notebook or not a Drawing is refused. */
+function drawingFile(notebook: string, path: string) {
   const file = resolve(notebook, path);
   if (kindOf(path) !== 'drawing' || !inNotebook(notebook, file))
     throw new Error(`Not a Drawing in this Notebook: ${path}`);
-  return readFile(file, 'utf8');
+  return file;
+}
+
+/** A Drawing's JSON text. */
+export async function readDrawing(notebook: string, path: string): Promise<string> {
+  return readFile(drawingFile(notebook, path), 'utf8');
+}
+
+/** Replaces a Drawing's file with `text` in one step, as `writeNote` does. */
+export async function writeDrawing(notebook: string, path: string, text: string): Promise<void> {
+  await replace(drawingFile(notebook, path), text);
+}
+
+/** Writes `file` beside itself, then renames over it, so sync or an agent never sees half a file. */
+async function replace(file: string, text: string) {
+  // A dot file with another extension, so the Explorer never lists it.
+  const temp = join(dirname(file), `.${basename(file)}.saving`);
+  await writeFile(temp, text);
+  await rename(temp, file);
 }
 
 /** Excalidraw's empty file, as it writes one (spec section 26). */
@@ -213,10 +231,7 @@ export async function writeNote(
     // shortcut: a change landing between this read and the rename is still replaced; a window of microseconds.
     if (disk !== null && lines(disk) !== lines(expected)) return false;
   }
-  // A dot file that is not `.md`, so the Explorer never lists it.
-  const temp = join(dirname(file), `.${basename(file)}.saving`);
-  await writeFile(temp, text);
-  await rename(temp, file);
+  await replace(file, text);
   return true;
 }
 

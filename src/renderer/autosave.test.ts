@@ -1,6 +1,6 @@
 import { Text } from '@codemirror/state';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { autosave } from './autosave';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { autosave, drawingChanges } from './autosave';
 
 const text = (s: string) => Text.of(s.split('\n'));
 
@@ -174,4 +174,70 @@ test('a Note changed on disk since it was read is not written but goes to the co
   saver.edited('a.md', text('theirs too'));
   await saver.save();
   expect(writes).toEqual([['a.md', 'theirs too']]);
+});
+
+describe('a Drawing', () => {
+  const blank = { viewBackgroundColor: '#fff', gridSize: 20, gridStep: 5, gridModeEnabled: false };
+  let changed: ReturnType<typeof drawingChanges>;
+  let scenes: number;
+  const scene = () => `scene ${++scenes}`;
+
+  beforeEach(() => {
+    scenes = 0;
+    changed = drawingChanges(saver, 'Plan.excalidraw');
+    changed(1, blank, scene); // the first update after loading is the baseline
+  });
+
+  test('opening, selection, scroll and zoom never write', async () => {
+    changed(
+      1,
+      { ...blank, scrollX: 40, zoom: 2, selectedElementIds: { a: true } } as typeof blank,
+      scene,
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    await saver.save();
+    expect(writes).toEqual([]);
+    expect(scenes).toBe(0);
+  });
+
+  test('saves one second after the last real change, serialized once', async () => {
+    changed(2, blank, scene);
+    await vi.advanceTimersByTimeAsync(600);
+    changed(3, blank, scene); // a stroke goes on
+    await vi.advanceTimersByTimeAsync(999);
+    expect(writes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
+  });
+
+  test('a background or grid change is a real change', async () => {
+    changed(1, { ...blank, viewBackgroundColor: '#000' }, scene);
+    await saver.save();
+    changed(1, { ...blank, viewBackgroundColor: '#000', gridModeEnabled: true }, scene);
+    await saver.save();
+    expect(writes).toEqual([
+      ['Plan.excalidraw', 'scene 1'],
+      ['Plan.excalidraw', 'scene 2'],
+    ]);
+  });
+
+  test('saving now flushes at once, and an undone change is not written', async () => {
+    changed(2, blank, scene);
+    await saver.save();
+    changed(3, blank, scene);
+    changed(2, blank, scene); // drawn then undone
+    await saver.save();
+    expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
+  });
+
+  test('a failed save is reported and retried as for a Note', async () => {
+    failing = true;
+    changed(2, blank, scene);
+    expect(await saver.save()).toBe(false);
+    expect(failed).toEqual([true]);
+    failing = false;
+    expect(await saver.save()).toBe(true);
+    expect(failed).toEqual([true, false]);
+    expect(writes).toEqual([['Plan.excalidraw', 'scene 2']]);
+  });
 });

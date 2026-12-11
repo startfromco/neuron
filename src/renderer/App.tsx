@@ -169,8 +169,13 @@ export function App({ saved }: { saved: Opened }) {
   /** Takes a Note whose file changed on disk to the conflict path; set by the outside-changes effect. */
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
   const [saver] = useState(() =>
-    autosave(window.neuron.writeNote, setFailed, (path) =>
-      changedOnDisk.forEach((check) => check(path)),
+    autosave(
+      (path, text, expected) =>
+        isDrawing(path)
+          ? window.neuron.writeDrawing(path, text).then(() => true)
+          : window.neuron.writeNote(path, text, expected),
+      setFailed,
+      (path) => changedOnDisk.forEach((check) => check(path)),
     ),
   );
   /** Each Pane's Note and its view; the same Note may show in both. */
@@ -1186,7 +1191,13 @@ export function App({ saved }: { saved: Opened }) {
         {drawing !== null && (
           <div className="absolute inset-0 bg-paper">
             <Suspense fallback={null}>
-              <DrawingBoard key={drawing} path={drawing} title={titleOf(drawing)} scheme={scheme} />
+              <DrawingBoard
+                key={drawing}
+                path={drawing}
+                title={titleOf(drawing)}
+                scheme={scheme}
+                saver={saver}
+              />
             </Suspense>
           </div>
         )}

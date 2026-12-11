@@ -27,6 +27,7 @@ import {
   renameItem,
   saveAttachment,
   writeConflictedCopy,
+  writeDrawing,
   writeNote,
 } from './notebook';
 
@@ -127,6 +128,21 @@ test('writes a blank Drawing, making its Folders, and never over a file', async 
   await expect(createDrawing(notebook, 'Projects/Plan.excalidraw')).rejects.toThrow('EEXIST');
   await expect(createDrawing(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing');
   await expect(createDrawing(notebook, '../Plan.excalidraw')).rejects.toThrow('Not a Drawing');
+});
+
+test('writes a Drawing whole, and refuses anything that is not one', async () => {
+  await put('Plan.excalidraw', '{"type":"excalidraw"}');
+  await writeDrawing(notebook, 'Plan.excalidraw', '{"type":"excalidraw","elements":[]}');
+  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe(
+    '{"type":"excalidraw","elements":[]}',
+  );
+  expect(await readdir(notebook)).toEqual(['Plan.excalidraw']);
+  await expect(writeDrawing(notebook, 'Plan.md', '{}')).rejects.toThrow(
+    'Not a Drawing in this Notebook',
+  );
+  await expect(writeDrawing(notebook, '../Plan.excalidraw', '{}')).rejects.toThrow(
+    'Not a Drawing in this Notebook',
+  );
 });
 
 test('reads the attachment folder as its files with their extensions, without Notes or dot files', async () => {

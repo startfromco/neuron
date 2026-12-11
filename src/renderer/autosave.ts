@@ -1,10 +1,17 @@
-import type { Text } from '@codemirror/state';
+import { Text } from '@codemirror/state';
 import { movedPath } from '../shared/links';
 
 const PAUSE = 1000;
 
+/** A Drawing's scene: compared by `key`, serialized only when it is written. */
+type Scene = { key: string; toString(): string };
+type Doc = Text | Scene;
+
+const same = (a: Doc, b: Doc) =>
+  a instanceof Text ? b instanceof Text && a.eq(b) : !(b instanceof Text) && a.key === b.key;
+
 /**
- * Autosave (spec section 16): writes a Note one second after typing stops, or at once on `save()`.
+ * Autosave (spec section 16): writes a Note, or a Drawing (section 26), one second after typing stops, or at once on `save()`.
  * Writes only text that differs from what is on disk; a failed write keeps the text and is retried
  * on the next edit or save. A Note whose file changed on disk since it was read or written is not
  * written: `write` resolves false and `onChangedOnDisk` takes it to the conflict path.
@@ -14,8 +21,8 @@ export function autosave(
   onFailed: (failed: boolean) => void,
   onChangedOnDisk: (path: string) => void,
 ) {
-  const onDisk = new Map<string, Text>();
-  const unsaved = new Map<string, Text>();
+  const onDisk = new Map<string, Doc>();
+  const unsaved = new Map<string, Doc>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve(true);
   let failed = false;
@@ -25,8 +32,10 @@ export function autosave(
     for (const [path, doc] of unsaved) {
       const was = onDisk.get(path);
       try {
-        if (!was || !doc.eq(was))
-          if (!(await write(path, doc.toString(), was?.toString()))) {
+        if (!was || !same(doc, was))
+          if (
+            !(await write(path, doc.toString(), was instanceof Text ? was.toString() : undefined))
+          ) {
             onChangedOnDisk(path);
             continue;
           }
@@ -49,13 +58,16 @@ export function autosave(
 
   return {
     /** The text as read from disk, the baseline for "really changed". Unsaved text it replaces is dropped. */
-    opened(path: string, doc: Text) {
+    opened(path: string, doc: Doc) {
       onDisk.set(path, doc);
       unsaved.delete(path);
     },
     /** The text last read or written, or undefined for a Note not opened. */
-    saved: (path: string) => onDisk.get(path),
-    edited(path: string, doc: Text) {
+    saved(path: string) {
+      const doc = onDisk.get(path);
+      return doc instanceof Text ? doc : undefined;
+    },
+    edited(path: string, doc: Doc) {
       unsaved.set(path, doc);
       clearTimeout(timer);
       timer = setTimeout(() => void save(), PAUSE);
@@ -80,5 +92,36 @@ export function autosave(
           map.set(now, doc);
         }
     },
+  };
+}
+
+/** The `appState` a Drawing saves besides its elements: a change to any is a real change. */
+type Saved = {
+  viewBackgroundColor: string;
+  gridSize: number;
+  gridStep: number;
+  gridModeEnabled: boolean;
+};
+
+/**
+ * Excalidraw's `onChange` fires on every update, hover and scroll included. This passes only real
+ * changes on to `saver`: a new `hashElementsVersion(elements)` or a new saved `appState` key. The
+ * first call is the scene as opened. `serialize` is called only when the scene is written.
+ */
+export function drawingChanges(saver: ReturnType<typeof autosave>, path: string) {
+  let key: string | undefined;
+  return (hash: number, state: Saved, serialize: () => string) => {
+    const now = [
+      hash,
+      state.viewBackgroundColor,
+      state.gridSize,
+      state.gridStep,
+      state.gridModeEnabled,
+    ].join(' ');
+    if (now === key) return;
+    const scene = { key: now, toString: serialize };
+    if (key === undefined) saver.opened(path, scene);
+    else saver.edited(path, scene);
+    key = now;
   };
 }
