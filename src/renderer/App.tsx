@@ -1,5 +1,5 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
-import { Archive, List, Paperclip, Search as SearchIcon, Star, Trash, X } from 'lucide-react';
+import { Archive, Paperclip, Search as SearchIcon, SquareText, Star, Trash, X } from 'lucide-react';
 import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/react-hotkeys';
 import {
   createRef,
@@ -913,7 +913,7 @@ export function App({ saved }: { saved: Opened }) {
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
         >
-          <List {...ICON} />
+          <SquareText {...ICON} />
           {hint('Explorer')}
         </button>
         <button
