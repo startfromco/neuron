@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
-import { specialProblems } from '../shared/settings';
+import { sameFolder, specialProblems } from '../shared/settings';
 import { COLUMN, FIELD, ROW, TITLE } from './SettingsView';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
@@ -21,8 +21,8 @@ export function Onboarding({
   onAppearance,
   onClose,
 }: {
-  /** Shows an Appearance on the window while step 3 is open; the caller puts its own back on close. */
-  onAppearance: (appearance: Choice['appearance']) => void;
+  /** Shows an Appearance on the window while step 3 is open; null puts the window's own back. */
+  onAppearance: (appearance: Choice['appearance'] | null) => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState(0);
@@ -41,7 +41,8 @@ export function Onboarding({
   }, [before]);
 
   useEffect(() => {
-    if (step === STEPS.length - 1) onAppearance(appearance);
+    onAppearance(step === STEPS.length - 1 ? appearance : null);
+    return () => onAppearance(null);
   }, [step, appearance, onAppearance]);
 
   const choose = () =>
@@ -67,8 +68,13 @@ export function Onboarding({
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') onClose();
-    // A focused button or list keeps Enter for itself.
-    else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button, select')) next();
+    // Enter is Continue once it can be, except on the timeline and footer buttons and in a list.
+    else if (
+      e.key === 'Enter' &&
+      !blocked &&
+      !(e.target as HTMLElement).closest('ol, select, [data-own-enter]')
+    )
+      next();
     else return;
     e.preventDefault(); // the window's Shortcuts skip a key used here
   }
@@ -172,7 +178,8 @@ export function Onboarding({
           <>
             <h1 className={TITLE}>Special folders</h1>
             {special.map((name, i) => {
-              const notes = Object.hasOwn(survey.folders, name) ? survey.folders[name] : null;
+              const found = Object.keys(survey.notesInFolder).find((f) => sameFolder(f, name));
+              const notes = found === undefined ? null : survey.notesInFolder[found];
               return (
                 <div key={SPECIAL[i]}>
                   <label className={ROW}>
@@ -218,7 +225,7 @@ export function Onboarding({
           </>
         )}
 
-        <p className="flex justify-end gap-2 mt-6 mb-0">
+        <p className="flex justify-end gap-2 mt-6 mb-0" data-own-enter>
           <button type="button" onClick={onClose}>
             Cancel
           </button>

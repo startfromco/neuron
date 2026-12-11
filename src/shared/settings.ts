@@ -61,25 +61,29 @@ const size =
     typeof v === 'number' && v >= min && v <= max;
 /** One folder at the Notebook root: no separators, not `.`, `..` or `.neuron`. */
 const folder: Check = (v) =>
-  typeof v === 'string' && /^[^/\\]+$/.test(v) && !['.', '..', '.neuron'].includes(v);
+  typeof v === 'string' && /^[^/\\]+$/.test(v) && !['.', '..', '.neuron'].includes(v.toLowerCase());
 /**
  * Why each Special folder name (Attachments, Archive, Trash) cannot be used, or null when it can:
- * each is one folder at the root, and the three differ.
+ * each is one folder at the root, and the three differ, ignoring case as the Mac's disk does.
  */
 export const specialProblems = (names: readonly unknown[]) =>
   names.map((name, i) =>
     !folder(name)
       ? 'One folder name, without / and not ., .. or .neuron'
-      : names.indexOf(name) < i
+      : names.slice(0, i).some((other) => sameFolder(other, name as string))
         ? 'Already names another Special folder'
         : null,
   );
+/** Whether two folder names point at one folder on the Mac's case-insensitive disk. */
+export const sameFolder = (a: unknown, b: string) =>
+  typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
+export const isAppearance: Check = (v) => v === 'system' || v === 'light' || v === 'dark';
 const whole: Check = (v) => Number.isInteger(v) && (v as number) >= 0;
 
 const checks: { [K in keyof Settings]: Check } = {
   version: whole,
   theme: text,
-  appearance: (v) => v === 'system' || v === 'light' || v === 'dark',
+  appearance: isAppearance,
   font: text,
   textSize: size(8, 48),
   editorWidth: size(320, 2000),

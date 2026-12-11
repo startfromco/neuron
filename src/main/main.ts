@@ -43,7 +43,7 @@ import {
 import { labels, registry } from './registry';
 import { mirror, move, rename, why, type Renamed } from './rename';
 import { notebookSettings } from './settings';
-import { DEFAULTS, specialProblems, type Settings } from '../shared/settings';
+import { DEFAULTS, isAppearance, specialProblems, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { searchIndex } from './search';
 import { notebookThemes } from './themes';
@@ -485,7 +485,7 @@ ipcMain.handle('notebook:add', async (event, choice: unknown) => {
   if (
     !(Array.isArray(special) && special.length === 3) ||
     specialProblems(special).some(Boolean) ||
-    !['system', 'light', 'dark'].includes(appearance as string) ||
+    !isAppearance(appearance) ||
     !(copy === null || (typeof copy === 'string' && list.includes(copy)))
   )
     throw new Error('Not a choice Onboarding offers');

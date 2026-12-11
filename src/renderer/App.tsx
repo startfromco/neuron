@@ -253,8 +253,8 @@ export function App({ saved }: { saved: Opened }) {
     [look.theme, themes],
   );
   // Onboarding's step 3 shows its Appearance on the whole window until the overlay closes.
-  const [trying, setTrying] = useState<Settings['appearance'] | null>(null);
-  useLook(theme, trying ?? look.appearance);
+  const [previewAppearance, setPreviewAppearance] = useState<Settings['appearance'] | null>(null);
+  useLook(theme, previewAppearance ?? look.appearance);
   const themeNames = Object.keys(themes)
     .filter((name) => name !== DEFAULT)
     .sort();
@@ -1265,15 +1265,7 @@ export function App({ saved }: { saved: Opened }) {
           </div>
         </nav>
       </div>
-      {onboarding && (
-        <Onboarding
-          onAppearance={setTrying}
-          onClose={() => {
-            stopOnboarding();
-            setTrying(null);
-          }}
-        />
-      )}
+      {onboarding && <Onboarding onAppearance={setPreviewAppearance} onClose={stopOnboarding} />}
       {palette && (
         <Palette
           notes={notes}
@@ -1379,8 +1371,8 @@ function useOnboarding(open = false) {
 
 /** A window with no Notebook yet: Onboarding opens by itself, and cancelling leaves this to reopen it. */
 export function AddNotebook() {
-  const [appearance, setAppearance] = useState<Settings['appearance']>('system');
-  useLook(STOCK, appearance);
+  const [appearance, setAppearance] = useState<Settings['appearance'] | null>(null);
+  useLook(STOCK, appearance ?? 'system');
   const [onboarding, start, stop] = useOnboarding(true);
   return (
     <div className="grid grid-rows-[40px_1fr] h-screen">
@@ -1391,15 +1383,7 @@ export function AddNotebook() {
           Choose a folder…
         </button>
       </main>
-      {onboarding && (
-        <Onboarding
-          onAppearance={setAppearance}
-          onClose={() => {
-            stop();
-            setAppearance('system');
-          }}
-        />
-      )}
+      {onboarding && <Onboarding onAppearance={setAppearance} onClose={stop} />}
     </div>
   );
 }

@@ -29,7 +29,7 @@ test('the survey counts the Notes and each root folder’s Notes, writing nothin
 
   expect(found).toMatchObject({
     notes: 2,
-    folders: { Work: 1, '.trash': 1 },
+    notesInFolder: { Work: 1, '.trash': 1 },
     onlineOnly: false,
     special: ['.attachment', '.archive', '.trash'],
     appearance: 'system',
@@ -41,7 +41,7 @@ test('the survey counts the Notes and each root folder’s Notes, writing nothin
 test('an empty folder surveys as a new Notebook with no Notes', async () => {
   expect(await survey(folder)).toMatchObject({
     notes: 0,
-    folders: {},
+    notesInFolder: {},
   });
   expect(await tree()).toEqual([]);
 });
@@ -83,7 +83,7 @@ test('the survey gives each Notebook it can copy from its Special folder names a
   }
 });
 
-test('confirming writes the chosen names and Appearance to .neuron/settings.json and adds the special folders', async () => {
+test('confirming writes the chosen names and Appearance to .neuron/settings.json and adds the Special folders', async () => {
   await writeFile(join(folder, 'Inbox.md'), '# Inbox');
 
   await confirm(folder, {

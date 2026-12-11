@@ -81,3 +81,14 @@ test('the three Special folder names are each one folder at the root, and differ
     'Already names another Special folder',
   ]);
 });
+
+test('Special folder names that differ only in case name one folder on the Mac', () => {
+  expect(specialProblems(['Old', 'old', 'OLD'])).toEqual([
+    null,
+    'Already names another Special folder',
+    'Already names another Special folder',
+  ]);
+  expect(specialProblems(['.attachment', '.Neuron', '.trash'])[1]).toBe(
+    'One folder name, without / and not ., .. or .neuron',
+  );
+});

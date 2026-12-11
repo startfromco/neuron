@@ -113,7 +113,7 @@ export type Survey = {
   folder: string;
   notes: number;
   /** The folders at its root, each with the Notes it holds at any depth, so step 2 can say what a name points at. */
-  folders: Record<string, number>;
+  notesInFolder: Record<string, number>;
   /** Some files are online-only, so Onboarding suggests making the folder available offline. */
   onlineOnly: boolean;
   /** The Special folders it will use: Attachments, the Archive and the Trash, from the folder's own Settings or the defaults. */

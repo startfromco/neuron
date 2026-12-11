@@ -34,7 +34,7 @@ export async function survey(
   const { special, appearance } = await prefill(folder);
   const tree = await readTree(folder, special);
   const roots = (await readdir(folder, { withFileTypes: true })).filter((e) => e.isDirectory());
-  const folders = Object.fromEntries(
+  const notesInFolder = Object.fromEntries(
     await Promise.all(
       roots.map(async ({ name }) => {
         // Dot and special folders are not in the tree, so they are read on their own.
@@ -46,7 +46,7 @@ export async function survey(
   return {
     folder,
     notes: notesIn(tree).length,
-    folders,
+    notesInFolder,
     onlineOnly: onlineIn(tree).length > 0,
     special,
     appearance,
