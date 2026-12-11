@@ -82,7 +82,7 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
             <span className={detail}>{parentOf(item.path)}</span>
           </div>
         ))}
-        {!rows.length && <div className={`${row} ${empty} justify-center`}>No Favourites</div>}
+        {!rows.length && <div className={`${row} ${empty} justify-center`}>No stars in the sky</div>}
       </div>
     </div>
   );
