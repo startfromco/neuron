@@ -32,6 +32,7 @@ import {
   createNote,
   dataless,
   inNotebook,
+  readAttachments,
   readFiles,
   readNote,
   readTree,
@@ -331,11 +332,22 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
+/** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */
+const OPENABLE =
+  /\.(pdf|png|jpe?g|gif|webp|heic|tiff?|bmp|svg|txt|csv|json|mp3|m4a|wav|aac|flac|mp4|mov|m4v)$/i;
 ipcMain.handle('attachment:open', (event, path: unknown) => {
   const notebook = notebookOf(event);
-  if (!notebook || typeof path !== 'string' || !/\.pdf$/i.test(path)) return;
+  if (!notebook || typeof path !== 'string') return;
   const file = resolve(notebook, path);
-  if (inNotebook(notebook, file)) execFile('open', ['-a', 'Preview', file]);
+  if (!inNotebook(notebook, file)) return;
+  if (/\.pdf$/i.test(file)) execFile('open', ['-a', 'Preview', file]);
+  else execFile('open', OPENABLE.test(file) ? [file] : ['-R', file]);
+});
+ipcMain.handle('attachments:read', async (event) => {
+  const notebook = notebookOf(event);
+  if (!notebook) return null;
+  const { settings } = await notebookSettings(notebook).load();
+  return readAttachments(notebook, settings.attachmentFolder);
 });
 ipcMain.handle(
   'search:query',

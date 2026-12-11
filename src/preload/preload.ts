@@ -37,6 +37,7 @@ const api: NeuronApi = {
   trash: (path) => ipcRenderer.invoke('item:trash', path),
   restore: (path) => ipcRenderer.invoke('item:restore', path),
   trashTree: () => ipcRenderer.invoke('trash:read'),
+  attachmentsTree: () => ipcRenderer.invoke('attachments:read'),
   emptyTrash: () => ipcRenderer.invoke('trash:empty'),
   undo: () => ipcRenderer.invoke('explorer:undo'),
   onClosing: (next) => {

@@ -32,16 +32,33 @@ export async function readTree(
   return tree;
 }
 
-async function walkTree(notebook: string, hidden: string[], path: string): Promise<Folder> {
+/** The attachment folder's files (not Notes) and Folders, each file named with its extension; null when there is none. */
+export async function readAttachments(notebook: string, setting?: string): Promise<Folder | null> {
+  const folder = await attachmentFolder(notebook, '', setting);
+  return walkTree(notebook, [], folder, true).catch(() => null);
+}
+
+/** Notes and Folders, or with `files` the files that are not Notes, Attachments listed as Note-shaped rows. */
+async function walkTree(
+  notebook: string,
+  hidden: string[],
+  path: string,
+  files = false,
+): Promise<Folder> {
   const entries = await readdir(join(notebook, path), { withFileTypes: true });
   const children = await Promise.all(
     entries.map(async (entry): Promise<Item | undefined> => {
       const child = path ? `${path}/${entry.name}` : entry.name;
       const skip = entry.name.startsWith('.') || (!path && hidden.includes(entry.name));
-      if (entry.isDirectory() && !skip) return walkTree(notebook, [], child);
-      if (entry.isFile() && entry.name.endsWith('.md')) {
+      if (entry.isDirectory() && !skip) return walkTree(notebook, [], child, files);
+      if (
+        entry.isFile() &&
+        entry.name.endsWith('.md') !== files &&
+        !(files && entry.name.startsWith('.'))
+      ) {
         const { mtimeMs } = await stat(join(notebook, child)); // stat never downloads a file
-        return { kind: 'note', name: basename(entry.name, '.md'), path: child, modified: mtimeMs };
+        const name = files ? entry.name : basename(entry.name, '.md');
+        return { kind: 'note', name, path: child, modified: mtimeMs };
       }
     }),
   );

@@ -172,6 +172,8 @@ export type NeuronApi = {
   restore: (path: string) => Promise<Moved | { error: string }>;
   /** The trash folder as read after the launch review, or null when it does not exist. */
   trashTree: () => Promise<Folder | null>;
+  /** The attachment folder's files as Note-shaped rows named with their extension, or null when there is none. */
+  attachmentsTree: () => Promise<Folder | null>;
   /** Asks once, then sends the whole Trash to the macOS Trash; true when it did. */
   emptyTrash: () => Promise<boolean>;
   /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */

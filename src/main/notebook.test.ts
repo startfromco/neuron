@@ -18,6 +18,7 @@ import {
   inNotebook,
   readFiles,
   readNote,
+  readAttachments,
   readTree,
   renameItem,
   saveAttachment,
@@ -65,6 +66,19 @@ test('reads Folders first, then Notes, both A to Z, skipping dot folders at ever
     'Archive notes',
     'inbox',
   ]);
+});
+
+test('reads the attachment folder as its files with their extensions, without Notes or dot files', async () => {
+  await put('.attachment/photo.png');
+  await put('.attachment/scans/bill.pdf');
+  await put('.attachment/stray.md');
+  await put('.attachment/.DS_Store');
+
+  expect(outline((await readAttachments(notebook))!.children)).toEqual([
+    { scans: ['bill.pdf'] },
+    'photo.png',
+  ]);
+  expect(await readAttachments(notebook, 'missing')).toBeNull();
 });
 
 test('hides the special folders by their Settings names at the root, and only there', async () => {

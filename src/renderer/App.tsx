@@ -38,7 +38,7 @@ import {
 } from './commands';
 import { Editor, type Jump } from './Editor';
 import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
-import { Explorer } from './ExplorerView';
+import { column, empty, Explorer, row } from './ExplorerView';
 import { Favourites } from './FavouritesView';
 import { commandHold, HOLD } from './tabList';
 import { isFavourite, toggleFavourite } from '../shared/frontmatter';
@@ -105,6 +105,16 @@ const NOTICE =
 const TAB_BUTTON = 'border-none bg-transparent text-inherit [font:inherit] px-1 py-[3px]';
 const STAR = 'M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z';
 const LIST = 'M2.5 4h11M2.5 8h11M2.5 12h11';
+// The Tab list's bottom rows: the special folders' Views.
+const PLACES = [
+  [
+    'attachments',
+    'Attachments',
+    'M10 4.5L5.5 9a1.6 1.6 0 0 0 2.3 2.3l4.9-4.9a2.8 2.8 0 0 0-4-4L3.8 7.3a4 4 0 0 0 5.7 5.7l3.5-3.5',
+  ],
+  ['archive', 'Archive', 'M2 3h12v3H2zM3 6v7h10V6M6.5 8.5h3'],
+  ['trash', 'Trash', 'M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4'],
+] as const;
 const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 
 type Live = { path: string } & OpenNote;
@@ -170,6 +180,8 @@ export function App({ saved }: { saved: Opened }) {
   const [archive, setArchive] = useState<Folder | null>(null);
   /** The trash folder, for the Trash View; null when there is none. */
   const [trashed, setTrashed] = useState<Folder | null>(null);
+  /** The attachment folder's files, for the Attachments View; null when there is none. */
+  const [attachments, setAttachments] = useState<Folder | null>(null);
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<string | null>(null);
   /** New Notes not yet on disk, and those being written. */
@@ -297,14 +309,16 @@ export function App({ saved }: { saved: Opened }) {
   }, [searching, liveOf, states]);
 
   const refresh = useCallback(async () => {
-    const [next, archived, inTrash] = await Promise.all([
+    const [next, archived, inTrash, files] = await Promise.all([
       rescan(),
       window.neuron.archiveTree(),
       window.neuron.trashTree(),
+      window.neuron.attachmentsTree(),
     ]);
     if (next) setTree(next);
     setArchive(archived);
     setTrashed(inTrash);
+    setAttachments(files);
   }, []);
 
   // Draw from the saved list at once, then correct it from a fresh read.
@@ -319,6 +333,7 @@ export function App({ saved }: { saved: Opened }) {
     void rescan().then((t) => draw(t ?? null));
     void window.neuron.archiveTree().then(setArchive);
     void window.neuron.trashTree().then(setTrashed);
+    void window.neuron.attachmentsTree().then(setAttachments);
     void loadFiles();
   }, [saved, loadFiles]);
 
@@ -1005,6 +1020,32 @@ export function App({ saved }: { saved: Opened }) {
                       />
                     </div>
                   )}
+                  {p.base === 'attachments' && (
+                    <div className="absolute inset-0 bg-paper">
+                      {attachments?.children.length ? (
+                        // An Attachment is a Note-shaped row, so the Explorer's open goes to the Mac's own app.
+                        <Explorer
+                          key={p.base}
+                          tree={attachments}
+                          saved={NOTHING_UNFOLDED}
+                          selected={p.selected}
+                          onSelect={(path) => act({ type: 'select', path })}
+                          onOpen={(path) => void window.neuron.openAttachment(path)}
+                          covered={shows !== null || p.search || p.settings}
+                          focused={focused}
+                          draft={null}
+                          onFolder={ignore}
+                          renaming={null}
+                          onRename={ignore}
+                          label="Attachments"
+                        />
+                      ) : (
+                        <div className={`${column} px-4 py-6`}>
+                          <div className={`${row} ${empty}`}>No Attachments</div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {p.base === 'favourites' && (
                     <Favourites
                       rows={favouriteList}
@@ -1135,61 +1176,85 @@ export function App({ saved }: { saved: Opened }) {
         <nav
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // The whole window height, 8px in at top and bottom, over the top bar: the traffic lights sit inside it and the Tabs start below them.
-          className={`fixed top-2 bottom-2 left-2 z-30 w-[240px] px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col overflow-y-auto text-small bg-sheet border border-rule rounded-float shadow-float ${
-            (held || hover) && nav.tabs.length ? '' : 'opacity-0 pointer-events-none'
+          className={`fixed top-2 bottom-2 left-2 z-30 w-[240px] px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
+            held || hover ? '' : 'opacity-0 pointer-events-none'
           }`}
           aria-label="Tabs"
           {...overTabs}
         >
-          {nav.tabs.map((path, i) => (
-            <div
-              key={path}
-              // Split: both visible Notes in full ink, the focused one in bold.
-              className={
-                i === nav.active
-                  ? split.panes.length > 1
-                    ? 'group flex items-center rounded-row bg-highlight text-ink font-[600]'
-                    : 'group flex items-center rounded-row bg-highlight text-ink'
-                  : visible.includes(path)
-                    ? 'group flex items-center rounded-row text-ink'
-                    : 'group flex items-center rounded-row text-pencil'
-              }
-            >
+          {/* The Tabs scroll; the places below stay put. */}
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            {nav.tabs.map((path, i) => (
+              <div
+                key={path}
+                // Split: both visible Notes in full ink, the focused one in bold.
+                className={
+                  i === nav.active
+                    ? split.panes.length > 1
+                      ? 'group flex items-center rounded-row bg-highlight text-ink font-[600]'
+                      : 'group flex items-center rounded-row bg-highlight text-ink'
+                    : visible.includes(path)
+                      ? 'group flex items-center rounded-row text-ink'
+                      : 'group flex items-center rounded-row text-pencil'
+                }
+              >
+                <button
+                  type="button"
+                  className={`${TAB_BUTTON} flex-1 min-w-0 flex gap-2 text-left whitespace-nowrap`}
+                  tabIndex={-1}
+                  aria-current={i === nav.active ? 'page' : undefined}
+                  aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${i + 1}`))}
+                  onMouseDown={keepFocus}
+                  onClick={() => {
+                    dispatch({ type: 'switchTo', n: i + 1 });
+                    setHover(false);
+                  }}
+                >
+                  {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
+                  {held && keyOf(`Go to Tab ${i + 1}`) ? (
+                    <span className="w-6 shrink-0 text-ink tabular-nums" aria-hidden>
+                      {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
+                    </span>
+                  ) : (
+                    <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
+                  )}
+                  <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
+                </button>
+                <button
+                  type="button"
+                  // Hidden by opacity, not visibility, so VoiceOver can still reach it.
+                  className={`${TAB_BUTTON} opacity-0 group-hover:opacity-100`}
+                  aria-label={`Close ${titleOf(path)}`}
+                  tabIndex={-1}
+                  onMouseDown={keepFocus}
+                  onClick={() => dispatch({ type: 'closeTab', path })}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 pt-2 border-t border-rule">
+            {PLACES.map(([view, name, d]) => (
               <button
+                key={view}
                 type="button"
-                className={`${TAB_BUTTON} flex-1 min-w-0 flex gap-2 text-left whitespace-nowrap`}
+                className={`${TAB_BUTTON} w-full flex gap-2 items-center text-left rounded-row ${
+                  nav.base === view ? 'bg-highlight text-ink' : 'text-pencil'
+                }`}
                 tabIndex={-1}
-                aria-current={i === nav.active ? 'page' : undefined}
-                aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${i + 1}`))}
+                aria-current={nav.base === view ? 'page' : undefined}
                 onMouseDown={keepFocus}
                 onClick={() => {
-                  dispatch({ type: 'switchTo', n: i + 1 });
+                  dispatch({ type: 'icon', view });
                   setHover(false);
                 }}
               >
-                {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
-                {held && keyOf(`Go to Tab ${i + 1}`) ? (
-                  <span className="w-6 shrink-0 text-ink tabular-nums" aria-hidden>
-                    {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
-                  </span>
-                ) : (
-                  <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
-                )}
-                <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
+                <span className="w-6 shrink-0 flex text-graphite">{icon(d)}</span>
+                {name}
               </button>
-              <button
-                type="button"
-                // Hidden by opacity, not visibility, so VoiceOver can still reach it.
-                className={`${TAB_BUTTON} opacity-0 group-hover:opacity-100`}
-                aria-label={`Close ${titleOf(path)}`}
-                tabIndex={-1}
-                onMouseDown={keepFocus}
-                onClick={() => dispatch({ type: 'closeTab', path })}
-              >
-                ×
-              </button>
-            </div>
-          ))}
+            ))}
+          </div>
         </nav>
       </div>
       {palette && (

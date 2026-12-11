@@ -26,6 +26,9 @@ _Avoid_: Name, heading
 A non-markdown file, such as an image or PDF, kept in a Notebook so Notes can show it.
 _Avoid_: Asset, media, upload
 
+**Attachments**:
+The View that lists the Notebook's Attachments, the files in its attachment folder. Opening one opens it in the Mac's own app.
+
 **Bundle**:
 A whole Notebook packed into one file to hand to someone else. Unpacked, it is an ordinary Notebook.
 _Avoid_: Export, archive, backup
@@ -141,7 +144,7 @@ An Open note's entry in the Tab list, numbered by the order it was opened.
 _Avoid_: Buffer, item
 
 **Tab list**:
-The vertical list of Tabs that floats over the left edge of the window. It is hidden until called up, by holding ⌘ or moving the pointer to the left edge.
+The vertical list of Tabs that floats over the left edge of the window. It is hidden until called up, by holding ⌘ or moving the pointer to the left edge. Below the Tabs it always has Attachments, Archive and Trash.
 _Avoid_: Sidebar, tab bar, strip, rail
 
 **Put away**:

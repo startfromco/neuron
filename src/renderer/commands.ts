@@ -184,6 +184,7 @@ export const commands: Command[] = [
       !nav.settings,
     run: (c) => c.archive(),
   },
+  { name: 'Show Attachments', run: (c) => c.dispatch({ type: 'icon', view: 'attachments' }) },
   { name: 'Show Archive', run: (c) => c.dispatch({ type: 'icon', view: 'archive' }) },
   {
     name: 'Trash',

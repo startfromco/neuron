@@ -278,6 +278,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 - **Shown:** only while ⌘ is held alone or the pointer is at the left edge or over it. It appears and goes instantly.
 - **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
+- **Places:** Attachments, Archive and Trash pinned at the bottom under a 1px rule, each a graphite 16px icon and a 13px name in pencil; the one showing is on the highlight in ink. The Tabs scroll above them.
 
 ### Tag row
 
