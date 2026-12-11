@@ -223,7 +223,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 - A 680 px column, 15 px body text at 1.65 line height, in the system font. Width, text size and font are Settings; these are the defaults.
 - The Title sits on its own line at 30 px, bold.
 - The tag row is directly under it: each Tag as a plain `#tag` word in muted grey, then a faint "+ tag".
-- The Toolbar is a column of four icons pinned to the Pane's top right, outside the text: the mode (a pencil in Edit mode, an open book in Read mode), Favourite (a star, filled when it is one), Copy Markdown and Copy Path. Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. A copy icon shows a tick for a second. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
+- The Toolbar is a column of four icons at the top right, just outside the text column: the mode (a pencil in Edit mode, an open book in Read mode), Favourite (a star, filled when it is one), Copy Markdown and Copy Path. Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. A copy icon shows a tick for a second. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
 - Headings are sized by level (1.5, 1.22 and 1 times body size), all at the same weight.
 
 **Rendering.**

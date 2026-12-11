@@ -369,7 +369,7 @@ export function Editor({
   return (
     <>
       {/* On top of the Explorer, one centred column as wide as the Settings say. */}
-      {/* The side padding keeps the text clear of the Toolbar in a Pane narrower than the column. */}
+      {/* No effect while the Pane is wider than the column; narrower, it keeps the text clear of the Toolbar. */}
       <div className="editor absolute inset-0 overflow-auto bg-paper px-7">
         <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
           {/* A textarea, so a long Title wraps instead of running out of sight. */}
@@ -464,8 +464,11 @@ export function Editor({
         />
       )}
       {row.search && (
-        // A small field floating at the Pane's top right, beside the Toolbar.
-        <div className="absolute top-3 right-12 flex w-[280px] items-center gap-2.5 rounded-float border border-rule bg-sheet px-2.5 py-[5px] text-small shadow-float">
+        // A small field floating at the top right, just left of the Toolbar.
+        <div
+          style={{ right: 'calc(max(8px, (100% - var(--editor-width)) / 2 - 28px) + 36px)' }}
+          className="absolute top-3 flex w-[280px] items-center gap-2.5 rounded-float border border-rule bg-sheet px-2.5 py-[5px] text-small shadow-float"
+        >
           <input
             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-ink [font:inherit] outline-none placeholder:text-graphite"
             ref={field}

@@ -56,7 +56,9 @@ export function Toolbar({ read, favourite, readOnly, onCommand, shortcutOf }: Pr
 
   return (
     <div
-      className="note-toolbar absolute top-6 right-2 flex flex-col gap-1"
+      className="note-toolbar absolute top-6 flex flex-col gap-1"
+      // Just past the column's right edge, or 8px in from the Pane's when the column fills it.
+      style={{ right: 'max(8px, (100% - var(--editor-width)) / 2 - 28px)' }}
       role="toolbar"
       aria-label="Note"
       aria-orientation="vertical"
