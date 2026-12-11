@@ -254,6 +254,16 @@ export function reducePanes(w: Panes, a: PaneAction): Panes {
   // Esc in the Note opened beside Search closes Search, as Esc in Search does.
   if (a.type === 'esc' && at !== -1 && at !== w.focus)
     return reducePanes(w, { type: 'in', pane: at, action: a });
+  // Going to Search or Favourites ends the Split: the focused Pane fills the window first.
+  const leaves =
+    a.type === 'icon'
+      ? a.view === 'favourites' || (a.view === 'search' && at === -1)
+      : a.type === 'search' && at === -1;
+  if (leaves && w.panes.length === 2) {
+    // The Pane left behind puts its Note away first, so an untyped new Note vanishes.
+    const left = reduce(w.panes[1 - w.focus]!, { type: 'icon', view: 'explorer' });
+    return reducePanes({ panes: [follow(w.panes[w.focus]!, left.tabs)], focus: 0 }, a);
+  }
   const next = reduceSplit(w, a);
   const opened = next.panes.findIndex((p, i) => p.search && !w.panes[i]?.search);
   if (next.panes.length === 1 && opened === 0) {

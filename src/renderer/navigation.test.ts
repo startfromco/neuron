@@ -439,10 +439,11 @@ test('Search splits the window for the Peek, and Esc takes that Split away', () 
   expect(toggled.panes).toHaveLength(1);
 });
 
-test('Search in a Split keeps it; Esc ends the Split on the Search Pane', () => {
+test('Search in a Split replaces it with Search and its Peek; Esc ends that too', () => {
   const searched = reducePanes(split, { type: 'search' });
-  expect(searched.panes[1]!.search).toBe(true);
-  expect(searched.panes[0]).toBe(split.panes[0]);
+  expect(searched).toMatchObject({ focus: 0, panes: [{ search: true }, { search: false }] });
+  // The focused Pane, on the Explorer, is the one that stayed.
+  expect(searched.panes[0]).toMatchObject({ base: 'explorer', active: null });
   const closed = reducePanes(searched, { type: 'esc' });
   expect(closed.panes).toHaveLength(1);
   expect(closed.panes[0]).toMatchObject({ base: 'explorer', active: null, search: false });
@@ -467,4 +468,12 @@ test('Esc in Search with no Note open lands on the Explorer', () => {
   const back = reducePanes(searched, { type: 'esc' });
   expect(back.panes).toHaveLength(1);
   expect(back.panes[0]).toMatchObject({ base: 'explorer', active: null, search: false });
+});
+
+test('Favourites ends the Split on the focused Pane', () => {
+  const left = reducePanes(split, { type: 'switchPane' });
+  const favourites = reducePanes(left, { type: 'icon', view: 'favourites' });
+  expect(favourites).toMatchObject({ focus: 0, panes: [{ base: 'favourites', active: null }] });
+  expect(favourites.panes).toHaveLength(1);
+  expect(favourites.panes[0]!.tabs).toEqual(['A.md', 'B.md']);
 });

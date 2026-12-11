@@ -289,13 +289,13 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 
 **Peek.** Search always shows in a Split (section 15): Search in its Pane, the selected Note in the other.
 
-- Command+Shift+P in one Pane splits the window: Search takes the left Pane, the Peek the right. In a Split, Search takes the focused Pane and the Peek covers the other, whose Tabs and View stay as they were.
+- Command+Shift+P in one Pane splits the window: Search takes the left Pane, the Peek the right. In a Split, the focused Pane first fills the window, then the same happens.
 - The Peek is the Note in Read mode, scrolled to its first match, with every match tinted. It follows the selection. It opens no Tab.
 - It scrolls with the mouse and takes nothing else: no cursor, no Links to follow, no stepping between matches. Clicking it leaves the cursor in the field.
 - A click selects a row; a double-click or Enter opens it.
 - With no query or no results the Peek is blank.
 - The Search icon stays lit while Search has focus and goes out when a result opens.
-- Esc closes Search and goes back to the Note last opened: one opened from Search, else the one showing before Search, else the Explorer. The Split goes away with Search, even one that was there before it.
+- Esc closes Search and goes back to the Note last opened: one opened from Search, else the one showing before Search, else the Explorer. The Split goes away with Search.
 
 **Opening a result.**
 
@@ -436,7 +436,7 @@ From [Split view](https://github.com/startfromco/neuron/issues/11).
 
 - A split is two Panes side by side, at most. Each Pane runs the whole navigation model by itself: its own Explorer, Editor and Search.
 - **Opening**: Split adds a second Pane, which starts on the Explorer and takes focus.
-- **Closing**: Split closes the focused Pane; the other fills the window.
+- **Closing**: Split closes the focused Pane; the other fills the window. Going to Search or Favourites also ends the split: the focused Pane fills the window and shows that View, and the other Pane's Note stays in the Tab list.
 - **Focus**: keys act on the focused Pane only. Esc puts away the focused Pane's Note to the View it was opened from in that Pane. A short bar, centred at the top of the focused Pane, marks it; neither Pane is dimmed, and neither has a border or header. Switch Pane or a click moves focus.
 - **Tab list**: one list for the window. Both visible Notes are in full ink, the focused one in bold.
 - **Widths**: drag the line between Panes. Each keeps at least a quarter of the window. Double-click resets to half. The width is remembered per Notebook, on each Mac.
