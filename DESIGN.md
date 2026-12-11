@@ -231,7 +231,7 @@ Flat by default. The page and the top bar are one surface in one colour. Depth e
 ### Shadow Vocabulary
 
 - **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette, the only modal surface.
-- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, and the Tab list.
+- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Tab list and the Shortcut hints.
 
 ### Named Rules
 
@@ -247,6 +247,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 
 - **Character:** words and icons, not boxes. Buttons have no fill or border at rest.
 - **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding. The current View is lit: ink on highlight.
+- **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them: the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
 - **Text buttons:** "Undo" and similar are plain words, underlined, in the surrounding colour.
 - **Focus:** a 2px ink ring, 1px out, on every control reached by keyboard.
 
@@ -275,6 +276,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 
 - **Style:** sheet box, 1px rule border, 8px corners, the Float shadow. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
 - **Shown:** only while ⌘ is held alone or the pointer is at the left edge or over it. It appears and goes instantly.
+- **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
 
 ### Tag row

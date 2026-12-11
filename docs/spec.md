@@ -177,6 +177,13 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - A sheet box, 240px wide: number then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
 - Tabs are numbered in opening order and close up when one is closed. There is no limit on Open notes.
 
+**Shortcut hints.** The same ⌘ hold shows the Shortcut of everything on screen that has one.
+
+- Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Favourites, Explorer and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
+- A hint shows the Shortcut as bound in the Notebook's Settings, and only when it works right now.
+- The pointer at the left edge shows the Tab list without hints. The crosses on Tabs get none.
+- VoiceOver reads each Shortcut from its button at any time, without the hold.
+
 **Esc.**
 
 - Esc peels one layer per press: the Command palette, then Search (back to what was under it), then the Editor. On the Explorer it does nothing.

@@ -1,5 +1,5 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/react-hotkeys';
 import {
   createRef,
   Fragment,
@@ -97,8 +97,8 @@ const icon = (d: string) => (
 // A top-bar icon: lit while its View is on.
 const barButton = (lit: boolean) =>
   lit
-    ? 'flex px-3 py-1 border-none rounded-row bg-highlight text-ink [-webkit-app-region:no-drag]'
-    : 'flex px-3 py-1 border-none rounded-row bg-transparent text-graphite [-webkit-app-region:no-drag]';
+    ? 'relative flex px-3 py-1 border-none rounded-row bg-highlight text-ink [-webkit-app-region:no-drag]'
+    : 'relative flex px-3 py-1 border-none rounded-row bg-transparent text-graphite [-webkit-app-region:no-drag]';
 // `save-notice` stays as the bench's hook. A failed save: quiet, out of the text's way.
 const NOTICE =
   'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
@@ -749,6 +749,31 @@ export function App({ saved }: { saved: Opened }) {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
     c.run(context);
   };
+  /** Whether a Command's Shortcut works right now. */
+  const works = (c: Command) => applies(c) && (!c.keyWhen || c.keyWhen(nav)) && !onboarding;
+  const format = useFormatForDisplay();
+  const formatAria = useFormatForAria();
+  /** The Shortcut of the Command `name`, when it has one that works right now. */
+  const keyOf = (name: string) => {
+    const c = commands.find((c) => c.name === name);
+    return c?.shortcut && works(c) ? c.shortcut : undefined;
+  };
+  /** While ⌘ is held: a key-cap badge under a top-bar button with the Shortcut of the Command `name`. */
+  const hint = (name: string, align: 'centre' | 'right' = 'centre') => {
+    const shortcut = held && keyOf(name);
+    return (
+      shortcut && (
+        <kbd
+          aria-hidden
+          className={`absolute top-full mt-1 ${
+            align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'
+          } px-1.5 py-px font-ui text-label text-ink whitespace-nowrap bg-sheet border border-rule rounded-field shadow-float pointer-events-none`}
+        >
+          {format(shortcut, { separatorToken: '' }) as string}
+        </kbd>
+      )
+    );
+  };
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
   useHotkeys(
     commands.flatMap((c) =>
@@ -758,7 +783,7 @@ export function App({ saved }: { saved: Opened }) {
               hotkey: c.shortcut,
               callback: () => run(c),
               options: {
-                enabled: () => applies(c) && (!c.keyWhen || c.keyWhen(nav)) && !onboarding,
+                enabled: () => works(c),
                 ignoreInputs: c.leaveFields,
               },
             },
@@ -851,13 +876,15 @@ export function App({ saved }: { saved: Opened }) {
       }
     >
       {/* Under the palette the window is out of reach, so VoiceOver stays in it. */}
+      {/* Above the page, so the Shortcut hints can hang below it. */}
       <header
-        className="relative flex justify-center items-center gap-1 [-webkit-app-region:drag]"
+        className="relative z-20 flex justify-center items-center gap-1 [-webkit-app-region:drag]"
         inert={!!palette}
       >
         <button
           type="button"
           aria-label="Favourites"
+          aria-keyshortcuts={formatAria(keyOf('Favourites'))}
           className={barButton(
             showing === null && !nav.search && !nav.settings && nav.base === 'favourites',
           )}
@@ -866,10 +893,12 @@ export function App({ saved }: { saved: Opened }) {
           onClick={() => dispatch({ type: 'icon', view: 'favourites' })}
         >
           {icon(STAR)}
+          {hint('Favourites')}
         </button>
         <button
           type="button"
           aria-label="Explorer"
+          aria-keyshortcuts={formatAria(keyOf('Explorer'))}
           className={barButton(
             showing === null && !nav.search && !nav.settings && nav.base === 'explorer',
           )}
@@ -878,22 +907,26 @@ export function App({ saved }: { saved: Opened }) {
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
         >
           {icon(LIST)}
+          {hint('Explorer')}
         </button>
         <button
           type="button"
           aria-label="Search"
+          aria-keyshortcuts={formatAria(keyOf('Search'))}
           className={barButton(nav.search && !nav.settings)}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'search' })}
         >
           {icon(LENS)}
+          {hint('Search')}
         </button>
         <button
           type="button"
           // The Notebook's Avatar: a monochrome circle at the top bar's right end.
           className="absolute right-3 flex justify-center items-center w-6 h-6 p-0 border-none rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
           aria-label={`Notebook ${saved.name}`}
+          aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
           title={saved.name}
           tabIndex={-1}
           onMouseDown={keepFocus}
@@ -903,6 +936,7 @@ export function App({ saved }: { saved: Opened }) {
           }}
         >
           {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
+          {hint('Switch Notebook', 'right')}
         </button>
       </header>
       {/* Below the top bar: the Panes, and the Tab list floating over their left edge when called up. */}
@@ -1125,13 +1159,21 @@ export function App({ saved }: { saved: Opened }) {
                 className={`${TAB_BUTTON} flex-1 min-w-0 flex gap-2 text-left whitespace-nowrap`}
                 tabIndex={-1}
                 aria-current={i === nav.active ? 'page' : undefined}
+                aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${i + 1}`))}
                 onMouseDown={keepFocus}
                 onClick={() => {
                   dispatch({ type: 'switchTo', n: i + 1 });
                   setHover(false);
                 }}
               >
-                <span className="text-graphite tabular-nums">{i + 1}</span>
+                {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
+                {held && keyOf(`Go to Tab ${i + 1}`) ? (
+                  <span className="w-6 shrink-0 text-ink tabular-nums" aria-hidden>
+                    {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
+                  </span>
+                ) : (
+                  <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
+                )}
                 <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
               </button>
               <button
