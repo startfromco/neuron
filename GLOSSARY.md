@@ -159,6 +159,14 @@ _Avoid_: Dismiss, hide, minimise
 To remove an Open note from the Tab list.
 _Avoid_: Put away, dismiss
 
+**Launchbar**:
+The bar across the top of the window, with the icons that switch between Favourites, the Explorer and Search, and the Notebook's Avatar.
+_Avoid_: Top bar, toolbar, title bar, header
+
+**Toolbar**:
+The vertical column of icons at the top right of the Editor, each running a Command on the Open note.
+_Avoid_: Action bar, note menu, Launchbar
+
 **Pane**:
 One of the window's columns. A window has one Pane, or two side by side when split, and each Pane shows its own View. Keys act on the focused Pane, marked by a short bar at its top.
 _Avoid_: Split, column, panel
@@ -180,7 +188,7 @@ Whether a Notebook shows light or dark, or follows the Mac.
 _Avoid_: Mode, colour mode, dark mode
 
 **Avatar**:
-The one or two characters, or an emoji, that stand for a Notebook in the top bar and wherever Notebooks are listed. It defaults to the first letter of the Notebook's name.
+The one or two characters, or an emoji, that stand for a Notebook in the Launchbar and wherever Notebooks are listed. It defaults to the first letter of the Notebook's name.
 _Avoid_: Icon, logo, badge
 
 **Registered Notebook**:
