@@ -15,8 +15,9 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { linkablesIn, movedPath, notesIn } from '../shared/links';
+import { drawingsIn, linkablesIn, movedPath, notesIn } from '../shared/links';
 import {
+  isDrawing,
   isIn,
   onlineIn,
   type Choice,
@@ -55,7 +56,7 @@ import { notebookThemes } from './themes';
 import { restore, review, trash } from './trash';
 import { latestRelease } from './update';
 import { repository } from '../../package.json';
-import { changeDetector } from './watch';
+import { changeDetector, contentHash } from './watch';
 
 // `~/Library/Application Support/Neuron`; `--user-data-dir` moves it, as the bench does.
 const support = app.getPath('userData');
@@ -136,6 +137,19 @@ const reindex = async (notebook: string, path: string) => {
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
 };
 
+/**
+ * The hash of each Drawing's contents as Neuron last read, wrote or saw them, by Notebook: what the
+ * change detector compares a Drawing with, as the Search index's hashes are for Notes.
+ */
+const drawingHashes = new Map<string, Map<string, string>>();
+const drawingsSeen = (notebook: string) =>
+  drawingHashes.get(notebook) ?? drawingHashes.set(notebook, new Map()).get(notebook)!;
+/** Records the Drawing at `path` as now holding `text`, or gone when null. */
+function sawDrawing(notebook: string, path: string, text: string | null) {
+  if (text === null) drawingsSeen(notebook).delete(path);
+  else drawingsSeen(notebook).set(path, contentHash(text));
+}
+
 /** The Notebook as the Explorer shows it, without the special folders Settings names. */
 async function explorerTree(notebook: string) {
   const { settings } = await notebookSettings(notebook).load();
@@ -193,20 +207,24 @@ function watchNotebook(notebook: string) {
       read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
       notesUnder: (dir) =>
         readTree(notebook, [], dir).then(
-          (folder) => notesIn(folder),
+          (folder) => [...notesIn(folder), ...drawingsIn(folder)],
           () => [], // not a Folder, or gone
         ),
       online: (paths) => dataless(notebook, paths),
     },
     {
-      hashOf: (path) => indexOf(notebook).hashOf(path),
-      under: (dir) => indexOf(notebook).under(dir),
+      hashOf: (path) =>
+        isDrawing(path) ? drawingsSeen(notebook).get(path) : indexOf(notebook).hashOf(path),
+      under: (dir) => [
+        ...indexOf(notebook).under(dir),
+        ...[...drawingsSeen(notebook).keys()].filter((path) => path.startsWith(`${dir}/`)),
+      ],
     },
     async (changes) => {
       if (!watchers.has(notebook)) return; // no longer shown
       const tree = await explorerTree(notebook);
       // Notes in the special folders stay out of Search and the Explorer, as at launch.
-      const shownNotes = new Set(notesIn(tree));
+      const shownNotes = new Set([...notesIn(tree), ...drawingsIn(tree)]);
       const changed = changes.changed.filter((path) => shownNotes.has(path));
       const moved = changes.moved.filter(({ to }) => shownNotes.has(to));
       const removed = [
@@ -214,6 +232,14 @@ function watchNotebook(notebook: string) {
         ...changes.moved.filter(({ to }) => !shownNotes.has(to)).map(({ from }) => from),
       ];
       for (const path of [...changed, ...removed, ...moved.flatMap((m) => [m.from, m.to])]) {
+        if (isDrawing(path)) {
+          sawDrawing(
+            notebook,
+            path,
+            await readFile(join(notebook, path), 'utf8').catch(() => null),
+          );
+          continue;
+        }
         await indexOf(notebook).update(path);
         // A Note gone from disk keeps no Links.
         linksOf(notebook).saved(path, await readNote(notebook, path).catch(() => ''));
@@ -303,15 +329,24 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   if (typeof path !== 'string') throw badArguments();
   return readNote(notebook, path);
 });
-ipcMain.handle('drawing:read', (event, path: unknown) => {
+ipcMain.handle('drawing:read', async (event, path: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string') throw badArguments();
-  return readDrawing(notebook, path);
+  const text = await readDrawing(notebook, path);
+  sawDrawing(notebook, path, text);
+  return text;
 });
-ipcMain.handle('drawing:write', (event, path: unknown, text: unknown) => {
+ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = openNotebook(event);
-  if (typeof path !== 'string' || typeof text !== 'string') throw badArguments();
-  return writeDrawing(notebook, path, text);
+  if (
+    typeof path !== 'string' ||
+    typeof text !== 'string' ||
+    !(expected === undefined || typeof expected === 'string')
+  )
+    throw badArguments();
+  if (!(await writeDrawing(notebook, path, text, expected))) return false;
+  sawDrawing(notebook, path, text);
+  return true;
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = openNotebook(event);
@@ -330,7 +365,7 @@ ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string' || typeof text !== 'string') throw badArguments();
   const copy = await writeConflictedCopy(notebook, path, text);
-  void reindex(notebook, copy);
+  if (!isDrawing(copy)) void reindex(notebook, copy); // Drawings stay out of Search
   return copy;
 });
 ipcMain.handle('notebook:files', async (event) => {

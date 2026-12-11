@@ -104,12 +104,16 @@ test('the retention review deletes only Notes trashed longer ago than the retent
   await notebookOf({
     '.trash/Old.md': `---\ntrashed: ${stamp(1)}\n---\nOld.`,
     '.trash/Old (Mac conflicted copy 2026-12-02).md': 'Its copy.',
+    '.trash/Plan.excalidraw': drawing({ trashed: stamp(1) }),
+    '.trash/Plan (conflicted copy 2026-12-11).excalidraw': drawing({ trashed: stamp(5) }),
     '.trash/Recent.md': `---\ntrashed: ${stamp(5)}\n---\nRecent.`,
   });
   await review(notebook, '.trash', 3, day(5), remove);
   expect(removed.sort()).toEqual([
     '.trash/Old (Mac conflicted copy 2026-12-02).md',
     '.trash/Old.md',
+    '.trash/Plan (conflicted copy 2026-12-11).excalidraw',
+    '.trash/Plan.excalidraw',
   ]);
   expect(await readdir(join(notebook, '.trash'))).toEqual(['Recent.md']);
 

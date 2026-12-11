@@ -145,6 +145,16 @@ test('writes a Drawing whole, and refuses anything that is not one', async () =>
   );
 });
 
+test('writes a Drawing only while its file holds what was last read, or is gone', async () => {
+  await put('Plan.excalidraw', 'theirs');
+  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', 'read')).toBe(false);
+  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('theirs');
+  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', 'theirs')).toBe(true);
+  await rm(join(notebook, 'Plan.excalidraw'));
+  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'back', 'mine')).toBe(true);
+  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('back');
+});
+
 test('reads the attachment folder as its files with their extensions, without Notes or dot files', async () => {
   await put('.attachment/photo.png');
   await put('.attachment/scans/bill.pdf');
@@ -243,6 +253,15 @@ test('saves text beside a Note as its dated Conflicted copy, never over another'
   expect(second).toBe('Projects/Plan (conflicted copy 2026-12-06 2).md');
   expect(await readNote(notebook, first)).toBe('mine');
   await expect(writeConflictedCopy(notebook, '../Plan.md', 'x', day)).rejects.toThrow('Not a Note');
+});
+
+test('saves a Drawing’s Conflicted copy as a Drawing', async () => {
+  await put('Plan.excalidraw');
+  const day = new Date(2026, 11, 11);
+  const copy = await writeConflictedCopy(notebook, 'Plan.excalidraw', 'mine', day);
+  expect(copy).toBe('Plan (conflicted copy 2026-12-11).excalidraw');
+  expect(await readDrawing(notebook, copy)).toBe('mine');
+  await expect(writeConflictedCopy(notebook, 'Plan.png', 'x', day)).rejects.toThrow('Not a Note');
 });
 
 test('createNote writes a new Note in its Folder, appending " 2" on a Title clash and never overwriting', async () => {

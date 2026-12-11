@@ -230,6 +230,23 @@ describe('a Drawing', () => {
     expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
   });
 
+  test('is not written over an outside change since it was read, but goes to the conflict path', async () => {
+    disk.set('Plan.excalidraw', 'as read');
+    changed.read('as read');
+    changed(1, blank, scene); // the scene read from the file
+    changed(2, blank, scene);
+    expect(saver.pending('Plan.excalidraw')).toBe(true);
+    await saver.save();
+    expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
+    expect(saver.text('Plan.excalidraw')).toBe('scene 1');
+    disk.set('Plan.excalidraw', 'theirs');
+    changed(3, blank, scene);
+    await saver.save();
+    expect(writes).toHaveLength(1);
+    expect(changedOnDisk).toEqual(['Plan.excalidraw']);
+    expect(saver.pending('Plan.excalidraw')).toBe(true);
+  });
+
   test('a failed save is reported and retried as for a Note', async () => {
     failing = true;
     changed(2, blank, scene);
@@ -238,6 +255,6 @@ describe('a Drawing', () => {
     failing = false;
     expect(await saver.save()).toBe(true);
     expect(failed).toEqual([true, false]);
-    expect(writes).toEqual([['Plan.excalidraw', 'scene 2']]);
+    expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
   });
 });

@@ -2,15 +2,22 @@
  * The Drawing board (spec section 26): Excalidraw filling the window below the Launchbar. The only
  * file that imports Excalidraw, loaded with `lazy` on the first Drawing, so launch loads none of it.
  */
-import { Excalidraw, hashElementsVersion, serializeAsJSON } from '@excalidraw/excalidraw';
+import {
+  CaptureUpdateAction,
+  Excalidraw,
+  hashElementsVersion,
+  restore,
+  serializeAsJSON,
+} from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import './drawingBoard.css';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
 import { boardKey, cancels } from './boardKeys';
 import type { Command } from './commands';
+import { drawingDiskChanged } from './outside';
 
 declare global {
   interface Window {
@@ -42,10 +49,44 @@ const fit = (api: ExcalidrawImperativeAPI) => {
   });
 };
 
+/** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
+function parse(text: string) {
+  try {
+    const json = JSON.parse(text) as unknown;
+    return json && typeof json === 'object' ? (json as Parameters<typeof restore>[0]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The scene as it stands, in-progress stroke included, as a file. */
+const serialize = (api: ExcalidrawImperativeAPI) =>
+  serializeAsJSON(
+    api.getSceneElementsIncludingDeleted(),
+    api.getAppState(),
+    api.getFiles(),
+    'local',
+  );
+
+/** A stroke, shape, text or drag in progress: unsaved changes, though not yet a change to the scene. */
+const busy = (api: ExcalidrawImperativeAPI | null) => {
+  const s = api?.getAppState();
+  return !!(
+    s &&
+    (s.newElement ||
+      s.multiElement ||
+      s.editingTextElement ||
+      s.resizingElement ||
+      s.selectedElementsAreBeingDragged)
+  );
+};
+
 /**
  * Reads `path` once per mount, after any save still due, and shows it, titled `title`, in the
  * Notebook's `scheme`; leaving unmounts it, so returning re-reads with undo afresh. Real changes
- * autosave through `saver`; leaving saves at once.
+ * autosave through `saver`; leaving saves at once. Changed outside Neuron, or refused by a save
+ * (`changedOnDisk`), it reloads in place keeping zoom and scroll, first keeping unsaved changes as a
+ * Conflicted copy it passes to `onConflicted` (spec section 26).
  * A `readOnly` Drawing (archived or trashed) opens in view mode, so its file is never rewritten.
  */
 export default function DrawingBoard({
@@ -57,6 +98,9 @@ export default function DrawingBoard({
   onRun,
   onAway,
   readOnly,
+  online,
+  changedOnDisk,
+  onConflicted,
 }: {
   path: string;
   title: string;
@@ -69,6 +113,10 @@ export default function DrawingBoard({
   /** Puts the Drawing away: Esc when Excalidraw has nothing to cancel. */
   onAway: () => void;
   readOnly: boolean;
+  /** Online-only: "Downloading…" shows until it has been read. */
+  online: boolean;
+  changedOnDisk: Set<(path: string) => void>;
+  onConflicted: (copy: string) => void;
 }) {
   const [changed] = useState(() => drawingChanges(saver, path));
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
@@ -91,22 +139,92 @@ export default function DrawingBoard({
   }, [api, commands, onRun, onAway]);
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
   const [scene, setScene] = useState<object | null>();
+  const board = useRef<ExcalidrawImperativeAPI | null>(null);
   useEffect(() => {
     let live = true;
     void saver
       .save()
       .then(() => window.neuron.readDrawing(path))
-      .then((text) => JSON.parse(text) as unknown)
       .then(
-        (json) => live && setScene(json && typeof json === 'object' ? json : null),
+        (text) => {
+          if (!live) return;
+          changed.read(text);
+          setScene(parse(text));
+        },
         () => live && setScene(null),
       );
     return () => {
       live = false;
       void saver.save(); // leaving the Drawing, switching Tab, closing the Tab
     };
-  }, [path, saver]);
-  if (scene === undefined) return null;
+  }, [path, saver, changed]);
+
+  useEffect(() => {
+    const reload = async () => {
+      const disk = await window.neuron.readDrawing(path).catch(() => null);
+      if (disk === null) return; // gone or moved: the Tab closes or follows
+      const api = board.current;
+      const outcome = drawingDiskChanged(saver, path, disk, busy(api));
+      if (!outcome) return;
+      if (outcome === 'conflict' && api) {
+        const copy = await window.neuron
+          .writeConflictedCopy(path, serialize(api))
+          .catch(() => null);
+        if (copy === null) return; // keep the unsaved drawing on the board rather than lose it
+        onConflicted(copy);
+      }
+      const json = parse(disk);
+      changed.read(disk);
+      if (!json || !api) {
+        // Unreadable: never written, so nothing unsaved is kept for it. Readable again: loads as on opening.
+        if (!json) saver.opened(path, { key: '', toString: () => disk });
+        board.current = null;
+        setScene(json);
+        return;
+      }
+      const { elements, appState, files } = restore(json, null, null);
+      api.updateScene({
+        elements,
+        // Zoom and scroll stay; a stroke in progress ends.
+        appState: {
+          viewBackgroundColor: appState.viewBackgroundColor,
+          gridSize: appState.gridSize,
+          gridStep: appState.gridStep,
+          gridModeEnabled: appState.gridModeEnabled,
+          newElement: null,
+          multiElement: null,
+          editingTextElement: null,
+          selectedElementIds: {},
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      api.addFiles(Object.values(files));
+      api.history.clear();
+      // The reloaded scene is the new baseline.
+      changed(hashElementsVersion(api.getSceneElementsIncludingDeleted()), api.getAppState(), () =>
+        serialize(api),
+      );
+    };
+    // One at a time, so the watcher and a refused save never both keep a copy.
+    let checking = Promise.resolve();
+    const check = () => void (checking = checking.then(reload));
+    const refused = (p: string) => p === path && check();
+    changedOnDisk.add(refused);
+    const stop = window.neuron.onOutsideChanges(({ changed: paths }) => {
+      if (paths.includes(path)) check();
+    });
+    return () => {
+      stop();
+      changedOnDisk.delete(refused);
+    };
+  }, [path, saver, changed, changedOnDisk, onConflicted]);
+
+  if (scene === undefined)
+    return online ? (
+      <p className="downloading p-6 text-center text-label text-pencil tabular-nums">
+        Downloading…
+      </p>
+    ) : null;
   if (scene === null)
     return <div className="p-6 text-center text-graphite">This Drawing can’t be read</div>;
   return (
@@ -114,6 +232,7 @@ export default function DrawingBoard({
       <Excalidraw
         initialData={scene}
         excalidrawAPI={(a) => {
+          board.current = a;
           fit(a);
           setApi(a);
         }}

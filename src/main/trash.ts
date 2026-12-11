@@ -116,8 +116,9 @@ export async function restore(
   };
 }
 
-/** The Note a Conflicted copy was made from: `Plan (Mac conflicted copy 2026-12-02).md` is `Plan.md`'s. */
-const originalOf = (path: string) => path.replace(/ ?\([^()]*conflicted copy[^()]*\)\.md$/i, '.md');
+/** The file a Conflicted copy was made from: `Plan (Mac conflicted copy 2026-12-02).md` is `Plan.md`'s. */
+const originalOf = (path: string) =>
+  path.replace(/ ?\([^()]*conflicted copy[^()]*\)\.(md|excalidraw)$/i, '.$1');
 
 /**
  * The retention review, at launch only: deletes the Notes in `folder` trashed more than `days` ago
@@ -156,7 +157,7 @@ export async function review(
     const scene = await sceneOf(notebook, path);
     if (scene) check(path, scene.trashed, undrawn); // unreadable JSON stays until Empty Trash
   }
-  for (const path of notes) if (expired.has(originalOf(path))) expired.add(path);
+  for (const path of [...notes, ...drawings]) if (expired.has(originalOf(path))) expired.add(path);
   await mark(
     notebook,
     undated.filter((p) => !expired.has(p)),

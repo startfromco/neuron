@@ -1,4 +1,5 @@
 import { Transaction, type EditorState, type Text, type TransactionSpec } from '@codemirror/state';
+import type { autosave } from './autosave';
 
 /**
  * What an Open note does when its file changed on disk to `disk` (spec section 16), given the text
@@ -30,4 +31,19 @@ export function diskChanged(
       filter: false, // past the guard on the Frontmatter
     },
   };
+}
+
+/**
+ * What the Drawing board does when its file now reads `disk` (spec section 26): nothing when that is
+ * what Neuron last read or wrote. Otherwise it reloads, keeping the scene as a Conflicted copy first
+ * when it has changes not yet written or is `busy` with a stroke in progress.
+ */
+export function drawingDiskChanged(
+  saver: ReturnType<typeof autosave>,
+  path: string,
+  disk: string,
+  busy: boolean,
+): 'reload' | 'conflict' | null {
+  if (saver.text(path) === disk) return null;
+  return busy || saver.pending(path) ? 'conflict' : 'reload';
 }

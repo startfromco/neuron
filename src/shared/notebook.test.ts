@@ -18,6 +18,12 @@ describe('conflicted', () => {
     expect(conflicted('Plan (Conflicted Copy 2026-12-06).md')).toBe(true);
   });
 
+  it('recognises a Drawing’s', () => {
+    expect(conflicted('Plan (conflicted copy 2026-12-11).excalidraw')).toBe(true);
+    expect(conflicted("Plan (Dev's conflicted copy 2026-12-11).excalidraw")).toBe(true);
+    expect(conflicted('Plan (conflicted copy 2026-12-11).png')).toBe(false);
+  });
+
   it('needs the words in the trailing brackets', () => {
     expect(conflicted('Plan.md')).toBe(false);
     expect(conflicted('conflicted copy of Plan.md')).toBe(false);

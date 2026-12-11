@@ -1,4 +1,10 @@
-import { beforeEach, expect, test } from 'vitest';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { autosave, drawingChanges } from '../renderer/autosave';
+import { drawingDiskChanged } from '../renderer/outside';
+import { readDrawing, writeConflictedCopy, writeDrawing } from './notebook';
 import { changeDetector, contentHash, type Changes } from './watch';
 
 // The Notebook on disk, and the contents Neuron last saw (what the Search index holds).
@@ -117,6 +123,22 @@ test('a Folder renamed outside moves every Note in it', async () => {
   ]);
 });
 
+test('a Drawing is changed, moved and removed as a Note is', async () => {
+  seen('Plan.excalidraw', '{"elements":[]}');
+  seen('Old.excalidraw', '{"elements":[1]}');
+  files.set('Plan.excalidraw', '{"elements":[2]}');
+  files.delete('Old.excalidraw');
+  files.set('Projects/Old.excalidraw', '{"elements":[1]}');
+  await play('Plan.excalidraw', 'Old.excalidraw', 'Projects/Old.excalidraw', 'Plan.png');
+  expect(reports).toEqual([
+    {
+      ...none,
+      changed: ['Plan.excalidraw'],
+      moved: [{ from: 'Old.excalidraw', to: 'Projects/Old.excalidraw' }],
+    },
+  ]);
+});
+
 test('Settings and Theme files are reported when their contents change, once', async () => {
   files.set('.neuron/settings.json', '{"theme":"Paper"}');
   await play('.neuron/settings.json');
@@ -163,4 +185,72 @@ test('a Note that went online-only is reported without being read; downloaded ag
   online.clear();
   await play('a.md');
   expect(reports[1]).toEqual({ ...none, changed: ['a.md'] });
+});
+
+describe('an Open drawing changed outside, on a temp Notebook', () => {
+  let notebook: string;
+  let saver: ReturnType<typeof autosave>;
+  let changed: ReturnType<typeof drawingChanges>;
+  const blank = { viewBackgroundColor: '#fff', gridSize: 20, gridStep: 5, gridModeEnabled: false };
+  const plan = 'Plan.excalidraw';
+  const file = () => join(notebook, plan);
+
+  beforeEach(async () => {
+    notebook = await mkdtemp(join(tmpdir(), 'neuron-watch-'));
+    await writeFile(file(), '{"elements":[]}');
+    // What main knows: the Drawing as the board read it.
+    known.set(plan, contentHash(await readDrawing(notebook, plan)));
+    detector = changeDetector(
+      {
+        read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
+        notesUnder: async () => [],
+        online: async () => new Set(),
+      },
+      { hashOf: (path) => known.get(path), under: () => [] },
+      async (changes) => {
+        reports.push(changes);
+      },
+    );
+    saver = autosave(
+      (path, text, expected) => writeDrawing(notebook, path, text, expected),
+      () => {},
+      () => {},
+    );
+    changed = drawingChanges(saver, plan);
+    changed.read(await readDrawing(notebook, plan));
+    changed(1, blank, () => 'never'); // the scene as opened
+  });
+  afterEach(() => rm(notebook, { recursive: true, force: true }));
+
+  test('with nothing unsaved it reloads, and the file is left as written', async () => {
+    await writeFile(file(), '{"elements":["theirs"]}');
+    await play(plan);
+    expect(reports).toEqual([{ ...none, changed: [plan] }]);
+    const disk = await readDrawing(notebook, plan);
+    expect(drawingDiskChanged(saver, plan, disk, false)).toBe('reload');
+    changed.read(disk);
+    changed(2, blank, () => 'never'); // the reloaded scene is the new baseline
+    await saver.save();
+    expect(await readDrawing(notebook, plan)).toBe('{"elements":["theirs"]}');
+    expect(drawingDiskChanged(saver, plan, disk, false)).toBeNull();
+  });
+
+  test('unsaved changes, or a stroke in progress, are kept as a Conflicted copy and never written over theirs', async () => {
+    changed(2, blank, () => '{"elements":["mine"]}');
+    await writeFile(file(), '{"elements":["theirs"]}');
+    await play(plan);
+    expect(await saver.save()).toBe(true); // refused: theirs came first
+    const disk = await readDrawing(notebook, plan);
+    expect(disk).toBe('{"elements":["theirs"]}');
+    expect(drawingDiskChanged(saver, plan, disk, false)).toBe('conflict');
+    expect(drawingDiskChanged(saver, plan, disk.replace('theirs', 'x'), true)).toBe('conflict');
+    const copy = await writeConflictedCopy(
+      notebook,
+      plan,
+      '{"elements":["mine"]}',
+      new Date(2026, 11, 11),
+    );
+    expect(copy).toBe('Plan (conflicted copy 2026-12-11).excalidraw');
+    expect(await readdir(notebook)).toEqual([copy, plan]);
+  });
 });

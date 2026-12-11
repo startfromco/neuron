@@ -11,7 +11,15 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { byName, kindOf, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
+import {
+  byName,
+  isDrawing,
+  kindOf,
+  parentOf,
+  titleOf,
+  type Folder,
+  type Item,
+} from '../shared/notebook';
 import { DEFAULTS, sameFolder } from '../shared/settings';
 
 /**
@@ -75,11 +83,11 @@ async function walkTree(
 function markOnline(folder: Folder, online: ReadonlySet<string>) {
   for (const item of folder.children)
     if (item.kind === 'folder') markOnline(item, online);
-    else if (item.kind === 'note' && online.has(item.path)) item.online = true;
+    else if (online.has(item.path)) item.online = true;
 }
 
 /**
- * The online-only Notes, by path: in `paths`, or anywhere outside dot folders when left out. Dropbox
+ * The online-only Notes and Drawings, by path: in `paths`, or anywhere outside dot folders when left out. Dropbox
  * marks them with the macOS `dataless` flag, which Node's stat does not give but `find` reads without
  * downloading anything (spec section 16).
  */
@@ -101,7 +109,19 @@ export async function dataless(notebook: string, paths?: readonly string[]): Pro
   const stdout = await new Promise<string>((done) =>
     execFile(
       '/usr/bin/find',
-      [...args, '-flags', '+dataless', '-name', '*.md', '-print0'],
+      [
+        ...args,
+        '-flags',
+        '+dataless',
+        '(',
+        '-name',
+        '*.md',
+        '-o',
+        '-name',
+        '*.excalidraw',
+        ')',
+        '-print0',
+      ],
       { cwd: notebook, maxBuffer: 64 * 1024 * 1024 },
       // A path that is gone fails `find` but the rest are still listed.
       (_error, out) => done(out ?? ''),
@@ -142,9 +162,27 @@ export async function readDrawing(notebook: string, path: string): Promise<strin
   return readFile(drawingFile(notebook, path), 'utf8');
 }
 
-/** Replaces a Drawing's file with `text` in one step, as `writeNote` does. */
-export async function writeDrawing(notebook: string, path: string, text: string): Promise<void> {
-  await replace(drawingFile(notebook, path), text);
+/** Replaces a Drawing's file with `text` in one step, refusing an outside change since `expected`, as `writeNote` does. */
+export async function writeDrawing(
+  notebook: string,
+  path: string,
+  text: string,
+  expected?: string,
+): Promise<boolean> {
+  const file = drawingFile(notebook, path);
+  if (!(await unchanged(file, expected))) return false;
+  await replace(file, text);
+  return true;
+}
+
+/** Whether `file` still holds `expected` (any line breaks), is gone, or nothing is expected. */
+async function unchanged(file: string, expected: string | undefined) {
+  if (expected === undefined) return true;
+  const disk = await readFile(file, 'utf8').catch(() => null);
+  // The Editor reads every line break as `\n`.
+  const lines = (t: string) => t.replace(/\r\n?/g, '\n');
+  // shortcut: a change landing between this read and the rename is still replaced; a window of microseconds.
+  return disk === null || lines(disk) === lines(expected);
 }
 
 /** Writes `file` beside itself, then renames over it, so sync or an agent never sees half a file. */
@@ -224,13 +262,7 @@ export async function writeNote(
   expected?: string,
 ): Promise<boolean> {
   const file = noteFile(notebook, path);
-  if (expected !== undefined) {
-    const disk = await readFile(file, 'utf8').catch(() => null);
-    // The Editor reads every line break as `\n`.
-    const lines = (t: string) => t.replace(/\r\n?/g, '\n');
-    // shortcut: a change landing between this read and the rename is still replaced; a window of microseconds.
-    if (disk !== null && lines(disk) !== lines(expected)) return false;
-  }
+  if (!(await unchanged(file, expected))) return false;
   await replace(file, text);
   return true;
 }
@@ -314,8 +346,8 @@ export async function renameItem(
 }
 
 /**
- * Saves `text` beside the Note at `path` as `<Title> (conflicted copy 2026-12-06).md` (spec section 16)
- * and returns its path. A copy already there is never overwritten: the next one is numbered.
+ * Saves `text` beside the Note at `path` as `<Title> (conflicted copy 2026-12-06).md` (spec section 16),
+ * or beside the Drawing as `<Title> (conflicted copy 2026-12-06).excalidraw` (section 26), and returns its path. A copy already there is never overwritten: the next one is numbered.
  */
 export async function writeConflictedCopy(
   notebook: string,
@@ -323,13 +355,15 @@ export async function writeConflictedCopy(
   text: string,
   day = new Date(),
 ): Promise<string> {
-  noteFile(notebook, path);
+  const ext = isDrawing(path) ? '.excalidraw' : '.md';
+  const fileOf = (p: string) => (ext === '.md' ? noteFile : drawingFile)(notebook, p);
+  fileOf(path);
   const pad = (n: number) => String(n).padStart(2, '0');
   const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
   for (let n = 1; ; n++) {
-    const copy = `${path.slice(0, -'.md'.length)} (conflicted copy ${date}${n > 1 ? ` ${n}` : ''}).md`;
+    const copy = `${path.slice(0, -ext.length)} (conflicted copy ${date}${n > 1 ? ` ${n}` : ''})${ext}`;
     try {
-      await writeFile(noteFile(notebook, copy), text, { flag: 'wx' });
+      await writeFile(fileOf(copy), text, { flag: 'wx' });
       return copy;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;

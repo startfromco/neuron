@@ -173,7 +173,7 @@ export function App({ saved }: { saved: Opened }) {
     autosave(
       (path, text, expected) =>
         isDrawing(path)
-          ? window.neuron.writeDrawing(path, text).then(() => true)
+          ? window.neuron.writeDrawing(path, text, expected)
           : window.neuron.writeNote(path, text, expected),
       setFailed,
       (path) => changedOnDisk.forEach((check) => check(path)),
@@ -654,8 +654,11 @@ export function App({ saved }: { saved: Opened }) {
       for (const path of removed) {
         const state = stateOf(path);
         const saved = saver.saved(path);
-        // Unsaved typing keeps the Tab; its next save puts the file back.
-        if (!(state && saved && !state.doc.eq(saved))) dispatch({ type: 'closeTab', path });
+        // Unsaved typing, or an unsaved Drawing, keeps the Tab; its next save puts the file back.
+        const unsaved = isDrawing(path)
+          ? saver.pending(path)
+          : state && saved && !state.doc.eq(saved);
+        if (!unsaved) dispatch({ type: 'closeTab', path });
       }
       for (const path of changed) await check(path);
     });
@@ -1207,6 +1210,9 @@ export function App({ saved }: { saved: Opened }) {
                 readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
                   isIn(f, drawing),
                 )}
+                online={online.has(drawing)}
+                changedOnDisk={changedOnDisk}
+                onConflicted={setConflicted}
               />
             </Suspense>
           </div>
@@ -1246,7 +1252,8 @@ export function App({ saved }: { saved: Opened }) {
           )}
           {conflicted && (
             <span className={NOTICE}>
-              Changed elsewhere: your typing is kept in “{titleOf(conflicted)}”.
+              Changed elsewhere: your {isDrawing(conflicted) ? 'drawing' : 'typing'} is kept in “
+              {titleOf(conflicted)}”.
             </span>
           )}
         </output>
@@ -1298,7 +1305,11 @@ export function App({ saved }: { saved: Opened }) {
                     <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
                   )}
                   <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
-                  {isDrawing(path) && <span className={detail}>drawing</span>}
+                  {isDrawing(path) && (
+                    <span className={detail}>
+                      {isConflicted(path) ? 'conflicted copy' : 'drawing'}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"

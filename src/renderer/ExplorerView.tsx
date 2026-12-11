@@ -266,8 +266,8 @@ export function Explorer({
           // VoiceOver reads the row by this, not as a bare number after the name.
           const spoken = [
             item.name,
-            item.kind === 'note' && conflicted(item.path) && 'conflicted copy',
-            item.kind === 'drawing' && 'drawing',
+            item.kind !== 'folder' && conflicted(item.path) && 'conflicted copy',
+            item.kind === 'drawing' && !conflicted(item.path) && 'drawing',
             action && i === index && action,
             item.kind === 'folder'
               ? count
@@ -332,10 +332,12 @@ export function Explorer({
                 ) : (
                   <span className={title}>{item.name}</span>
                 )}
-                {item.kind === 'note' && conflicted(item.path) && (
+                {item.kind !== 'folder' && conflicted(item.path) && (
                   <span className={detail}>conflicted copy</span>
                 )}
-                {item.kind === 'drawing' && <span className={detail}>drawing</span>}
+                {item.kind === 'drawing' && !conflicted(item.path) && (
+                  <span className={detail}>drawing</span>
+                )}
                 {action && i === index && (
                   <span className="row-action flex-none text-graphite text-label">{action}</span>
                 )}

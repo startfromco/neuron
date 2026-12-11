@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { kindOf } from '../shared/notebook';
 
-/** What changed outside Neuron in one batch of file events. */
+/** What changed outside Neuron in one batch of file events. "Notes" here means Notes and Drawings. */
 export type Changes = {
   /** Notes added or changed. */
   changed: string[];
@@ -60,7 +61,7 @@ export function changeDetector(
         if (hash === undefined) settingsSeen.delete(path);
         else settingsSeen.set(path, hash);
       } else if (path.split('/').some((part) => part.startsWith('.'))) continue;
-      else if (path.endsWith('.md')) notes.add(path);
+      else if (kindOf(path)) notes.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note in it, before and after.
       else
         for (const note of [...known.under(path), ...(await disk.notesUnder(path))])

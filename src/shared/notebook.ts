@@ -38,6 +38,8 @@ export type Drawing = {
   name: string;
   path: string;
   modified: number;
+  /** Online-only, as for a Note: "Downloading…" shows until it has been read. */
+  online?: true;
 };
 
 export type Folder = {
@@ -52,11 +54,12 @@ export type Folder = {
 export type Item = Folder | Note | Drawing;
 
 /** Spec section 16: a Conflicted copy has the words `conflicted copy` in the filename's trailing brackets. */
-export const conflicted = (path: string) => /\([^()]*conflicted copy[^()]*\)\.md$/i.test(path);
+export const conflicted = (path: string) =>
+  /\([^()]*conflicted copy[^()]*\)\.(md|excalidraw)$/i.test(path);
 
 /** The name a Conflicted copy sorts under: its original's, so it sits right after it. */
 const original = (item: Item) =>
-  item.kind === 'note' && conflicted(item.path)
+  item.kind !== 'folder' && conflicted(item.path)
     ? item.name.replace(/\s*\([^()]*\)$/, '')
     : item.name;
 
@@ -68,14 +71,10 @@ export const byName = (a: Item, b: Item) =>
       ? -1
       : 1;
 
-/** The online-only Notes in a Folder, at any depth. */
+/** The online-only Notes and Drawings in a Folder, at any depth. */
 export const onlineIn = (folder: Folder): string[] =>
   folder.children.flatMap((item) =>
-    item.kind === 'folder'
-      ? onlineIn(item)
-      : item.kind === 'note' && item.online
-        ? [item.path]
-        : [],
+    item.kind === 'folder' ? onlineIn(item) : item.online ? [item.path] : [],
   );
 
 /** The Open notes and the selected row, which come back at launch. */
@@ -172,8 +171,8 @@ export type NeuronApi = {
    * when cancelled. Given `path` (a Broken link's), a blank Drawing there with no panel.
    */
   createDrawing: (path?: string) => Promise<string | null>;
-  /** Replaces a Drawing's file with `text` in one step. */
-  writeDrawing: (path: string, text: string) => Promise<void>;
+  /** Replaces a Drawing's file with `text` in one step; with `expected`, as `writeNote` does. */
+  writeDrawing: (path: string, text: string, expected?: string) => Promise<boolean>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
@@ -182,7 +181,7 @@ export type NeuronApi = {
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. With `expected`, the text last read or written, it writes nothing and resolves false when the file changed on disk since. */
   writeNote: (path: string, text: string, expected?: string) => Promise<boolean>;
-  /** Saves `text` beside the Note as its Conflicted copy and returns the copy's path. */
+  /** Saves `text` beside the Note or Drawing as its Conflicted copy and returns the copy's path. */
   writeConflictedCopy: (path: string, text: string) => Promise<string>;
   /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
   onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;

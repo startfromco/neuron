@@ -13,8 +13,8 @@ const same = (a: Doc, b: Doc) =>
 /**
  * Autosave (spec section 16): writes a Note, or a Drawing (section 26), one second after typing stops, or at once on `save()`.
  * Writes only text that differs from what is on disk; a failed write keeps the text and is retried
- * on the next edit or save. A Note whose file changed on disk since it was read or written is not
- * written: `write` resolves false and `onChangedOnDisk` takes it to the conflict path.
+ * on the next edit or save. A Note or Drawing whose file changed on disk since it was read or written
+ * is not written: `write` resolves false and `onChangedOnDisk` takes it to the conflict path.
  */
 export function autosave(
   write: (path: string, text: string, expected?: string) => Promise<boolean>,
@@ -33,9 +33,7 @@ export function autosave(
       const was = onDisk.get(path);
       try {
         if (!was || !same(doc, was))
-          if (
-            !(await write(path, doc.toString(), was instanceof Text ? was.toString() : undefined))
-          ) {
+          if (!(await write(path, doc.toString(), was?.toString()))) {
             onChangedOnDisk(path);
             continue;
           }
@@ -66,6 +64,14 @@ export function autosave(
     saved(path: string) {
       const doc = onDisk.get(path);
       return doc instanceof Text ? doc : undefined;
+    },
+    /** The text last read or written, Note or Drawing. */
+    text: (path: string) => onDisk.get(path)?.toString(),
+    /** Whether there are changes not yet written. */
+    pending(path: string) {
+      const doc = unsaved.get(path);
+      const was = onDisk.get(path);
+      return !!doc && !(was && same(doc, was));
     },
     edited(path: string, doc: Doc) {
       unsaved.set(path, doc);
@@ -106,11 +112,13 @@ type Saved = {
 /**
  * Excalidraw's `onChange` fires on every update, hover and scroll included. This passes only real
  * changes on to `saver`: a new `hashElementsVersion(elements)` or a new saved `appState` key. The
- * first call is the scene as opened. `serialize` is called only when the scene is written.
+ * first call after `read(text)` is the scene read as `text`, the baseline. `serialize` is called
+ * only when the scene is written, and once.
  */
 export function drawingChanges(saver: ReturnType<typeof autosave>, path: string) {
   let key: string | undefined;
-  return (hash: number, state: Saved, serialize: () => string) => {
+  let read = '';
+  const changed = (hash: number, state: Saved, serialize: () => string) => {
     const now = [
       hash,
       state.viewBackgroundColor,
@@ -119,9 +127,19 @@ export function drawingChanges(saver: ReturnType<typeof autosave>, path: string)
       state.gridModeEnabled,
     ].join(' ');
     if (now === key) return;
-    const scene = { key: now, toString: serialize };
-    if (key === undefined) saver.opened(path, scene);
-    else saver.edited(path, scene);
+    if (key === undefined) {
+      const text = read; // the file, so a write checks it is unchanged
+      saver.opened(path, { key: now, toString: () => text });
+    } else {
+      let text: string | undefined;
+      saver.edited(path, { key: now, toString: () => (text ??= serialize()) });
+    }
     key = now;
   };
+  /** `text` was read from the file: the next call is its scene. */
+  changed.read = (text: string) => {
+    read = text;
+    key = undefined;
+  };
+  return changed;
 }
