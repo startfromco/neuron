@@ -234,7 +234,7 @@ export const commands: Command[] = [
   },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): Command => ({
     name: `Go to Tab ${n}`,
-    shortcut: `Mod+${n}` as RegisterableHotkeyChord,
+    shortcut: `Alt+${n}` as RegisterableHotkeyChord,
     when: (nav) => nav.tabs.length >= n,
     run: (c) => c.dispatch({ type: 'switchTo', n }),
   })),
