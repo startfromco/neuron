@@ -41,7 +41,7 @@ import {
 } from './commands';
 import { Editor, type Jump } from './Editor';
 import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
-import { column, empty, Explorer, row } from './ExplorerView';
+import { column, detail, empty, Explorer, row } from './ExplorerView';
 import { Favourites } from './FavouritesView';
 import { commandHold, HOLD } from './tabList';
 import { isFavourite, toggleFavourite } from '../shared/frontmatter';
@@ -1237,6 +1237,7 @@ export function App({ saved }: { saved: Opened }) {
                     <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
                   )}
                   <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
+                  {isDrawing(path) && <span className={detail}>drawing</span>}
                 </button>
                 <button
                   type="button"

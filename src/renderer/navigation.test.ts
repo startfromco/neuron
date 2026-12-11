@@ -514,3 +514,41 @@ test('opening a Drawing in a Split ends the Split; putting it away leaves a sing
   // Split while a Drawing shows does nothing.
   expect(reducePanes(drawn, { type: 'split' }).panes).toHaveLength(1);
 });
+
+test('Control+Tab and Control+Shift+Tab step through Notes and Drawings alike', () => {
+  const s = run(start, open('A.md'), open('Plan.excalidraw'), open('B.md'));
+  expect(showing(reduce(s, { type: 'step', by: -1 }))).toBe('Plan.excalidraw');
+  const wrapped = run(s, { type: 'step', by: 1 }, { type: 'step', by: -1 });
+  expect(showing(wrapped)).toBe('B.md');
+  // From the Explorer, Control+Shift+Tab starts at the last Tab.
+  expect(
+    showing(
+      run(start, open('A.md'), open('Plan.excalidraw'), { type: 'esc' }, { type: 'step', by: -1 }),
+    ),
+  ).toBe('Plan.excalidraw');
+});
+
+test('switching from one Drawing to another shows the other; leaving to a Note shows no Drawing', () => {
+  const s = run(start, open('Plan.excalidraw'), open('Map.excalidraw'));
+  const w = panesOf(reduce(s, { type: 'switchTo', n: 1 }));
+  expect(drawingOf(w)).toBe('Plan.excalidraw');
+  const note = reducePanes(panesOf(run(s, open('A.md'))), { type: 'switchTo', n: 2 });
+  expect(drawingOf(note)).toBe('Map.excalidraw');
+  expect(drawingOf(reducePanes(note, { type: 'switchTo', n: 3 }))).toBe(null);
+});
+
+test('launch restores Drawing Tabs without showing one: a Drawing is read only once it shows', () => {
+  const w = panesOf(restore(['A.md', 'Plan.excalidraw'], null));
+  expect(w.panes[0]!.tabs).toEqual(['A.md', 'Plan.excalidraw']);
+  expect(drawingOf(w)).toBe(null);
+  expect(drawingOf(reducePanes(w, { type: 'switchTo', n: 2 }))).toBe('Plan.excalidraw');
+});
+
+test('Command+number to a Drawing Tab in a Split ends the Split', () => {
+  const w = reducePanes(reducePanes(split, open('Plan.excalidraw')), { type: 'esc' });
+  const both = reducePanes(w, { type: 'split' });
+  const drawn = reducePanes(both, { type: 'switchTo', n: 3 });
+  expect(drawn.panes).toHaveLength(1);
+  expect(drawingOf(drawn)).toBe('Plan.excalidraw');
+  expect(drawingOf(reducePanes(both, { type: 'step', by: -1 }))).toBe('Plan.excalidraw');
+});
