@@ -153,7 +153,7 @@ To remove an Open note from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Pane**:
-One of the window's columns. A window has one Pane, or two side by side when split, and each Pane shows its own View. Keys act on the focused Pane; the other is dimmed.
+One of the window's columns. A window has one Pane, or two side by side when split, and each Pane shows its own View. Keys act on the focused Pane, marked by a short bar at its top.
 _Avoid_: Split, column, panel
 
 **Setting**:

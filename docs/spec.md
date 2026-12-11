@@ -437,7 +437,7 @@ From [Split view](https://github.com/startfromco/neuron/issues/11).
 - A split is two Panes side by side, at most. Each Pane runs the whole navigation model by itself: its own Explorer, Editor and Search.
 - **Opening**: Split adds a second Pane, which starts on the Explorer and takes focus.
 - **Closing**: Split closes the focused Pane; the other fills the window.
-- **Focus**: keys act on the focused Pane only. Esc puts away the focused Pane's Note to the View it was opened from in that Pane. The unfocused Pane is dimmed, with no border or header. Switch Pane or a click moves focus.
+- **Focus**: keys act on the focused Pane only. Esc puts away the focused Pane's Note to the View it was opened from in that Pane. A short bar, centred at the top of the focused Pane, marks it; neither Pane is dimmed, and neither has a border or header. Switch Pane or a click moves focus.
 - **Tab list**: one list for the window. Both visible Notes are in full ink, the focused one in bold.
 - **Widths**: drag the line between Panes. Each keeps at least a quarter of the window. Double-click resets to half. The width is remembered per Notebook, on each Mac.
 - **Same Note twice**: allowed, as two views of one Tab. Edits appear in both.

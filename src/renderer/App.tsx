@@ -930,12 +930,7 @@ export function App({ saved }: { saved: Opened }) {
                 )}
                 {/* A click anywhere in the unfocused Pane focuses it. */}
                 <section
-                  // The unfocused Pane: dimmed, with no border or header.
-                  className={
-                    focused || peek || split.panes.length === 1
-                      ? 'relative flex-[1_1_0] min-w-0 min-h-0'
-                      : 'relative flex-[1_1_0] min-w-0 min-h-0 opacity-50'
-                  }
+                  className="relative flex-[1_1_0] min-w-0 min-h-0"
                   aria-label={split.panes.length > 1 ? (i ? 'Right Pane' : 'Left Pane') : undefined}
                   data-pane={i}
                   style={{ flexGrow: split.panes.length === 1 ? 1 : i ? 1 - width : width }}
@@ -1045,6 +1040,13 @@ export function App({ saved }: { saved: Opened }) {
                       update={update}
                       onSave={saveSettings}
                       onClose={closeSettings}
+                    />
+                  )}
+                  {/* The only mark of the focused Pane; the other stays in full ink to read. */}
+                  {focused && split.panes.length > 1 && (
+                    <div
+                      aria-hidden
+                      className="absolute top-0 left-1/2 -translate-x-1/2 w-12 h-0.5 rounded-full bg-focus pointer-events-none"
                     />
                   )}
                   {focused && onboarding && (
