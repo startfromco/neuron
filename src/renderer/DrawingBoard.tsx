@@ -9,6 +9,8 @@ import './drawingBoard.css';
 import { useEffect, useState } from 'react';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
+import { boardKey, cancels } from './boardKeys';
+import type { Command } from './commands';
 
 declare global {
   interface Window {
@@ -50,13 +52,40 @@ export default function DrawingBoard({
   title,
   scheme,
   saver,
+  commands,
+  onRun,
+  onAway,
 }: {
   path: string;
   title: string;
   scheme: Scheme;
   saver: ReturnType<typeof autosave>;
+  /** Neuron's Commands whose Shortcuts work now, with the overrides applied. */
+  commands: Command[];
+  /** Runs a Command whose Shortcut stays Neuron's on the board. */
+  onRun: (c: Command) => void;
+  /** Puts the Drawing away: Esc when Excalidraw has nothing to cancel. */
+  onAway: () => void;
 }) {
   const [changed] = useState(() => drawingChanges(saver, path));
+  const [api, setApi] = useState<ExcalidrawImperativeAPI>();
+  // Document capture, so Excalidraw's container never sees Neuron's keys; Neuron's own Shortcut
+  // listener (document, bubble) does not either, so this runs the Command itself.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target;
+      const inside = t instanceof Element && t.closest('.excalidraw') !== null; // portals included
+      if (!inside && t !== document.body) return; // the palette, a dialog: theirs
+      const what = boardKey(e, commands, () => inside && !!api && cancels(api.getAppState()));
+      if (!what) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (what === 'away') onAway();
+      else if (what !== 'dead') onRun(what);
+    };
+    document.addEventListener('keydown', key, true);
+    return () => document.removeEventListener('keydown', key, true);
+  }, [api, commands, onRun, onAway]);
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
   const [scene, setScene] = useState<object | null>();
   useEffect(() => {
@@ -81,7 +110,10 @@ export default function DrawingBoard({
     <div className="drawing-board h-full">
       <Excalidraw
         initialData={scene}
-        excalidrawAPI={fit}
+        excalidrawAPI={(a) => {
+          fit(a);
+          setApi(a);
+        }}
         UIOptions={UI}
         theme={scheme}
         renderTopRightUI={() => (

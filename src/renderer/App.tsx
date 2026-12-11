@@ -41,6 +41,7 @@ import {
   type Opened,
 } from '../shared/notebook';
 import { autosave } from './autosave';
+import { neuronKeys } from './boardKeys';
 import {
   commands as defaults,
   rebind,
@@ -833,7 +834,9 @@ export function App({ saved }: { saved: Opened }) {
               hotkey: c.shortcut,
               callback: () => run(c),
               options: {
-                enabled: () => works(c),
+                // On the Drawing board only Neuron's own keys stay Neuron's, for the palette over it;
+                // DrawingBoard runs them, and Esc, from the board itself.
+                enabled: () => works(c) && (drawing === null || neuronKeys.has(c.name)),
                 ignoreInputs: c.leaveFields,
               },
             },
@@ -1197,6 +1200,11 @@ export function App({ saved }: { saved: Opened }) {
                 title={titleOf(drawing)}
                 scheme={scheme}
                 saver={saver}
+                // Only the Shortcuts that work now; a Drawing shows, so no Note can change under it.
+                // oxlint-disable-next-line react/refs -- as for the palette below
+                commands={commands.filter(works)}
+                onRun={run}
+                onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
               />
             </Suspense>
           </div>
