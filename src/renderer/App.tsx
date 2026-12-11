@@ -1134,7 +1134,8 @@ export function App({ saved }: { saved: Opened }) {
         <div className="absolute inset-y-0 left-0 w-2" {...overTabs} />
         <nav
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
-          className={`absolute top-2 bottom-2 left-2 z-10 w-[240px] p-2 flex flex-col overflow-y-auto text-small bg-sheet border border-rule rounded-float shadow-float ${
+          // The whole window height, 8px in at top and bottom, over the top bar: the traffic lights sit inside it and the Tabs start below them.
+          className={`fixed top-2 bottom-2 left-2 z-30 w-[240px] px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col overflow-y-auto text-small bg-sheet border border-rule rounded-float shadow-float ${
             (held || hover) && nav.tabs.length ? '' : 'opacity-0 pointer-events-none'
           }`}
           aria-label="Tabs"

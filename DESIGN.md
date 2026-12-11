@@ -218,7 +218,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 
 The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. The unfocused Pane in a Split sits at 50% opacity; nothing else marks focus.
 
-Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge 8px in from the top, left and bottom, 240px wide, and never pushes the column.
+Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge the whole window height, 8px in from the top, left and bottom, 240px wide, and never pushes the column. It covers the top bar's left end, so the traffic lights sit inside it and the Tabs start 40px down.
 
 Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and about 26px in the palette. The window keeps a minimum of 720 by 400.
 
