@@ -88,7 +88,7 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Favourites, the Editor, the Drawing board, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time.
+What fills a Pane's centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
 _Avoid_: Screen, page, layer
 
 **Explorer**:
@@ -108,7 +108,7 @@ The View that shows an Open note, on top of the Explorer, in either mode.
 _Avoid_: Preview, reader, canvas
 
 **Drawing board**:
-The View that shows an open Drawing and the tools to draw on it.
+The View that shows an Open drawing and the tools to draw on it. Unlike other Views it fills the whole window below the Launchbar, not a Pane.
 _Avoid_: Canvas, whiteboard, drawing tool
 
 **Search**:
@@ -151,8 +151,11 @@ _Avoid_: Read-only mode, preview, view mode
 A Note that has been opened in the window and not yet closed. It stays open while another View is showing.
 _Avoid_: Buffer, document
 
+**Open drawing**:
+A Drawing that has been opened in the window and not yet closed. It stays open while another View is showing.
+
 **Tab**:
-An Open note's entry in the Tab list, numbered by the order it was opened.
+An Open note's or Open drawing's entry in the Tab list, numbered by the order it was opened.
 _Avoid_: Buffer, item
 
 **Tab list**:
@@ -160,11 +163,11 @@ The vertical list of Tabs that floats over the left edge of the window. It is hi
 _Avoid_: Sidebar, tab bar, strip, rail
 
 **Put away**:
-To leave an Open note for the View it was opened from without closing it; the Note stays in the Tab list and is selected and focused in that View.
+To leave an Open note or Open drawing for the View it was opened from without closing it; it stays in the Tab list and is selected and focused in that View.
 _Avoid_: Dismiss, hide, minimise
 
 **Close**:
-To remove an Open note from the Tab list.
+To remove an Open note or Open drawing from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Launchbar**:
