@@ -21,7 +21,7 @@ import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
 import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
-import { markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
+import { drawingTarget, markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
 import { follow, followLink, linkContext, type Context } from './links';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
@@ -312,6 +312,7 @@ function noteEmbedOf(state: EditorState, text: string): NoteEmbed | null {
   if (!texts || !embed) return null;
   const { path, notes, files = [] } = state.field(linkContext, false) ?? { path: '', notes: [] };
   const { target, heading } = parseLink(embed[1]!);
+  if (drawingTarget(target)) return null; // Drawings are not embedded in this version (spec section 26)
   const note = resolve(target, path, notes);
   if (!note && (resolveFile(target, path, files) || /\.pdf$/i.test(target) || IMAGE.test(target)))
     return null;
@@ -586,9 +587,11 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     const inner = r.state.sliceDoc(n.from + 2, n.to - 2);
     const bar = inner.indexOf('|');
     const text = n.from + 2 + (bar === -1 ? 0 : bar + 1);
+    // A Link to a Drawing shows its Title: the extension hides with the brackets.
+    const extension = bar === -1 ? (/\.excalidraw$/i.exec(inner)?.[0].length ?? 0) : 0;
     r.mark(n.from, text);
-    link(r, text, n.to - 2, parseLink(inner).target);
-    r.mark(n.to - 2, n.to);
+    link(r, text, n.to - 2 - extension, parseLink(inner).target);
+    r.mark(n.to - 2 - extension, n.to);
   },
   Link(n, r) {
     const url = n.node.getChild('URL');

@@ -15,7 +15,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { movedPath, notesIn } from '../shared/links';
+import { linkablesIn, movedPath, notesIn } from '../shared/links';
 import {
   isIn,
   onlineIn,
@@ -281,7 +281,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
       archive ? { ...tree, children: [...tree.children, archive] } : tree,
     );
   }
-  void linksOf(notebook).build(notesIn(tree), new Set(onlineIn(tree)), readAt); // in the background
+  void linksOf(notebook).build(linkablesIn(tree), new Set(onlineIn(tree)), readAt); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -421,8 +421,11 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
  * New Drawing (spec section 26): the save panel at the Notebook root, then a blank Drawing where it says.
  * Returns the new Drawing's path, or null when cancelled.
  */
-ipcMain.handle('drawing:create', async (event) => {
+ipcMain.handle('drawing:create', async (event, path: unknown) => {
   const notebook = openNotebook(event);
+  // A Broken link names its Drawing: no panel (spec section 26).
+  if (typeof path === 'string') return createDrawing(notebook, path);
+  if (path !== undefined) throw badArguments();
   const window = BrowserWindow.fromWebContents(event.sender)!;
   const { attachmentFolder, archiveFolder, trashFolder } = (await notebookSettings(notebook).load())
     .settings;

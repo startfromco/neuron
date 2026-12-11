@@ -16,7 +16,7 @@ import {
 import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { linkText, markdownTarget, parseLink, resolveFile } from '../shared/links';
-import { parentOf, titleOf } from '../shared/notebook';
+import { isDrawing, parentOf, titleOf } from '../shared/notebook';
 
 export type Context = {
   /** The Note this state edits. */
@@ -112,7 +112,7 @@ export const follow = (view: EditorView, pos: number) => {
   return true;
 };
 
-/** Note Titles while typing inside `[[`; picking one writes the Link the way Neuron writes it. */
+/** Note and Drawing Titles while typing inside `[[`; picking one writes the Link the way Neuron writes it. */
 export function suggestTitles(context: CompletionContext): CompletionResult | null {
   const typed = context.matchBefore(/\[\[[^[\]|#\n]*/);
   if (!typed) return null;
@@ -122,7 +122,9 @@ export function suggestTitles(context: CompletionContext): CompletionResult | nu
     validFor: /^[^[\]|#\n]*$/,
     options: notes.map((path) => ({
       label: titleOf(path),
-      detail: parentOf(path),
+      detail: isDrawing(path)
+        ? [parentOf(path), 'drawing'].filter(Boolean).join(' · ')
+        : parentOf(path),
       apply: (
         view: { state: EditorState; dispatch: (tr: TransactionSpec) => void },
         _: unknown,

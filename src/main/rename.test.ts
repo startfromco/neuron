@@ -191,3 +191,32 @@ test('a Folder archives as one unit, other files included, and merges into its m
   ]);
   expect(await readdir(join(notebook, '.archive/Work'))).toEqual(['Old.md']);
 });
+
+test('a Drawing rename rewrites every Link to it, keeping the extension, and undo puts it all back', async () => {
+  const before = {
+    'Sketch.excalidraw': '{}',
+    'Sketch.md': 'A Note with the same Title.',
+    'Inbox.md': 'See [[Sketch.excalidraw]], [[sketch.excalidraw|the board]] and [[Sketch]].',
+  };
+  await notebookOf(before);
+  const done = await rename(notebook, 'Sketch.excalidraw', 'Board.excalidraw', links);
+  expect(done.to).toBe('Board.excalidraw');
+  expect(done.written).toEqual({
+    'Inbox.md': 'See [[Board.excalidraw]], [[Board.excalidraw|the board]] and [[Sketch]].',
+  });
+  expect(await read('Board.excalidraw')).toBe('{}');
+  await done.undo();
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
+});
+
+test('a Drawing moved beside a same-Title Drawing gets path Links, so they keep opening it', async () => {
+  await notebookOf({
+    'Sketch.excalidraw': '{}',
+    'Work/Sketch.excalidraw': '{}',
+    'Zzzz/Other.md': '',
+    'Inbox.md': '[[Sketch.excalidraw]]',
+  });
+  const done = await move(notebook, 'Sketch.excalidraw', 'Zzzz', links);
+  expect(done.to).toBe('Zzzz/Sketch.excalidraw');
+  expect(done.written).toEqual({ 'Inbox.md': '[[Zzzz/Sketch.excalidraw|Sketch]]' });
+});

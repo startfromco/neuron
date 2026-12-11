@@ -71,3 +71,14 @@ test('online-only Notes are never read, but Links still resolve to them', async 
   expect(links.linksTo(['cloud.md'])).toEqual(['a.md']);
   expect(links.linksTo(['a.md'])).toEqual([]);
 });
+
+test('Drawings are never read, but Links resolve to them', async () => {
+  const read: string[] = [];
+  const links = linkIndex(async (path) => {
+    read.push(path);
+    return '[[Plan.excalidraw]]';
+  });
+  await links.build(['a.md', 'Plan.excalidraw']);
+  expect(read).toEqual(['a.md']);
+  expect(links.linksTo(['Plan.excalidraw'])).toEqual(['a.md']);
+});

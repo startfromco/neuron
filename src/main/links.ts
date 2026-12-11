@@ -1,4 +1,5 @@
 import { linksChangedBy, linksTo, movedPath, targetsIn } from '../shared/links';
+import { isDrawing } from '../shared/notebook';
 
 /**
  * Which Notes link where (spec section 6), for rename. Built in the background from disk and kept
@@ -7,7 +8,7 @@ import { linksChangedBy, linksTo, movedPath, targetsIn } from '../shared/links';
 export function linkIndex(read: (path: string) => Promise<string>) {
   /** Each Note's Link targets, as written. */
   const index = new Map<string, string[]>();
-  /** Every Note in the Notebook, which Links resolve against. */
+  /** Every Note and Drawing in the Notebook, which Links resolve against. */
   let notes = new Set<string>();
   const savedDuringBuild = new Set<string>();
   /** Moves so far, so a build from a tree read before one can be dropped. */
@@ -15,6 +16,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
   return {
     /**
      * Reads every Note but the `online` ones: reading those downloads them (spec section 16).
+     * `paths` holds the Drawings too: Links resolve to them, but they hold no Links.
      * `readAt` is `moves()` from before `paths` were read: a move since then makes them stale.
      */
     async build(paths: readonly string[], online: ReadonlySet<string> = new Set(), readAt = moves) {
@@ -22,7 +24,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
       savedDuringBuild.clear();
       notes = new Set(paths);
       for (const path of paths) {
-        if (online.has(path)) continue;
+        if (online.has(path) || isDrawing(path)) continue;
         const text = await read(path).catch(() => null);
         if (text !== null && !savedDuringBuild.has(path)) index.set(path, targetsIn(text, path));
       }

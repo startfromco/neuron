@@ -30,7 +30,7 @@ const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
 const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
 
 /** A Note at Work/Plan.md with the cursor at `|` (removed from the text). */
-function note(text: string) {
+function note(text: string, notes = NOTES) {
   const at = text.indexOf('|');
   return EditorState.create({
     doc: text.replace('|', ''),
@@ -39,7 +39,7 @@ function note(text: string) {
       livePreview,
       linkContext.init(() => ({
         path: 'Work/Plan.md',
-        notes: NOTES,
+        notes,
         files: FILES,
         root: '/Users/me/My Notes',
       })),
@@ -510,4 +510,41 @@ test('an arrow key that would pass over an Embed lands on its line instead', () 
   expect(walkIn(s, four - 1, one)).toBe(embed);
   expect(walkIn(s, three, four)).toBeNull();
   expect(walkIn(s, one, one + 2)).toBeNull(); // a wrapped screen line inside the same line
+});
+
+const WITH_DRAWINGS = [...NOTES, 'Work/Sketch.excalidraw', 'Roadmap.excalidraw'];
+
+test('a Link to a Drawing shows its Title without the extension; [[Title]] never finds a Drawing', () => {
+  const s = note(
+    '|\n[[Sketch.excalidraw]] [[Sketch.excalidraw|the board]] [[Gone.excalidraw]] [[Sketch]]',
+    WITH_DRAWINGS,
+  );
+  expect(shown(s, 2)).toBe('Sketch the board Gone Sketch');
+  expect(classesAt(s, textAt(s, 'Sketch'), textAt(s, 'Sketch') + 6)).toEqual(['md-link']);
+  const gone = textAt(s, 'Gone');
+  expect(classesAt(s, gone, gone + 4)).toEqual(['md-link', 'md-link-broken']);
+  const bare = s.doc.toString().lastIndexOf('Sketch');
+  expect(classesAt(s, bare, bare + 6)).toEqual(['md-link', 'md-link-broken']);
+});
+
+test('![[Drawing.excalidraw]] is not a Note Embed: it stays as written', () => {
+  expect(shown(note('|\n![[Sketch.excalidraw]]', WITH_DRAWINGS), 2)).toBe('![[Sketch.excalidraw]]');
+});
+
+test('[[ completion offers Drawings, labelled, and inserts the extension', () => {
+  const s = note('See [[ske|]]', WITH_DRAWINGS);
+  const result = suggestTitles(
+    new CompletionContext(s, s.selection.main.head, true),
+  ) as CompletionResult;
+  const sketch = result.options.find((o) => o.label === 'Sketch')!;
+  expect(sketch.detail).toBe('Work · drawing');
+  let after = s;
+  const view = { state: s, dispatch: (tr: TransactionSpec) => void (after = s.update(tr).state) };
+  (sketch.apply as (v: unknown, c: unknown, from: number, to: number) => void)(
+    view,
+    sketch,
+    result.from,
+    s.selection.main.head,
+  );
+  expect(after.doc.toString()).toBe('See [[Sketch.excalidraw]]');
 });

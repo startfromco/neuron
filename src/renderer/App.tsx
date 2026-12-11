@@ -26,7 +26,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from 'react';
-import { brokenPath, movedPath, notesIn, resolve } from '../shared/links';
+import { brokenPath, linkablesIn, movedPath, resolve } from '../shared/links';
 import {
   conflicted as isConflicted,
   isDrawing,
@@ -216,11 +216,12 @@ export function App({ saved }: { saved: Opened }) {
     () => (tree ? favouriteRows(tree, favourites) : []),
     [tree, favourites],
   );
-  const paths = useMemo(() => (tree ? notesIn(tree) : []), [tree]);
+  /** What Links resolve against: every Note and Drawing. */
+  const paths = useMemo(() => (tree ? linkablesIn(tree) : []), [tree]);
   const online = useMemo(() => new Set(tree ? onlineIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const linkable = useMemo(
-    () => ({ notes: paths, archived: archive ? notesIn(archive) : [] }),
+    () => ({ notes: paths, archived: archive ? linkablesIn(archive) : [] }),
     [paths, archive],
   );
   const [jump, setJump] = useState<Jump | null>(null);
@@ -884,11 +885,9 @@ export function App({ saved }: { saved: Opened }) {
         resolve(link.target, from, linkable.archived);
       if (!path) {
         const broken = brokenPath(link.target, from);
-        path = await window.neuron.createNote(
-          parentOf(broken),
-          titleOf(broken),
-          created(new Date()),
-        );
+        path = isDrawing(broken)
+          ? (await window.neuron.createDrawing(broken))!
+          : await window.neuron.createNote(parentOf(broken), titleOf(broken), created(new Date()));
         await refresh();
       }
       setJump({ path, heading: link.heading });

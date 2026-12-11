@@ -1,5 +1,5 @@
 /** Links (spec section 6): reading, resolving and writing them. Pure; Notes are paths inside the Notebook. */
-import { conflicted, titleOf, type Folder } from './notebook';
+import { conflicted, isDrawing, titleOf, type Folder } from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -27,12 +27,16 @@ export function parseLink(inner: string): Link {
   };
 }
 
+/** Whether a Link target names a Drawing: it carries the extension (ADR 0003). */
+export const drawingTarget = (target: string) => /\.excalidraw$/i.test(target);
+
 /**
- * The Note `target` opens, from the Note at `from`; null for a Broken link. Case is ignored.
- * A shared Title goes to the Note in `from`'s Folder, then the shortest path.
+ * The Note or Drawing `target` opens, from the Note at `from`; null for a Broken link. Case is
+ * ignored. A target ending `.excalidraw` opens only a Drawing, any other only a Note. A shared
+ * Title goes to the one in `from`'s Folder, then the shortest path.
  */
 export const resolve = (target: string, from: string, notes: readonly string[]) =>
-  resolveFile(`${target.replace(/\.md$/i, '')}.md`, from, notes);
+  resolveFile(drawingTarget(target) ? target : `${target.replace(/\.md$/i, '')}.md`, from, notes);
 
 /** The file an Embed's `name` (`photo.png` or `Folder/photo.png`) shows, by the same rules; null if there is none. */
 export function resolveFile(name: string, from: string, paths: readonly string[]): string | null {
@@ -82,16 +86,25 @@ export function targetsIn(text: string, from: string): string[] {
   return out;
 }
 
-/** How Neuron writes a Link to `path`: `[[Title]]`, or `[[Folder/Title|Title]]` when the Title is shared. */
+/** A Link target naming `path` by its path: a Note's without `.md`, a Drawing's whole. */
+const pathTarget = (path: string) => (isDrawing(path) ? path : path.slice(0, -'.md'.length));
+/** A Link target naming `path` by its Title: a Drawing's keeps its extension. */
+const titleTarget = (path: string) =>
+  isDrawing(path) ? path.slice(path.lastIndexOf('/') + 1) : titleOf(path);
+
+/**
+ * How Neuron writes a Link to `path`: `[[Title]]` (`[[Title.excalidraw]]` for a Drawing), or
+ * `[[Folder/Title|Title]]` when another of its kind shares the Title.
+ */
 export function linkText(path: string, notes: readonly string[]) {
-  const title = titleOf(path);
-  const shared = notes.some((n) => n !== path && titleOf(n).toLowerCase() === title.toLowerCase());
-  return shared ? `[[${path.slice(0, -'.md'.length)}|${title}]]` : `[[${title}]]`;
+  const name = titleTarget(path).toLowerCase();
+  const shared = notes.some((n) => n !== path && titleTarget(n).toLowerCase() === name);
+  return shared ? `[[${pathTarget(path)}|${titleOf(path)}]]` : `[[${titleTarget(path)}]]`;
 }
 
-/** Where following a Broken link creates its Note: the current Note's Folder, or the path the Link names. */
+/** Where following a Broken link creates its Note or Drawing: the current Note's Folder, or the path the Link names. */
 export const brokenPath = (target: string, from: string) =>
-  `${target.includes('/') ? '' : folderOf(from)}${target}.md`;
+  `${target.includes('/') ? '' : folderOf(from)}${target}${drawingTarget(target) ? '' : '.md'}`;
 
 /** The Notes whose Links resolve to one of `paths`, given each Note's Link targets. */
 export function linksTo(
@@ -102,13 +115,7 @@ export function linksTo(
   const wanted = new Set(paths);
   // Only a target ending in one of their Titles can resolve to them; the rest skip `resolve`.
   const titles = new Set(paths.map((p) => titleOf(p).toLowerCase()));
-  const named = (t: string) =>
-    titles.has(
-      t
-        .slice(t.lastIndexOf('/') + 1)
-        .replace(/\.md$/i, '')
-        .toLowerCase(),
-    );
+  const named = (t: string) => titles.has(titleOf(t.toLowerCase()));
   return [...index]
     .filter(([from, targets]) =>
       targets.some((t) => named(t) && wanted.has(resolve(t, from, notes) ?? '')),
@@ -126,11 +133,7 @@ export function linksChangedBy(
   move: (path: string) => string,
 ) {
   const after = notes.map(move);
-  const lower = (t: string) =>
-    t
-      .slice(t.lastIndexOf('/') + 1)
-      .replace(/\.md$/i, '')
-      .toLowerCase();
+  const lower = (t: string) => titleOf(t.toLowerCase());
   const titles = new Set(
     notes.filter((n) => move(n) !== n).flatMap((n) => [lower(n), lower(move(n))]),
   );
@@ -155,10 +158,8 @@ export type Edit = [now: string, was: string];
 
 /** A Link target for the Note at `path`, written in the Note at `from`: its Title, or its path when the Title alone opens another Note or `was` was a path. */
 function targetFor(was: string, path: string, from: string, notes: readonly string[]) {
-  const title = titleOf(path);
-  return !was.includes('/') && resolve(title, from, notes) === path
-    ? title
-    : path.slice(0, -'.md'.length);
+  const title = titleTarget(path);
+  return !was.includes('/') && resolve(title, from, notes) === path ? title : pathTarget(path);
 }
 
 /** The address of the Note at `path` from the Note at `from`, relative, as a markdown link writes it. */
@@ -234,6 +235,10 @@ export function undoRewrites(text: string, edits: readonly Edit[]) {
   }
   return text;
 }
+
+/** Every Note's and Drawing's path in a Folder, at any depth: what Links resolve against. */
+export const linkablesIn = (folder: Folder): string[] =>
+  folder.children.flatMap((item) => (item.kind === 'folder' ? linkablesIn(item) : [item.path]));
 
 /** Every Note's path in a Folder, at any depth. */
 export const notesIn = (folder: Folder): string[] =>
