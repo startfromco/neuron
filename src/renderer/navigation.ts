@@ -250,17 +250,29 @@ function inPane(w: Panes, i: number, a: Action): Panes {
 
 /** Search shows the Peek in the other Pane (spec section 11), so it always opens in a Split. */
 export function reducePanes(w: Panes, a: PaneAction): Panes {
+  const at = w.panes.findIndex((p) => p.search);
+  // Esc in the Note opened beside Search closes Search, as Esc in Search does.
+  if (a.type === 'esc' && w.made && at !== -1 && at !== w.focus)
+    return reducePanes(w, { type: 'in', pane: at, action: a });
   const next = reduceSplit(w, a);
   const opened = next.panes.findIndex((p, i) => p.search && !w.panes[i]?.search);
   if (next.panes.length === 1 && opened === 0) {
     const p = next.panes[0]!;
     return { panes: [p, restore(p.tabs, p.selected)], focus: 0, made: true };
   }
-  if (!next.made) return next;
-  // A result opened beside makes the Split the user's; otherwise Search closing takes it away.
-  if (a.type === 'beside') return { panes: next.panes, focus: next.focus };
   const closed = next.panes.findIndex((p, i) => !p.search && w.panes[i]?.search);
-  return closed === -1 ? next : { panes: [next.panes[closed]!], focus: 0 };
+  if (closed === -1 || next.panes.length === 1) return next;
+  let pane = next.panes[closed]!;
+  // Search closing takes away the Split it made, keeping the Note last opened from it.
+  if (next.made) {
+    const other = next.panes[1 - closed]!;
+    if (pane.active === w.panes[closed]!.active && other.active !== null)
+      pane = { ...pane, active: other.active };
+  }
+  // With no Note to go back to, Esc lands on the Explorer.
+  if (a.type === 'esc' && pane.active === null) pane = { ...pane, base: 'explorer' };
+  if (!next.made) return { ...next, panes: next.panes.map((p, i) => (i === closed ? pane : p)) };
+  return { panes: [pane], focus: 0 };
 }
 
 function reduceSplit(w: Panes, a: PaneAction): Panes {

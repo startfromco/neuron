@@ -448,11 +448,23 @@ test('Search in a Split keeps it; Esc leaves the other Pane as it was', () => {
   expect(closed.panes[0]).toBe(split.panes[0]);
 });
 
-test('a result opened beside Search keeps Search and the Split', () => {
+test('a result opened beside Search keeps Search; Esc there closes Search on that Note', () => {
   const searched = reducePanes(one, { type: 'search' });
   const opened = reducePanes(searched, { type: 'beside', action: { type: 'open', path: 'B.md' } });
   expect(opened.panes[0]!.search).toBe(true);
   expect(shown(opened, 1)).toBe('B.md');
-  const back = reducePanes(reducePanes(opened, { type: 'switchPane' }), { type: 'esc' });
-  expect(back.panes).toHaveLength(2);
+  const back = reducePanes(opened, { type: 'esc' });
+  expect(back.panes).toHaveLength(1);
+  expect(shown(back, 0)).toBe('B.md');
+  expect(back.panes[0]!.search).toBe(false);
+  const fromSearch = reducePanes(reducePanes(opened, { type: 'switchPane' }), { type: 'esc' });
+  expect(shown(fromSearch, 0)).toBe('B.md');
+});
+
+test('Esc in Search with no Note open lands on the Explorer', () => {
+  const favourites = panesOf(reduce(restore([], null), { type: 'icon', view: 'favourites' }));
+  const searched = reducePanes(favourites, { type: 'search' });
+  const back = reducePanes(searched, { type: 'esc' });
+  expect(back.panes).toHaveLength(1);
+  expect(back.panes[0]).toMatchObject({ base: 'explorer', active: null, search: false });
 });
