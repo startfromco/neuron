@@ -27,9 +27,13 @@ export function paint(
     style.setProperty(`--${role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, colour);
 }
 
-/** Shows `theme` in `appearance`, following the Mac's appearance and Increase Contrast live. */
+/**
+ * Shows `theme` in `appearance`, following the Mac's appearance and Increase Contrast live.
+ * Returns the scheme on screen, for the parts that are not painted by CSS variables alone.
+ */
 export function useLook(theme: Theme, appearance: Settings['appearance']) {
   const dark = useSyncExternalStore(subscribe, () => mac.matches);
   const more = useSyncExternalStore(subscribe, () => contrast.matches);
   useLayoutEffect(() => paint(theme, appearance, dark, more), [theme, appearance, dark, more]);
+  return coloursOf(theme, appearance, dark, more).scheme;
 }
