@@ -1240,7 +1240,9 @@ export function App({ saved }: { saved: Opened }) {
                 key={view}
                 type="button"
                 className={`${TAB_BUTTON} w-full flex gap-2 items-center text-left rounded-row ${
-                  nav.base === view ? 'bg-highlight text-ink' : 'text-pencil'
+                  nav.base === view
+                    ? 'bg-highlight text-ink'
+                    : 'group/place text-pencil hover:bg-code-paper hover:text-ink'
                 }`}
                 tabIndex={-1}
                 aria-current={nav.base === view ? 'page' : undefined}
@@ -1250,7 +1252,9 @@ export function App({ saved }: { saved: Opened }) {
                   setHover(false);
                 }}
               >
-                <span className="w-6 shrink-0 flex text-graphite">{icon(d)}</span>
+                <span className="w-6 shrink-0 flex text-graphite group-hover/place:text-ink">
+                  {icon(d)}
+                </span>
                 {name}
               </button>
             ))}
