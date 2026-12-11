@@ -4,14 +4,14 @@
  */
 import { join } from 'node:path';
 import { property, removeProperty, setProperty, stamp } from '../shared/frontmatter';
-import type { Folder } from '../shared/notebook';
-import { drawingsIn, notesIn } from '../shared/links';
+import { objectOf, type Folder } from '../shared/notebook';
+import { drawingsIn, linkablesIn, notesIn } from '../shared/links';
 import type { linkIndex } from './links';
 import { dataless, readDrawing, readNote, readTree, writeDrawing, writeNote } from './notebook';
 import { mirror, type Mirrored } from './rename';
 
 type Links = ReturnType<typeof linkIndex>;
-type Scene = Record<string, unknown>;
+type DrawingJson = Record<string, unknown>;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Rewrites each Note's Frontmatter with `change`, keeping CRLF line ends; a Note that cannot be read or written is left as it is. */
@@ -33,22 +33,16 @@ async function mark(
 }
 
 /** A Drawing's JSON object, or null when it cannot be read or is not a JSON object. */
-async function sceneOf(notebook: string, path: string): Promise<Scene | null> {
+async function sceneOf(notebook: string, path: string): Promise<DrawingJson | null> {
   const text = await readDrawing(notebook, path).catch(() => null);
-  if (text === null) return null;
-  try {
-    const json: unknown = JSON.parse(text);
-    return json && typeof json === 'object' && !Array.isArray(json) ? (json as Scene) : null;
-  } catch {
-    return null;
-  }
+  return text === null ? null : objectOf(text);
 }
 
 /** Rewrites each Drawing's top-level `trashed` entry (ADR 0004): `date(i)` sets it, undefined removes it. Unreadable ones are left as they are. */
 async function markDrawings(
   notebook: string,
   paths: readonly string[],
-  date: (scene: Scene, i: number) => string | undefined,
+  date: (scene: DrawingJson, i: number) => string | undefined,
 ) {
   await Promise.all(
     paths.map(async (path, i) => {
@@ -98,9 +92,9 @@ export async function restore(
     dates[i] = property(t, 'trashed');
     return removeProperty(t, 'trashed');
   });
-  const drawn: (string | undefined)[] = [];
+  const drawingDates: (string | undefined)[] = [];
   await markDrawings(notebook, done.drawings, (scene, i) => {
-    drawn[i] = typeof scene.trashed === 'string' ? scene.trashed : undefined;
+    drawingDates[i] = typeof scene.trashed === 'string' ? scene.trashed : undefined;
     return undefined;
   });
   return {
@@ -110,7 +104,7 @@ export async function restore(
       await mark(notebook, back.after!, (t, i) =>
         dates[i] ? setProperty(t, 'trashed', dates[i]) : t,
       );
-      await markDrawings(notebook, back.drawings, (_, i) => drawn[i]);
+      await markDrawings(notebook, back.drawings, (_, i) => drawingDates[i]);
       return back;
     },
   };
@@ -139,7 +133,7 @@ export async function review(
   // reading one would download it (spec section 16)
   const online = await dataless(notebook, [...notes, ...drawings]);
   const undated: string[] = [];
-  const undrawn: string[] = [];
+  const undatedDrawings: string[] = [];
   const expired = new Set<string>();
   const check = (path: string, date: unknown, none: string[]) => {
     const at = typeof date === 'string' ? Date.parse(date) : NaN;
@@ -155,7 +149,7 @@ export async function review(
   for (const path of drawings) {
     if (online.has(path)) continue;
     const scene = await sceneOf(notebook, path);
-    if (scene) check(path, scene.trashed, undrawn); // unreadable JSON stays until Empty Trash
+    if (scene) check(path, scene.trashed, undatedDrawings); // unreadable JSON stays until Empty Trash
   }
   for (const path of [...notes, ...drawings]) if (expired.has(originalOf(path))) expired.add(path);
   await mark(
@@ -163,14 +157,14 @@ export async function review(
     undated.filter((p) => !expired.has(p)),
     (t) => setProperty(t, 'trashed', stamp(now)),
   );
-  await markDrawings(notebook, undrawn, () => stamp(now));
+  await markDrawings(notebook, undatedDrawings, () => stamp(now));
   const sweep = async (at: Folder): Promise<void> => {
     for (const item of at.children) {
       if (item.kind !== 'folder') {
         if (expired.has(item.path)) await remove(join(notebook, item.path)).catch(() => {});
         continue;
       }
-      const inside = [...notesIn(item), ...drawingsIn(item)];
+      const inside = linkablesIn(item);
       if (inside.length > 0 && inside.every((p) => expired.has(p)))
         await remove(join(notebook, item.path)).catch(() => {});
       else await sweep(item);

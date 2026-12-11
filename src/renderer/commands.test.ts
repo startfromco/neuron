@@ -35,7 +35,7 @@ function perform(
   nav: Navigation | Panes,
   themes: string[] = [],
   note: OpenNote | null = null,
-  filed = false,
+  putAway = false,
 ) {
   const command = named(name);
   let w = 'panes' in nav ? nav : panesOf(nav);
@@ -76,7 +76,7 @@ function perform(
   };
   if (
     command.when &&
-    !command.when(context.nav, { themes, note, split: w.panes.length > 1, filed })
+    !command.when(context.nav, { themes, note, split: w.panes.length > 1, putAway })
   )
     return null;
   command.run(context);
@@ -213,12 +213,12 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   for (const c of formatting) {
     expect([
       c.name,
-      c.when?.(showingB, { themes: [], note: null, split: false, filed: false }),
+      c.when?.(showingB, { themes: [], note: null, split: false, putAway: false }),
     ]).toEqual([c.name, false]);
-    expect([c.name, c.when?.(showingB, { themes: [], note, split: false, filed: false })]).toEqual([
+    expect([
       c.name,
-      true,
-    ]);
+      c.when?.(showingB, { themes: [], note, split: false, putAway: false }),
+    ]).toEqual([c.name, true]);
   }
   perform('Format: Bold', showingB, [], note);
   expect(note.view.state.doc.toString()).toBe('**word**');

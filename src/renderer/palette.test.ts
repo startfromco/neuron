@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { choiceRows, foldersOf, notesOf, results, type Result } from './palette';
+import { choiceRows, foldersOf, entriesOf, results, type Result } from './palette';
 
 const note = (path: string): Item => ({
   kind: 'note',
@@ -22,7 +22,7 @@ const tree = folder('', [
   note('Inbox.md'),
   note('Reading list.md'),
 ]);
-const notes = notesOf(tree);
+const notes = entriesOf(tree);
 const commands = [
   { name: 'Close other Tabs' },
   { name: 'Explorer', shortcut: 'Mod+Shift+E' },
@@ -117,7 +117,7 @@ test('Drawings are listed by Title and rank among Notes', () => {
     path,
     modified: 0,
   });
-  const withDrawings = notesOf(
+  const withDrawings = entriesOf(
     folder('', [
       folder('Projects', [drawing('Projects/Plan sketch.excalidraw')]),
       note('Planning.md'),

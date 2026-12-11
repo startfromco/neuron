@@ -13,6 +13,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import './drawingBoard.css';
 import { useEffect, useRef, useState } from 'react';
+import { objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
 import { boardKey, cancels } from './boardKeys';
@@ -51,14 +52,7 @@ const fit = (api: ExcalidrawImperativeAPI, ready: () => void) => {
 };
 
 /** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
-function parse(text: string) {
-  try {
-    const json = JSON.parse(text) as unknown;
-    return json && typeof json === 'object' ? (json as Parameters<typeof restore>[0]) : null;
-  } catch {
-    return null;
-  }
-}
+const parse = (text: string) => objectOf(text) as Parameters<typeof restore>[0] | null;
 
 /** The scene as it stands, in-progress stroke included, as a file. */
 const serialize = (api: ExcalidrawImperativeAPI) =>

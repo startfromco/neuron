@@ -58,7 +58,7 @@ test('trashing mirrors into the trash folder and writes `trashed`; undo moves it
   expect(await read('.trash/Projects/Plan.md')).toBe(
     `---\ncreated: x\ntrashed: ${stamp(6)}\n---\nThe plan.`,
   );
-  expect(links.notes()).not.toContain('.trash/Projects/Plan.md');
+  expect(links.linkables()).not.toContain('.trash/Projects/Plan.md');
 
   await done.undo();
   expect(await read('Projects/Plan.md')).toBe('---\ncreated: x\n---\nThe plan.');
@@ -181,16 +181,16 @@ test('trashing a Drawing writes `trashed` into its JSON; restore removes it; und
     elements: [],
     trashed: stamp(6),
   });
-  expect(links.notes()).toEqual([]);
+  expect(links.linkables()).toEqual([]);
 
   await done.undo();
   expect(await json('Projects/Plan.excalidraw')).not.toHaveProperty('trashed');
-  expect(links.notes()).toEqual(['Projects/Plan.excalidraw']);
+  expect(links.linkables()).toEqual(['Projects/Plan.excalidraw']);
 
   await trash(notebook, 'Projects/Plan.excalidraw', '.trash', links, day(6));
   const back = await restore(notebook, '.trash/Projects/Plan.excalidraw', '.trash', links);
   expect(await json('Projects/Plan.excalidraw')).not.toHaveProperty('trashed');
-  expect(links.notes()).toEqual(['Projects/Plan.excalidraw']);
+  expect(links.linkables()).toEqual(['Projects/Plan.excalidraw']);
   await back.undo();
   expect(await json('.trash/Projects/Plan.excalidraw')).toHaveProperty('trashed', stamp(6));
 });

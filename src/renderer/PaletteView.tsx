@@ -1,6 +1,6 @@
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { conflicted, isDrawing } from '../shared/notebook';
+import { detailOf } from '../shared/notebook';
 import type { Command } from './commands';
 import { choiceRows, results, type Entry, type Option, type Result } from './palette';
 
@@ -175,10 +175,8 @@ export function Palette({
               {row.kind === 'note' && (
                 <>
                   <span className="truncate">{row.note.title}</span>
-                  {isDrawing(row.note.path) && (
-                    <span className={dim}>
-                      {conflicted(row.note.path) ? 'conflicted copy' : 'drawing'}
-                    </span>
+                  {detailOf(row.note.path) && (
+                    <span className={dim}>{detailOf(row.note.path)}</span>
                   )}
                   <span className={dim}>{row.note.folder}</span>
                 </>

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   MATCH_END,
   MATCH_START,
+  notesAndDrawingsIn,
   type Folder,
   type Note,
   type SearchHit,
@@ -77,9 +78,7 @@ export function excerptOf(body: string, phrases: string[]): string {
 
 /** Every Note in a Folder, at any depth. */
 function notesIn(folder: Folder): Note[] {
-  return folder.children.flatMap((item) =>
-    item.kind === 'folder' ? notesIn(item) : item.kind === 'note' ? [item] : [],
-  );
+  return notesAndDrawingsIn(folder).filter((item): item is Note => item.kind === 'note');
 }
 
 /**

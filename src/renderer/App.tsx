@@ -29,8 +29,11 @@ import {
 import { brokenPath, linkablesIn, movedPath, resolve } from '../shared/links';
 import {
   conflicted as isConflicted,
+  detailOf,
+  EXTENSIONS,
   isDrawing,
   isIn,
+  kindOf,
   onlineIn,
   parentOf,
   titleOf,
@@ -64,7 +67,7 @@ import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftDrawingChanged } from './outside';
 import { Onboarding } from './OnboardingView';
-import { foldersOf, notesOf } from './palette';
+import { foldersOf, entriesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 import { Peek } from './peek';
@@ -205,7 +208,7 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latest.current = { nav, tree, split };
   });
-  const notes = useMemo(() => (tree ? notesOf(tree) : []), [tree]);
+  const entries = useMemo(() => (tree ? entriesOf(tree) : []), [tree]);
   /** The Favourite Notes by path, from the Search index, which reads every Note's Frontmatter. */
   const [favourites, setFavourites] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
@@ -223,7 +226,7 @@ export function App({ saved }: { saved: Opened }) {
   const online = useMemo(() => new Set(tree ? onlineIn(tree) : []), [tree]);
   const latestPaths = useRef(paths);
   const linkable = useMemo(
-    () => ({ notes: paths, archived: archive ? linkablesIn(archive) : [] }),
+    () => ({ linkables: paths, archived: archive ? linkablesIn(archive) : [] }),
     [paths, archive],
   );
   const [jump, setJump] = useState<Jump | null>(null);
@@ -257,6 +260,9 @@ export function App({ saved }: { saved: Opened }) {
   const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
+  /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
+  const putAway = (path: string | null) =>
+    [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
   const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
 
   // The Theme and appearance, with the one being arrowed through in the palette shown in their place.
@@ -769,10 +775,8 @@ export function App({ saved }: { saved: Opened }) {
       if (row) void mirror(row, back ? 'unarchive' : 'archive');
     },
     trash: () => {
-      const special = (path: string) =>
-        [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
       const path = showing ?? picked;
-      if (path && !special(path)) void mirror(path, 'trash');
+      if (path && !putAway(path)) void mirror(path, 'trash');
     },
     restore: () => {
       const inTrash = (path: string | null) => isIn(settings.trashFolder, path);
@@ -810,9 +814,7 @@ export function App({ saved }: { saved: Opened }) {
       themes: themeNames,
       note: lives[split.focus]!.current,
       split: split.panes.length > 1,
-      filed:
-        showing !== null &&
-        [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, showing)),
+      putAway: putAway(showing),
     });
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
@@ -1150,7 +1152,7 @@ export function App({ saved }: { saved: Opened }) {
                       onEdit={onEdit}
                       unwritten={unwritten.has(shows)}
                       onTitle={onTitle}
-                      notes={linkable}
+                      linkable={linkable}
                       files={files}
                       onAttached={loadFiles}
                       jump={focused ? jump : null}
@@ -1161,9 +1163,7 @@ export function App({ saved }: { saved: Opened }) {
                         const key = keyOf(name);
                         return key && (format(key, { separatorToken: '' }) as string);
                       }}
-                      readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
-                        isIn(f, shows),
-                      )}
+                      readOnly={putAway(shows)}
                     />
                   )}
                   {/* Kept while it has a query, hidden under an opened result, so it comes back as it was left. */}
@@ -1230,9 +1230,7 @@ export function App({ saved }: { saved: Opened }) {
                 commands={commands.filter((c) => works(c) || c.board === 'dead')}
                 onRun={run}
                 onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
-                readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
-                  isIn(f, drawing),
-                )}
+                readOnly={putAway(drawing)}
                 online={online.has(drawing)}
                 changedOnDisk={changedOnDisk}
                 onConflicted={setConflicted}
@@ -1328,11 +1326,7 @@ export function App({ saved }: { saved: Opened }) {
                     <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
                   )}
                   <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
-                  {isDrawing(path) && (
-                    <span className={detail}>
-                      {isConflicted(path) ? 'conflicted copy' : 'drawing'}
-                    </span>
-                  )}
+                  {detailOf(path) && <span className={detail}>{detailOf(path)}</span>}
                 </button>
                 <button
                   type="button"
@@ -1378,7 +1372,7 @@ export function App({ saved }: { saved: Opened }) {
       {onboarding && <Onboarding onAppearance={setPreviewAppearance} onClose={stopOnboarding} />}
       {palette && (
         <Palette
-          notes={notes}
+          notes={entries}
           // The palette is open already; running it from there would only close it.
           // oxlint-disable-next-line react/refs -- opening the palette renders afresh, and the open Note cannot change while it is open
           commands={commands.flatMap((c) =>
@@ -1418,10 +1412,10 @@ export function App({ saved }: { saved: Opened }) {
           choice={
             palette === 'conflicted'
               ? {
-                  options: notes
+                  options: entries
                     .filter((note) => isConflicted(note.path))
                     .map((note) => ({
-                      label: note.path.slice(0, -'.md'.length),
+                      label: note.path.slice(0, -EXTENSIONS[kindOf(note.path)!].length),
                       value: note.path,
                     })),
                   current: '',

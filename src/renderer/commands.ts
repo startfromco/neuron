@@ -17,7 +17,7 @@ import type { EditorView } from '@codemirror/view';
 import * as format from './formatting';
 import { insertLink } from './links';
 import { bodyStart, readMode, toggleReadMode } from './livePreview';
-import type { Navigation, PaneAction } from './navigation';
+import { drawingOf, panesOf, type Navigation, type PaneAction } from './navigation';
 import { isDrawing } from '../shared/notebook';
 
 /** The Note showing in the Editor. */
@@ -81,7 +81,7 @@ export type Notebook = {
   /** The window is split into two Panes. */
   split: boolean;
   /** What shows sits in the Archive or the Trash. */
-  filed: boolean;
+  putAway: boolean;
 };
 
 export type Command = {
@@ -106,10 +106,9 @@ const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.set
 const rowOf = (nav: Navigation) => (nav.base === 'favourites' ? nav.favourite : nav.selected);
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 /** A Drawing shows on the Drawing board (spec section 26). */
-const onBoard = (nav: Navigation) =>
-  showing(nav) && !nav.search && !nav.settings && isDrawing(nav.tabs[nav.active!]);
+const onBoard = (nav: Navigation) => drawingOf(panesOf(nav)) !== null;
 /** Archive and Trash on the board: palette rows only, and none for a Drawing already put there. */
-const boardFiles = (nav: Navigation, { filed }: Notebook) => !onBoard(nav) || !filed;
+const canPutAway = (nav: Navigation, { putAway }: Notebook) => !onBoard(nav) || !putAway;
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
 
@@ -209,7 +208,7 @@ export const commands: Command[] = [
       nav.base !== 'trash' &&
       !nav.search &&
       !nav.settings &&
-      boardFiles(nav, notebook),
+      canPutAway(nav, notebook),
     keyWhen: (nav) => !onBoard(nav),
     run: (c) => c.archive(),
   },
@@ -225,7 +224,7 @@ export const commands: Command[] = [
       nav.base !== 'trash' &&
       !nav.search &&
       !nav.settings &&
-      boardFiles(nav, notebook),
+      canPutAway(nav, notebook),
     // Command+Backspace in the Editor deletes to the start of the line.
     keyWhen: (nav) => !showing(nav),
     leaveFields: true,

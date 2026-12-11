@@ -9,7 +9,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
-import { conflicted, type ExplorerState, type Folder } from '../shared/notebook';
+import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
   typeName,
   draftPath,
@@ -266,8 +266,7 @@ export function Explorer({
           // VoiceOver reads the row by this, not as a bare number after the name.
           const spoken = [
             item.name,
-            item.kind !== 'folder' && conflicted(item.path) && 'conflicted copy',
-            item.kind === 'drawing' && !conflicted(item.path) && 'drawing',
+            item.kind !== 'folder' && detailOf(item.path),
             action && i === index && action,
             item.kind === 'folder'
               ? count
@@ -332,11 +331,8 @@ export function Explorer({
                 ) : (
                   <span className={title}>{item.name}</span>
                 )}
-                {item.kind !== 'folder' && conflicted(item.path) && (
-                  <span className={detail}>conflicted copy</span>
-                )}
-                {item.kind === 'drawing' && !conflicted(item.path) && (
-                  <span className={detail}>drawing</span>
+                {item.kind !== 'folder' && detailOf(item.path) && (
+                  <span className={detail}>{detailOf(item.path)}</span>
                 )}
                 {action && i === index && (
                   <span className="row-action flex-none text-graphite text-label">{action}</span>

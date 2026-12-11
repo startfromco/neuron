@@ -145,7 +145,7 @@ test('archiving is a straight mirror that leaves Links as written; unarchiving r
   expect(done.after).toEqual(['.archive/Work/Daily.md']);
   expect(await read('.archive/Work/Daily.md')).toBe(files['Work/Daily.md']);
   expect(await readdir(join(notebook, 'Work'))).toEqual(['Other.md']);
-  expect(links.notes()).not.toContain('.archive/Work/Daily.md');
+  expect(links.linkables()).not.toContain('.archive/Work/Daily.md');
 
   await mirror(notebook, 'Work/Other.md', '', '.archive', links);
   expect(await readdir(join(notebook, 'Work'))).toEqual([]); // a Folder left empty stays in place
@@ -227,9 +227,9 @@ test('a Drawing archives unchanged; a clash numbers it before the extension', as
   const done = await mirror(notebook, 'Plan.excalidraw', '', '.archive', links);
   expect(done.to).toBe('.archive/Plan 2.excalidraw');
   expect(await read('.archive/Plan 2.excalidraw')).toBe(json);
-  expect(links.notes()).not.toContain('.archive/Plan 2.excalidraw');
+  expect(links.linkables()).not.toContain('.archive/Plan 2.excalidraw');
 
   await done.undo();
   expect(await read('Plan.excalidraw')).toBe(json);
-  expect(links.notes()).toContain('Plan.excalidraw');
+  expect(links.linkables()).toContain('Plan.excalidraw');
 });

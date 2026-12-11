@@ -13,6 +13,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   byName,
+  EXTENSIONS,
   isDrawing,
   kindOf,
   parentOf,
@@ -329,10 +330,11 @@ export async function renameItem(
   name: string,
   parent = parentOf(path),
 ) {
-  const note = path.endsWith('.md');
-  const ext = note ? '.md' : kindOf(path) === 'drawing' ? '.excalidraw' : '';
+  const kind = kindOf(path);
+  const note = kind === 'note';
+  const ext = kind ? EXTENSIONS[kind] : '';
   name = name.trim();
-  if (ext === '.excalidraw') name = name.replace(/\.excalidraw$/, ''); // nameOf keeps a Drawing's extension
+  if (kind === 'drawing' && name.endsWith(ext)) name = name.slice(0, -ext.length); // nameOf keeps a Drawing's extension
   const from = note ? noteFile(notebook, path) : resolve(notebook, path);
   if (!note && (!path || !inNotebook(notebook, from)))
     throw new Error(`Not in this Notebook: ${path}`);
@@ -361,8 +363,9 @@ export async function writeConflictedCopy(
   text: string,
   day = new Date(),
 ): Promise<string> {
-  const ext = isDrawing(path) ? '.excalidraw' : '.md';
-  const fileOf = (p: string) => (ext === '.md' ? noteFile : drawingFile)(notebook, p);
+  const drawing = isDrawing(path);
+  const ext = EXTENSIONS[drawing ? 'drawing' : 'note'];
+  const fileOf = (p: string) => (drawing ? drawingFile : noteFile)(notebook, p);
   fileOf(path);
   const pad = (n: number) => String(n).padStart(2, '0');
   const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;

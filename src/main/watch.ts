@@ -1,20 +1,20 @@
 import { createHash } from 'node:crypto';
 import { kindOf } from '../shared/notebook';
 
-/** What changed outside Neuron in one batch of file events. "Notes" here means Notes and Drawings. */
+/** What changed outside Neuron in one batch of file events, by the paths of Notes and Drawings. */
 export type Changes = {
-  /** Notes added or changed. */
+  /** Notes and Drawings added or changed. */
   changed: string[];
   removed: string[];
-  /** Notes that disappeared as a file with identical contents appeared (spec section 23). */
+  /** Notes and Drawings that disappeared as a file with identical contents appeared (spec section 23). */
   moved: { from: string; to: string }[];
-  /** Notes Neuron knew that went online-only (spec section 16): out of Search, never read. */
+  /** Notes and Drawings Neuron knew that went online-only (spec section 16): out of Search, never read. */
   online: string[];
   /** Settings and Theme files under `.neuron/` whose contents changed. */
   settings: string[];
 };
 
-/** What a Note's contents are compared by. */
+/** What a Note's or Drawing's contents are compared by. */
 export const contentHash = (text: string) => createHash('sha1').update(text).digest('base64');
 
 /** How long the events must go quiet before the detector looks: a swap is two events close together. */
@@ -23,20 +23,20 @@ const QUIET = 100;
 type Disk = {
   /** A file's text, or null when it is gone or not a file. */
   read: (path: string) => Promise<string | null>;
-  /** The Notes on disk anywhere under a Folder; none when it is not one. */
-  notesUnder: (dir: string) => Promise<string[]>;
+  /** The Notes and Drawings on disk anywhere under a Folder; none when it is not one. */
+  linkablesUnder: (dir: string) => Promise<string[]>;
   /** Which of `paths` are online-only: reading one would download it. */
   online: (paths: string[]) => Promise<Set<string>>;
 };
 type Known = {
-  /** The hash of a Note's contents as Neuron last saw them, or undefined for a Note it has not seen. */
+  /** The hash of a Note's or Drawing's contents as Neuron last saw them, or undefined for one it has not seen. */
   hashOf: (path: string) => string | undefined;
-  /** The Notes Neuron has seen under a Folder. */
+  /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
 };
 
 /**
- * Turns file events into Changes (spec section 16). A Note counts as changed when its contents differ
+ * Turns file events into Changes (spec section 16). A Note or Drawing counts as changed when its contents differ
  * from what Neuron last saw, not because an event fired, so Dropbox's repeated events and Neuron's own
  * saves (already in `known`) report nothing. Events are paths inside the Notebook, `/`-separated.
  */
@@ -51,7 +51,7 @@ export function changeDetector(
   let queue = Promise.resolve();
 
   async function look(events: string[]) {
-    const notes = new Set<string>();
+    const linkables = new Set<string>();
     const settings: string[] = [];
     for (const path of events) {
       if (path.startsWith('.neuron/')) {
@@ -61,18 +61,18 @@ export function changeDetector(
         if (hash === undefined) settingsSeen.delete(path);
         else settingsSeen.set(path, hash);
       } else if (path.split('/').some((part) => part.startsWith('.'))) continue;
-      else if (kindOf(path)) notes.add(path);
-      // A Folder added, removed or renamed reports only itself: look at every Note in it, before and after.
+      else if (kindOf(path)) linkables.add(path);
+      // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
       else
-        for (const note of [...known.under(path), ...(await disk.notesUnder(path))])
-          notes.add(note);
+        for (const item of [...known.under(path), ...(await disk.linkablesUnder(path))])
+          linkables.add(item);
     }
 
     const added: { path: string; hash: string }[] = [];
     const changes: Changes = { changed: [], removed: [], moved: [], online: [], settings };
     const gone = new Map<string, string>(); // path → its hash before
-    const online = await disk.online([...notes]);
-    for (const path of notes) {
+    const online = await disk.online([...linkables]);
+    for (const path of linkables) {
       const was = known.hashOf(path);
       if (online.has(path)) {
         if (was !== undefined) changes.online.push(path);

@@ -1,5 +1,5 @@
 /** Links (spec section 6): reading, resolving and writing them. Pure; Notes are paths inside the Notebook. */
-import { conflicted, isDrawing, titleOf, type Folder } from './notebook';
+import { conflicted, isDrawing, notesAndDrawingsIn, titleOf, type Folder } from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -238,15 +238,10 @@ export function undoRewrites(text: string, edits: readonly Edit[]) {
 
 /** Every Note's and Drawing's path in a Folder, at any depth: what Links resolve against. */
 export const linkablesIn = (folder: Folder): string[] =>
-  folder.children.flatMap((item) => (item.kind === 'folder' ? linkablesIn(item) : [item.path]));
-
+  notesAndDrawingsIn(folder).map((item) => item.path);
 /** Every Note's path in a Folder, at any depth. */
 export const notesIn = (folder: Folder): string[] =>
-  folder.children.flatMap((item) =>
-    item.kind === 'folder' ? notesIn(item) : item.kind === 'note' ? [item.path] : [],
-  );
-/** Every Drawing in `folder`, at any depth. */
+  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'note' ? [item.path] : []));
+/** Every Drawing's path in a Folder, at any depth. */
 export const drawingsIn = (folder: Folder): string[] =>
-  folder.children.flatMap((item) =>
-    item.kind === 'folder' ? drawingsIn(item) : item.kind === 'drawing' ? [item.path] : [],
-  );
+  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'drawing' ? [item.path] : []));

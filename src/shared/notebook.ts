@@ -7,6 +7,8 @@ import type { Loaded, Settings } from './settings';
 export const kindOf = (path: string): 'note' | 'drawing' | null =>
   path.endsWith('.md') ? 'note' : path.endsWith('.excalidraw') ? 'drawing' : null;
 export const isDrawing = (path: string | null | undefined) => !!path && kindOf(path) === 'drawing';
+/** The extension each kind of file ends with. */
+export const EXTENSIONS = { note: '.md', drawing: '.excalidraw' } as const;
 const EXTENSION = /\.(md|excalidraw)$/;
 /** A Note's or Drawing's Title: its file name without the extension. */
 export const titleOf = (path: string) =>
@@ -53,9 +55,29 @@ export type Folder = {
 
 export type Item = Folder | Note | Drawing;
 
+/** Every Note and Drawing in `folder`, at any depth, in Explorer order. */
+export const notesAndDrawingsIn = (folder: Folder): (Note | Drawing)[] =>
+  folder.children.flatMap((item) => (item.kind === 'folder' ? notesAndDrawingsIn(item) : [item]));
+
+/** A Drawing's text as its JSON object, or null when it is not one. */
+export const objectOf = (text: string): Record<string, unknown> | null => {
+  try {
+    const json: unknown = JSON.parse(text);
+    return json && typeof json === 'object' && !Array.isArray(json)
+      ? (json as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 /** Spec section 16: a Conflicted copy has the words `conflicted copy` in the filename's trailing brackets. */
 export const conflicted = (path: string) =>
   /\([^()]*conflicted copy[^()]*\)\.(md|excalidraw)$/i.test(path);
+
+/** The word shown after a Note's or Drawing's Title: whether it is a Conflicted copy or a Drawing. */
+export const detailOf = (path: string) =>
+  conflicted(path) ? 'conflicted copy' : isDrawing(path) ? 'drawing' : null;
 
 /** The name a Conflicted copy sorts under: its original's, so it sits right after it. */
 const original = (item: Item) =>

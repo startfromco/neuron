@@ -9,7 +9,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
   /** Each Note's Link targets, as written. */
   const index = new Map<string, string[]>();
   /** Every Note and Drawing in the Notebook, which Links resolve against. */
-  let notes = new Set<string>();
+  let linkables = new Set<string>();
   const savedDuringBuild = new Set<string>();
   /** Moves so far, so a build from a tree read before one can be dropped. */
   let moves = 0;
@@ -22,7 +22,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     async build(paths: readonly string[], online: ReadonlySet<string> = new Set(), readAt = moves) {
       if (readAt !== moves) return;
       savedDuringBuild.clear();
-      notes = new Set(paths);
+      linkables = new Set(paths);
       for (const path of paths) {
         if (online.has(path) || isDrawing(path)) continue;
         const text = await read(path).catch(() => null);
@@ -31,14 +31,14 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     },
     saved(path: string, text: string) {
       savedDuringBuild.add(path);
-      notes.add(path);
+      linkables.add(path);
       index.set(path, targetsIn(text, path));
     },
     /** The Note or Folder at `from` is now at `to`. */
     moved(from: string, to: string) {
       moves++;
       const move = (path: string) => movedPath(path, from, to);
-      notes = new Set([...notes].map(move));
+      linkables = new Set([...linkables].map(move));
       for (const [path, targets] of [...index]) {
         if (move(path) === path) continue;
         index.delete(path);
@@ -49,14 +49,14 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     gone(path: string) {
       moves++;
       const under = (p: string) => movedPath(p, path, '\0') !== p;
-      notes = new Set([...notes].filter((p) => !under(p)));
+      linkables = new Set([...linkables].filter((p) => !under(p)));
       for (const p of [...index.keys()]) if (under(p)) index.delete(p);
     },
-    notes: () => [...notes],
+    linkables: () => [...linkables],
     moves: () => moves,
     /** The Notes whose Links resolve to one of `paths`. */
-    linksTo: (paths: readonly string[]) => linksTo(index, paths, [...notes]),
+    linksTo: (paths: readonly string[]) => linksTo(index, paths, [...linkables]),
     /** The Notes with a Link that would open a different Note once `move` moves Notes. */
-    changedBy: (move: (path: string) => string) => linksChangedBy(index, [...notes], move),
+    changedBy: (move: (path: string) => string) => linksChangedBy(index, [...linkables], move),
   };
 }

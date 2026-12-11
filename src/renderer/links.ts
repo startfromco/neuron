@@ -21,8 +21,8 @@ import { isDrawing, parentOf, titleOf } from '../shared/notebook';
 export type Context = {
   /** The Note this state edits. */
   path: string;
-  /** Every Note in the Notebook, by path. */
-  notes: readonly string[];
+  /** Every Note and Drawing in the Notebook, by path: what Links resolve against. */
+  linkables: readonly string[];
   /** The Notes in the Archive, by path: Links to them still resolve, but they are not suggested. */
   archived?: readonly string[];
   /** Every other file in the Notebook, by path, which Embeds resolve against. */
@@ -34,7 +34,7 @@ export type Context = {
 /** Where a Note sits and what else is in the Notebook, which Links resolve against. Give it with `linkContext.init`. */
 export const setLinkContext = StateEffect.define<Context>();
 export const linkContext = StateField.define<Context>({
-  create: () => ({ path: '', notes: [] }),
+  create: () => ({ path: '', linkables: [] }),
   update: (c, tr) => tr.effects.reduce((v, e) => (e.is(setLinkContext) ? e.value : v), c),
 });
 
@@ -116,11 +116,11 @@ export const follow = (view: EditorView, pos: number) => {
 export function suggestTitles(context: CompletionContext): CompletionResult | null {
   const typed = context.matchBefore(/\[\[[^[\]|#\n]*/);
   if (!typed) return null;
-  const { notes } = context.state.field(linkContext);
+  const { linkables } = context.state.field(linkContext);
   return {
     from: typed.from + 2,
     validFor: /^[^[\]|#\n]*$/,
-    options: notes.map((path) => ({
+    options: linkables.map((path) => ({
       label: titleOf(path),
       detail: isDrawing(path)
         ? [parentOf(path), 'drawing'].filter(Boolean).join(' · ')
@@ -132,7 +132,7 @@ export function suggestTitles(context: CompletionContext): CompletionResult | nu
         to: number,
       ) => {
         const closing = view.state.sliceDoc(to, to + 2) === ']]' ? 2 : 0;
-        const insert = linkText(path, notes);
+        const insert = linkText(path, linkables);
         view.dispatch({
           changes: { from: from - 2, to: to + closing, insert },
           selection: { anchor: from - 2 + insert.length },

@@ -74,7 +74,7 @@ export async function move(
   links: Links,
   name = nameOf(path),
 ): Promise<Renamed> {
-  const before = links.notes();
+  const before = links.linkables();
   const notes = before.filter((n) => movedPath(n, path, '\0') !== n);
   const edits = new Map<string, Edit[]>();
   const { to, written } = await moveAndWrite(
@@ -184,16 +184,16 @@ export async function mirror(
       return pair ? movedPath(n, pair[0], pair[1]) : n;
     };
     const after = notes.map(where);
-    const drawn = drawings.map(where);
+    const movedDrawings = drawings.map(where);
     if (toRoot) links.gone(root);
     else {
       for (const p of after) links.saved(p, await readNote(notebook, p).catch(() => ''));
-      for (const p of drawn) links.saved(p, ''); // Links resolve to a Drawing; it holds none
+      for (const p of movedDrawings) links.saved(p, ''); // Links resolve to a Drawing; it holds none
     }
     // Where `root` went: renamed whole, or the Folder it merged into.
     const whole = done.length === 1 && done[0]![0] === root;
     const at = whole ? done[0]![1] : into;
-    return { done, after, drawings: drawn, at };
+    return { done, after, drawings: movedDrawings, at };
   };
   const there = await run(path, dest, [[path, dest]], notes, drawings, to);
   return {

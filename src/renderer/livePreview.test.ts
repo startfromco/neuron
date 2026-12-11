@@ -39,7 +39,7 @@ function note(text: string, notes = NOTES) {
       livePreview,
       linkContext.init(() => ({
         path: 'Work/Plan.md',
-        notes,
+        linkables: notes,
         files: FILES,
         root: '/Users/me/My Notes',
       })),
@@ -391,7 +391,7 @@ test('a grid redraws its Links when the Link context changes', () => {
   let s = note(`|\n| A |\n| --- |\n| [[Later]] |`);
   expect(grid(s, 2)!.rows[1]![0]!.parts[0]!.cls).toContain('md-link-broken');
   s = s.update({
-    effects: setLinkContext.of({ path: 'Work/Plan.md', notes: [...NOTES, 'Later.md'] }),
+    effects: setLinkContext.of({ path: 'Work/Plan.md', linkables: [...NOTES, 'Later.md'] }),
   }).state;
   expect(grid(s, 2)!.rows[1]![0]!.parts[0]!.cls).toBe('md-link');
 });
@@ -490,7 +490,7 @@ test('the Embed updates when the embedded Note is saved', () => {
 test("an embedded Note's own Embeds show as plain Links", () => {
   const s = embedState('Roadmap.md', 'Intro\n![[Plan]]\n![[Nope]]', {
     path: 'Work/Plan.md',
-    notes: NOTES,
+    linkables: NOTES,
     files: FILES,
   });
   expect(s.field(readMode)).toBe(true);

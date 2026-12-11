@@ -14,7 +14,7 @@ test('the link index reads every Note in the background and follows saves', asyn
   links.saved('b.md', '[[c]]');
   expect(links.linksTo(['c.md'])).toEqual(['a.md', 'b.md']);
   links.saved('d.md', '[[a]]');
-  expect(links.notes()).toContain('d.md');
+  expect(links.linkables()).toContain('d.md');
   expect(links.linksTo(['a.md'])).toEqual(['c.md', 'd.md']);
 });
 
@@ -39,7 +39,7 @@ test('a build from a tree read before a rename does not undo the rename', async 
   links.moved('Plan.md', 'Goals.md');
   links.saved('a.md', '[[Goals]]');
   await links.build(stale, new Set(), readAt);
-  expect(links.notes().sort()).toEqual(['Goals.md', 'a.md']);
+  expect(links.linkables().sort()).toEqual(['Goals.md', 'a.md']);
   expect(links.linksTo(['Goals.md'])).toEqual(['a.md']);
 });
 
@@ -56,7 +56,7 @@ test('a moved Folder takes its Notes and their Links along', async () => {
   const links = linkIndex(async (path) => disk[path]!);
   await links.build(Object.keys(disk));
   links.moved('W', 'J');
-  expect(links.notes().sort()).toEqual(['J/a.md', 'b.md']);
+  expect(links.linkables().sort()).toEqual(['J/a.md', 'b.md']);
   expect(links.linksTo(['b.md'])).toEqual(['J/a.md']);
 });
 

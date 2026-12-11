@@ -95,7 +95,7 @@ type Props = {
   /** Opens Search in Note filled with `query` when `path` is shown; a new object each time (Search uses this). */
   find?: { path: string; query: string };
   /** Every Note in the Notebook and in the Archive, by path, which Links resolve against. */
-  notes: Notes;
+  linkable: Linkable;
   /** The Notebook's other files, which Embeds resolve against; null until read. */
   files: Files | null;
   /** Reads the Notebook's files again, after a paste or drop saved one. */
@@ -111,10 +111,10 @@ type Props = {
   shortcutOf: (name: string) => string | undefined;
 };
 
-type Notes = { notes: readonly string[]; archived: readonly string[] };
-const contextOf = (path: string, { notes, archived }: Notes, files: Files | null) => ({
+type Linkable = { linkables: readonly string[]; archived: readonly string[] };
+const contextOf = (path: string, { linkables, archived }: Linkable, files: Files | null) => ({
   path,
-  notes,
+  linkables,
   archived,
   files: files?.files,
   root: files?.root,
@@ -122,12 +122,15 @@ const contextOf = (path: string, { notes, archived }: Notes, files: Files | null
 const stale = (
   state: EditorState,
   path: string,
-  { notes, archived }: Notes,
+  { linkables, archived }: Linkable,
   files: Files | null,
 ) => {
   const c = state.field(linkContext, false);
   return (
-    c?.notes !== notes || c.archived !== archived || c.files !== files?.files || c.path !== path
+    c?.linkables !== linkables ||
+    c.archived !== archived ||
+    c.files !== files?.files ||
+    c.path !== path
   );
 };
 
@@ -185,7 +188,7 @@ export function Editor({
   unwritten,
   onTitle,
   find,
-  notes,
+  linkable,
   files,
   onAttached,
   jump,
@@ -197,10 +200,10 @@ export function Editor({
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const title = useRef<HTMLTextAreaElement>(null);
-  const latest = useRef({ notes, files, onAttached, jump, onFollow, focused });
+  const latest = useRef({ linkable, files, onAttached, jump, onFollow, focused });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
-    latest.current = { notes, files, onAttached, jump, onFollow, focused };
+    latest.current = { linkable, files, onAttached, jump, onFollow, focused };
   });
 
   /** Moves to the followed Link's heading, or the top of the body, once per follow. */
@@ -274,9 +277,11 @@ export function Editor({
       }
     };
     const show = (state: EditorState) => {
-      const { notes, files } = latest.current;
-      if (stale(state, path, notes, files))
-        state = state.update({ effects: setLinkContext.of(contextOf(path, notes, files)) }).state;
+      const { linkable, files } = latest.current;
+      if (stale(state, path, linkable, files))
+        state = state.update({
+          effects: setLinkContext.of(contextOf(path, linkable, files)),
+        }).state;
       v.setState(state);
       shownIn.set(v, path);
       liveRef.current = { path, view: v, find: () => openSearch(v, field), readOnly };
@@ -342,9 +347,9 @@ export function Editor({
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
     const v = view.current!;
-    if (host.current!.dataset.note === path && stale(v.state, path, notes, files))
-      v.dispatch({ effects: setLinkContext.of(contextOf(path, notes, files)) });
-  }, [notes, files, path]);
+    if (host.current!.dataset.note === path && stale(v.state, path, linkable, files))
+      v.dispatch({ effects: setLinkContext.of(contextOf(path, linkable, files)) });
+  }, [linkable, files, path]);
 
   // A Link to a heading in the Note that already shows.
   useEffect(() => {

@@ -1,5 +1,5 @@
 /** What the Command palette lists (spec section 12). Pure, so it can be timed and tested alone. */
-import type { Folder } from '../shared/notebook';
+import { notesAndDrawingsIn, parentOf, type Folder } from '../shared/notebook';
 
 /** A Note or Drawing as the palette shows it: Title, then its Folder path in dim text. */
 export type Entry = { title: string; path: string; folder: string; key: string };
@@ -14,22 +14,13 @@ export type Result<C> =
 const MOST_NOTES = 50;
 
 /** Every Note and Drawing in the Notebook, in Explorer order. */
-export function notesOf(tree: Folder): Entry[] {
-  const entries: Entry[] = [];
-  const walk = (folder: Folder) => {
-    for (const item of folder.children)
-      if (item.kind === 'folder') walk(item);
-      else if (item.kind === 'note' || item.kind === 'drawing')
-        entries.push({
-          title: item.name,
-          path: item.path,
-          folder: folder.path,
-          key: item.name.toLowerCase(),
-        });
-  };
-  walk(tree);
-  return entries;
-}
+export const entriesOf = (tree: Folder): Entry[] =>
+  notesAndDrawingsIn(tree).map((item) => ({
+    title: item.name,
+    path: item.path,
+    folder: parentOf(item.path),
+    key: item.name.toLowerCase(),
+  }));
 
 /** A pick-one row: what it shows and what picking it gives. */
 export type Option = { label: string; value: string };

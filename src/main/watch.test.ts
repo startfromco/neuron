@@ -20,7 +20,7 @@ beforeEach(() => {
   detector = changeDetector(
     {
       read: async (path) => files.get(path) ?? null,
-      notesUnder: async (dir) =>
+      linkablesUnder: async (dir) =>
         [...files.keys()].filter((p) => p.startsWith(`${dir}/`) && p.endsWith('.md')),
       online: async () => new Set(),
     },
@@ -166,7 +166,7 @@ test('a Note that went online-only is reported without being read; downloaded ag
   detector = changeDetector(
     {
       read: async (path) => (read.push(path), files.get(path) ?? null),
-      notesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
+      linkablesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
     },
     { hashOf: (path) => known.get(path), under: () => [] },
@@ -203,7 +203,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     detector = changeDetector(
       {
         read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
-        notesUnder: async () => [],
+        linkablesUnder: async () => [],
         online: async () => new Set(),
       },
       { hashOf: (path) => known.get(path), under: () => [] },

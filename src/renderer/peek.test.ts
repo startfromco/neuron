@@ -8,7 +8,7 @@ import { findIn } from './searchInNote';
 
 const context = {
   path: 'Projects/Plan.md',
-  notes: ['Projects/Plan.md', 'Projects/Other.md'],
+  linkables: ['Projects/Plan.md', 'Projects/Other.md'],
   archived: [],
 };
 
@@ -40,9 +40,12 @@ test('an empty query has no matches', () => {
 });
 
 test('Links resolve from the Note’s Folder', () => {
-  const s = peekState('[[Other]]', '', { ...context, notes: ['Other.md', 'Projects/Other.md'] });
-  const { path, notes } = s.field(linkContext);
-  expect(resolve(linkAt(s, 2)!.target, path, notes)).toBe('Projects/Other.md');
+  const s = peekState('[[Other]]', '', {
+    ...context,
+    linkables: ['Other.md', 'Projects/Other.md'],
+  });
+  const { path, linkables } = s.field(linkContext);
+  expect(resolve(linkAt(s, 2)!.target, path, linkables)).toBe('Projects/Other.md');
 });
 
 test('a 1 MB Note shows with every match tinted inside the 50 ms budget', () => {

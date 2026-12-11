@@ -15,7 +15,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { drawingsIn, linkablesIn, movedPath, notesIn } from '../shared/links';
+import { linkablesIn, movedPath } from '../shared/links';
 import {
   isDrawing,
   isIn,
@@ -205,9 +205,9 @@ function watchNotebook(notebook: string) {
   const detector = changeDetector(
     {
       read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
-      notesUnder: (dir) =>
+      linkablesUnder: (dir) =>
         readTree(notebook, [], dir).then(
-          (folder) => [...notesIn(folder), ...drawingsIn(folder)],
+          linkablesIn,
           () => [], // not a Folder, or gone
         ),
       online: (paths) => dataless(notebook, paths),
@@ -224,12 +224,12 @@ function watchNotebook(notebook: string) {
       if (!watchers.has(notebook)) return; // no longer shown
       const tree = await explorerTree(notebook);
       // Notes in the special folders stay out of Search and the Explorer, as at launch.
-      const shownNotes = new Set([...notesIn(tree), ...drawingsIn(tree)]);
-      const changed = changes.changed.filter((path) => shownNotes.has(path));
-      const moved = changes.moved.filter(({ to }) => shownNotes.has(to));
+      const listed = new Set(linkablesIn(tree));
+      const changed = changes.changed.filter((path) => listed.has(path));
+      const moved = changes.moved.filter(({ to }) => listed.has(to));
       const removed = [
         ...changes.removed,
-        ...changes.moved.filter(({ to }) => !shownNotes.has(to)).map(({ from }) => from),
+        ...changes.moved.filter(({ to }) => !listed.has(to)).map(({ from }) => from),
       ];
       for (const path of [...changed, ...removed, ...moved.flatMap((m) => [m.from, m.to])]) {
         if (isDrawing(path)) {
