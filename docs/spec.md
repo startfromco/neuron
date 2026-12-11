@@ -13,7 +13,7 @@ Every build decision is judged against these.
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
 - **Calm and monochrome.** Greys only. No sidebar, no toolbar, no right-click menu, no banners, no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
-- **One centred column.** The Explorer, the Editor and Search share it. One shows at a time.
+- **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split.
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
 - **Config first.** All Settings are JSON inside the Notebook, editable by hand or by an agent, and they sync with the folder.
 

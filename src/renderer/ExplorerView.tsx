@@ -34,7 +34,8 @@ const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'
 // The Explorer: one centred column, rows a fixed 30px so the list can be virtualised.
 export const explorerList =
   'explorer group/tree h-full overflow-auto outline-none cursor-default select-none';
-export const column = 'column relative max-w-[520px] mx-auto';
+// As wide as the Editor's column (its text plus the 16px gutters), so a Split lines up.
+export const column = 'column relative max-w-[calc(var(--editor-width)+2rem)] mx-auto';
 export const row = 'row flex gap-2.5 items-center h-7.5 px-2.5 rounded-row box-border';
 // Keys go elsewhere: the selected row stays found but steps back, as in a Mac list.
 export const selectedRow = `${row} selected bg-highlight group-not-focus-within/tree:bg-code-paper`;
