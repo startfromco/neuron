@@ -57,6 +57,7 @@ function perform(
     togglePalette: () => (palette = !palette),
     save: () => (saved = true),
     newNote: () => {},
+    newDrawing: () => {},
     newFolder: () => {},
     rename: () => (renamed = true),
     undo: () => (undone = true),
@@ -109,6 +110,7 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Save now', key('s', { meta: true })],
     ['New Note', key('n', { meta: true })],
     ['New Folder', key('N', { meta: true, shift: true })],
+    ['New Drawing', key('˜', { meta: true, alt: true }, 'KeyN')],
     ['Archive', key('A', { meta: true, shift: true })],
     ['Trash', key('Backspace', { meta: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [

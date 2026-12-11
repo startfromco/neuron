@@ -14,6 +14,7 @@ const api: NeuronApi = {
   saveWidth: (width) => ipcRenderer.invoke('explorer:save-width', width),
   readNote: (path) => ipcRenderer.invoke('note:read', path),
   readDrawing: (path) => ipcRenderer.invoke('drawing:read', path),
+  createDrawing: () => ipcRenderer.invoke('drawing:create'),
   search: (query, offset, archived) => ipcRenderer.invoke('search:query', query, offset, archived),
   favourites: () => ipcRenderer.invoke('favourites:list'),
   onSearchChanged: (listener) => {

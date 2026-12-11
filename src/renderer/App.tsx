@@ -1,5 +1,14 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
-import { Archive, Paperclip, Search as SearchIcon, SquareText, Star, Trash, X } from 'lucide-react';
+import {
+  Archive,
+  Paperclip,
+  Search as SearchIcon,
+  Shapes,
+  SquareText,
+  Star,
+  Trash,
+  X,
+} from 'lucide-react';
 import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/react-hotkeys';
 import {
   createRef,
@@ -536,6 +545,14 @@ export function App({ saved }: { saved: Opened }) {
     dispatch({ type: 'new', path });
   }, [unwritten]);
 
+  /** New Drawing (spec section 26): main shows the save panel; a confirmed Drawing opens on the Drawing board. */
+  const newDrawing = useCallback(async () => {
+    const path = await window.neuron.createDrawing();
+    if (!path) return;
+    await refresh();
+    dispatch({ type: 'open', path });
+  }, [refresh]);
+
   /** New Folder (spec section 13). A Command for the palette. */
   const newFolder = useCallback(() => {
     const { nav, tree } = latest.current;
@@ -699,6 +716,7 @@ export function App({ saved }: { saved: Opened }) {
     togglePalette: () => (palette ? closePalette() : setPalette(true)),
     save: () => void saver.save(),
     newNote,
+    newDrawing: () => void newDrawing(),
     newFolder,
     rename: () => {
       const title = document.querySelector<HTMLTextAreaElement>(
@@ -937,6 +955,18 @@ export function App({ saved }: { saved: Opened }) {
         >
           <SearchIcon {...ICON} />
           {hint('Search')}
+        </button>
+        <button
+          type="button"
+          aria-label="New Drawing"
+          aria-keyshortcuts={formatAria(keyOf('New Drawing'))}
+          className={barButton(drawing !== null)}
+          tabIndex={-1}
+          onMouseDown={keepFocus}
+          onClick={() => void newDrawing()}
+        >
+          <Shapes {...ICON} />
+          {hint('New Drawing')}
         </button>
         <button
           type="button"

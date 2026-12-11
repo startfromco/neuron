@@ -13,8 +13,11 @@ vi.mock('node:child_process', async (actual) => {
 import {
   attachmentFolder,
   createFolder,
+  createDrawing,
   createNote,
   dataless,
+  drawingProblem,
+  freeDrawing,
   inNotebook,
   readFiles,
   readNote,
@@ -92,6 +95,38 @@ test('reads a Drawing without rewriting it, and refuses anything that is not one
   await expect(readDrawing(notebook, '../Plan.excalidraw')).rejects.toThrow(
     'Not a Drawing in this Notebook',
   );
+});
+
+test('names a new Drawing Untitled, then Untitled 2 while that is taken', async () => {
+  expect(await freeDrawing(notebook)).toBe('Untitled.excalidraw');
+  await put('Untitled.excalidraw');
+  await put('Untitled 3.excalidraw');
+  expect(await freeDrawing(notebook)).toBe('Untitled 2.excalidraw');
+});
+
+test('refuses a new Drawing outside the Notebook, in a Special folder, or over a file', async () => {
+  const specials = ['.attachment', '.archive', '.trash'];
+  const problem = (path: string) => drawingProblem(notebook, join(notebook, path), specials);
+  await put('Plan.excalidraw');
+  expect(await problem('New.excalidraw')).toBeNull();
+  expect(await problem('Projects/New.excalidraw')).toBeNull();
+  expect(await problem('../New.excalidraw')).toMatch('inside the Notebook');
+  expect(await problem('.Trash/New.excalidraw')).toMatch('Trash');
+  expect(await problem('.archive/a/New.excalidraw')).toMatch('Archive');
+  expect(await problem('.attachment/New.excalidraw')).toMatch('Attachments');
+  expect(await problem('Plan.excalidraw')).toMatch('already');
+  expect(await problem('New.md')).toMatch('.excalidraw');
+});
+
+test('writes a blank Drawing, making its Folders, and never over a file', async () => {
+  expect(await createDrawing(notebook, 'Projects/Plan.excalidraw')).toBe(
+    'Projects/Plan.excalidraw',
+  );
+  const blank = JSON.parse(await readFile(join(notebook, 'Projects/Plan.excalidraw'), 'utf8'));
+  expect(blank).toMatchObject({ type: 'excalidraw', version: 2, elements: [], files: {} });
+  await expect(createDrawing(notebook, 'Projects/Plan.excalidraw')).rejects.toThrow('EEXIST');
+  await expect(createDrawing(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing');
+  await expect(createDrawing(notebook, '../Plan.excalidraw')).rejects.toThrow('Not a Drawing');
 });
 
 test('reads the attachment folder as its files with their extensions, without Notes or dot files', async () => {

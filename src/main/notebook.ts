@@ -12,7 +12,7 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { byName, kindOf, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
-import { DEFAULTS } from '../shared/settings';
+import { DEFAULTS, sameFolder } from '../shared/settings';
 
 /**
  * The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth, nor the
@@ -135,6 +135,57 @@ export async function readDrawing(notebook: string, path: string): Promise<strin
   if (kindOf(path) !== 'drawing' || !inNotebook(notebook, file))
     throw new Error(`Not a Drawing in this Notebook: ${path}`);
   return readFile(file, 'utf8');
+}
+
+/** Excalidraw's empty file, as it writes one (spec section 26). */
+const BLANK_DRAWING = `${JSON.stringify(
+  {
+    type: 'excalidraw',
+    version: 2,
+    source: 'neuron',
+    elements: [],
+    appState: { gridSize: 20, gridStep: 5, gridModeEnabled: false, viewBackgroundColor: '#ffffff' },
+    files: {},
+  },
+  null,
+  2,
+)}\n`;
+
+/** Writes a blank Drawing at `path`, making its Folders, and returns `path`. Never replaces a file: one there fails with EEXIST. */
+export async function createDrawing(notebook: string, path: string): Promise<string> {
+  const file = resolve(notebook, path);
+  if (kindOf(path) !== 'drawing' || !inNotebook(notebook, file))
+    throw new Error(`Not a Drawing in this Notebook: ${path}`);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, BLANK_DRAWING, { flag: 'wx' });
+  return path;
+}
+
+/** The first free name for a new Drawing at the Notebook root: "Untitled", then "Untitled 2", and so on. */
+export async function freeDrawing(notebook: string): Promise<string> {
+  for (let n = 1; ; n++) {
+    const name = `Untitled${n === 1 ? '' : ` ${n}`}.excalidraw`;
+    if (!(await lstat(join(notebook, name)).catch(() => null))) return name;
+  }
+}
+
+/**
+ * Why the save panel's absolute `file` cannot be a new Drawing, or null when it can: outside the Notebook,
+ * inside one of `specials` (the attachment, archive and trash folders, in that order), or an existing file.
+ */
+export async function drawingProblem(
+  notebook: string,
+  file: string,
+  specials: readonly string[],
+): Promise<string | null> {
+  if (!inNotebook(notebook, file)) return 'Choose a place inside the Notebook.';
+  if (kindOf(file) !== 'drawing') return 'A Drawing’s name ends in .excalidraw.';
+  const top = relative(notebook, file).split(sep)[0]!;
+  const special = specials.findIndex((folder) => sameFolder(top, folder));
+  if (special !== -1)
+    return `A new Drawing can’t go in the ${['Attachments', 'Archive', 'Trash'][special]} folder.`;
+  if (await lstat(file).catch(() => null)) return `“${basename(file)}” already exists.`;
+  return null;
 }
 
 /** A Note's text. */

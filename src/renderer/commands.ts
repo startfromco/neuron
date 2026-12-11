@@ -39,6 +39,8 @@ export type Context = {
   save: () => void;
   /** A new Note where the user is working, its Title ready to type. */
   newNote: () => void;
+  /** The save panel for a new Drawing, then the Drawing on the Drawing board. */
+  newDrawing: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;
   /** Rename the selected row in place, or the Title of the Note that shows. */
@@ -158,6 +160,7 @@ export const commands: Command[] = [
   { name: 'Save now', shortcut: 'Mod+S', run: (c) => c.save() },
   { name: 'New Note', shortcut: 'Mod+N', run: (c) => c.newNote() },
   { name: 'New Folder', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
+  { name: 'New Drawing', shortcut: 'Mod+Alt+N', run: (c) => c.newDrawing() },
   {
     name: 'Rename',
     shortcut: 'Mod+Shift+R',

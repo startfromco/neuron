@@ -13,7 +13,7 @@ import {
 import { execFile } from 'node:child_process';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { movedPath, notesIn } from '../shared/links';
 import {
@@ -28,9 +28,12 @@ import {
 import { explorerState, stateDir } from './explorer-state';
 import { linkIndex } from './links';
 import {
+  createDrawing,
   createFolder,
   createNote,
   dataless,
+  drawingProblem,
+  freeDrawing,
   inNotebook,
   readAttachments,
   readFiles,
@@ -407,6 +410,38 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   linksOf(notebook).saved(path, text);
   void reindex(notebook, path);
   return path;
+});
+/**
+ * New Drawing (spec section 26): the save panel at the Notebook root, then a blank Drawing where it says.
+ * Returns the new Drawing's path, or null when cancelled.
+ */
+ipcMain.handle('drawing:create', async (event) => {
+  const notebook = openNotebook(event);
+  const window = BrowserWindow.fromWebContents(event.sender)!;
+  const { attachmentFolder, archiveFolder, trashFolder } = (await notebookSettings(notebook).load())
+    .settings;
+  let defaultPath = join(notebook, await freeDrawing(notebook));
+  for (;;) {
+    const { canceled, filePath } = await dialog.showSaveDialog(window, {
+      defaultPath,
+      buttonLabel: 'Create',
+      filters: [{ name: 'Drawing', extensions: ['excalidraw'] }],
+      properties: ['createDirectory'],
+    });
+    if (canceled || !filePath) return null;
+    const why = await drawingProblem(notebook, filePath, [
+      attachmentFolder,
+      archiveFolder,
+      trashFolder,
+    ]);
+    // shortcut: Electron's panel cannot refuse and stay open, so it says why on a sheet and opens again where it was.
+    if (why) {
+      await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
+      defaultPath = filePath;
+      continue;
+    }
+    return createDrawing(notebook, relative(notebook, filePath).split(sep).join('/'));
+  }
 });
 ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
   const notebook = openNotebook(event);

@@ -167,6 +167,8 @@ export type NeuronApi = {
   readNote: (path: string) => Promise<string>;
   /** A Drawing's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
   readDrawing: (path: string) => Promise<string>;
+  /** New Drawing: the save panel at the Notebook root, then a blank Drawing there. Its path, or null when cancelled. */
+  createDrawing: () => Promise<string | null>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
