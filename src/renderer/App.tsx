@@ -966,11 +966,24 @@ export function App({ saved }: { saved: Opened }) {
             const peek = !focused && searching.search && !searching.settings;
             /** The special folders' Views: an Attachment is a Note-shaped row, so opening one goes to the Mac's own app. */
             const PLACE = {
-              archive: { tree: archive, label: 'Archive', action: 'Unarchive', open: undefined },
-              trash: { tree: trashed, label: 'Trash', action: 'Restore', open: undefined },
+              archive: {
+                tree: archive,
+                label: 'Archive',
+                action: 'Unarchive',
+                open: undefined,
+                none: 'The archive gathers no dust.',
+              },
+              trash: {
+                tree: trashed,
+                label: 'Trash',
+                action: 'Restore',
+                open: undefined,
+                none: 'Spotless.',
+              },
               attachments: {
                 tree: attachments,
                 label: 'Attachments',
+                none: 'Travelling light.',
                 action: undefined,
                 open: (path: string) => void window.neuron.openAttachment(path),
               },
@@ -1033,7 +1046,7 @@ export function App({ saved }: { saved: Opened }) {
                       ) : (
                         <div className={`${column} px-4 py-6`}>
                           <div className={`${row} ${empty} justify-center`}>
-                            No {PLACE[p.base].label}
+                            {PLACE[p.base].none}
                           </div>
                         </div>
                       )}
