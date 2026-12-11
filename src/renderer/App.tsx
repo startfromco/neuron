@@ -40,6 +40,7 @@ import { Editor, type Jump } from './Editor';
 import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
 import { Favourites } from './FavouritesView';
+import { commandHold, HOLD } from './tabList';
 import { isFavourite, toggleFavourite } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import type { Settings } from '../shared/settings';
@@ -124,6 +125,29 @@ export function App({ saved }: { saved: Opened }) {
   /** The focused Pane's navigation: Commands, the top bar and the Tab list act on it. */
   const nav = split.panes[split.focus]!;
   const [states] = useState(() => new Map<string, EditorState>());
+  // The Tab list floats in while ⌘ is held alone, or while the pointer is at the left edge or over it.
+  const [held, setHeld] = useState(false);
+  const [hover, setHover] = useState(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    const hold = commandHold(setHeld);
+    const events = ['keydown', 'keyup', 'mousedown', 'blur'] as const;
+    // Capture, so a key the Editor handles still counts.
+    for (const e of events) window.addEventListener(e, hold[e] as EventListener, true);
+    return () => {
+      hold.blur();
+      for (const e of events) window.removeEventListener(e, hold[e] as EventListener, true);
+    };
+  }, []);
+  const overTabs = {
+    onMouseEnter: () => {
+      clearTimeout(leaving.current);
+      setHover(true);
+    },
+    onMouseLeave: () => {
+      leaving.current = setTimeout(() => setHover(false), HOLD);
+    },
+  };
   const showing = showingIn(nav);
   const [failed, setFailed] = useState(false);
   /** Takes a Note whose file changed on disk to the conflict path; set by the outside-changes effect. */
@@ -881,13 +905,9 @@ export function App({ saved }: { saved: Opened }) {
           {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
         </button>
       </header>
-      {/* Below the top bar: the Tab list on the left edge, over one Pane or beside two. */}
+      {/* Below the top bar: the Panes, and the Tab list floating over their left edge when called up. */}
       <div className="relative flex min-h-0" inert={!!palette}>
-        <main
-          className={
-            split.panes.length > 1 ? 'flex-1 flex min-w-0 ml-[204px]' : 'flex-1 flex min-w-0'
-          }
-        >
+        <main className="flex-1 flex min-w-0">
           {split.panes.map((p, i) => {
             const focused = i === split.focus;
             const shows = showingIn(p);
@@ -1074,7 +1094,16 @@ export function App({ saved }: { saved: Opened }) {
             </span>
           )}
         </output>
-        <nav className="absolute top-4 left-3 w-[180px] flex flex-col text-small" aria-label="Tabs">
+        {/* The left edge: the pointer here calls up the Tab list. */}
+        <div className="absolute inset-y-0 left-0 w-2" {...overTabs} />
+        <nav
+          // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
+          className={`absolute top-2 bottom-2 left-2 z-10 w-[240px] p-2 flex flex-col overflow-y-auto text-small bg-sheet border border-rule rounded-float shadow-float ${
+            (held || hover) && nav.tabs.length ? '' : 'opacity-0 pointer-events-none'
+          }`}
+          aria-label="Tabs"
+          {...overTabs}
+        >
           {nav.tabs.map((path, i) => (
             <div
               key={path}
@@ -1082,11 +1111,11 @@ export function App({ saved }: { saved: Opened }) {
               className={
                 i === nav.active
                   ? split.panes.length > 1
-                    ? 'group flex items-center text-ink font-[600]'
-                    : 'group flex items-center text-ink'
+                    ? 'group flex items-center rounded-row bg-highlight text-ink font-[600]'
+                    : 'group flex items-center rounded-row bg-highlight text-ink'
                   : visible.includes(path)
-                    ? 'group flex items-center text-ink'
-                    : 'group flex items-center text-pencil'
+                    ? 'group flex items-center rounded-row text-ink'
+                    : 'group flex items-center rounded-row text-pencil'
               }
             >
               <button
@@ -1095,7 +1124,10 @@ export function App({ saved }: { saved: Opened }) {
                 tabIndex={-1}
                 aria-current={i === nav.active ? 'page' : undefined}
                 onMouseDown={keepFocus}
-                onClick={() => dispatch({ type: 'switchTo', n: i + 1 })}
+                onClick={() => {
+                  dispatch({ type: 'switchTo', n: i + 1 });
+                  setHover(false);
+                }}
               >
                 <span className="text-graphite tabular-nums">{i + 1}</span>
                 <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>

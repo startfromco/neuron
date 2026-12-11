@@ -152,7 +152,7 @@ components:
 
 Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.
 
-The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a faint numbered Tab list on the Pane's left edge. There is no sidebar, no toolbar, no right-click menu and no banner. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
+The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar, no toolbar, no right-click menu and no banner. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
 Colour is deliberately absent. The palette is warm-neutral greys, two lists (light and dark), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
 
@@ -170,8 +170,8 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 
 ### Neutral
 
-- **Paper** ({colors.paper}; night {colors.night-paper}): the window, top bar and Tab list. One flat colour, no translucency, no vibrancy.
-- **Sheet** ({colors.sheet}; night {colors.night-sheet}): whatever floats above the page: the Command palette, menus, Settings fields.
+- **Paper** ({colors.paper}; night {colors.night-paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
+- **Sheet** ({colors.sheet}; night {colors.night-sheet}): whatever floats above the page: the Command palette, the Tab list, menus, Settings fields.
 - **Ink** ({colors.ink}; night {colors.night-ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in the stock Theme).
 - **Pencil** ({colors.pencil}; night {colors.night-pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
 - **Graphite** ({colors.graphite}; night {colors.night-graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
@@ -218,20 +218,20 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 
 The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. The unfocused Pane in a Split sits at 50% opacity; nothing else marks focus.
 
-Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list floats on the Pane's left edge at 16px from the top and 12px in, 180px wide, and never pushes the column.
+Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge 8px in from the top, left and bottom, 240px wide, and never pushes the column.
 
-Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and about 26px in the palette. The window keeps a minimum of 720 by 400 so the Tab list and the column never collide.
+Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and about 26px in the palette. The window keeps a minimum of 720 by 400.
 
 There are no breakpoints. A desktop window only changes width, and the column simply centres in whatever room it has.
 
 ## Elevation & Depth
 
-Flat by default. The page, the top bar and the Tab list are one surface in one colour. Depth exists only for the two things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow.
+Flat by default. The page and the top bar are one surface in one colour. Depth exists only for the three things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow.
 
 ### Shadow Vocabulary
 
 - **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette, the only modal surface.
-- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right.
+- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, and the Tab list.
 
 ### Named Rules
 
@@ -273,7 +273,8 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 
 ### Tab list
 
-- **Style:** numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one in a Split at weight 600.
+- **Style:** sheet box, 1px rule border, 8px corners, the Float shadow. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
+- **Shown:** only while ⌘ is held alone or the pointer is at the left edge or over it. It appears and goes instantly.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
 
 ### Tag row

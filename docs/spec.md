@@ -169,9 +169,12 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - The Editor opens on top of it. Search opens on top of either.
 - With a Note showing, no top-bar icon is lit; the active Tab shows where you are.
 
-**Tab list.** Every opened Note becomes a Tab in a vertical list on the left edge, always visible.
+**Tab list.** Every opened Note becomes a Tab in a vertical list that floats over the left edge, hidden until called up.
 
-- Plain dim text, number then Title, no border or background. The active Tab is in full ink. The close control shows on hover only.
+- Holding ⌘ alone for 300 ms shows it, and letting go hides it. Another key or a mouse press first calls it off, so a Shortcut or a ⌘-click never flashes it; Go to Tab 1 to 9 still works while it shows.
+- The pointer at the window's left edge shows it too. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
+- It never shows with no Open notes, never takes focus, and never moves the Panes.
+- A sheet box, 240px wide: number then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
 - Tabs are numbered in opening order and close up when one is closed. There is no limit on Open notes.
 
 **Esc.**
@@ -516,7 +519,7 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21) and [Edito
 
 | Role | Used for | Light | Dark |
 |---|---|---|---|
-| `canvas` | the window, top bar and Tab list: one flat colour, no translucency | `#fafaf8` | `#1b1b1a` |
+| `canvas` | the window and top bar: one flat colour, no translucency | `#fafaf8` | `#1b1b1a` |
 | `surface` | the Command palette and menus | `#ffffff` | `#232322` |
 | `text` | body text | `#1c1c1a` | `#e4e4df` |
 | `textMuted` | dates, counts, Tags | `#52524c` | `#b4b4ae` |
