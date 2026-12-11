@@ -141,7 +141,7 @@ An Open note's entry in the Tab list, numbered by the order it was opened.
 _Avoid_: Buffer, item
 
 **Tab list**:
-The vertical list of Tabs that floats over the left edge of the window. It is hidden until called up, by holding ⌘⇧ (Command-Shift) or moving the pointer to the left edge.
+The vertical list of Tabs that floats over the left edge of the window. It is hidden until called up, by holding ⌘ or moving the pointer to the left edge.
 _Avoid_: Sidebar, tab bar, strip, rail
 
 **Put away**:

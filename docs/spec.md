@@ -171,7 +171,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 **Tab list.** Every opened Note becomes a Tab in a vertical list that floats over the left edge, hidden until called up.
 
-- Holding ⌘⇧ (Command-Shift) alone for 300 ms shows it, and letting go of ⌘ hides it. Letting go of ⇧ keeps it, so Go to Tab 1 to 9 works while it shows and the numbers can be read before choosing. Another key or a mouse press first calls it off, so a Shortcut such as Command+Shift+P or a click never flashes it.
+- Holding ⌘ alone for 300 ms shows it, and letting go hides it. Another key or a mouse press first calls it off, so a Shortcut or a ⌘-click never flashes it; Go to Tab 1 to 9 still works while it shows.
 - The pointer at the window's left edge shows it too. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
 - It never shows with no Open notes, never takes focus, and never moves the Panes.
 - A sheet box, 240px wide: number then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
