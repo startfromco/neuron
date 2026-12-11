@@ -19,7 +19,7 @@ One markdown file (`.md`) in a Notebook. "File" is used only when talking about 
 _Avoid_: Page, document, doc, file
 
 **Drawing**:
-One drawing file in a Notebook, made and changed in the Drawing board. It is not a Note and not an Attachment.
+One drawing file (`.excalidraw`) in a Notebook, made and changed in the Drawing board. It is not a Note and not an Attachment.
 _Avoid_: Sketch, canvas, whiteboard, diagram
 
 **Title**:
