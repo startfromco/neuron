@@ -56,6 +56,7 @@ import { foldersOf, notesOf } from './palette';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 import { Peek } from './peek';
+import { findIn, setSearch } from './searchInNote';
 import { SettingsView } from './SettingsView';
 
 const SAVE_PAUSE = 300;
@@ -257,7 +258,19 @@ export function App({ saved }: { saved: Opened }) {
 
   // Search in Note for the Search result just opened; dropped once that Note stops showing.
   const [find, setFind] = useState<{ path: string; query: string }>();
-  if (find && (nav.search || showing !== find.path)) setFind(undefined);
+  const searching = split.panes.some((p) => p.search);
+  if (find && (nav.search || !searching || showing !== find.path)) setFind(undefined);
+  /** The Note last opened from Search: Search closing closes its Search in Note too. */
+  const fromSearch = useRef<string | null>(null);
+  useEffect(() => {
+    const path = fromSearch.current;
+    if (searching || !path) return;
+    fromSearch.current = null;
+    const view = liveOf(path)?.view;
+    if (view && findIn(view.state)) view.dispatch({ effects: setSearch.of(null) });
+    const kept = states.get(path);
+    if (kept && findIn(kept)) states.set(path, kept.update({ effects: setSearch.of(null) }).state);
+  }, [searching, liveOf, states]);
 
   const refresh = useCallback(async () => {
     const [next, archived, inTrash] = await Promise.all([
@@ -756,6 +769,7 @@ export function App({ saved }: { saved: Opened }) {
   /** Enter on a Search result: the Note opens in the Peek's Pane, at the query's first match. */
   const openBeside = (path: string) => {
     beside(path);
+    fromSearch.current = path;
     const query = findQuery(nav.query);
     setFind(query ? { path, query } : undefined);
   };

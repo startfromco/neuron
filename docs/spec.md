@@ -296,7 +296,7 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 
 **Opening a result.**
 
-- The Note opens in a Tab in the Peek's Pane, which takes focus, scrolled to its first match, with Search in Note open and filled with the query. Search stays in its Pane; Esc in either Pane closes Search and keeps that Note.
+- The Note opens in a Tab in the Peek's Pane, which takes focus, scrolled to its first match, with Search in Note open and filled with the query. Search stays in its Pane; Esc in either Pane closes Search and keeps that Note, with Search in Note closed.
 - Opening a result does not close Search. Only Esc inside Search clears the query.
 
 ## 12. Command palette and Shortcuts
