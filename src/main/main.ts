@@ -664,12 +664,10 @@ async function choose(window: BrowserWindow): Promise<Survey | null> {
   }
   surveyed.set(window, folder);
   const names = labels(list);
-  return {
-    ...(await survey(folder)),
-    notebooks: list
-      .map((path, i) => ({ path, label: names[i]! }))
-      .filter((n) => existsSync(n.path)),
-  };
+  return survey(
+    folder,
+    list.map((path, i) => ({ path, label: names[i]! })).filter((n) => existsSync(n.path)),
+  );
 }
 
 /** Add Notebook: writes the choice into the surveyed folder, registers it and opens it. */

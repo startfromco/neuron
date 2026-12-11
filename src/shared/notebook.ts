@@ -120,8 +120,8 @@ export type Survey = {
   special: [attachment: string, archive: string, trash: string];
   /** The folder's own Appearance, when it was a Notebook on another Mac; `system` otherwise. */
   appearance: Settings['appearance'];
-  /** The Registered Notebooks whose Settings can be copied, with their menu names. */
-  notebooks: { path: string; label: string }[];
+  /** The Registered Notebooks whose Settings can be copied, with their menu names and the Special folder names and Appearance that copying prefills. */
+  notebooks: ({ path: string; label: string } & Pick<Survey, 'special' | 'appearance'>)[];
 };
 
 /** What Add Notebook writes: the Special folder names, the Appearance, and the Registered Notebook whose Settings to copy, if any. */

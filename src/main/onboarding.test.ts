@@ -59,6 +59,30 @@ test('a folder that was a Notebook on another Mac shows its own Appearance and f
   });
 });
 
+test('the survey gives each Notebook it can copy from its Special folder names and Appearance', async () => {
+  const other = await mkdtemp(join(tmpdir(), 'neuron-onboarding-other-'));
+  try {
+    await mkdir(join(other, '.neuron'));
+    await writeFile(
+      join(other, '.neuron', 'settings.json'),
+      JSON.stringify({ appearance: 'dark', archiveFolder: 'Old' }),
+    );
+
+    const { notebooks } = await survey(folder, [{ path: other, label: 'Other' }]);
+
+    expect(notebooks).toEqual([
+      {
+        path: other,
+        label: 'Other',
+        special: ['.attachment', 'Old', '.trash'],
+        appearance: 'dark',
+      },
+    ]);
+  } finally {
+    await rm(other, { recursive: true, force: true });
+  }
+});
+
 test('confirming writes the chosen names and Appearance to .neuron/settings.json and adds the special folders', async () => {
   await writeFile(join(folder, 'Inbox.md'), '# Inbox');
 
@@ -138,7 +162,7 @@ test('confirming leaves a folder’s own Avatar and Theme as they are', async ()
   expect(written).toMatchObject({ avatar: '🌱', theme: 'sepia', appearance: 'light' });
 });
 
-test('copying another Notebook’s Settings takes all but its Avatar, brings its Theme file, and the chosen Appearance wins', async () => {
+test('copying another Notebook’s Settings takes all but its Avatar, brings its Theme file, wins over the folder’s own, and the chosen names and Appearance win', async () => {
   const other = await mkdtemp(join(tmpdir(), 'neuron-onboarding-other-'));
   try {
     await mkdir(join(other, '.neuron', 'themes'), { recursive: true });
@@ -149,6 +173,11 @@ test('copying another Notebook’s Settings takes all but its Avatar, brings its
         theme: 'sepia',
         appearance: 'dark',
         textSize: 18,
+        font: 'Georgia',
+        editorWidth: 800,
+        trashRetentionDays: 7,
+        shortcuts: { search: 'Mod+K' },
+        archiveFolder: 'Old',
         trashFolder: '_bin_',
       }),
     );
@@ -160,7 +189,7 @@ test('copying another Notebook’s Settings takes all but its Avatar, brings its
     );
 
     await confirm(folder, {
-      special: ['.attachment', '.archive', '_bin_'],
+      special: ['.attachment', '.archive', 'Bin'],
       appearance: 'light',
       copy: other,
     });
@@ -171,12 +200,17 @@ test('copying another Notebook’s Settings takes all but its Avatar, brings its
       appearance: 'light',
       theme: 'sepia',
       textSize: 18,
-      trashFolder: '_bin_',
+      font: 'Georgia',
+      editorWidth: 800,
+      trashRetentionDays: 7,
+      shortcuts: { search: 'Mod+K' },
+      archiveFolder: '.archive',
+      trashFolder: 'Bin',
     });
     expect(await readFile(join(folder, '.neuron', 'themes', 'sepia.json'), 'utf8')).toBe(
       '{"name":"Sepia"}',
     );
-    expect(await readdir(folder)).toContain('_bin_');
+    expect(await readdir(folder)).toContain('Bin');
   } finally {
     await rm(other, { recursive: true, force: true });
   }

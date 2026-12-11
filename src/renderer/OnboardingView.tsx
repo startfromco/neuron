@@ -134,7 +134,14 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
                     <select
                       className={FIELD}
                       value={copy ?? ''}
-                      onChange={(e) => setCopy(e.currentTarget.value || null)}
+                      onChange={(e) => {
+                        const path = e.currentTarget.value || null;
+                        // Prefilling replaces any edits on steps 2 and 3; None goes back to the folder's own.
+                        const from = survey.notebooks.find((n) => n.path === path) ?? survey;
+                        setCopy(path);
+                        setSpecial(from.special);
+                        setAppearance(from.appearance);
+                      }}
                     >
                       <option value="">None</option>
                       {survey.notebooks.map((n) => (

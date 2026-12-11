@@ -12,14 +12,26 @@ export const settingsIn = async (folder: string) =>
     await readFile(join(folder, '.neuron', 'settings.json'), 'utf8').catch(() => undefined),
   ).settings;
 
-/** What Onboarding shows of the chosen folder: what Neuron finds there and would add. Writes nothing. */
-export async function survey(folder: string): Promise<Omit<Survey, 'notebooks'>> {
+/** The Special folder names and Appearance a folder's Settings prefill steps 2 and 3 with. */
+const prefill = async (folder: string) => {
   const settings = await settingsIn(folder);
   const special: Survey['special'] = [
     settings.attachmentFolder,
     settings.archiveFolder,
     settings.trashFolder,
   ];
+  return { special, appearance: settings.appearance };
+};
+
+/**
+ * What Onboarding shows of the chosen folder: what Neuron finds there and would add, and the
+ * prefill of each Notebook in `notebooks` it can copy Settings from. Writes nothing.
+ */
+export async function survey(
+  folder: string,
+  notebooks: { path: string; label: string }[] = [],
+): Promise<Survey> {
+  const { special, appearance } = await prefill(folder);
   const tree = await readTree(folder, special);
   const roots = (await readdir(folder, { withFileTypes: true })).filter((e) => e.isDirectory());
   const folders = Object.fromEntries(
@@ -37,7 +49,10 @@ export async function survey(folder: string): Promise<Omit<Survey, 'notebooks'>>
     folders,
     onlineOnly: onlineIn(tree).length > 0,
     special,
-    appearance: settings.appearance,
+    appearance,
+    notebooks: await Promise.all(
+      notebooks.map(async (n) => ({ ...n, ...(await prefill(n.path)) })),
+    ),
   };
 }
 
