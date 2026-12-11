@@ -18,6 +18,7 @@ import * as format from './formatting';
 import { insertLink } from './links';
 import { bodyStart, readMode, toggleReadMode } from './livePreview';
 import type { Navigation, PaneAction } from './navigation';
+import { isDrawing } from '../shared/notebook';
 
 /** The Note showing in the Editor. */
 export type OpenNote = {
@@ -79,6 +80,8 @@ export type Notebook = {
   note: OpenNote | null;
   /** The window is split into two Panes. */
   split: boolean;
+  /** What shows sits in the Archive or the Trash. */
+  filed: boolean;
 };
 
 export type Command = {
@@ -100,6 +103,11 @@ const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.set
 /** The row selected in the base View that shows. */
 const rowOf = (nav: Navigation) => (nav.base === 'favourites' ? nav.favourite : nav.selected);
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
+/** A Drawing shows on the Drawing board (spec section 26). */
+const onBoard = (nav: Navigation) =>
+  showing(nav) && !nav.search && !nav.settings && isDrawing(nav.tabs[nav.active!]);
+/** Archive and Trash on the board: palette rows only, and none for a Drawing already put there. */
+const boardFiles = (nav: Navigation, { filed }: Notebook) => !onBoard(nav) || !filed;
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
 
@@ -140,14 +148,14 @@ export const commands: Command[] = [
   },
   { name: 'Settings', shortcut: 'Mod+,', run: (c) => c.dispatch({ type: 'settings' }) },
   {
-    name: 'Put away Note',
+    name: 'Put away',
     shortcut: 'Escape',
     // Esc closes Settings, then Search, Note or not.
     when: (nav) => showing(nav) || nav.search || nav.settings,
     run: (c) => c.dispatch({ type: 'esc' }),
   },
   {
-    name: 'Close Note',
+    name: 'Close',
     shortcut: 'Mod+W',
     when: showing,
     run: (c) => c.dispatch({ type: 'close' }),
@@ -171,7 +179,8 @@ export const commands: Command[] = [
   {
     name: 'Favourite / unfavourite',
     shortcut: 'Mod+D',
-    when: (nav) => !nav.search && !nav.settings,
+    when: (nav) =>
+      !nav.search && !nav.settings && !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav)),
     run: (c) => c.toggleFavourite(),
   },
   {
@@ -182,11 +191,13 @@ export const commands: Command[] = [
   {
     name: 'Archive',
     shortcut: 'Mod+Shift+A',
-    when: (nav) =>
+    when: (nav, notebook) =>
       (showing(nav) || nav.selected !== null) &&
       nav.base !== 'trash' &&
       !nav.search &&
-      !nav.settings,
+      !nav.settings &&
+      boardFiles(nav, notebook),
+    keyWhen: (nav) => !onBoard(nav),
     run: (c) => c.archive(),
   },
   { name: 'Show Attachments', run: (c) => c.dispatch({ type: 'icon', view: 'attachments' }) },
@@ -195,11 +206,12 @@ export const commands: Command[] = [
     name: 'Trash',
     shortcut: 'Mod+Backspace',
     // A single Note cannot be deleted from the Trash.
-    when: (nav) =>
+    when: (nav, notebook) =>
       (showing(nav) || nav.selected !== null) &&
       nav.base !== 'trash' &&
       !nav.search &&
-      !nav.settings,
+      !nav.settings &&
+      boardFiles(nav, notebook),
     // Command+Backspace in the Editor deletes to the start of the line.
     keyWhen: (nav) => !showing(nav),
     leaveFields: true,
@@ -219,7 +231,12 @@ export const commands: Command[] = [
     leaveFields: true,
     run: (c) => c.undo(),
   },
-  { name: 'Split', shortcut: 'Mod+\\', run: (c) => c.dispatch({ type: 'split' }) },
+  {
+    name: 'Split',
+    shortcut: 'Mod+\\',
+    when: (nav) => !onBoard(nav),
+    run: (c) => c.dispatch({ type: 'split' }),
+  },
   {
     name: 'Switch Pane',
     shortcut: 'Mod+Shift+\\' as RegisterableHotkeyChord,
@@ -266,7 +283,11 @@ export const commands: Command[] = [
     },
   },
   { name: 'Search in Note', shortcut: 'Mod+F', when: inEditor, run: (c) => c.note!.find() },
-  { name: 'Copy Path', when: inEditor, run: (c) => c.copyPath() },
+  {
+    name: 'Copy Path',
+    when: (nav, notebook) => inEditor(nav, notebook) || onBoard(nav),
+    run: (c) => c.copyPath(),
+  },
   {
     name: 'Copy Markdown',
     when: inEditor,
@@ -347,7 +368,11 @@ export const isFixed = (hotkey: string) =>
   /^(Escape|Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(hotkey);
 
 /** Names the build used before they matched spec section 12; a `shortcuts` entry written under one still applies. */
-const renamed: Record<string, string> = { Save: 'Save now' };
+const renamed: Record<string, string> = {
+  Save: 'Save now',
+  'Put away Note': 'Put away',
+  'Close Note': 'Close',
+};
 
 /**
  * The Commands with a Notebook's `shortcuts` overrides applied. An override onto a fixed key, an

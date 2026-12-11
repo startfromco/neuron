@@ -465,7 +465,9 @@ export function App({ saved }: { saved: Opened }) {
     [saver, followMove],
   );
   const rename = useCallback(
-    (path: string, name: string) => relocate(path, 'rename', '', name),
+    // A Drawing's row shows its Title; main keeps only `.md` on its own.
+    (path: string, name: string) =>
+      relocate(path, 'rename', '', isDrawing(path) ? `${name}.excalidraw` : name),
     [relocate],
   );
 
@@ -723,6 +725,11 @@ export function App({ saved }: { saved: Opened }) {
         `[data-pane="${split.focus}"] textarea.note-title`,
       );
       if (showing !== null && title) return title.select(); // select() also focuses it
+      // From the Drawing board: put it away to the Explorer, its row ready to rename.
+      if (drawing !== null) {
+        dispatch({ type: 'icon', view: 'explorer' });
+        return setRenaming(drawing);
+      }
       const row = nav.selected ?? tree?.children[0]?.path;
       if (row) setRenaming(row);
     },
@@ -779,6 +786,9 @@ export function App({ saved }: { saved: Opened }) {
       themes: themeNames,
       note: lives[split.focus]!.current,
       split: split.panes.length > 1,
+      filed:
+        showing !== null &&
+        [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, showing)),
     });
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette

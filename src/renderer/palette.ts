@@ -1,7 +1,7 @@
 /** What the Command palette lists (spec section 12). Pure, so it can be timed and tested alone. */
 import type { Folder } from '../shared/notebook';
 
-/** A Note as the palette shows it: Title, then its Folder path in dim text. */
+/** A Note or Drawing as the palette shows it: Title, then its Folder path in dim text. */
 export type Entry = { title: string; path: string; folder: string; key: string };
 
 export type Result<C> =
@@ -13,14 +13,13 @@ export type Result<C> =
 /** The most Notes listed for one query; a longer list is not read, only typed further. */
 const MOST_NOTES = 50;
 
-/** Every Note in the Notebook, in Explorer order. */
+/** Every Note and Drawing in the Notebook, in Explorer order. */
 export function notesOf(tree: Folder): Entry[] {
   const entries: Entry[] = [];
   const walk = (folder: Folder) => {
     for (const item of folder.children)
       if (item.kind === 'folder') walk(item);
-      // shortcut: Drawings join the palette in their own ticket (spec section 26, Launchbar and lists).
-      else if (item.kind === 'note')
+      else if (item.kind === 'note' || item.kind === 'drawing')
         entries.push({
           title: item.name,
           path: item.path,

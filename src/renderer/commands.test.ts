@@ -35,6 +35,7 @@ function perform(
   nav: Navigation | Panes,
   themes: string[] = [],
   note: OpenNote | null = null,
+  filed = false,
 ) {
   const command = named(name);
   let w = 'panes' in nav ? nav : panesOf(nav);
@@ -73,7 +74,10 @@ function perform(
     emptyTrash: () => (emptying = true),
     checkForUpdates: () => (checking = true),
   };
-  if (command.when && !command.when(context.nav, { themes, note, split: w.panes.length > 1 }))
+  if (
+    command.when &&
+    !command.when(context.nav, { themes, note, split: w.panes.length > 1, filed })
+  )
     return null;
   command.run(context);
   return {
@@ -105,8 +109,8 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Favourites', key('D', { meta: true, shift: true })],
     ['Favourite / unfavourite', key('d', { meta: true })],
     ['Settings', key(',', { meta: true })],
-    ['Put away Note', key('Escape')],
-    ['Close Note', key('w', { meta: true })],
+    ['Put away', key('Escape')],
+    ['Close', key('w', { meta: true })],
     ['Save now', key('s', { meta: true })],
     ['New Note', key('n', { meta: true })],
     ['New Folder', key('N', { meta: true, shift: true })],
@@ -160,22 +164,22 @@ test('Commands drive the navigation model', () => {
   expect(perform('Go to Tab 3', threeTabs)?.nav.active).toBe(2);
   expect(perform('Next Tab', showingB)?.nav.active).toBe(2);
   expect(perform('Previous Tab', showingB)?.nav.active).toBe(0);
-  expect(perform('Close Note', showingB)?.nav.tabs).toEqual(['A.md', 'C.md']);
+  expect(perform('Close', showingB)?.nav.tabs).toEqual(['A.md', 'C.md']);
   expect(perform('Close other Tabs', showingB)?.nav.tabs).toEqual(['B.md']);
-  expect(perform('Put away Note', showingB)?.nav).toMatchObject({ active: null, selected: 'B.md' });
+  expect(perform('Put away', showingB)?.nav).toMatchObject({ active: null, selected: 'B.md' });
   expect(perform('Explorer', showingB)?.nav.active).toBe(null);
   expect(perform('Command palette', threeTabs)?.palette).toBe(true);
   expect(perform('Save now', showingB)?.saved).toBe(true);
   const settings = perform('Settings', showingB)!.nav;
   expect(settings.settings).toBe(true);
-  expect(perform('Put away Note', settings)?.nav).toEqual(showingB);
-  expect(perform('Put away Note', perform('Settings', threeTabs)!.nav)?.nav).toEqual(threeTabs);
+  expect(perform('Put away', settings)?.nav).toEqual(showingB);
+  expect(perform('Put away', perform('Settings', threeTabs)!.nav)?.nav).toEqual(threeTabs);
 });
 
 test('a Command applies only where it can act', () => {
   const none = restore([], null);
-  expect(perform('Close Note', threeTabs)).toBeNull();
-  expect(perform('Put away Note', threeTabs)).toBeNull();
+  expect(perform('Close', threeTabs)).toBeNull();
+  expect(perform('Put away', threeTabs)).toBeNull();
   expect(perform('Close other Tabs', threeTabs)).toBeNull();
   expect(perform('Go to Tab 4', threeTabs)).toBeNull();
   expect(perform('Next Tab', none)).toBeNull();
@@ -207,11 +211,11 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   );
   const note = open('word');
   for (const c of formatting) {
-    expect([c.name, c.when?.(showingB, { themes: [], note: null, split: false })]).toEqual([
+    expect([
       c.name,
-      false,
-    ]);
-    expect([c.name, c.when?.(showingB, { themes: [], note, split: false })]).toEqual([
+      c.when?.(showingB, { themes: [], note: null, split: false, filed: false }),
+    ]).toEqual([c.name, false]);
+    expect([c.name, c.when?.(showingB, { themes: [], note, split: false, filed: false })]).toEqual([
       c.name,
       true,
     ]);
@@ -283,7 +287,7 @@ test('a shortcuts entry overrides the default; on a clash the override wins and 
   expect(shortcutOf(list, 'Save now')).toBe('Mod+J');
   expect(shortcutOf(list, 'Explorer')).toBe('Mod+P');
   expect(shortcutOf(list, 'Command palette')).toBeUndefined();
-  expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
+  expect(shortcutOf(list, 'Close')).toBe('Mod+W');
   expect(list.map((c) => c.name)).toEqual(commands.map((c) => c.name));
 });
 
@@ -291,10 +295,10 @@ test('an override onto a fixed key, an unknown Command or a malformed key is ign
   const list = rebind(commands, {
     'Save now': 'Escape',
     Nowhere: 'Mod+J',
-    'Close Note': 'Mod+Ctl+',
+    Close: 'Mod+Ctl+',
   });
   expect(shortcutOf(list, 'Save now')).toBe('Mod+S');
-  expect(shortcutOf(list, 'Close Note')).toBe('Mod+W');
+  expect(shortcutOf(list, 'Close')).toBe('Mod+W');
   expect(list.some((c) => c.shortcut === 'Mod+J')).toBe(false);
 });
 
@@ -309,8 +313,8 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Switch Notebook',
     'New Note',
     'New Folder',
-    'Put away Note',
-    'Close Note',
+    'Put away',
+    'Close',
     'Go to Tab 1',
     'Go to Tab 9',
     'Next Tab',
@@ -346,6 +350,9 @@ test('every Command named in spec section 12 is there by that name', () => {
 
 test('a shortcuts entry under a name the build used before still applies', () => {
   expect(shortcutOf(rebind(commands, { Save: 'Mod+J' }), 'Save now')).toBe('Mod+J');
+  const list = rebind(commands, { 'Put away Note': 'Mod+J', 'Close Note': 'Mod+Q' });
+  expect(shortcutOf(list, 'Put away')).toBe('Mod+J');
+  expect(shortcutOf(list, 'Close')).toBe('Mod+Q');
 });
 
 test('Split adds and closes a Pane; Switch Pane applies only to a split window', () => {
@@ -448,4 +455,63 @@ test('a shortcuts override of Search still applies', () => {
   const list = rebind(commands, { Search: 'Mod+Shift+F' });
   expect(shortcutOf(list, 'Search')).toBe('Mod+Shift+F');
   expect(shortcutOf(list, 'Command palette')).toBe('Mod+P');
+});
+
+const board = restore(['A.md', 'Plan.excalidraw'], null);
+const onBoard = { ...board, active: 1 };
+
+test('while a Drawing shows, the Commands that make sense for it apply', () => {
+  for (const name of [
+    'Put away',
+    'Close',
+    'Save now',
+    'Rename',
+    'Move',
+    'Archive',
+    'Trash',
+    'Copy Path',
+    'Close other Tabs',
+    'Go to Tab 1',
+    'Go to Tab 2',
+    'Next Tab',
+    'Previous Tab',
+  ])
+    expect([name, perform(name, onBoard) !== null]).toEqual([name, true]);
+  expect(perform('Put away', onBoard)?.nav).toMatchObject({
+    active: null,
+    selected: 'Plan.excalidraw',
+  });
+  expect(perform('Close', onBoard)?.nav.tabs).toEqual(['A.md']);
+});
+
+test('while a Drawing shows, Note-only Commands are hidden', () => {
+  const hidden = commands.filter(
+    (c) =>
+      /^(Format|Paragraph|Insert|Editing): /.test(c.name) ||
+      [
+        'Favourite / unfavourite',
+        'Split',
+        'Switch Pane',
+        'Open in other Pane',
+        'Switch Read mode and Edit mode',
+        'Search in Note',
+        'Copy Markdown',
+      ].includes(c.name),
+  );
+  expect(hidden.length).toBeGreaterThan(20);
+  for (const { name } of hidden) expect([name, perform(name, onBoard)]).toEqual([name, null]);
+});
+
+test('Archive and Trash are palette rows on the Drawing board, left out for an archived or trashed Drawing', () => {
+  expect(named('Archive').keyWhen?.(onBoard)).toBe(false);
+  expect(named('Archive').keyWhen?.(showingB)).toBe(true);
+  expect(named('Trash').keyWhen?.(onBoard)).toBe(false);
+  for (const name of ['Archive', 'Trash'])
+    expect([name, perform(name, onBoard, [], null, true)]).toEqual([name, null]);
+  expect(perform('Rename', onBoard, [], null, true)?.renamed).toBe(true);
+});
+
+test('a Drawing is never favourited', () => {
+  expect(perform('Favourite / unfavourite', { ...board, selected: 'Plan.excalidraw' })).toBeNull();
+  expect(perform('Favourite / unfavourite', { ...board, selected: 'A.md' })?.favourited).toBe(true);
 });

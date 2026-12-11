@@ -26,7 +26,7 @@ const notes = notesOf(tree);
 const commands = [
   { name: 'Close other Tabs' },
   { name: 'Explorer', shortcut: 'Mod+Shift+E' },
-  { name: 'Close Note', shortcut: 'Mod+W' },
+  { name: 'Close', shortcut: 'Mod+W' },
 ];
 const label = (r: Result<(typeof commands)[number]>) =>
   r.kind === 'note'
@@ -63,7 +63,7 @@ test('typing matches Note Titles and Commands fuzzily: Notes first, then Command
     "Search Notes for 'rl'",
   ]);
   expect(list('clo')).toEqual([
-    '> Close Note',
+    '> Close',
     '> Close other Tabs',
     "Create Note 'clo'",
     "Search Notes for 'clo'",
@@ -76,12 +76,7 @@ test('a closer match ranks first', () => {
 });
 
 test('typing > first shows Commands only', () => {
-  expect(list('>')).toEqual([
-    '> Close other Tabs',
-    '> Explorer',
-    '> Close Note',
-    "Search Notes for ''",
-  ]);
+  expect(list('>')).toEqual(['> Close other Tabs', '> Explorer', '> Close', "Search Notes for ''"]);
   expect(list('> r')).toEqual(['> Explorer', '> Close other Tabs', "Search Notes for 'r'"]);
 });
 
@@ -113,4 +108,34 @@ test('a pick-one list narrows as you type, keeps its first row, and offers to cr
   expect(labels('wk')).toEqual(['Notebook root', 'Work']);
   expect(labels(' Ideas ')).toEqual(['Notebook root', "Create 'Ideas'"]);
   expect(choiceRows(options, 'zzz').map((r) => r.kind)).toEqual([]);
+});
+
+test('Drawings are listed by Title and rank among Notes', () => {
+  const drawing = (path: string): Item => ({
+    kind: 'drawing',
+    name: path.slice(path.lastIndexOf('/') + 1, -'.excalidraw'.length),
+    path,
+    modified: 0,
+  });
+  const withDrawings = notesOf(
+    folder('', [
+      folder('Projects', [drawing('Projects/Plan sketch.excalidraw')]),
+      note('Planning.md'),
+      drawing('Plan.excalidraw'),
+    ]),
+  );
+  expect(withDrawings.map((n) => [n.title, n.path])).toEqual([
+    ['Plan sketch', 'Projects/Plan sketch.excalidraw'],
+    ['Planning', 'Planning.md'],
+    ['Plan', 'Plan.excalidraw'],
+  ]);
+  const ranked = results('plan', withDrawings, [], []).map((r) =>
+    r.kind === 'note' ? r.note.path : r.kind,
+  );
+  expect(ranked).toEqual([
+    'Plan.excalidraw',
+    'Planning.md',
+    'Projects/Plan sketch.excalidraw',
+    'search',
+  ]);
 });
