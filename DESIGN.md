@@ -274,7 +274,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 ### Tab list
 
 - **Style:** sheet box, 1px rule border, 8px corners, the Float shadow. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
-- **Shown:** only while ⌘ is held alone or the pointer is at the left edge or over it. It appears and goes instantly.
+- **Shown:** only while ⌥ is held alone or the pointer is at the left edge or over it. It appears and goes instantly.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
 
 ### Tag row

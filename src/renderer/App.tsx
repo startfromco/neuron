@@ -40,7 +40,7 @@ import { Editor, type Jump } from './Editor';
 import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
 import { Explorer } from './ExplorerView';
 import { Favourites } from './FavouritesView';
-import { commandHold, HOLD } from './tabList';
+import { optionHold, HOLD } from './tabList';
 import { isFavourite, toggleFavourite } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import type { Settings } from '../shared/settings';
@@ -125,12 +125,12 @@ export function App({ saved }: { saved: Opened }) {
   /** The focused Pane's navigation: Commands, the top bar and the Tab list act on it. */
   const nav = split.panes[split.focus]!;
   const [states] = useState(() => new Map<string, EditorState>());
-  // The Tab list floats in while ⌘ is held alone, or while the pointer is at the left edge or over it.
+  // The Tab list floats in while ⌥ is held alone, or while the pointer is at the left edge or over it.
   const [held, setHeld] = useState(false);
   const [hover, setHover] = useState(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    const hold = commandHold(setHeld);
+    const hold = optionHold(setHeld);
     const events = ['keydown', 'keyup', 'mousedown', 'blur'] as const;
     // Capture, so a key the Editor handles still counts.
     for (const e of events) window.addEventListener(e, hold[e] as EventListener, true);

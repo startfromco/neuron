@@ -1,11 +1,11 @@
-/** How long ⌘ is held alone before the Tab list shows, and how long it stays once the pointer leaves. */
+/** How long ⌥ is held alone before the Tab list shows, and how long it stays once the pointer leaves. */
 export const HOLD = 300;
 
 /**
- * Holding ⌘ alone for `HOLD` ms shows the Tab list; letting go, or the window losing focus, hides it.
- * Another key or a mouse press before it shows calls it off, so a Shortcut or a ⌘-click never flashes it.
+ * Holding ⌥ alone for `HOLD` ms shows the Tab list; letting go, or the window losing focus, hides it.
+ * Another key or a mouse press before it shows calls it off, so a Shortcut or a ⌥-click never flashes it.
  */
-export function commandHold(show: (on: boolean) => void) {
+export function optionHold(show: (on: boolean) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cancel = () => clearTimeout(timer);
   const hide = () => {
@@ -15,10 +15,10 @@ export function commandHold(show: (on: boolean) => void) {
   return {
     keydown: (e: { key: string; repeat: boolean }) => {
       cancel();
-      if (e.key === 'Meta' && !e.repeat) timer = setTimeout(() => show(true), HOLD);
+      if (e.key === 'Alt' && !e.repeat) timer = setTimeout(() => show(true), HOLD);
     },
     keyup: (e: { key: string }) => {
-      if (e.key === 'Meta') hide();
+      if (e.key === 'Alt') hide();
     },
     mousedown: cancel,
     blur: hide,
