@@ -17,7 +17,14 @@ const APPEARANCES: { label: string; value: Choice['appearance'] }[] = [
  * timeline at its top. The folder is chosen and surveyed in the main process. Nothing is written
  * until Add Notebook; Esc or Cancel leaves the folder untouched.
  */
-export function Onboarding({ onClose }: { onClose: () => void }) {
+export function Onboarding({
+  onAppearance,
+  onClose,
+}: {
+  /** Shows an Appearance on the window while step 3 is open; the caller puts its own back on close. */
+  onAppearance: (appearance: Choice['appearance']) => void;
+  onClose: () => void;
+}) {
   const [step, setStep] = useState(0);
   const [survey, setSurvey] = useState<Survey | null>(null);
   const [special, setSpecial] = useState<Survey['special']>(['', '', '']);
@@ -32,6 +39,10 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
     root.current?.focus();
     return () => (before as HTMLElement | null)?.focus?.({ preventScroll: true });
   }, [before]);
+
+  useEffect(() => {
+    if (step === STEPS.length - 1) onAppearance(appearance);
+  }, [step, appearance, onAppearance]);
 
   const choose = () =>
     void window.neuron.chooseFolder().then((found) => {

@@ -252,7 +252,9 @@ export function App({ saved }: { saved: Opened }) {
     () => themeOf(look.theme, themes),
     [look.theme, themes],
   );
-  useLook(theme, look.appearance);
+  // Onboarding's step 3 shows its Appearance on the whole window until the overlay closes.
+  const [trying, setTrying] = useState<Settings['appearance'] | null>(null);
+  useLook(theme, trying ?? look.appearance);
   const themeNames = Object.keys(themes)
     .filter((name) => name !== DEFAULT)
     .sort();
@@ -1263,7 +1265,15 @@ export function App({ saved }: { saved: Opened }) {
           </div>
         </nav>
       </div>
-      {onboarding && <Onboarding onClose={stopOnboarding} />}
+      {onboarding && (
+        <Onboarding
+          onAppearance={setTrying}
+          onClose={() => {
+            stopOnboarding();
+            setTrying(null);
+          }}
+        />
+      )}
       {palette && (
         <Palette
           notes={notes}
@@ -1369,7 +1379,8 @@ function useOnboarding(open = false) {
 
 /** A window with no Notebook yet: Onboarding opens by itself, and cancelling leaves this to reopen it. */
 export function AddNotebook() {
-  useLook(STOCK, 'system');
+  const [appearance, setAppearance] = useState<Settings['appearance']>('system');
+  useLook(STOCK, appearance);
   const [onboarding, start, stop] = useOnboarding(true);
   return (
     <div className="grid grid-rows-[40px_1fr] h-screen">
@@ -1380,7 +1391,15 @@ export function AddNotebook() {
           Choose a folder…
         </button>
       </main>
-      {onboarding && <Onboarding onClose={stop} />}
+      {onboarding && (
+        <Onboarding
+          onAppearance={setAppearance}
+          onClose={() => {
+            stop();
+            setAppearance('system');
+          }}
+        />
+      )}
     </div>
   );
 }
