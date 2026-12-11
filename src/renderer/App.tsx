@@ -4,6 +4,8 @@ import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/rea
 import {
   createRef,
   Fragment,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -18,6 +20,7 @@ import {
 import { brokenPath, movedPath, notesIn, resolve } from '../shared/links';
 import {
   conflicted as isConflicted,
+  isDrawing,
   isIn,
   nameOf,
   onlineIn,
@@ -48,7 +51,7 @@ import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
-import { panesOf, reducePanes, restore, type Action } from './navigation';
+import { drawingOf, panesOf, reducePanes, restore, type Action } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged } from './outside';
@@ -59,6 +62,9 @@ import { Search } from './SearchView';
 import { Peek } from './peek';
 import { findIn, setSearch } from './searchInNote';
 import { SettingsView } from './SettingsView';
+
+/** Excalidraw loads with the first Drawing, never at launch. */
+const DrawingBoard = lazy(() => import('./DrawingBoard'));
 
 const SAVE_PAUSE = 300;
 const QUIET = 5000;
@@ -149,6 +155,7 @@ export function App({ saved }: { saved: Opened }) {
     },
   };
   const showing = showingIn(nav);
+  const drawing = drawingOf(split);
   const [failed, setFailed] = useState(false);
   /** Takes a Note whose file changed on disk to the conflict path; set by the outside-changes effect. */
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
@@ -1058,7 +1065,7 @@ export function App({ saved }: { saved: Opened }) {
                     />
                   )}
                   {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
-                  {shows !== null && !p.search && !p.settings && (
+                  {shows !== null && !p.search && !p.settings && !isDrawing(shows) && (
                     <Editor
                       path={shows}
                       focused={focused}
@@ -1135,6 +1142,14 @@ export function App({ saved }: { saved: Opened }) {
             );
           })}
         </main>
+        {/* The Drawing board fills the window below the Launchbar, over the one Pane (spec section 26). */}
+        {drawing !== null && (
+          <div className="absolute inset-0 bg-paper">
+            <Suspense fallback={null}>
+              <DrawingBoard key={drawing} path={drawing} />
+            </Suspense>
+          </div>
+        )}
         {/* One live region, always there, so VoiceOver reads each notice as it appears. */}
         <output className="notices">
           {loaded.problem && !failed && (

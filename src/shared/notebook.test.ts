@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { byName, conflicted, isIn, nameOf, parentOf, titleOf, type Note } from './notebook';
+import {
+  byName,
+  conflicted,
+  isIn,
+  kindOf,
+  nameOf,
+  parentOf,
+  titleOf,
+  type Drawing,
+  type Note,
+} from './notebook';
 
 describe('conflicted', () => {
   it("recognises Dropbox's form and Neuron's own", () => {
@@ -17,6 +27,12 @@ describe('conflicted', () => {
 });
 
 describe('byName', () => {
+  it('sorts Drawings among Notes by name, after Folders', () => {
+    const drawing: Drawing = { kind: 'drawing', name: 'B', path: 'B.excalidraw', modified: 0 };
+    const items = [note('C'), drawing, note('A')];
+    expect(items.sort(byName).map((i) => i.name)).toEqual(['A', 'B', 'C']);
+  });
+
   const note = (name: string): Note => ({ kind: 'note', name, path: `${name}.md`, modified: 0 });
 
   it('puts a Conflicted copy right after its original', () => {
@@ -36,6 +52,15 @@ describe('paths', () => {
     expect(titleOf('Inbox.md')).toBe('Inbox');
     expect(nameOf('Projects/Neuron')).toBe('Neuron');
     expect(nameOf('Projects/Plan.md')).toBe('Plan');
+    expect(titleOf('Projects/Plan.excalidraw')).toBe('Plan');
+  });
+
+  it('tells a Note from a Drawing by its extension, and neither from any other file', () => {
+    expect(kindOf('Plan.md')).toBe('note');
+    expect(kindOf('Work/Plan.excalidraw')).toBe('drawing');
+    expect(kindOf('Plan.excalidraw.md')).toBe('note');
+    expect(kindOf('photo.png')).toBe(null);
+    expect(kindOf('Plan.draw')).toBe(null);
   });
 
   it('gives the Folder holding a path, and whether a path is inside a Folder', () => {

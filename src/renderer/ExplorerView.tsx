@@ -203,7 +203,7 @@ export function Explorer({
     if (e.key.length === 1 && (e.key !== ' ' || typed.current.text)) {
       typed.current = { text: typed.current.text + e.key, at: now };
       onSelect(jump(rows, rows[index]?.item.path ?? '', typed.current.text));
-    } else if (e.key === 'Enter' && rows[index]?.item.kind === 'note') {
+    } else if (e.key === 'Enter' && rows[index] && rows[index].item.kind !== 'folder') {
       onOpen(rows[index].item.path);
     } else if (KEYS.has(e.key)) {
       update(press(rows, { ...s, selected: rows[index]?.item.path ?? '' }, e.key));
@@ -267,6 +267,7 @@ export function Explorer({
           const spoken = [
             item.name,
             item.kind === 'note' && conflicted(item.path) && 'conflicted copy',
+            item.kind === 'drawing' && 'drawing',
             action && i === index && action,
             item.kind === 'folder'
               ? count
@@ -298,7 +299,7 @@ export function Explorer({
                 data-path={item.path}
                 onClick={() => onSelect(item.path)}
                 onDoubleClick={() =>
-                  item.kind === 'note'
+                  item.kind !== 'folder'
                     ? onOpen(item.path)
                     : update(press(rows, { ...s, selected: item.path }, 'Enter'))
                 }
@@ -334,6 +335,7 @@ export function Explorer({
                 {item.kind === 'note' && conflicted(item.path) && (
                   <span className={detail}>conflicted copy</span>
                 )}
+                {item.kind === 'drawing' && <span className={detail}>drawing</span>}
                 {action && i === index && (
                   <span className="row-action flex-none text-graphite text-label">{action}</span>
                 )}

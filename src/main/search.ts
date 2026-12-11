@@ -77,7 +77,9 @@ export function excerptOf(body: string, phrases: string[]): string {
 
 /** Every Note in a Folder, at any depth. */
 function notesIn(folder: Folder): Note[] {
-  return folder.children.flatMap((item) => (item.kind === 'note' ? [item] : notesIn(item)));
+  return folder.children.flatMap((item) =>
+    item.kind === 'folder' ? notesIn(item) : item.kind === 'note' ? [item] : [],
+  );
 }
 
 /**

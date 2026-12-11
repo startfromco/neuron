@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import {
+  drawingOf,
   reduce,
   reducePanes,
   restore,
@@ -476,4 +477,40 @@ test('Favourites ends the Split on the focused Pane', () => {
   expect(favourites).toMatchObject({ focus: 0, panes: [{ base: 'favourites', active: null }] });
   expect(favourites.panes).toHaveLength(1);
   expect(favourites.panes[0]!.tabs).toEqual(['A.md', 'B.md']);
+});
+
+// The Drawing board (spec section 26): a Drawing is a Tab like a Note, but fills the window.
+test('a Drawing opens as a Tab in the one Tab list, numbered with the Open notes', () => {
+  const s = run(start, open('A.md'), open('Plan.excalidraw'));
+  expect(s.tabs).toEqual(['A.md', 'Plan.excalidraw']);
+  expect(showing(s)).toBe('Plan.excalidraw');
+  expect(showing(reduce(s, { type: 'switchTo', n: 1 }))).toBe('A.md');
+  expect(showing(reduce(s, { type: 'step', by: 1 }))).toBe('A.md');
+});
+
+test('Esc and Close put a Drawing away to the View it was opened from', () => {
+  const fav = run(start, { type: 'icon', view: 'favourites' }, open('Plan.excalidraw'));
+  expect(reduce(fav, { type: 'esc' })).toMatchObject({ base: 'favourites', active: null });
+  const closed = run(start, open('Work/Plan.excalidraw'), { type: 'close' });
+  expect(closed).toMatchObject({ base: 'explorer', active: null, tabs: [] });
+  expect(closed.selected).toBe('Work/Plan.excalidraw');
+});
+
+test('opening a Drawing in a Split ends the Split; putting it away leaves a single Pane', () => {
+  const drawn = reducePanes(split, { type: 'open', path: 'Plan.excalidraw' });
+  expect(drawn.panes).toHaveLength(1);
+  expect(drawn.focus).toBe(0);
+  expect(shown(drawn, 0)).toBe('Plan.excalidraw');
+  expect(drawingOf(drawn)).toBe('Plan.excalidraw');
+  expect(drawingOf(split)).toBe(null);
+  expect(drawn.panes[0]!.tabs).toEqual(['A.md', 'B.md', 'Plan.excalidraw']);
+  const away = reducePanes(drawn, { type: 'esc' });
+  expect(away.panes).toHaveLength(1);
+  expect(shown(away, 0)).toBe(null);
+  expect(drawingOf(away)).toBe(null);
+  // Opened beside or from the Tab list in the other Pane: the same.
+  const beside = reducePanes(split, { type: 'beside', action: open('Plan.excalidraw') });
+  expect(beside.panes.map(showing)).toEqual(['Plan.excalidraw']);
+  // Split while a Drawing shows does nothing.
+  expect(reducePanes(drawn, { type: 'split' }).panes).toHaveLength(1);
 });

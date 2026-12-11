@@ -11,7 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { byName, parentOf, type Folder, type Item } from '../shared/notebook';
+import { byName, kindOf, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
 import { DEFAULTS } from '../shared/settings';
 
 /**
@@ -51,14 +51,16 @@ async function walkTree(
       const child = path ? `${path}/${entry.name}` : entry.name;
       const skip = entry.name.startsWith('.') || (!path && hidden.includes(entry.name));
       if (entry.isDirectory() && !skip) return walkTree(notebook, [], child, files);
-      if (
-        entry.isFile() &&
-        entry.name.endsWith('.md') !== files &&
-        !(files && entry.name.startsWith('.'))
-      ) {
+      if (!entry.isFile()) return;
+      const kind = files
+        ? entry.name.startsWith('.') || entry.name.endsWith('.md')
+          ? null
+          : 'note'
+        : kindOf(entry.name);
+      if (kind) {
         const { mtimeMs } = await stat(join(notebook, child)); // stat never downloads a file
-        const name = files ? entry.name : basename(entry.name, '.md');
-        return { kind: 'note', name, path: child, modified: mtimeMs };
+        const name = files ? entry.name : titleOf(entry.name);
+        return { kind, name, path: child, modified: mtimeMs };
       }
     }),
   );
@@ -73,7 +75,7 @@ async function walkTree(
 function markOnline(folder: Folder, online: ReadonlySet<string>) {
   for (const item of folder.children)
     if (item.kind === 'folder') markOnline(item, online);
-    else if (online.has(item.path)) item.online = true;
+    else if (item.kind === 'note' && online.has(item.path)) item.online = true;
 }
 
 /**
@@ -125,6 +127,14 @@ function noteFile(notebook: string, path: string) {
   if (!path.endsWith('.md') || !inNotebook(notebook, file))
     throw new Error(`Not a Note in this Notebook: ${path}`);
   return file;
+}
+
+/** A Drawing's JSON text. `path` comes from the renderer, so anything outside the Notebook or not a Drawing is refused. */
+export async function readDrawing(notebook: string, path: string): Promise<string> {
+  const file = resolve(notebook, path);
+  if (kindOf(path) !== 'drawing' || !inNotebook(notebook, file))
+    throw new Error(`Not a Drawing in this Notebook: ${path}`);
+  return readFile(file, 'utf8');
 }
 
 /** A Note's text. */

@@ -183,7 +183,7 @@ export function typeName(input: HTMLInputElement | HTMLTextAreaElement) {
 export function movedTree(tree: Folder, from: string, to: string): Folder {
   const move = (item: Item): Item => {
     const path = movedPath(item.path, from, to);
-    if (item.kind === 'note')
+    if (item.kind !== 'folder')
       return path === item.path ? item : { ...item, path, name: titleOf(path) };
     const children = item.children.map(move);
     // Only the renamed item's own Folder needs sorting again.

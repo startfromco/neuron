@@ -35,6 +35,7 @@ import {
   readAttachments,
   readFiles,
   readNote,
+  readDrawing,
   readTree,
   saveAttachment,
   writeConflictedCopy,
@@ -297,6 +298,11 @@ ipcMain.handle('note:read', (event, path: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string') throw badArguments();
   return readNote(notebook, path);
+});
+ipcMain.handle('drawing:read', (event, path: unknown) => {
+  const notebook = openNotebook(event);
+  if (typeof path !== 'string') throw badArguments();
+  return readDrawing(notebook, path);
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = openNotebook(event);

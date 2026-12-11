@@ -19,7 +19,8 @@ export function notesOf(tree: Folder): Entry[] {
   const walk = (folder: Folder) => {
     for (const item of folder.children)
       if (item.kind === 'folder') walk(item);
-      else
+      // shortcut: Drawings join the palette in their own ticket (spec section 26, Launchbar and lists).
+      else if (item.kind === 'note')
         entries.push({
           title: item.name,
           path: item.path,

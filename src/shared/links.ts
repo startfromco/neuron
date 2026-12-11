@@ -237,4 +237,6 @@ export function undoRewrites(text: string, edits: readonly Edit[]) {
 
 /** Every Note's path in a Folder, at any depth. */
 export const notesIn = (folder: Folder): string[] =>
-  folder.children.flatMap((item) => (item.kind === 'note' ? [item.path] : notesIn(item)));
+  folder.children.flatMap((item) =>
+    item.kind === 'folder' ? notesIn(item) : item.kind === 'note' ? [item.path] : [],
+  );

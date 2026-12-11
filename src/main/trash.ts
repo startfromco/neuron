@@ -114,6 +114,7 @@ export async function review(
   );
   const sweep = async (at: Folder): Promise<void> => {
     for (const item of at.children) {
+      if (item.kind === 'drawing') continue; // shortcut: Drawings never expire yet; their `trashed` date is a later ticket
       if (item.kind === 'note') {
         if (expired.has(item.path)) await remove(join(notebook, item.path)).catch(() => {});
         continue;

@@ -4,6 +4,7 @@
  */
 
 import { movedPath } from '../shared/links';
+import { isDrawing } from '../shared/notebook';
 
 /** The bottom View of the Pane: the Explorer, or Favourites, the Archive or the Trash in its place. */
 export type View = 'explorer' | 'favourites' | 'attachments' | 'archive' | 'trash';
@@ -248,8 +249,26 @@ function inPane(w: Panes, i: number, a: Action): Panes {
   return { ...w, panes, focus: i };
 }
 
-/** Search shows the Peek in the other Pane (spec section 11), so it always opens in a Split. */
+/** The Drawing on the Drawing board, if one shows: the active Tab of the only Pane (spec section 26). */
+export const drawingOf = (w: Panes): string | null => {
+  const p = w.panes[w.focus]!;
+  const path = p.active === null || p.search || p.settings ? null : p.tabs[p.active]!;
+  return isDrawing(path) ? path : null;
+};
+
+/** The window after `a`. A Drawing never shares the window: showing one in either Pane ends the Split. */
 export function reducePanes(w: Panes, a: PaneAction): Panes {
+  const next = reduceWindow(w, a);
+  if (next.panes.length === 1) return next;
+  const drawn = next.panes.findIndex((p) => isDrawing(p.active === null ? null : p.tabs[p.active]));
+  if (drawn === -1) return next;
+  // The Pane left behind puts its Note away first, so an untyped new Note vanishes.
+  const left = reduce(next.panes[1 - drawn]!, { type: 'icon', view: 'explorer' });
+  return { panes: [follow(next.panes[drawn]!, left.tabs)], focus: 0 };
+}
+
+/** Search shows the Peek in the other Pane (spec section 11), so it always opens in a Split. */
+function reduceWindow(w: Panes, a: PaneAction): Panes {
   const at = w.panes.findIndex((p) => p.search);
   // Esc in the Note opened beside Search closes Search, as Esc in Search does.
   if (a.type === 'esc' && at !== -1 && at !== w.focus)

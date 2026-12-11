@@ -19,6 +19,7 @@ import {
   readFiles,
   readNote,
   readAttachments,
+  readDrawing,
   readTree,
   renameItem,
   saveAttachment,
@@ -66,6 +67,31 @@ test('reads Folders first, then Notes, both A to Z, skipping dot folders at ever
     'Archive notes',
     'inbox',
   ]);
+});
+
+test('lists Drawings among Notes by name, outside the hidden folders', async () => {
+  await put('B.md');
+  await put('A plan.excalidraw');
+  await put('Work/Sketch.excalidraw');
+  await put('.trash/Gone.excalidraw');
+  await put('.attachment/Kept.excalidraw');
+
+  const tree = await readTree(notebook, ['.attachment']);
+
+  expect(outline(tree.children)).toEqual([{ Work: ['Sketch'] }, 'A plan', 'B']);
+  expect(tree.children[1]).toMatchObject({ kind: 'drawing', path: 'A plan.excalidraw' });
+});
+
+test('reads a Drawing without rewriting it, and refuses anything that is not one', async () => {
+  await put('Plan.excalidraw', '{"type":"excalidraw"}');
+  await put('Plan.md', 'text');
+  const before = (await stat(join(notebook, 'Plan.excalidraw'))).mtimeMs;
+  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('{"type":"excalidraw"}');
+  expect((await stat(join(notebook, 'Plan.excalidraw'))).mtimeMs).toBe(before);
+  await expect(readDrawing(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing in this Notebook');
+  await expect(readDrawing(notebook, '../Plan.excalidraw')).rejects.toThrow(
+    'Not a Drawing in this Notebook',
+  );
 });
 
 test('reads the attachment folder as its files with their extensions, without Notes or dot files', async () => {

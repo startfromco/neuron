@@ -1,8 +1,17 @@
 import type { Loaded, Settings } from './settings';
 
-/** A Note's Title: its file name without `.md`. */
-export const titleOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
-/** A Note's Title or a Folder's name. */
+/**
+ * The one rule for what a file in the Notebook is (spec section 26): a Note ends `.md`, a Drawing
+ * `.excalidraw`, anything else is neither. The special folders are left out by whoever lists files.
+ */
+export const kindOf = (path: string): 'note' | 'drawing' | null =>
+  path.endsWith('.md') ? 'note' : path.endsWith('.excalidraw') ? 'drawing' : null;
+export const isDrawing = (path: string | null | undefined) => !!path && kindOf(path) === 'drawing';
+const EXTENSION = /\.(md|excalidraw)$/;
+/** A Note's or Drawing's Title: its file name without the extension. */
+export const titleOf = (path: string) =>
+  path.slice(path.lastIndexOf('/') + 1).replace(EXTENSION, '');
+/** A Note's Title, or the name of a Folder or any other file (a Drawing keeps its extension, so moves keep it). */
 export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 /** The Folder holding `path`; '' at the Notebook root. */
 export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
@@ -22,6 +31,15 @@ export type Note = {
   online?: true;
 };
 
+/** An `.excalidraw` file: opens on the Drawing board, never in the Editor. */
+export type Drawing = {
+  kind: 'drawing';
+  /** The Drawing's Title. */
+  name: string;
+  path: string;
+  modified: number;
+};
+
 export type Folder = {
   kind: 'folder';
   name: string;
@@ -31,7 +49,7 @@ export type Folder = {
   children: Item[];
 };
 
-export type Item = Folder | Note;
+export type Item = Folder | Note | Drawing;
 
 /** Spec section 16: a Conflicted copy has the words `conflicted copy` in the filename's trailing brackets. */
 export const conflicted = (path: string) => /\([^()]*conflicted copy[^()]*\)\.md$/i.test(path);
@@ -42,9 +60,9 @@ const original = (item: Item) =>
     ? item.name.replace(/\s*\([^()]*\)$/, '')
     : item.name;
 
-/** Explorer order: Folders first, then Notes, both A to Z. */
+/** Explorer order: Folders first, then Notes and Drawings together, both A to Z. */
 export const byName = (a: Item, b: Item) =>
-  a.kind === b.kind
+  (a.kind === 'folder') === (b.kind === 'folder')
     ? original(a).localeCompare(original(b)) || a.name.localeCompare(b.name)
     : a.kind === 'folder'
       ? -1
@@ -53,7 +71,11 @@ export const byName = (a: Item, b: Item) =>
 /** The online-only Notes in a Folder, at any depth. */
 export const onlineIn = (folder: Folder): string[] =>
   folder.children.flatMap((item) =>
-    item.kind === 'folder' ? onlineIn(item) : item.online ? [item.path] : [],
+    item.kind === 'folder'
+      ? onlineIn(item)
+      : item.kind === 'note' && item.online
+        ? [item.path]
+        : [],
   );
 
 /** The Open notes and the selected row, which come back at launch. */
@@ -143,6 +165,8 @@ export type NeuronApi = {
   saveWidth: (width: number) => Promise<void>;
   /** A Note's text, by its path inside the Notebook. */
   readNote: (path: string) => Promise<string>;
+  /** A Drawing's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
+  readDrawing: (path: string) => Promise<string>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
