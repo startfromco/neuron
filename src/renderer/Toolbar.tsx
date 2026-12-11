@@ -63,7 +63,7 @@ export function Toolbar({ read, favourite, readOnly, onCommand, shortcutOf }: Pr
     >
       {button(
         'Switch Read mode and Edit mode',
-        read ? 'Switch to Edit mode' : 'Switch to Read mode',
+        readOnly ? 'Read mode only' : read ? 'Switch to Edit mode' : 'Switch to Read mode',
         read ? <BookOpen {...ICON} /> : <Pencil {...ICON} />,
         { disabled: readOnly },
       )}
