@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boardKey, cancels, neuronKeys } from './boardKeys';
+import { boardKey, cancels } from './boardKeys';
 import { commands, rebind } from './commands';
 
 /** A keydown as macOS reports it. */
@@ -81,6 +81,12 @@ test('a key a Shortcut override moved onto follows it', () => {
   expect(boardKey(key('s', { meta: true }), moved, nothing)).toBeUndefined();
 });
 
+test('a dead key follows its Command when a Shortcut override moves it', () => {
+  const moved = rebind(commands, { Split: 'Mod+Shift+L' });
+  expect(boardKey(key('l', { meta: true, shift: true }), moved, nothing)).toBe('dead');
+  expect(boardKey(key('\\', { meta: true }), moved, nothing)).toBeUndefined();
+});
+
 test('Esc goes to Excalidraw while it has something to cancel, otherwise puts the Drawing away', () => {
   expect(boardKey(key('Escape'), all, () => true)).toBeUndefined();
   expect(boardKey(key('Escape'), all, nothing)).toBe('away');
@@ -122,9 +128,4 @@ test('Excalidraw has nothing to cancel only when idle on the selection tool', ()
     { showHyperlinkPopup: 'editor' },
   ])
     expect(cancels({ ...idle, ...busy })).toBe(true);
-});
-
-test('every Command kept on the board exists', () => {
-  const names = new Set(commands.map((c) => c.name));
-  for (const name of neuronKeys) expect(names.has(name)).toBe(true);
 });

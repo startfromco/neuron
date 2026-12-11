@@ -6,39 +6,13 @@
 import { matchesKeyboardEvent, type RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import type { Command } from './commands';
 
-/** The Commands whose Shortcuts stay Neuron's while a Drawing shows. */
-export const neuronKeys = new Set([
-  'Command palette',
-  'Search',
-  'Switch Notebook',
-  'Save now',
-  'Explorer',
-  'Favourites',
-  'Settings',
-  'Close',
-  'New Note',
-  'New Folder',
-  'New Drawing',
-  'Rename',
-  'Archive',
-  ...Array.from({ length: 9 }, (_, i) => `Go to Tab ${i + 1}`),
-  'Next Tab',
-  'Previous Tab',
-]);
-
-/** Keys that do nothing on the Drawing board, for Neuron and Excalidraw alike. */
-const dead: RegisterableHotkeyChord[] = [
-  'Mod+Shift+S',
-  'Mod+Backspace',
-  'Mod+\\',
-  'Mod+Shift+\\' as RegisterableHotkeyChord,
-  'Mod+E',
-];
+/** Excalidraw's Save as, which Neuron has no use for. */
+const SAVE_AS: RegisterableHotkeyChord = 'Mod+Shift+S';
 
 /**
- * What a key does while a Drawing shows: Neuron's Command whose Shortcut it is, `dead` for nothing,
- * `away` to put the Drawing away, or undefined to leave it to Excalidraw. `busy` says whether
- * Excalidraw has something for Esc to cancel.
+ * What a key does while a Drawing shows, by each Command's `board` and current Shortcut: Neuron's
+ * Command, `dead` for nothing, `away` to put the Drawing away, or undefined to leave it to
+ * Excalidraw. `busy` says whether Excalidraw has something for Esc to cancel.
  */
 export function boardKey(
   e: KeyboardEvent,
@@ -47,8 +21,9 @@ export function boardKey(
 ): Command | 'dead' | 'away' | undefined {
   if (e.key === 'Escape') return busy() ? undefined : 'away';
   const match = (chord: RegisterableHotkeyChord) => matchesKeyboardEvent(e, chord, 'mac');
-  const ours = commands.find((c) => neuronKeys.has(c.name) && c.shortcut && match(c.shortcut));
-  return ours ?? (dead.some(match) ? 'dead' : undefined);
+  const c = commands.find((c) => c.board && c.shortcut && match(c.shortcut));
+  if (c?.board === 'neuron') return c;
+  return c || match(SAVE_AS) ? 'dead' : undefined;
 }
 
 /** Whether Esc has something to cancel in Excalidraw, from its `appState`. */

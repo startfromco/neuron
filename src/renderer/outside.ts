@@ -47,3 +47,26 @@ export function drawingDiskChanged(
   if (saver.text(path) === disk) return null;
   return busy || saver.pending(path) ? 'conflict' : 'reload';
 }
+
+/**
+ * A Drawing no longer on screen whose save was refused, or whose file changed, with changes still
+ * unsaved (spec section 26): they are kept as a Conflicted copy through `keep`, as the board would,
+ * and the file stays as it is on disk. Returns the copy's path, or null when nothing was kept; a
+ * copy that fails leaves the changes unsaved rather than lose them.
+ */
+export async function leftDrawingChanged(
+  saver: ReturnType<typeof autosave>,
+  path: string,
+  read: (path: string) => Promise<string>,
+  keep: (path: string, text: string) => Promise<string>,
+): Promise<string | null> {
+  const unsaved = saver.unsaved(path);
+  if (unsaved === undefined) return null;
+  const disk = await read(path).catch(() => null);
+  if (disk === null || drawingDiskChanged(saver, path, disk, false) !== 'conflict') return null;
+  const copy = await keep(path, unsaved).catch(() => null);
+  if (copy === null) return null;
+  saver.opened(path, { key: '', toString: () => disk });
+  saver.left(path);
+  return copy;
+}

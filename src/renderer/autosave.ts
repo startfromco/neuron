@@ -54,6 +54,13 @@ export function autosave(
     return (queue = queue.then(writeAll));
   }
 
+  /** Whether there are changes not yet written. */
+  function pending(path: string) {
+    const doc = unsaved.get(path);
+    const was = onDisk.get(path);
+    return !!doc && !(was && same(doc, was));
+  }
+
   return {
     /** The text as read from disk, the baseline for "really changed". Unsaved text it replaces is dropped. */
     opened(path: string, doc: Doc) {
@@ -67,12 +74,15 @@ export function autosave(
     },
     /** The text last read or written, Note or Drawing. */
     text: (path: string) => onDisk.get(path)?.toString(),
-    /** Whether there are changes not yet written. */
-    pending(path: string) {
-      const doc = unsaved.get(path);
-      const was = onDisk.get(path);
-      return !!doc && !(was && same(doc, was));
+    /** The changes not yet written, as text, or undefined when there are none. */
+    unsaved(path: string) {
+      return pending(path) ? unsaved.get(path)!.toString() : undefined;
     },
+    /** A Drawing was left (spec section 26): once nothing of it is unsaved, its scene is let go. */
+    left(path: string) {
+      if (!unsaved.has(path)) onDisk.delete(path);
+    },
+    pending,
     edited(path: string, doc: Doc) {
       unsaved.set(path, doc);
       clearTimeout(timer);
@@ -129,7 +139,8 @@ export function drawingChanges(saver: ReturnType<typeof autosave>, path: string)
     if (now === key) return;
     if (key === undefined) {
       const text = read; // the file, so a write checks it is unchanged
-      saver.opened(path, { key: now, toString: () => text });
+      // Shown from changes a failed save kept: they stay unsaved until a retry writes them.
+      if (!saver.pending(path)) saver.opened(path, { key: now, toString: () => text });
     } else {
       let text: string | undefined;
       saver.edited(path, { key: now, toString: () => (text ??= serialize()) });

@@ -31,7 +31,6 @@ import {
   conflicted as isConflicted,
   isDrawing,
   isIn,
-  nameOf,
   onlineIn,
   parentOf,
   titleOf,
@@ -41,7 +40,6 @@ import {
   type Opened,
 } from '../shared/notebook';
 import { autosave } from './autosave';
-import { neuronKeys } from './boardKeys';
 import {
   commands as defaults,
   rebind,
@@ -64,7 +62,7 @@ import { useLook } from './look';
 import { drawingOf, panesOf, reducePanes, restore, type Action } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
-import { diskChanged } from './outside';
+import { diskChanged, leftDrawingChanged } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf, notesOf } from './palette';
 import { Palette } from './PaletteView';
@@ -72,6 +70,10 @@ import { Search } from './SearchView';
 import { Peek } from './peek';
 import { findIn, setSearch } from './searchInNote';
 import { SettingsView } from './SettingsView';
+
+/** Why main refused, from the error an `invoke` rejects with. */
+const whyNot = (e: unknown) =>
+  e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'something went wrong';
 
 /** Excalidraw loads with the first Drawing, never at launch. */
 const DrawingBoard = lazy(() => import('./DrawingBoard'));
@@ -456,13 +458,13 @@ export function App({ saved }: { saved: Opened }) {
           }
           return done;
         });
-        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${nameOf(path)}: ${done.error}` });
+        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${titleOf(path)}: ${done.error}` });
         else
           setQuiet({
             text:
               verb === 'rename'
-                ? `Renamed ${nameOf(done.to)}`
-                : `Moved ${nameOf(done.to)} to ${folder || 'Notebook root'}`,
+                ? `Renamed ${titleOf(done.to)}`
+                : `Moved ${titleOf(done.to)} to ${folder || 'Notebook root'}`,
             undo: true,
           });
       } finally {
@@ -514,12 +516,12 @@ export function App({ saved }: { saved: Opened }) {
           return done;
         });
         if ('error' in done)
-          return setQuiet({ text: `Couldn’t ${op} ${nameOf(path)}: ${done.error}` });
+          return setQuiet({ text: `Couldn’t ${op} ${titleOf(path)}: ${done.error}` });
         const folder = parentOf(done.to) || 'Notebook root';
         const said = {
-          archive: `Archived ${nameOf(path)}`,
-          unarchive: `Unarchived ${nameOf(done.to)} to ${folder}`,
-          trash: `Trashed ${nameOf(path)}`,
+          archive: `Archived ${titleOf(path)}`,
+          unarchive: `Unarchived ${titleOf(done.to)} to ${folder}`,
+          trash: `Trashed ${titleOf(path)}`,
           restore: `Restored to ${folder}`,
         };
         setQuiet({ text: said[op], undo: true });
@@ -614,6 +616,18 @@ export function App({ saved }: { saved: Opened }) {
     let checking = Promise.resolve();
     const check = (path: string) => (checking = checking.then(() => checkOne(path)));
     const checkOne = async (path: string) => {
+      if (isDrawing(path)) {
+        // The Drawing on screen sees to its own; one left with unsaved changes is seen to here.
+        if (path === drawingOf(latest.current.split)) return;
+        const copy = await leftDrawingChanged(
+          saver,
+          path,
+          window.neuron.readDrawing,
+          window.neuron.writeConflictedCopy,
+        );
+        if (copy !== null) setConflicted(copy);
+        return;
+      }
       if (!stateOf(path)) return; // not loaded: it reads the new text when shown
       const disk = await window.neuron.readNote(path).catch(() => null);
       const state = stateOf(path);
@@ -840,7 +854,7 @@ export function App({ saved }: { saved: Opened }) {
               options: {
                 // On the Drawing board only Neuron's own keys stay Neuron's, for the palette over it;
                 // DrawingBoard runs them, and Esc, from the board itself.
-                enabled: () => works(c) && (drawing === null || neuronKeys.has(c.name)),
+                enabled: () => works(c) && (drawing === null || c.board === 'neuron'),
                 ignoreInputs: c.leaveFields,
               },
             },
@@ -888,9 +902,18 @@ export function App({ saved }: { saved: Opened }) {
         resolve(link.target, from, linkable.archived);
       if (!path) {
         const broken = brokenPath(link.target, from);
-        path = isDrawing(broken)
-          ? (await window.neuron.createDrawing(broken))!
-          : await window.neuron.createNote(parentOf(broken), titleOf(broken), created(new Date()));
+        try {
+          // Main refuses a Drawing where New Drawing would (spec section 26), and either an unusable name.
+          path = isDrawing(broken)
+            ? (await window.neuron.createDrawing(broken))!
+            : await window.neuron.createNote(
+                parentOf(broken),
+                titleOf(broken),
+                created(new Date()),
+              );
+        } catch (e) {
+          return setQuiet({ text: `Couldn’t create ${titleOf(broken)}: ${whyNot(e)}` });
+        }
         await refresh();
       }
       setJump({ path, heading: link.heading });
@@ -1202,9 +1225,9 @@ export function App({ saved }: { saved: Opened }) {
                 title={titleOf(drawing)}
                 scheme={scheme}
                 saver={saver}
-                // Only the Shortcuts that work now; a Drawing shows, so no Note can change under it.
+                // The Shortcuts that work now, and the dead ones; a Drawing shows, so no Note can change under it.
                 // oxlint-disable-next-line react/refs -- as for the palette below
-                commands={commands.filter(works)}
+                commands={commands.filter((c) => works(c) || c.board === 'dead')}
                 onRun={run}
                 onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
                 readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
@@ -1383,7 +1406,7 @@ export function App({ saved }: { saved: Opened }) {
               },
               (e: unknown) =>
                 setQuiet({
-                  text: `Couldn’t create ${title}: ${e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'something went wrong'}`,
+                  text: `Couldn’t create ${title}: ${whyNot(e)}`,
                 }),
             );
           }}

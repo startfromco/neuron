@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { autosave, drawingChanges } from '../renderer/autosave';
-import { drawingDiskChanged } from '../renderer/outside';
+import { drawingDiskChanged, leftDrawingChanged } from '../renderer/outside';
 import { readDrawing, writeConflictedCopy, writeDrawing } from './notebook';
 import { changeDetector, contentHash, type Changes } from './watch';
 
@@ -252,5 +252,23 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     );
     expect(copy).toBe('Plan (conflicted copy 2026-12-11).excalidraw');
     expect(await readdir(notebook)).toEqual([copy, plan]);
+  });
+
+  test('left with unsaved changes and refused on leaving, the drawing is kept as a Conflicted copy', async () => {
+    changed(2, blank, () => '{"elements":["mine"]}');
+    await writeFile(file(), '{"elements":["theirs"]}');
+    expect(await saver.save()).toBe(true); // refused as the board goes
+    saver.left(plan);
+    const keep = (path: string, text: string) =>
+      writeConflictedCopy(notebook, path, text, new Date(2026, 11, 11));
+    const read = (path: string) => readDrawing(notebook, path);
+    const copy = await leftDrawingChanged(saver, plan, read, keep);
+    expect(copy).toBe('Plan (conflicted copy 2026-12-11).excalidraw');
+    expect(await readDrawing(notebook, copy!)).toBe('{"elements":["mine"]}');
+    expect(await readDrawing(notebook, plan)).toBe('{"elements":["theirs"]}');
+    // Nothing unsaved is left, nor anything of it in memory.
+    expect(saver.unsaved(plan)).toBeUndefined();
+    expect(saver.text(plan)).toBeUndefined();
+    expect(await leftDrawingChanged(saver, plan, read, keep)).toBeNull();
   });
 });

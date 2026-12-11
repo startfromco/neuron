@@ -458,12 +458,15 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
  */
 ipcMain.handle('drawing:create', async (event, path: unknown) => {
   const notebook = openNotebook(event);
-  // A Broken link names its Drawing: no panel (spec section 26).
-  if (typeof path === 'string') return createDrawing(notebook, path);
-  if (path !== undefined) throw badArguments();
+  if (path !== undefined && typeof path !== 'string') throw badArguments();
+  const { settings } = await notebookSettings(notebook).load();
+  // A Broken link names its Drawing: no panel, but the panel's refusals (spec section 26).
+  if (path !== undefined) {
+    const why = await drawingProblem(notebook, resolve(notebook, path), settings);
+    if (why) throw new Error(why);
+    return createDrawing(notebook, path);
+  }
   const window = BrowserWindow.fromWebContents(event.sender)!;
-  const { attachmentFolder, archiveFolder, trashFolder } = (await notebookSettings(notebook).load())
-    .settings;
   let defaultPath = join(notebook, await freeDrawing(notebook));
   for (;;) {
     const { canceled, filePath } = await dialog.showSaveDialog(window, {
@@ -473,11 +476,7 @@ ipcMain.handle('drawing:create', async (event, path: unknown) => {
       properties: ['createDirectory'],
     });
     if (canceled || !filePath) return null;
-    const why = await drawingProblem(notebook, filePath, [
-      attachmentFolder,
-      archiveFolder,
-      trashFolder,
-    ]);
+    const why = await drawingProblem(notebook, filePath, settings);
     // shortcut: Electron's panel cannot refuse and stay open, so it says why on a sheet and opens again where it was.
     if (why) {
       await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });

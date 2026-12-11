@@ -257,4 +257,27 @@ describe('a Drawing', () => {
     expect(failed).toEqual([true, false]);
     expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
   });
+
+  test('left after a failed save, it comes back as the unsaved scene and is kept until a retry writes it', async () => {
+    failing = true;
+    changed(2, blank, scene);
+    await saver.save();
+    saver.left('Plan.excalidraw');
+    expect(saver.unsaved('Plan.excalidraw')).toBe('scene 1');
+    // Returning shows the unsaved scene; its first update is not a reload from disk.
+    const again = drawingChanges(saver, 'Plan.excalidraw');
+    again.read(saver.unsaved('Plan.excalidraw')!);
+    again(5, blank, scene);
+    failing = false;
+    await saver.save();
+    expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
+  });
+
+  test('left and saved, nothing of it stays in memory', async () => {
+    changed(2, blank, scene);
+    await saver.save();
+    expect(saver.unsaved('Plan.excalidraw')).toBeUndefined();
+    saver.left('Plan.excalidraw');
+    expect(saver.text('Plan.excalidraw')).toBeUndefined();
+  });
 });

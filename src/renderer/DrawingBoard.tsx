@@ -83,7 +83,7 @@ const busy = (api: ExcalidrawImperativeAPI | null) => {
 };
 
 /**
- * Reads `path` once per mount, after any save still due, and shows it, titled `title`, in the
+ * Reads `path` once per mount, after any save still due (or shows what a failed save kept), titled `title`, in the
  * Notebook's `scheme`; leaving unmounts it, so returning re-reads with undo afresh. Real changes
  * autosave through `saver`; leaving saves at once. Changed outside Neuron, or refused by a save
  * (`changedOnDisk`), it reloads in place keeping zoom and scroll, first keeping unsaved changes as a
@@ -147,7 +147,8 @@ export default function DrawingBoard({
     let live = true;
     void saver
       .save()
-      .then(() => window.neuron.readDrawing(path))
+      // Changes a failed save kept show in place of the file until a retry writes them (spec section 16).
+      .then(() => saver.unsaved(path) ?? window.neuron.readDrawing(path))
       .then(
         (text) => {
           if (!live) return;
@@ -158,7 +159,8 @@ export default function DrawingBoard({
       );
     return () => {
       live = false;
-      void saver.save(); // leaving the Drawing, switching Tab, closing the Tab
+      // Leaving the Drawing, switching Tab, closing the Tab: only the Drawing on screen stays in memory.
+      void saver.save().then(() => saver.left(path));
     };
   }, [path, saver, changed]);
 

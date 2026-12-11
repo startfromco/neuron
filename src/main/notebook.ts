@@ -20,7 +20,7 @@ import {
   type Folder,
   type Item,
 } from '../shared/notebook';
-import { DEFAULTS, sameFolder } from '../shared/settings';
+import { DEFAULTS, sameFolder, type Settings } from '../shared/settings';
 
 /**
  * The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth, nor the
@@ -209,9 +209,8 @@ const BLANK_DRAWING = `${JSON.stringify(
 
 /** Writes a blank Drawing at `path`, making its Folders, and returns `path`. Never replaces a file: one there fails with EEXIST. */
 export async function createDrawing(notebook: string, path: string): Promise<string> {
-  const file = resolve(notebook, path);
-  if (kindOf(path) !== 'drawing' || !inNotebook(notebook, file))
-    throw new Error(`Not a Drawing in this Notebook: ${path}`);
+  const file = drawingFile(notebook, path);
+  check(notebook, parentOf(path), titleOf(path));
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, BLANK_DRAWING, { flag: 'wx' });
   return path;
@@ -226,20 +225,26 @@ export async function freeDrawing(notebook: string): Promise<string> {
 }
 
 /**
- * Why the save panel's absolute `file` cannot be a new Drawing, or null when it can: outside the Notebook,
- * inside one of `specials` (the attachment, archive and trash folders, in that order), or an existing file.
+ * Why the absolute `file` cannot be a new Drawing, or null when it can: outside the Notebook, a name
+ * New Note would refuse, inside the attachment, archive or trash folder Settings name, or an existing file.
  */
 export async function drawingProblem(
   notebook: string,
   file: string,
-  specials: readonly string[],
+  folders: Pick<Settings, 'attachmentFolder' | 'archiveFolder' | 'trashFolder'>,
 ): Promise<string | null> {
   if (!inNotebook(notebook, file)) return 'Choose a place inside the Notebook.';
   if (kindOf(file) !== 'drawing') return 'A Drawing’s name ends in .excalidraw.';
+  if (badName(titleOf(file))) return 'A name can’t start with . or hold / : # ^ [ ] |.';
   const top = relative(notebook, file).split(sep)[0]!;
-  const special = specials.findIndex((folder) => sameFolder(top, folder));
-  if (special !== -1)
-    return `A new Drawing can’t go in the ${['Attachments', 'Archive', 'Trash'][special]} folder.`;
+  const special = (
+    [
+      ['Attachments', folders.attachmentFolder],
+      ['Archive', folders.archiveFolder],
+      ['Trash', folders.trashFolder],
+    ] as const
+  ).find(([, folder]) => sameFolder(top, folder));
+  if (special) return `A new Drawing can’t go in the ${special[0]} folder.`;
   if (await lstat(file).catch(() => null)) return `“${basename(file)}” already exists.`;
   return null;
 }
@@ -267,10 +272,11 @@ export async function writeNote(
   return true;
 }
 
+const badName = (name: string) => !name || name.startsWith('.') || /[/:#^[\]|]/.test(name);
+
 /** `folder` and `name` come from the renderer: a name that is empty, hidden or holds `/ : # ^ [ ] |`, or a Folder outside the Notebook, is refused. */
 function check(notebook: string, folder: string, name: string) {
-  if (!name || name.startsWith('.') || /[/:#^[\]|]/.test(name))
-    throw new Error(`Not a name: ${name}`);
+  if (badName(name)) throw new Error(`Not a name: ${name}`);
   if (!inNotebook(notebook, resolve(notebook, folder)))
     throw new Error(`Not in this Notebook: ${folder}`);
 }

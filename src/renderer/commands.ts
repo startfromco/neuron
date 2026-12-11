@@ -95,6 +95,8 @@ export type Command = {
   keyWhen?: (nav: Navigation) => boolean;
   /** The Shortcut stays with text fields when one has focus, even with Command held. */
   leaveFields?: true;
+  /** On the Drawing board (spec section 26) the Shortcut stays Neuron's, or does nothing; left out, Excalidraw has the key. */
+  board?: 'neuron' | 'dead';
   run: (c: Context) => void;
 };
 
@@ -135,18 +137,25 @@ const native = (name: string, action: 'copy' | 'cut' | 'paste'): Command => ({
 });
 
 export const commands: Command[] = [
-  { name: 'Command palette', shortcut: 'Mod+P', run: (c) => c.togglePalette() },
+  { name: 'Command palette', board: 'neuron', shortcut: 'Mod+P', run: (c) => c.togglePalette() },
   {
     name: 'Explorer',
+    board: 'neuron',
     shortcut: 'Mod+Shift+E',
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
   },
   {
     name: 'Favourites',
+    board: 'neuron',
     shortcut: 'Mod+Shift+D',
     run: (c) => c.dispatch({ type: 'icon', view: 'favourites' }),
   },
-  { name: 'Settings', shortcut: 'Mod+,', run: (c) => c.dispatch({ type: 'settings' }) },
+  {
+    name: 'Settings',
+    board: 'neuron',
+    shortcut: 'Mod+,',
+    run: (c) => c.dispatch({ type: 'settings' }),
+  },
   {
     name: 'Put away',
     shortcut: 'Escape',
@@ -156,21 +165,24 @@ export const commands: Command[] = [
   },
   {
     name: 'Close',
+    board: 'neuron',
     shortcut: 'Mod+W',
     when: showing,
     run: (c) => c.dispatch({ type: 'close' }),
   },
   {
     name: 'Search',
+    board: 'neuron',
     shortcut: 'Mod+Shift+P',
     run: (c) => c.dispatch({ type: 'search' }),
   },
-  { name: 'Save now', shortcut: 'Mod+S', run: (c) => c.save() },
-  { name: 'New Note', shortcut: 'Mod+N', run: (c) => c.newNote() },
-  { name: 'New Folder', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
-  { name: 'New Drawing', shortcut: 'Mod+Alt+N', run: (c) => c.newDrawing() },
+  { name: 'Save now', board: 'neuron', shortcut: 'Mod+S', run: (c) => c.save() },
+  { name: 'New Note', board: 'neuron', shortcut: 'Mod+N', run: (c) => c.newNote() },
+  { name: 'New Folder', board: 'neuron', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
+  { name: 'New Drawing', board: 'neuron', shortcut: 'Mod+Alt+N', run: (c) => c.newDrawing() },
   {
     name: 'Rename',
+    board: 'neuron',
     shortcut: 'Mod+Shift+R',
     // Rows are renamed in place in the Explorer only.
     when: (nav) => !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer'),
@@ -190,6 +202,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Archive',
+    board: 'neuron',
     shortcut: 'Mod+Shift+A',
     when: (nav, notebook) =>
       (showing(nav) || nav.selected !== null) &&
@@ -204,6 +217,7 @@ export const commands: Command[] = [
   { name: 'Show Archive', run: (c) => c.dispatch({ type: 'icon', view: 'archive' }) },
   {
     name: 'Trash',
+    board: 'dead',
     shortcut: 'Mod+Backspace',
     // A single Note cannot be deleted from the Trash.
     when: (nav, notebook) =>
@@ -233,12 +247,14 @@ export const commands: Command[] = [
   },
   {
     name: 'Split',
+    board: 'dead',
     shortcut: 'Mod+\\',
     when: (nav) => !onBoard(nav),
     run: (c) => c.dispatch({ type: 'split' }),
   },
   {
     name: 'Switch Pane',
+    board: 'dead',
     shortcut: 'Mod+Shift+\\' as RegisterableHotkeyChord,
     when: (_nav, { split }) => split,
     run: (c) => c.dispatch({ type: 'switchPane' }),
@@ -257,24 +273,28 @@ export const commands: Command[] = [
   },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): Command => ({
     name: `Go to Tab ${n}`,
+    board: 'neuron',
     shortcut: `Mod+${n}` as RegisterableHotkeyChord,
     when: (nav) => nav.tabs.length >= n,
     run: (c) => c.dispatch({ type: 'switchTo', n }),
   })),
   {
     name: 'Next Tab',
+    board: 'neuron',
     shortcut: 'Control+Tab',
     when: (nav) => nav.tabs.length > 0,
     run: (c) => c.dispatch({ type: 'step', by: 1 }),
   },
   {
     name: 'Previous Tab',
+    board: 'neuron',
     shortcut: 'Control+Shift+Tab',
     when: (nav) => nav.tabs.length > 0,
     run: (c) => c.dispatch({ type: 'step', by: -1 }),
   },
   {
     name: 'Switch Read mode and Edit mode',
+    board: 'dead',
     shortcut: 'Mod+E',
     when: (_, { note }) => note !== null && !note.readOnly,
     run: ({ note }) => {
@@ -351,6 +371,7 @@ export const commands: Command[] = [
   { name: 'Show conflicted copies', run: (c) => c.choose('conflicted') },
   {
     name: 'Switch Notebook',
+    board: 'neuron',
     shortcut: 'Mod+O',
     run: () => void window.neuron.notebookCommand('switch'),
   },

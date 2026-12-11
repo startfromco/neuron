@@ -106,8 +106,12 @@ test('names a new Drawing Untitled, then Untitled 2 while that is taken', async 
 });
 
 test('refuses a new Drawing outside the Notebook, in a Special folder, or over a file', async () => {
-  const specials = ['.attachment', '.archive', '.trash'];
-  const problem = (path: string) => drawingProblem(notebook, join(notebook, path), specials);
+  const folders = {
+    attachmentFolder: '.attachment',
+    archiveFolder: '.archive',
+    trashFolder: '.trash',
+  };
+  const problem = (path: string) => drawingProblem(notebook, join(notebook, path), folders);
   await put('Plan.excalidraw');
   expect(await problem('New.excalidraw')).toBeNull();
   expect(await problem('Projects/New.excalidraw')).toBeNull();
@@ -117,6 +121,8 @@ test('refuses a new Drawing outside the Notebook, in a Special folder, or over a
   expect(await problem('.attachment/New.excalidraw')).toMatch('Attachments');
   expect(await problem('Plan.excalidraw')).toMatch('already');
   expect(await problem('New.md')).toMatch('.excalidraw');
+  for (const name of ['a:b', 'a#b', 'a^b', 'a[b', 'a]b', 'a|b', '.hidden'])
+    expect(await problem(`${name}.excalidraw`)).toMatch('name');
 });
 
 test('writes a blank Drawing, making its Folders, and never over a file', async () => {
@@ -128,6 +134,9 @@ test('writes a blank Drawing, making its Folders, and never over a file', async 
   await expect(createDrawing(notebook, 'Projects/Plan.excalidraw')).rejects.toThrow('EEXIST');
   await expect(createDrawing(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing');
   await expect(createDrawing(notebook, '../Plan.excalidraw')).rejects.toThrow('Not a Drawing');
+  // The same names New Note refuses.
+  await expect(createDrawing(notebook, 'a|b.excalidraw')).rejects.toThrow('Not a name');
+  await expect(createDrawing(notebook, 'Projects/a#b.excalidraw')).rejects.toThrow('Not a name');
 });
 
 test('writes a Drawing whole, and refuses anything that is not one', async () => {
