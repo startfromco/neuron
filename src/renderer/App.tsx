@@ -964,6 +964,17 @@ export function App({ saved }: { saved: Opened }) {
             // Search in the focused Pane shows its selected result here, over what this Pane shows.
             const searching = split.panes[split.focus]!;
             const peek = !focused && searching.search && !searching.settings;
+            /** The special folders' Views: an Attachment is a Note-shaped row, so opening one goes to the Mac's own app. */
+            const PLACE = {
+              archive: { tree: archive, label: 'Archive', action: 'Unarchive', open: undefined },
+              trash: { tree: trashed, label: 'Trash', action: 'Restore', open: undefined },
+              attachments: {
+                tree: attachments,
+                label: 'Attachments',
+                action: undefined,
+                open: (path: string) => void window.neuron.openAttachment(path),
+              },
+            };
             return (
               <Fragment key={i}>
                 {i > 0 && (
@@ -1000,48 +1011,30 @@ export function App({ saved }: { saved: Opened }) {
                     onUnfolded={window.neuron.saveUnfolded}
                     moved={moved}
                   />
-                  {(p.base === 'archive' || p.base === 'trash') && (
+                  {(p.base === 'archive' || p.base === 'trash' || p.base === 'attachments') && (
                     <div className="absolute inset-0 bg-paper">
-                      <Explorer
-                        key={p.base}
-                        tree={p.base === 'archive' ? archive : trashed}
-                        saved={NOTHING_UNFOLDED}
-                        selected={p.selected}
-                        onSelect={(path) => act({ type: 'select', path })}
-                        onOpen={(path) => act({ type: 'open', path })}
-                        covered={shows !== null || p.search || p.settings}
-                        focused={focused}
-                        draft={null}
-                        onFolder={ignore}
-                        renaming={null}
-                        onRename={ignore}
-                        label={p.base === 'archive' ? 'Archive' : 'Trash'}
-                        action={p.base === 'archive' ? 'Unarchive' : 'Restore'}
-                      />
-                    </div>
-                  )}
-                  {p.base === 'attachments' && (
-                    <div className="absolute inset-0 bg-paper">
-                      {attachments?.children.length ? (
-                        // An Attachment is a Note-shaped row, so the Explorer's open goes to the Mac's own app.
+                      {PLACE[p.base].tree?.children.length ? (
                         <Explorer
                           key={p.base}
-                          tree={attachments}
+                          tree={PLACE[p.base].tree}
                           saved={NOTHING_UNFOLDED}
                           selected={p.selected}
                           onSelect={(path) => act({ type: 'select', path })}
-                          onOpen={(path) => void window.neuron.openAttachment(path)}
+                          onOpen={PLACE[p.base].open ?? ((path) => act({ type: 'open', path }))}
                           covered={shows !== null || p.search || p.settings}
                           focused={focused}
                           draft={null}
                           onFolder={ignore}
                           renaming={null}
                           onRename={ignore}
-                          label="Attachments"
+                          label={PLACE[p.base].label}
+                          action={PLACE[p.base].action}
                         />
                       ) : (
                         <div className={`${column} px-4 py-6`}>
-                          <div className={`${row} ${empty}`}>No Attachments</div>
+                          <div className={`${row} ${empty} justify-center`}>
+                            No {PLACE[p.base].label}
+                          </div>
                         </div>
                       )}
                     </div>
