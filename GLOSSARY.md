@@ -56,11 +56,11 @@ A label on a Note, used to group Notes across Folders. It is set in the tag row 
 _Avoid_: Label, category, keyword
 
 **Link**:
-A reference from a Note to another Note or to a Drawing, written `[[Title]]`.
+A reference from a Note to another Note, written `[[Title]]`, or to a Drawing, written `[[Title.excalidraw]]`.
 _Avoid_: Wikilink, backlink, reference
 
 **Broken link**:
-A Link whose Note does not exist. Following it creates that Note.
+A Link whose Note or Drawing does not exist. Following it creates that Note or Drawing.
 _Avoid_: Dead link, unresolved link, dangling link
 
 **Embed**:
