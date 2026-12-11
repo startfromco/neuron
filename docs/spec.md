@@ -2,9 +2,9 @@
 
 Neuron is a macOS, local-first markdown notes app for people and AI. A Notebook is a plain folder of markdown files. A person works in it through Neuron; an outside agent works in it by reading and writing the same files. There is no AI inside the app.
 
-This document is assembled from the closed tickets of [Map: Neuron v1 spec and stack](https://github.com/startfromco/neuron/issues/1). It decides nothing new. Each section names the tickets that hold the detail and the reasoning. Words with a capital letter (Note, Notebook, Tab, View) are defined in [`GLOSSARY.md`](../GLOSSARY.md).
+This document is assembled from the closed tickets of [Map: Neuron v1 spec and stack](https://github.com/startfromco/neuron/issues/1) and [Map: Drawing board](https://github.com/startfromco/neuron/issues/76). It decides nothing new. Each section names the tickets that hold the detail and the reasoning. Words with a capital letter (Note, Notebook, Tab, View) are defined in [`GLOSSARY.md`](../GLOSSARY.md).
 
-Sections 1 to 19 are the **v1 core**. Section 20 is the **later tier**. Section 21 lists what is left out of both.
+Sections 1 to 19 are the **v1 core**, and section 26 adds Drawings to it. Section 20 is the **later tier**. Section 21 lists what is left out of both.
 
 ## 1. Principles
 
@@ -13,7 +13,7 @@ Every build decision is judged against these.
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
 - **Calm and monochrome.** Greys only. No sidebar, no toolbar, no right-click menu, no banners, no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
-- **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split.
+- **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split. The Drawing board is the one exception: it fills the window (section 26).
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
 - **Config first.** All Settings are JSON inside the Notebook, editable by hand or by an agent, and they sync with the folder.
 
@@ -50,17 +50,23 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | First open of a Notebook: Explorer usable | 2 s |
 | First open of a Notebook: Search complete | 10 s |
 | Rename: shown at once; up to 100 linking Notes rewritten in the background | 200 ms |
-| Memory with the test Notebook and 10 Open notes, as Activity Monitor shows it (a ceiling) | 400 MB |
+| Memory with the test Notebook, 10 Open notes and one Drawing showing, as Activity Monitor shows it (a ceiling) | 400 MB |
+| First Drawing of a session: keydown to the canvas drawn and ready, Excalidraw's code loaded included | 400 ms |
+| Open a Drawing, or switch to its Tab, with Excalidraw already loaded | 100 ms |
+| Put away a Drawing with Esc | 50 ms |
 
 How it is measured:
 
-- **Test Notebook**: generated, 10,000 Notes, shaped like the user's own (Folder depth, Link and Tag density), median Note about 1 KB, a few up to 1 MB.
+- **Test Notebook**: generated, 10,000 Notes, shaped like the user's own (Folder depth, Link and Tag density), median Note about 1 KB, a few up to 1 MB, plus 100 Drawings: one test Drawing of 1,000 elements (shapes, arrows, text in every font) and one image, the rest small.
+- **Drawing budgets** (from [Bench budgets with the Drawing board](https://github.com/startfromco/neuron/issues/89)) are first guesses, confirmed or adjusted at their first run on the reference Mac before they block a release.
+- **App size** is recorded on each run and never fails it.
 - **Reference Mac**: MacBookPro18,1, Apple M1 Pro, 16 GB, on battery, packaged app.
 - **Enforcement**: automated checks that fail when a number is missed by more than 20%, run on the reference Mac before each release. Not on every commit. A true cold start is recorded but does not block a release.
 
 Rules that follow:
 
 - Launch shows the Explorer from a saved list and corrects it in the background. It never waits for a rescan.
+- Launch never loads Excalidraw, even with Drawings among the restored Tabs.
 - Saving, indexing and link tracking never hold up a keystroke.
 - During first-time indexing the app is never blocked: a quiet progress line shows and Search returns what it has so far.
 
@@ -74,8 +80,8 @@ Adding a folder as a Notebook creates whichever of these are missing and changes
 |---|---|---|
 | `.neuron/` | `settings.json` and `themes/` | fixed |
 | `.attachment/` | Attachments | can be changed in Settings |
-| `.archive/` | archived Notes, mirroring their Folder path | can be changed in Settings |
-| `.trash/` | trashed Notes, mirroring their Folder path | can be changed in Settings |
+| `.archive/` | archived Notes and Drawings, mirroring their Folder path | can be changed in Settings |
+| `.trash/` | trashed Notes and Drawings, mirroring their Folder path | can be changed in Settings |
 
 - Every other dot folder (`.git`, `.obsidian`, system folders) is ignored and never indexed, at every depth. The app enforces this; there is no Setting for it.
 - A renamed special folder (for example `_attachments_`) is hidden from the Explorer too.
@@ -91,7 +97,7 @@ Kept on each Mac under `~/Library/Application Support/Neuron/`, never synced:
 
 From [Note file format](https://github.com/startfromco/neuron/issues/14), amended by [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15).
 
-**What is a Note.** Only `.md` files are Notes. Everything else is an Attachment or is ignored.
+**What is a Note.** Only `.md` files are Notes. `.excalidraw` files are Drawings (section 26). Everything else is an Attachment or is ignored.
 
 **Title.**
 
@@ -140,6 +146,8 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 **Broken links** are dashed and muted. Click or Enter creates the Note in the same Folder as the current Note and opens it.
 
+**Links to Drawings** carry the extension, `[[Plan.excalidraw]]`, and open the Drawing board (section 26).
+
 **Archived and trashed targets.** Links stay untouched in the text. A Link to an archived Note opens it in the Archive, read-only. A Link to a trashed Note shows as a Broken link and works again once the Note is restored.
 
 **Embeds.**
@@ -161,15 +169,15 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Three centred icons: Favourites, Explorer, Search, with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Four centred icons: Favourites, Explorer, Search, and the Drawing board's "shapes" icon (section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
 
-**Views.** Each Pane shows one View at a time in one centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash.
+**Views.** Each Pane shows one View at a time in one centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash. The Drawing board is a View too, but fills the window below the Launchbar instead of a Pane (section 26).
 
 - The Explorer is the base and the default. Favourites takes its place when chosen.
 - The Editor opens on top of it. Search opens on top of either.
 - With a Note showing, no Launchbar icon is lit; the active Tab shows where you are.
 
-**Tab list.** Every opened Note becomes a Tab in a vertical list that floats over the left edge, hidden until called up.
+**Tab list.** Every opened Note or Drawing becomes a Tab in a vertical list that floats over the left edge, hidden until called up.
 
 - Holding ⌘ alone for 300 ms shows it, and letting go hides it. Another key or a mouse press first calls it off, so a Shortcut or a ⌘-click never flashes it; Go to Tab 1 to 9 still works while it shows.
 - The pointer at the window's left edge shows it too. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
@@ -205,7 +213,8 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 
 - One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
 - **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders. No other icons, no preview text, no Tags.
-- **Order**: Folders first, then Notes, both A to Z. No sort control.
+- **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
+- **Drawings** show a quiet "drawing" label after the Title (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
@@ -283,7 +292,7 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 - Every word typed must be in the Note, in any order. The last word matches as a beginning (`proj` finds "project"). Quotes match an exact phrase. Case and accents are ignored.
 - No typo tolerance, no word stemming, no mid-word matching.
 - Searched: Title, body and Tags. Unknown Properties and Attachment filenames are not.
-- Not searched: trashed Notes (never indexed) and online-only Notes until downloaded.
+- Not searched: trashed Notes (never indexed), online-only Notes until downloaded, and Drawings, which Search never lists.
 
 **Ranking.** Notes with the words in the Title come first, then Notes ranked by how well the body matches. The more recently modified Note wins a tie. No sort switch.
 
@@ -319,7 +328,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 
 **Palette.**
 
-- Command+P opens it. It matches Note Titles and Commands, fuzzily.
+- Command+P opens it. It matches Note and Drawing Titles and Commands, fuzzily.
 - One list: Notes first with their Folder path in dim text, then Commands marked with `>` and showing their Shortcut on the right. Typing `>` first shows Commands only.
 - With nothing typed, the list shows recently opened Notes.
 - The last row is always "Search Notes for '…'", which hands the typed text to Search. If no Note matches, a row offers "Create Note '…'".
@@ -338,8 +347,9 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Switch Notebook | Command+O |
 | New Note | Command+N |
 | New Folder | Command+Shift+N |
-| Put away Note | Esc |
-| Close Note | Command+W |
+| New Drawing | Option+Command+N |
+| Put away | Esc |
+| Close | Command+W |
 | Go to Tab 1 to 9 | Command+1 to 9 |
 | Next / previous Tab | Control+Tab / Control+Shift+Tab |
 | Switch Read mode and Edit mode | Command+E |
@@ -384,6 +394,8 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
 - Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
 - Esc, arrows and Enter are fixed. If two Commands land on one key, the override wins and the other loses its key.
+- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived; a `shortcuts` entry under an old name still applies.
+- On the Drawing board, which keys are Neuron's and which Excalidraw's, and which Commands apply, are in section 26.
 
 ## 13. Everyday flows
 
@@ -394,6 +406,8 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 - In the Explorer it lands in the selected Folder, or beside the selected Note. From the Editor it lands in the Folder of the Note showing. Otherwise at the Notebook root.
 - It opens at once in the Editor with "Untitled" selected. Typing replaces it and Enter moves to the body. The body starts empty.
 - The file is written only once a Title or any body text is typed. A new Note left without typing vanishes.
+
+**New Drawing.** The save panel first, then the Drawing board (section 26).
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
@@ -431,6 +445,8 @@ From [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) 
 - At launch Neuron reviews the Trash and deletes Notes trashed longer ago than the Setting `trashRetentionDays` (default 30; 0 means never).
 - Deleted Notes go to the macOS Trash, as one last way back.
 - Empty Trash asks once before it runs. A single Note cannot be deleted from the Trash.
+
+**Drawings** are archived and trashed the same way; their `trashed` date lives in the Drawing's own JSON (section 26).
 
 **Whole Folders.** A Folder can be archived, trashed and restored as one unit, non-markdown files included. A Folder left empty because its last Note was archived stays in place.
 
@@ -490,6 +506,8 @@ From [External changes, autosave and sync conflicts](https://github.com/startfro
 
 - An online-only Note is listed by filename, shows "Downloading…" when opened, and is left out of Search until downloaded. Dropbox marks such a file with the macOS `dataless` flag, which can be read without triggering a download.
 - Neuron never forces the whole Notebook to download. Onboarding suggests marking the folder "available offline" in Dropbox when it sees online-only files.
+
+**Drawings** follow this section too, with the differences in section 26.
 
 **A save that fails.** The text stays in the Tab with a quiet notice until a retry succeeds. Neuron retries on the next edit and never discards the text. Quitting in that state asks once.
 
@@ -622,6 +640,7 @@ Not in v1 and not promised for the later tier.
 - A merge tool for Conflicted copies; a recovery file; cleaning up unused Attachments.
 - Image avatars; app-wide Settings; custom CSS in Themes.
 - Bundling one Folder or one Note; exporting a Folder or Notebook to PDF.
+- For Drawings: Search inside them; Embeds of them; Favourites and Tags; Excalidraw's export, libraries and collaboration; Links from a Drawing; the markdown link form to one ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76)).
 
 ## 22. Where tickets disagreed
 
@@ -640,6 +659,8 @@ The later ticket wins in each case; the sections above already say the later thi
 | "Move Note" ([Command palette](https://github.com/startfromco/neuron/issues/20)) | "Move", for Folders too ([Everyday flows](https://github.com/startfromco/neuron/issues/27)) |
 | Settings and Theme files have no version ([Notebook registry](https://github.com/startfromco/neuron/issues/19), [Theming model](https://github.com/startfromco/neuron/issues/21)) | Both carry a `version` number ([Later-tier features](https://github.com/startfromco/neuron/issues/29)) |
 | "Two stock Themes" ([Theming model](https://github.com/startfromco/neuron/issues/21)) | One stock Theme with a light and a dark list, as the file shape and the glossary have it |
+| A new Drawing is unsaved until its first save opens the panel ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76), charting) | The panel comes first; there is no unsaved Drawing ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)) |
+| The Drawing board fits into the Panes and Split (charting) | It fills the window below the Launchbar ([An open Drawing in the window](https://github.com/startfromco/neuron/issues/80)) |
 
 ## 23. Readings confirmed in review
 
@@ -702,6 +723,14 @@ Each ticket's unverified points, as things to test once the app exists.
 - Attachments in `.attachment` do not show when the same Notebook is opened in Obsidian; the folder name Setting is the way out.
 - What v1 does with a Settings or Theme file whose `version` is newer than it knows.
 
+**Drawings**
+
+- That a capture-phase key listener gets Neuron's keys before Excalidraw; Electron menu accelerators against the Drawing board's keys; what Excalidraw's file-picker keys do in Electron.
+- The internal class names used to hide Excalidraw's buttons (`.main-menu-trigger`, `.default-sidebar-trigger`, `.help-icon`), on every Excalidraw upgrade.
+- Excalidraw inside Forge and asar, under `pnpm dev`, and its fonts from the packaged `file://` page.
+- That other Excalidraw tools ignore the top-level `trashed` entry.
+- The two Drawing budgets and the memory ceiling with a Drawing showing, at their first run.
+
 **Distribution**
 
 - A quarantine-stripping cask on the user's Mac, and whether unsigned casks in a personal tap stay supported by Homebrew.
@@ -722,3 +751,94 @@ Throwaway, kept for reference; none is app code.
 - `prototypes/editor-look-and-feel.html`: the Page variant, light and dark, Read mode, Search in Note.
 - `prototypes/tables-and-embeds.html`: tables and embedded Notes in a real CodeMirror 6 editor.
 - `prototypes/electron-shell-bench`: the packaged shell used for the launch measurement.
+- `prototypes/drawing-board` on the branch [`prototype/drawing-board`](https://github.com/startfromco/neuron/tree/prototype/drawing-board/prototypes/drawing-board), never merged: the Drawing board, `?variant=tools&colours=notebook`.
+
+## 26. Drawings and the Drawing board
+
+From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and its tickets, named below. An addition to the v1 core: the sections above point here where Drawings differ from Notes.
+
+**What a Drawing is.** An `.excalidraw` file anywhere in the Notebook outside the attachment, archive and trash folders. Not a Note and not an Attachment. Its Title is the filename without `.excalidraw`. The extension (not `.draw`) is what other Excalidraw tools open.
+
+**Stack** ([Excalidraw in Neuron's stack](https://github.com/startfromco/neuron/issues/77), [Excalidraw's file and editor API](https://github.com/startfromco/neuron/issues/78), [Fonts shipped with the Drawing board](https://github.com/startfromco/neuron/issues/87)).
+
+- `@excalidraw/excalidraw` 0.18.1, MIT, loaded lazily: launch loads none of it.
+- Offline: its canvas fonts ship in the renderer build as `fonts/` beside `index.html`, all of them, Xiaolai (the CJK hand-drawn font, 12.7 MB) included. `window.EXCALIDRAW_ASSET_PATH` is set to `new URL('./', location.href).href` before the board first renders; the documented `"/"` is wrong on a `file://` page. No request leaves the app.
+- Content security policy: `data:` added to `img-src`. No `'unsafe-eval'`.
+- About 21 MB added to the app.
+
+**File format.** Excalidraw's own JSON (`type`, `version`, `source`, `elements`, `appState`, `files`), images inline as data URLs, so a Drawing is self-contained. Loaded with `initialData`; saved with `serializeAsJSON(..., "local")`. Opening never rewrites the file; the first real change rewrites it whole in Excalidraw's format, dropping anything another tool added that Excalidraw does not know. The one entry Neuron adds is `trashed` (Trash, below).
+
+**Starting a Drawing** ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)). A Drawing always has a file; there is no unsaved Drawing.
+
+- The Launchbar icon and the New Drawing Command (Option+Command+N) show the macOS save panel first, at the Notebook's root, with "Untitled" filled in ("Untitled 2" if taken) and `.excalidraw` fixed.
+- The panel refuses, and stays open saying why: a place outside the Notebook, inside the attachment, archive or trash folders, or the name of an existing file. A new Drawing never replaces one.
+- Confirming writes a blank Drawing and opens it on the Drawing board. Cancelling opens nothing.
+- A Broken link to a Drawing is the one way without the panel (Links, below).
+
+**Autosave.** As for a Note (section 16): one second after the last real change, and at once on leaving the Drawing, switching Tab or Notebook, quitting, and Save now. A real change is an element added, edited, deleted or reordered, or the background or grid changed (`hashElementsVersion` plus the four saved `appState` keys); hover, selection, scroll and zoom are not. `onChange` fires on every update, so it is never the trigger by itself. No prompts; a failed save behaves as for a Note.
+
+**The Drawing board in the window** ([An open Drawing in the window](https://github.com/startfromco/neuron/issues/80)).
+
+- It fills the whole window below the Launchbar, edge to edge, outside the Pane layout. A Drawing never shows in a Pane, beside a Note or beside another Drawing. Opening one in a Split ends the Split, as Search or Favourites do; putting it away returns to a single Pane.
+- An Open drawing is a Tab in the one Tab list, numbered with the Open notes. Command+1 to 9, Control+Tab, the ⌘ hold and the left edge reach it. It is restored at launch, but read only when it shows.
+- Only the Drawing on screen is in memory. Returning to its Tab re-reads the file, fits the drawing to the window and starts undo afresh: zoom, scroll and undo do not survive leaving.
+- Esc (when Excalidraw has nothing to cancel), Close, or a Launchbar icon puts it away to the View it was opened from, as for a Note.
+- An archived or trashed Drawing opens in Excalidraw's view mode: pan and zoom only. No Read mode toggle for other Drawings.
+
+**How it looks** ([How the Drawing board looks](https://github.com/startfromco/neuron/issues/86); prototype in section 25).
+
+- Excalidraw shows only its tool bar (top centre) and its zoom and undo controls (bottom left). Its main menu button, Library button, help button and sidebar are hidden; `UIOptions.canvasActions` turns off load, save, export, image export, clear canvas and the theme toggle. No welcome screen.
+- The Drawing's Title sits on the board at the top right (`renderTopRightUI`).
+- Its interface takes the Notebook's Theme and Appearance: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple. `theme` follows Appearance.
+- In dark, Excalidraw's canvas is a colour filter, so it comes out slightly darker than the Launchbar. Accepted; the Launchbar does not change.
+- No Toolbar on the Drawing board ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
+
+**Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
+
+- A fourth Launchbar icon after Search: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
+- A Drawing's row is its Title with a quiet "drawing" label where "conflicted copy" goes, and the modified date on the right. The same row in the Explorer, the Command palette, the Archive, the Trash and the Tab list. No row icon.
+- Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Favourite for a Drawing.
+- Search does not look inside Drawings and lists none.
+- Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.
+
+**Links** ([Links to Drawings](https://github.com/startfromco/neuron/issues/81)).
+
+- Written with the extension: `[[Plan.excalidraw]]`, shown as "Plan" (or the text after a bar). `[[Plan]]` still means only a Note, so a Note and a Drawing may share a Title. A shared Drawing Title resolves as for Notes; `[[Folder/Plan.excalidraw]]` names one exactly.
+- `[[` completion in the Editor offers Drawings and inserts the extension.
+- Following one opens the Drawing on the Drawing board, ending a Split; an archived one opens read-only; a trashed one is a Broken link.
+- A Broken link to a Drawing creates a blank Drawing at that name beside the linking Note (or at the path the Link names) and opens it, with no panel.
+- Renaming or moving a Drawing rewrites every Link to it, with undo, as for a Note.
+- Not in this version: Links from a Drawing to a Note (a web link on a shape stays a web link), the markdown form `[text](Plan.excalidraw)`, and Embeds of Drawings.
+
+**Archive and Trash** ([Trash and Archive without Frontmatter](https://github.com/startfromco/neuron/issues/82)). As for a Note (section 14), with one new rule:
+
+- Trashing writes a `trashed` date (the form `created` uses) into the Drawing's JSON as one extra top-level entry; restoring removes it; undo puts either back. A trashed Drawing is read-only, so Excalidraw never drops the entry.
+- The launch review deletes Drawings past `trashRetentionDays` to the macOS Trash. One with no date gets today's. One that cannot be read as JSON is never deleted automatically and stays until Empty Trash.
+- A trashed Folder is deleted once every Note and every Drawing in it has expired. Drawings count.
+- Archive moves the Drawing and changes nothing inside it. A name clash adds a number (`Plan 2.excalidraw`).
+- An Open drawing that is archived or trashed loses its Tab, and the window lands on the Explorer.
+
+**Outside changes and conflicts** ([Changes to a Drawing from outside](https://github.com/startfromco/neuron/issues/85)). As for a Note (section 16):
+
+- Changed means the contents differ. With nothing unsaved it reloads in place, keeping zoom and scroll, undo starting afresh.
+- With unsaved changes (a stroke in progress counts), the disk version keeps the name and the unsaved drawing is saved beside it as `Plan (conflicted copy 2026-12-11).excalidraw`, with the quiet notice. Nothing is merged.
+- A Conflicted copy of a Drawing is labelled "conflicted copy" in place of "drawing", is never a Link target, is listed by the Conflicted copy Command, and expires in the Trash with its original.
+- A Drawing that cannot be read shows "This Drawing can't be read" in place of the canvas. Neuron never writes to it; a good version arriving later loads by the reload rule.
+- The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing shows "Downloading…".
+
+**Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
+
+- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Command+Shift+R, Command+Shift+A, Command+1 to 9, Control+Tab and Control+Shift+Tab.
+- Excalidraw's: Command+Z and Command+Shift+Z, Command+F (find in the Drawing), Command+K (a web link on a shape), Command+D, Command+A, the clipboard keys, Command+Shift+V, Command+G, arrows, zoom keys, Command+Enter, its single-key tools, and `?` for its help.
+- Dead: Command+Shift+S, Command+Backspace, Command+\, Command+Shift+\ and Command+E.
+- Esc goes to Excalidraw while it has something to cancel (a selection, a shape or text in progress, a tool other than selection, a menu or dialog); otherwise it puts the Drawing away.
+- Holding ⌘ shows the Tab list as everywhere. Holding ⌘ for 0.3 s before a ⌘-drag shows it until ⌘ is let go: accepted.
+
+**Commands while a Drawing shows** ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
+
+- Apply as for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Close other Tabs, Go to Tab 1 to 9, Next and Previous Tab. Archive and Trash are palette rows only here, and are left out for an archived or trashed Drawing.
+- Hidden: Favourite / unfavourite, Split, Switch Pane, Open in other Pane, Switch Read mode and Edit mode, Search in Note, Copy Markdown, and every Format, Paragraph, Insert and Editing Command.
+- Everything that does not depend on what shows is unchanged.
+- No Excalidraw actions in the palette.
+
+**Budgets** ([Bench budgets with the Drawing board](https://github.com/startfromco/neuron/issues/89)): in section 3.
