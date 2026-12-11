@@ -878,7 +878,7 @@ export function App({ saved }: { saved: Opened }) {
       {/* Under the palette the window is out of reach, so VoiceOver stays in it. */}
       {/* Above the page, so the Shortcut hints can hang below it. */}
       <header
-        className="relative z-20 flex justify-center items-center gap-1 [-webkit-app-region:drag]"
+        className="relative z-20 flex justify-center items-center gap-4 [-webkit-app-region:drag]"
         inert={!!palette}
       >
         <button

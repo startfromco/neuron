@@ -246,7 +246,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 ### Buttons
 
 - **Character:** words and icons, not boxes. Buttons have no fill or border at rest.
-- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding. The current View is lit: ink on highlight.
+- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: ink on highlight.
 - **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them: the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
 - **Text buttons:** "Undo" and similar are plain words, underlined, in the surrounding colour.
 - **Focus:** a 2px ink ring, 1px out, on every control reached by keyboard.
