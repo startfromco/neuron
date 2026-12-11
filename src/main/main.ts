@@ -533,7 +533,7 @@ async function createWindow(notebook: string | null) {
     minHeight: 400,
     ...bounds,
     title: notebook ? basename(notebook) : 'Neuron',
-    // The traffic lights sit in the app's own 40px top bar.
+    // The traffic lights sit in the app's own 40px Launchbar.
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 16, y: 14 },
     webPreferences: { preload: `${__dirname}/preload.cjs` },
@@ -729,7 +729,7 @@ async function popup(window: BrowserWindow, at: { x: number; y: number }) {
   menu.popup({ window, ...at });
 }
 
-/** Switch Notebook and Open Notebook in new window: the Registered Notebooks, near the top bar's right end. */
+/** Switch Notebook and Open Notebook in new window: the Registered Notebooks, near the Launchbar's right end. */
 async function notebookList(window: BrowserWindow, replace: boolean) {
   const menu = Menu.buildFromTemplate(await notebookItems(window, replace));
   menu.popup({ window, x: window.getContentBounds().width - 240, y: 40 });

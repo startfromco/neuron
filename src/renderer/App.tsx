@@ -86,12 +86,12 @@ const ignore = () => {};
 /** The Settings "Switch appearance" and "Switch theme" choose in the palette. */
 type Look = 'appearance' | 'theme';
 
-// Tab list and top-bar clicks leave focus in the Pane.
+// Tab list and Launchbar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 // Every icon is Lucide's, at one size and weight.
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
-// A top-bar icon: lit while its View is on.
+// A Launchbar icon: lit while its View is on.
 const barButton = (lit: boolean) =>
   lit
     ? 'relative flex px-3 py-1 border-none rounded-row bg-highlight text-ink [-webkit-app-region:no-drag]'
@@ -117,12 +117,12 @@ const rescan = latestOnly((pushed?: Folder) =>
 );
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
 
-/** The window: top bar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
+/** The window: Launchbar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 export function App({ saved }: { saved: Opened }) {
   const [split, dispatch] = useReducer(reducePanes, saved, (s) =>
     panesOf(restore(s.tabs, s.selected)),
   );
-  /** The focused Pane's navigation: Commands, the top bar and the Tab list act on it. */
+  /** The focused Pane's navigation: Commands, the Launchbar and the Tab list act on it. */
   const nav = split.panes[split.focus]!;
   const [states] = useState(() => new Map<string, EditorState>());
   // The Tab list floats in while ⌘ is held alone, or while the pointer is at the left edge or over it.
@@ -731,6 +731,9 @@ export function App({ saved }: { saved: Opened }) {
       }),
     choose: setPalette,
     toggleFavourite: () => void favourite(),
+    copyPath: () => {
+      if (files && showing !== null) void navigator.clipboard.writeText(`${files.root}/${showing}`);
+    },
     move: () => {
       const path = showing ?? picked;
       if (path) setPalette({ move: path });
@@ -765,7 +768,7 @@ export function App({ saved }: { saved: Opened }) {
     const c = commands.find((c) => c.name === name);
     return c?.shortcut && works(c) ? c.shortcut : undefined;
   };
-  /** While ⌘ is held: a key-cap badge under a top-bar button with the Shortcut of the Command `name`. */
+  /** While ⌘ is held: a key-cap badge under a Launchbar button with the Shortcut of the Command `name`. */
   const hint = (name: string, align: 'centre' | 'right' = 'centre') => {
     const shortcut = held && keyOf(name);
     return (
@@ -930,7 +933,7 @@ export function App({ saved }: { saved: Opened }) {
         </button>
         <button
           type="button"
-          // The Notebook's Avatar: a monochrome circle at the top bar's right end.
+          // The Notebook's Avatar: a monochrome circle at the Launchbar's right end.
           className="absolute right-3 flex justify-center items-center w-6 h-6 p-0 border-none rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
           aria-label={`Notebook ${saved.name}`}
           aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
@@ -946,7 +949,7 @@ export function App({ saved }: { saved: Opened }) {
           {hint('Switch Notebook', 'right')}
         </button>
       </header>
-      {/* Below the top bar: the Panes, and the Tab list floating over their left edge when called up. */}
+      {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up. */}
       <div className="relative flex min-h-0" inert={!!palette}>
         <main className="flex-1 flex min-w-0">
           {split.panes.map((p, i) => {
@@ -1073,6 +1076,11 @@ export function App({ saved }: { saved: Opened }) {
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
                       online={online.has(shows)}
+                      onCommand={(name) => run(commands.find((c) => c.name === name)!)}
+                      shortcutOf={(name) => {
+                        const key = keyOf(name);
+                        return key && (format(key, { separatorToken: '' }) as string);
+                      }}
                       readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
                         isIn(f, shows),
                       )}
@@ -1170,7 +1178,7 @@ export function App({ saved }: { saved: Opened }) {
         <div className="absolute inset-y-0 left-0 w-2" {...overTabs} />
         <nav
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
-          // The whole window height, 8px in at top and bottom, over the top bar: the traffic lights sit inside it and the Tabs start below them.
+          // The whole window height, 8px in at top and bottom, over the Launchbar: the traffic lights sit inside it and the Tabs start below them.
           className={`fixed top-2 bottom-2 left-2 z-30 w-[240px] px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
             held || hover ? '' : 'opacity-0 pointer-events-none'
           }`}

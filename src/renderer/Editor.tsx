@@ -7,6 +7,7 @@ import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
 import type { OpenNote } from './commands';
+import { Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
 import { TAG } from '../shared/search-query';
 import { typeName } from './explorer';
@@ -104,6 +105,10 @@ type Props = {
   onFollow: (link: Followed, from: string) => void;
   /** Online-only: "Downloading…" shows until its text has been read. */
   online: boolean;
+  /** Runs the Command `name`, for the Toolbar. */
+  onCommand: (name: string) => void;
+  /** The Shortcut of the Command `name` as shown to the user, for the Toolbar's tooltips. */
+  shortcutOf: (name: string) => string | undefined;
 };
 
 type Notes = { notes: readonly string[]; archived: readonly string[] };
@@ -186,6 +191,8 @@ export function Editor({
   jump,
   onFollow,
   online,
+  onCommand,
+  shortcutOf,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
@@ -362,7 +369,8 @@ export function Editor({
   return (
     <>
       {/* On top of the Explorer, one centred column as wide as the Settings say. */}
-      <div className="editor absolute inset-0 overflow-auto bg-paper">
+      {/* The side padding keeps the text clear of the Toolbar in a Pane narrower than the column. */}
+      <div className="editor absolute inset-0 overflow-auto bg-paper px-7">
         <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
           {/* A textarea, so a long Title wraps instead of running out of sight. */}
           <textarea
@@ -436,11 +444,6 @@ export function Editor({
                     + tag
                   </button>
                 ))}
-              {/* The quiet labels, at the row's right end. */}
-              <span className="ml-auto flex gap-2.5 text-graphite">
-                {row.favourite && <span>Favourite</span>}
-                {row.read && <span>Read mode</span>}
-              </span>
             </div>
           )}
           {online && shown !== path && (
@@ -451,9 +454,18 @@ export function Editor({
           <div ref={host} />
         </div>
       </div>
+      {!unwritten && (
+        <Toolbar
+          read={row.read}
+          favourite={row.favourite}
+          readOnly={readOnly}
+          onCommand={onCommand}
+          shortcutOf={shortcutOf}
+        />
+      )}
       {row.search && (
-        // A small field floating at the Pane's top right.
-        <div className="absolute top-3 right-4 flex w-[280px] items-center gap-2.5 rounded-float border border-rule bg-sheet px-2.5 py-[5px] text-small shadow-float">
+        // A small field floating at the Pane's top right, beside the Toolbar.
+        <div className="absolute top-3 right-12 flex w-[280px] items-center gap-2.5 rounded-float border border-rule bg-sheet px-2.5 py-[5px] text-small shadow-float">
           <input
             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-ink [font:inherit] outline-none placeholder:text-graphite"
             ref={field}

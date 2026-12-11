@@ -1,5 +1,5 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { history } from '@codemirror/commands';
 import { EditorState, Transaction, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
@@ -61,6 +61,7 @@ function perform(
     rename: () => (renamed = true),
     undo: () => (undone = true),
     toggleFavourite: () => (favourited = true),
+    copyPath: () => {},
     choose: (what) => (choosing = what),
     move: () => (moving = true),
     note,
@@ -222,6 +223,16 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   expect(perform('Switch Read mode and Edit mode', showingB, [], note)).not.toBeNull();
 });
 
+test('Copy Markdown copies the body without the Frontmatter', () => {
+  const writeText = vi.fn<(text: string) => void>();
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  perform('Copy Markdown', showingB, [], open('---\ntags: [a]\n---\n\n# Body\n'));
+  perform('Copy Markdown', showingB, [], open('No frontmatter'));
+  vi.unstubAllGlobals();
+  expect(writeText.mock.calls).toEqual([['# Body\n'], ['No frontmatter']]);
+  expect(perform('Copy Markdown', showingB)).toBeNull();
+});
+
 test('Rename works in the Explorer and the Editor; Undo only in the Explorer', () => {
   const searching = { ...threeTabs, search: true };
   expect(perform('Rename', threeTabs)?.renamed).toBe(true);
@@ -309,6 +320,8 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Trash',
     'Undo',
     'Search in Note',
+    'Copy Path',
+    'Copy Markdown',
     'Save now',
     'Split',
     'Switch Pane',

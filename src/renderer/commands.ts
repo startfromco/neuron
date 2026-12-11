@@ -16,7 +16,7 @@ import type { EditorState, TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import * as format from './formatting';
 import { insertLink } from './links';
-import { readMode, toggleReadMode } from './livePreview';
+import { bodyStart, readMode, toggleReadMode } from './livePreview';
 import type { Navigation, PaneAction } from './navigation';
 
 /** The Note showing in the Editor. */
@@ -57,6 +57,8 @@ export type Context = {
   undo: () => void;
   /** Favourite or unfavourite the Note that shows, else the Note selected in the base View. */
   toggleFavourite: () => void;
+  /** Copies the absolute path of the Note that shows. */
+  copyPath: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
   choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
   /** Opens Onboarding: choose a folder, see its Special folders, pick an Appearance. */
@@ -261,6 +263,18 @@ export const commands: Command[] = [
     },
   },
   { name: 'Search in Note', shortcut: 'Mod+F', when: inEditor, run: (c) => c.note!.find() },
+  { name: 'Copy Path', when: inEditor, run: (c) => c.copyPath() },
+  {
+    name: 'Copy Markdown',
+    when: inEditor,
+    // The body as written, without the Frontmatter or the blank lines under it.
+    run: ({ note }) => {
+      const { state } = note!.view;
+      void navigator.clipboard.writeText(
+        state.sliceDoc(state.field(bodyStart)).replace(/^\n+/, ''),
+      );
+    },
+  },
   edit('Format: Bold', format.bold, 'Mod+B'),
   edit('Format: Italic', format.italic, 'Mod+I'),
   edit('Format: Strikethrough', format.strikethrough, 'Mod+Shift+X'),

@@ -161,13 +161,13 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Top bar.** Traffic lights on the left. Three centred icons: Favourites, Explorer, Search, with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Three centred icons: Favourites, Explorer, Search, with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
 
 **Views.** Each Pane shows one View at a time in one centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash.
 
 - The Explorer is the base and the default. Favourites takes its place when chosen.
 - The Editor opens on top of it. Search opens on top of either.
-- With a Note showing, no top-bar icon is lit; the active Tab shows where you are.
+- With a Note showing, no Launchbar icon is lit; the active Tab shows where you are.
 
 **Tab list.** Every opened Note becomes a Tab in a vertical list that floats over the left edge, hidden until called up.
 
@@ -222,7 +222,8 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 
 - A 680 px column, 15 px body text at 1.65 line height, in the system font. Width, text size and font are Settings; these are the defaults.
 - The Title sits on its own line at 30 px, bold.
-- The tag row is directly under it: each Tag as a plain `#tag` word in muted grey, then a faint "+ tag". At its right end sit the quiet labels "Favourite" and "Read mode" when they apply.
+- The tag row is directly under it: each Tag as a plain `#tag` word in muted grey, then a faint "+ tag".
+- The Toolbar is a column of four icons pinned to the Pane's top right, outside the text: the mode (a pencil in Edit mode, an open book in Read mode), Favourite (a star, filled when it is one), Copy Markdown and Copy Path. Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. A copy icon shows a tick for a second. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
 - Headings are sized by level (1.5, 1.22 and 1 times body size), all at the same weight.
 
 **Rendering.**
@@ -348,6 +349,8 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Trash | Command+Backspace (Explorer only) |
 | Undo the last rename, move, archive or trash | Command+Z (Explorer only) |
 | Search in Note | Command+F |
+| Copy Path (the Note's absolute path) | none |
+| Copy Markdown (the Note's body, without Frontmatter) | none |
 | Save now | Command+S |
 | Split (add or close a Pane) | Command+\ |
 | Switch Pane | Command+Shift+\ |
@@ -435,7 +438,7 @@ From [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) 
 
 **The Archive and Trash Views.**
 
-- Two more Views in the centred column, reached from the Command palette, with the Explorer's list layout and no icon in the top bar.
+- Two more Views in the centred column, reached from the Command palette, with the Explorer's list layout and no icon in the Launchbar.
 - Notes there open in Read mode only.
 - The selected row shows a quiet "Unarchive" or "Restore" label on the right. After the action the row leaves, the next is selected, and the quiet line says where it went ("Restored to Projects").
 - Archived and trashed Notes do not appear in the Explorer, Favourites, the tag lists or the Command palette's Note results.
@@ -535,7 +538,7 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21) and [Edito
 
 | Role | Used for | Light | Dark |
 |---|---|---|---|
-| `canvas` | the window and top bar: one flat colour, no translucency | `#fafaf8` | `#1b1b1a` |
+| `canvas` | the window and Launchbar: one flat colour, no translucency | `#fafaf8` | `#1b1b1a` |
 | `surface` | the Command palette and menus | `#ffffff` | `#232322` |
 | `text` | body text | `#1c1c1a` | `#e4e4df` |
 | `textMuted` | dates, counts, Tags | `#52524c` | `#b4b4ae` |
@@ -643,7 +646,7 @@ The later ticket wins in each case; the sections above already say the later thi
 These began as the agent's own readings, recorded in the tickets as unconfirmed. The user read them in this spec and confirmed them, changing one: Esc returns to the View a Note was opened from (section 7), not always to the Explorer.
 
 - Favourites is a View that takes the Explorer's place at the base.
-- With a Note showing, no top-bar icon is lit. In a split, the lit icon follows the focused Pane.
+- With a Note showing, no Launchbar icon is lit. In a split, the lit icon follows the focused Pane.
 - A Note with no `tags` gets a block list when its first Tag is added.
 - `trashed` uses the same date form as `created`.
 - The Trash is reviewed at launch only, so a Mac left running for weeks empties late.

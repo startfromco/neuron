@@ -118,7 +118,7 @@ test('Settings opens over whatever shows; Esc returns to exactly where you were'
   expect(run(start, { type: 'settings' }, { type: 'esc' })).toEqual(start);
 });
 
-test('opening a Note or a top-bar icon leaves Settings', () => {
+test('opening a Note or a Launchbar icon leaves Settings', () => {
   const s = run(start, { type: 'settings' });
   expect(run(s, open('A.md'))).toMatchObject({ settings: false, active: 0 });
   expect(run(s, { type: 'icon', view: 'explorer' }).settings).toBe(false);
@@ -404,7 +404,7 @@ test('a Note shown from the Tab list returns to whichever of Explorer and Favour
   expect(back.tabs).toEqual([]);
 });
 
-test('a top-bar icon with a Note showing puts it away to that View, with its row selected', () => {
+test('a Launchbar icon with a Note showing puts it away to that View, with its row selected', () => {
   const s = run(start, { type: 'icon', view: 'favourites' }, open('Work/Plan.md'));
   const explorer = reduce(s, { type: 'icon', view: 'explorer' });
   expect([explorer.base, explorer.selected, showing(explorer)]).toEqual([
