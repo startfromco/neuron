@@ -120,7 +120,7 @@ The selected Search result, shown read-only in the Pane beside Search.
 _Avoid_: Preview
 
 **Conflicted copy**:
-A second version of a Note, kept beside the original when two changes to it clashed. It is an ordinary Note that Links never point to.
+A second version of a Note or Drawing, kept beside the original when two changes to it clashed. It is an ordinary Note or Drawing that Links never point to.
 _Avoid_: Conflict file, duplicate
 
 **Search in Note**:
