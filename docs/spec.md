@@ -755,7 +755,7 @@ Throwaway, kept for reference; none is app code.
 
 ## 26. Drawings and the Drawing board
 
-From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and its tickets, named below. An addition to the v1 core: the sections above point here where Drawings differ from Notes.
+From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and its tickets, named below. An addition to the v1 core: the sections above point here where Drawings differ from Notes. Reasons for three of the decisions are in `docs/adr/0003-links-to-drawings-carry-the-extension.md`, `docs/adr/0004-trashed-date-inside-the-drawing-file.md` and `docs/adr/0005-drawing-board-fills-the-window.md`.
 
 **What a Drawing is.** An `.excalidraw` file anywhere in the Notebook outside the attachment, archive and trash folders. Not a Note and not an Attachment. Its Title is the filename without `.excalidraw`. The extension (not `.draw`) is what other Excalidraw tools open.
 
