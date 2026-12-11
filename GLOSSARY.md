@@ -11,19 +11,23 @@ The one top-level folder Neuron opens in a window; everything the app shows live
 _Avoid_: Vault, workspace, library
 
 **Folder**:
-A directory inside a Notebook that holds Notes and other Folders, and appears in the Explorer.
+A directory inside a Notebook that holds Notes, Drawings and other Folders, and appears in the Explorer.
 _Avoid_: Directory, group, collection
 
 **Note**:
 One markdown file (`.md`) in a Notebook. "File" is used only when talking about what is on disk.
 _Avoid_: Page, document, doc, file
 
+**Drawing**:
+One drawing file in a Notebook, made and changed in the Drawing board. It is not a Note and not an Attachment.
+_Avoid_: Sketch, canvas, whiteboard, diagram
+
 **Title**:
-A Note's name, which is its filename without the extension. A heading at the top of the body is not the Title.
+A Note's or Drawing's name, which is its filename without the extension. A heading at the top of the body is not the Title.
 _Avoid_: Name, heading
 
 **Attachment**:
-A non-markdown file, such as an image or PDF, kept in a Notebook so Notes can show it.
+A file that is neither a Note nor a Drawing, such as an image or PDF, kept in a Notebook so Notes can show it.
 _Avoid_: Asset, media, upload
 
 **Attachments**:
@@ -52,7 +56,7 @@ A label on a Note, used to group Notes across Folders. It is set in the tag row 
 _Avoid_: Label, category, keyword
 
 **Link**:
-A reference from one Note to another, written `[[Title]]`.
+A reference from a Note to another Note or to a Drawing, written `[[Title]]`.
 _Avoid_: Wikilink, backlink, reference
 
 **Broken link**:
@@ -84,11 +88,11 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time.
+What fills a Pane's centred column: the Explorer, Favourites, the Editor, the Drawing board, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time.
 _Avoid_: Screen, page, layer
 
 **Explorer**:
-The View that browses a Notebook's Folders and Notes as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
+The View that browses a Notebook's Folders, Notes and Drawings as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
 _Avoid_: Sidebar, file tree, browser
 
 **Sideline**:
@@ -103,8 +107,12 @@ _Avoid_: Starred, pinned
 The View that shows an Open note, on top of the Explorer, in either mode.
 _Avoid_: Preview, reader, canvas
 
+**Drawing board**:
+The View that shows an open Drawing and the tools to draw on it.
+_Avoid_: Canvas, whiteboard, drawing tool
+
 **Search**:
-The View that finds Notes by their contents. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
+The View that finds Notes by their contents. It does not look inside Drawings. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
 _Avoid_: Find, global search
 
 **Peek**:
@@ -120,7 +128,7 @@ The small field that finds text inside the Open note and steps through the match
 _Avoid_: Find, find in page
 
 **Command palette**:
-The overlay that jumps to a Note by Title and runs commands.
+The overlay that jumps to a Note or Drawing by Title and runs commands.
 _Avoid_: Command centre, quick switcher, launcher
 
 **Command**:
@@ -160,8 +168,8 @@ To remove an Open note from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Launchbar**:
-The bar across the top of the window, with the icons that switch between Favourites, the Explorer and Search, and the Notebook's Avatar.
-_Avoid_: Top bar, toolbar, title bar, header
+The bar across the top of the window, with the icons that switch between Favourites, the Explorer and Search, the icon that starts a new Drawing, and the Notebook's Avatar.
+_Avoid_: Top bar, toolbar, title bar, header (and "launcher" for one of its icons)
 
 **Toolbar**:
 The vertical column of icons at the top right of the Editor, each running a Command on the Open note.
