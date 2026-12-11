@@ -292,7 +292,7 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 - A click selects a row; a double-click or Enter opens it.
 - With no query or no results the Peek is blank.
 - The Search icon stays lit while Search has focus and goes out when a result opens.
-- Esc closes Search and goes back to the Note last opened: one opened from Search, else the one showing before Search, else the Explorer. A Split Search made goes away; in a Split that was already there, the other Pane shows what it showed.
+- Esc closes Search and goes back to the Note last opened: one opened from Search, else the one showing before Search, else the Explorer. The Split goes away with Search, even one that was there before it.
 
 **Opening a result.**
 

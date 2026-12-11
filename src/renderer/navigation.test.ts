@@ -439,13 +439,13 @@ test('Search splits the window for the Peek, and Esc takes that Split away', () 
   expect(toggled.panes).toHaveLength(1);
 });
 
-test('Search in a Split keeps it; Esc leaves the other Pane as it was', () => {
+test('Search in a Split keeps it; Esc ends the Split on the Search Pane', () => {
   const searched = reducePanes(split, { type: 'search' });
   expect(searched.panes[1]!.search).toBe(true);
   expect(searched.panes[0]).toBe(split.panes[0]);
   const closed = reducePanes(searched, { type: 'esc' });
-  expect(closed.panes).toHaveLength(2);
-  expect(closed.panes[0]).toBe(split.panes[0]);
+  expect(closed.panes).toHaveLength(1);
+  expect(closed.panes[0]).toMatchObject({ base: 'explorer', active: null, search: false });
 });
 
 test('a result opened beside Search keeps Search; Esc there closes Search on that Note', () => {

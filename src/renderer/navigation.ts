@@ -206,8 +206,8 @@ function step(s: Navigation, a: Action): Navigation {
 export type Panes = {
   panes: Navigation[];
   focus: number;
-  /** Search split the window to show the Peek: closing Search takes the second Pane away again. */
-  made?: boolean;
+  /** The Note last opened beside Search: closing Search shows it. */
+  opened?: string;
 };
 
 export type PaneAction =
@@ -252,26 +252,26 @@ function inPane(w: Panes, i: number, a: Action): Panes {
 export function reducePanes(w: Panes, a: PaneAction): Panes {
   const at = w.panes.findIndex((p) => p.search);
   // Esc in the Note opened beside Search closes Search, as Esc in Search does.
-  if (a.type === 'esc' && w.made && at !== -1 && at !== w.focus)
+  if (a.type === 'esc' && at !== -1 && at !== w.focus)
     return reducePanes(w, { type: 'in', pane: at, action: a });
   const next = reduceSplit(w, a);
   const opened = next.panes.findIndex((p, i) => p.search && !w.panes[i]?.search);
   if (next.panes.length === 1 && opened === 0) {
     const p = next.panes[0]!;
-    return { panes: [p, restore(p.tabs, p.selected)], focus: 0, made: true };
+    return { panes: [p, restore(p.tabs, p.selected)], focus: 0 };
+  }
+  if (a.type === 'beside' && at !== -1) {
+    const p = next.panes[next.focus]!;
+    return p.active === null ? next : { ...next, opened: p.tabs[p.active]! };
   }
   const closed = next.panes.findIndex((p, i) => !p.search && w.panes[i]?.search);
   if (closed === -1 || next.panes.length === 1) return next;
+  // Search closing ends the Split, keeping the Note last opened from it, else the one there before.
   let pane = next.panes[closed]!;
-  // Search closing takes away the Split it made, keeping the Note last opened from it.
-  if (next.made) {
-    const other = next.panes[1 - closed]!;
-    if (pane.active === w.panes[closed]!.active && other.active !== null)
-      pane = { ...pane, active: other.active };
-  }
+  if (pane.active === w.panes[closed]!.active && w.opened && pane.tabs.includes(w.opened))
+    pane = { ...pane, active: pane.tabs.indexOf(w.opened) };
   // With no Note to go back to, Esc lands on the Explorer.
   if (a.type === 'esc' && pane.active === null) pane = { ...pane, base: 'explorer' };
-  if (!next.made) return { ...next, panes: next.panes.map((p, i) => (i === closed ? pane : p)) };
   return { panes: [pane], focus: 0 };
 }
 
