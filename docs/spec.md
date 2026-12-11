@@ -494,7 +494,13 @@ From [External changes, autosave and sync conflicts](https://github.com/startfro
 
 From [Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19).
 
-**Onboarding.** Adding a Notebook is three steps, the same on first run and after: choose a folder; Neuron shows how many Notes it found and which folders it will add; pick an Avatar and theme, or copy the Settings of another Notebook. Then the Explorer opens. No tour, no sample Notes. A new Notebook is the same action pointed at an empty folder.
+**Onboarding.** Adding a Notebook is one overlay of three steps, the same on first run and after, with the steps shown as a timeline at its top. On first run it opens by itself. Nothing is written until Add Notebook; Esc or Cancel leaves the folder untouched.
+
+1. **Notebook.** A short welcome (one sentence and three highlights, never more), then choose a folder: one with Notes, or an empty one to start a new Notebook. Once chosen, Neuron shows how many Notes it found, and suggests "available offline" when some are online-only. When another Registered Notebook exists, its Settings can be copied: that fills the next two steps, which stay editable, and brings every other Setting with it, its Theme file too. Copied Settings win over Settings the folder already has. A Registered folder just opens.
+2. **Folders.** Name the three Special folders, for Attachments, the Archive and the Trash. They default to `.attachment`, `.archive` and `.trash`, or to what the folder's own Settings say. Each is one folder name at the Notebook root, and the three differ. Under each name Neuron says whether the folder exists already, and how many Notes it holds, or will be added.
+3. **Appearance.** System, light or dark. The window shows the choice at once, and goes back if Onboarding is cancelled.
+
+Then the Explorer opens. No tour, no sample Notes. The Avatar and Theme are left to Settings.
 
 **Removing.** Removing a Notebook takes it off this Mac's list and forgets its remembered state. The folder and its files are untouched.
 

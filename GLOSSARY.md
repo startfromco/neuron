@@ -29,6 +29,10 @@ _Avoid_: Asset, media, upload
 **Attachments**:
 The View that lists the Notebook's Attachments, the files in its attachment folder. Opening one opens it in the Mac's own app.
 
+**Special folder**:
+One of the three folders at a Notebook's root that Neuron keeps for itself: one for Attachments, one for the Archive, one for the Trash. They do not appear in the Explorer, and a Notebook's Settings name them.
+_Avoid_: System folder, hidden folder, dot folder
+
 **Bundle**:
 A whole Notebook packed into one file to hand to someone else. Unpacked, it is an ordinary Notebook.
 _Avoid_: Export, archive, backup
@@ -184,5 +188,5 @@ A Notebook this Mac knows about and offers to switch to. Removing one forgets it
 _Avoid_: Recent, known vault
 
 **Onboarding**:
-The short journey that adds a Notebook: choose a folder, see what Neuron found and will add, pick an Avatar and theme.
+The three-step overlay that adds a Notebook, on first run and after: choose a folder, name the folders Neuron keeps Attachments, the Archive and the Trash in, pick an Appearance.
 _Avoid_: Setup wizard, tour
