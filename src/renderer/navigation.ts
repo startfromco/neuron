@@ -35,7 +35,7 @@ export type Action =
   /** Enter or a click on a Search result. */
   | { type: 'openResult'; path: string }
   | { type: 'select'; path: string | null }
-  /** Option+1 to 9 and clicking a Tab: `n` counts from 1. */
+  /** Command+1 to 9 and clicking a Tab: `n` counts from 1. */
   | { type: 'switchTo'; n: number }
   /** Control+Tab is 1, Control+Shift+Tab is -1. */
   | { type: 'step'; by: 1 | -1 }

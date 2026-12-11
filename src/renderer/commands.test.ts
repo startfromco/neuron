@@ -112,7 +112,7 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Trash', key('Backspace', { meta: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
       `Go to Tab ${i + 1}`,
-      key('¡™£¢∞§¶•ª'[i]!, { alt: true }, `Digit${i + 1}`),
+      key(String(i + 1), { meta: true }),
     ]),
     ['Rename', key('R', { meta: true, shift: true })],
     ['Undo', key('z', { meta: true })],

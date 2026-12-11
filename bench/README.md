@@ -29,7 +29,7 @@ A true cold start needs the disk cache purged with `sudo purge`. The harness tri
 These checks first write the Tabs and selected row the app restores at launch (`tabs.json` in the run's own support folder, through `explorerState`), then drive the window with `inPage()`. The Editor sets `data-note` on its host once a Note's text is in CodeMirror; a check times from the keydown until that holds and layout is done.
 
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
-- **Switch Tab** and **Put away**: two Tabs restored; Option+1 and Option+2 alternate, each followed by Esc to the Explorer focused, 15 times.
+- **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
 
 ## Switch between Explorer, Favourites and Search
 
@@ -56,7 +56,7 @@ The test Notebook has no Note near 100 KB, so this check writes its own Notebook
 
 ## Type in a 100 KB Note
 
-Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Option+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
+Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Command+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
 
 ## Rename
 

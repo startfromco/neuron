@@ -171,7 +171,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 **Tab list.** Every opened Note becomes a Tab in a vertical list that floats over the left edge, hidden until called up.
 
-- Holding ⌥ (Option) alone for 300 ms shows it, and letting go hides it. Another key or a mouse press first calls it off, so a Shortcut, a typed character or an ⌥-click never flashes it; Go to Tab 1 to 9 (Option+1 to 9) still works while it shows, so the numbers can be read before choosing. Option+1 to 9 no longer type ¡ ™ £ ¢ ∞ § ¶ • ª.
+- Holding ⌥ (Option) alone for 300 ms shows it, and letting go hides it. Another key or a mouse press first calls it off, so a Shortcut, a typed character or an ⌥-click never flashes it.
 - The pointer at the window's left edge shows it too. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
 - It never shows with no Open notes, never takes focus, and never moves the Panes.
 - A sheet box, 240px wide: number then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
@@ -329,7 +329,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | New Folder | Command+Shift+N |
 | Put away Note | Esc |
 | Close Note | Command+W |
-| Go to Tab 1 to 9 | Option+1 to 9 |
+| Go to Tab 1 to 9 | Command+1 to 9 |
 | Next / previous Tab | Control+Tab / Control+Shift+Tab |
 | Switch Read mode and Edit mode | Command+E |
 | Favourite / unfavourite | Command+D |

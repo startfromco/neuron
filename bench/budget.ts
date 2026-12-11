@@ -237,17 +237,17 @@ const open = (path: string) => `(async () => {
   return runs;
 })()`;
 
-/** Runs in the window: with two Tabs open, times Option+1 and Option+2 alternately, then Esc from each. */
+/** Runs in the window: with two Tabs open, times Command+1 and Command+2 alternately, then Esc from each. */
 const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
   ${HELPERS}
   const paths = ${JSON.stringify(paths)};
-  for (const n of [1, 2]) { key(String(n), { altKey: true, code: 'Digit' + n }); await until(showing(paths[n - 1])); }
+  for (const n of [1, 2]) { key(String(n), { metaKey: true }); await until(showing(paths[n - 1])); }
   const switches = [], putAways = [];
   for (let i = 0; i < 15; i++) {
     const n = (i % 2) + 1;
-    switches.push(await timed(() => key(String(n), { altKey: true, code: 'Digit' + n }), showing(paths[n - 1])));
+    switches.push(await timed(() => key(String(n), { metaKey: true }), showing(paths[n - 1])));
     putAways.push(await timed(() => key('Escape'), explorer));
-    key(String(n), { altKey: true, code: 'Digit' + n });
+    key(String(n), { metaKey: true });
     await until(showing(paths[n - 1]));
   }
   return { switches, putAways };
