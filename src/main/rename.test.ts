@@ -220,3 +220,16 @@ test('a Drawing moved beside a same-Title Drawing gets path Links, so they keep 
   expect(done.to).toBe('Zzzz/Sketch.excalidraw');
   expect(done.written).toEqual({ 'Inbox.md': '[[Zzzz/Sketch.excalidraw|Sketch]]' });
 });
+
+test('a Drawing archives unchanged; a clash numbers it before the extension', async () => {
+  const json = '{"type":"excalidraw","elements":[]}';
+  await notebookOf({ ...files, 'Plan.excalidraw': json, '.archive/Plan.excalidraw': '{}' });
+  const done = await mirror(notebook, 'Plan.excalidraw', '', '.archive', links);
+  expect(done.to).toBe('.archive/Plan 2.excalidraw');
+  expect(await read('.archive/Plan 2.excalidraw')).toBe(json);
+  expect(links.notes()).not.toContain('.archive/Plan 2.excalidraw');
+
+  await done.undo();
+  expect(await read('Plan.excalidraw')).toBe(json);
+  expect(links.notes()).toContain('Plan.excalidraw');
+});

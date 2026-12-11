@@ -245,3 +245,8 @@ export const notesIn = (folder: Folder): string[] =>
   folder.children.flatMap((item) =>
     item.kind === 'folder' ? notesIn(item) : item.kind === 'note' ? [item.path] : [],
   );
+/** Every Drawing in `folder`, at any depth. */
+export const drawingsIn = (folder: Folder): string[] =>
+  folder.children.flatMap((item) =>
+    item.kind === 'folder' ? drawingsIn(item) : item.kind === 'drawing' ? [item.path] : [],
+  );

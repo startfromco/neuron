@@ -552,3 +552,10 @@ test('Command+number to a Drawing Tab in a Split ends the Split', () => {
   expect(drawingOf(drawn)).toBe('Plan.excalidraw');
   expect(drawingOf(reducePanes(both, { type: 'step', by: -1 }))).toBe('Plan.excalidraw');
 });
+
+test('an Open drawing that is archived or trashed loses its Tab and the window lands on the Explorer', () => {
+  const board = reducePanes(one, { type: 'open', path: 'Plan.excalidraw' });
+  const gone = reducePanes(board, { type: 'gone', path: 'Plan.excalidraw' });
+  expect(drawingOf(gone)).toBeNull();
+  expect(gone.panes[0]).toMatchObject({ tabs: ['A.md', 'B.md'], active: null, base: 'explorer' });
+});

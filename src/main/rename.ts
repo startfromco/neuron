@@ -1,7 +1,14 @@
 import { mkdir, readdir, rmdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { movedPath, notesIn, rewriteLinks, undoRewrites, type Edit } from '../shared/links';
-import { isIn, nameOf, parentOf, type Moved } from '../shared/notebook';
+import {
+  drawingsIn,
+  movedPath,
+  notesIn,
+  rewriteLinks,
+  undoRewrites,
+  type Edit,
+} from '../shared/links';
+import { isIn, kindOf, nameOf, parentOf, type Moved } from '../shared/notebook';
 import type { linkIndex } from './links';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
 
@@ -110,7 +117,11 @@ export async function move(
 export const rename = (notebook: string, path: string, name: string, links: Links) =>
   move(notebook, path, parentOf(path), links, name);
 
-/** What an archive or unarchive did, with each moved Note's path now; Trash and Restore reuse it. */
+/** What an archive or unarchive did, with each moved Note's and Drawing's path now; Trash and Restore reuse it. */
+export type Mirrored = Moved & {
+  drawings: string[];
+  undo: () => Promise<Moved & { drawings: string[] }>;
+};
 
 /**
  * Moves each `[path, dest]` to `dest`, making Folders as needed. A Folder already at `dest` takes in
@@ -121,7 +132,7 @@ async function shift(notebook: string, pairs: [string, string][]) {
   const done: [string, string][] = [];
   const place = async (path: string, dest: string): Promise<void> => {
     const there = await stat(join(notebook, dest)).catch(() => null);
-    if (!path.endsWith('.md') && there?.isDirectory()) {
+    if (!kindOf(path) && there?.isDirectory()) {
       for (const entry of await readdir(join(notebook, path)))
         // shortcut: dot files (a Finder .DS_Store) stay behind and keep the old Folder; clear them if it shows.
         if (!entry.startsWith('.')) await place(`${path}/${entry}`, `${dest}/${entry}`);
@@ -153,42 +164,52 @@ export async function mirror(
   from: string,
   to: string,
   links: Links,
-): Promise<Moved & { undo: () => Promise<Moved> }> {
+): Promise<Mirrored> {
   const rest = from ? path.slice(from.length + 1) : path;
   const dest = to ? `${to}/${rest}` : rest;
-  const notes = path.endsWith('.md') ? [path] : notesIn(await readTree(notebook, [], path));
+  const tree = kindOf(path) ? null : await readTree(notebook, [], path);
+  const notes = tree ? notesIn(tree) : kindOf(path) === 'note' ? [path] : [];
+  const drawings = tree ? drawingsIn(tree) : kindOf(path) === 'drawing' ? [path] : [];
   const run = async (
     root: string,
     into: string,
     pairs: [string, string][],
     notes: string[],
+    drawings: string[],
     toRoot: string,
   ) => {
     const done = await shift(notebook, pairs);
-    const after = notes.map((n) => {
+    const where = (n: string) => {
       const pair = done.find(([f]) => movedPath(n, f, '\0') !== n);
       return pair ? movedPath(n, pair[0], pair[1]) : n;
-    });
+    };
+    const after = notes.map(where);
+    const drawn = drawings.map(where);
     if (toRoot) links.gone(root);
-    else for (const p of after) links.saved(p, await readNote(notebook, p).catch(() => ''));
+    else {
+      for (const p of after) links.saved(p, await readNote(notebook, p).catch(() => ''));
+      for (const p of drawn) links.saved(p, ''); // Links resolve to a Drawing; it holds none
+    }
     // Where `root` went: renamed whole, or the Folder it merged into.
     const whole = done.length === 1 && done[0]![0] === root;
     const at = whole ? done[0]![1] : into;
-    return { done, after, at };
+    return { done, after, drawings: drawn, at };
   };
-  const there = await run(path, dest, [[path, dest]], notes, to);
+  const there = await run(path, dest, [[path, dest]], notes, drawings, to);
   return {
     from: path,
     to: there.at,
     notes,
     written: {},
     after: there.after,
+    drawings: there.drawings,
     async undo() {
       const back = await run(
         there.at,
         path,
         there.done.toReversed().map(([a, b]) => [b, a]),
         there.after,
+        there.drawings,
         from,
       );
       // The mirror's Folders made for it, now empty, go too; a Folder that still holds anything stays.
@@ -202,7 +223,14 @@ export async function mirror(
               ))
             )
               break;
-      return { from: there.at, to: back.at, notes: there.after, written: {}, after: back.after };
+      return {
+        from: there.at,
+        to: back.at,
+        notes: there.after,
+        written: {},
+        after: back.after,
+        drawings: back.drawings,
+      };
     },
   };
 }

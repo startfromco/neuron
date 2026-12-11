@@ -162,3 +162,65 @@ test('the review leaves a Notebook with no trash folder alone', async () => {
   await review(notebook, '.trash', 30, day(5), remove);
   expect(removed).toEqual([]);
 });
+
+const drawing = (extra: object = {}) =>
+  JSON.stringify({ type: 'excalidraw', version: 2, elements: [], ...extra }, null, 2);
+const json = async (path: string) => JSON.parse(await read(path)) as Record<string, unknown>;
+
+test('trashing a Drawing writes `trashed` into its JSON; restore removes it; undo puts either back', async () => {
+  await notebookOf({ 'Projects/Plan.excalidraw': drawing() });
+  const done = await trash(notebook, 'Projects/Plan.excalidraw', '.trash', links, day(6));
+  expect(done.to).toBe('.trash/Projects/Plan.excalidraw');
+  expect(await json('.trash/Projects/Plan.excalidraw')).toEqual({
+    type: 'excalidraw',
+    version: 2,
+    elements: [],
+    trashed: stamp(6),
+  });
+  expect(links.notes()).toEqual([]);
+
+  await done.undo();
+  expect(await json('Projects/Plan.excalidraw')).not.toHaveProperty('trashed');
+  expect(links.notes()).toEqual(['Projects/Plan.excalidraw']);
+
+  await trash(notebook, 'Projects/Plan.excalidraw', '.trash', links, day(6));
+  const back = await restore(notebook, '.trash/Projects/Plan.excalidraw', '.trash', links);
+  expect(await json('Projects/Plan.excalidraw')).not.toHaveProperty('trashed');
+  expect(links.notes()).toEqual(['Projects/Plan.excalidraw']);
+  await back.undo();
+  expect(await json('.trash/Projects/Plan.excalidraw')).toHaveProperty('trashed', stamp(6));
+});
+
+test('a trashed Folder dates its Drawings too', async () => {
+  await notebookOf({ 'Work/A.md': 'A', 'Work/Sub/B.excalidraw': drawing() });
+  await trash(notebook, 'Work', '.trash', links, day(6));
+  expect(await json('.trash/Work/Sub/B.excalidraw')).toHaveProperty('trashed', stamp(6));
+});
+
+test('the retention review deletes expired Drawings, dates undated ones and never deletes unreadable ones', async () => {
+  await notebookOf({
+    '.trash/Old.excalidraw': drawing({ trashed: stamp(1) }),
+    '.trash/Recent.excalidraw': drawing({ trashed: stamp(5) }),
+    '.trash/Bare.excalidraw': drawing(),
+    '.trash/Broken.excalidraw': '{ not json',
+  });
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed).toEqual(['.trash/Old.excalidraw']);
+  expect(await json('.trash/Bare.excalidraw')).toHaveProperty('trashed', stamp(5));
+  expect(await read('.trash/Broken.excalidraw')).toBe('{ not json');
+
+  removed = [];
+  await review(notebook, '.trash', 3, day(30), remove);
+  expect(removed.sort()).toEqual(['.trash/Bare.excalidraw', '.trash/Recent.excalidraw']);
+});
+
+test('a trashed Folder goes only once its Notes and Drawings have all expired', async () => {
+  await notebookOf({
+    '.trash/Work/A.md': `---\ntrashed: ${stamp(1)}\n---\nA`,
+    '.trash/Work/B.excalidraw': drawing({ trashed: stamp(5) }),
+    '.trash/Sketches/C.excalidraw': drawing({ trashed: stamp(1) }),
+    '.trash/Bad/D.excalidraw': '{ not json',
+  });
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed.sort()).toEqual(['.trash/Sketches', '.trash/Work/A.md']);
+});

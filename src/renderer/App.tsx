@@ -1204,6 +1204,9 @@ export function App({ saved }: { saved: Opened }) {
                 commands={commands.filter(works)}
                 onRun={run}
                 onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
+                readOnly={[settings.archiveFolder, settings.trashFolder].some((f) =>
+                  isIn(f, drawing),
+                )}
               />
             </Suspense>
           </div>

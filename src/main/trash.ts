@@ -1,17 +1,17 @@
 /**
  * Trash (spec section 14): the Archive's mirror into the trash folder, plus the `trashed` Property
- * that keeps the retention clock across sync, and the launch review that deletes expired Notes.
+ * that keeps the retention clock across sync, and the launch review that deletes expired Notes and Drawings.
  */
 import { join } from 'node:path';
 import { property, removeProperty, setProperty, stamp } from '../shared/frontmatter';
-import type { Folder, Moved } from '../shared/notebook';
-import { notesIn } from '../shared/links';
+import type { Folder } from '../shared/notebook';
+import { drawingsIn, notesIn } from '../shared/links';
 import type { linkIndex } from './links';
-import { dataless, readNote, readTree, writeNote } from './notebook';
-import { mirror } from './rename';
+import { dataless, readDrawing, readNote, readTree, writeDrawing, writeNote } from './notebook';
+import { mirror, type Mirrored } from './rename';
 
 type Links = ReturnType<typeof linkIndex>;
-type Undoable = Moved & { undo: () => Promise<Moved> };
+type Scene = Record<string, unknown>;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Rewrites each Note's Frontmatter with `change`, keeping CRLF line ends; a Note that cannot be read or written is left as it is. */
@@ -32,6 +32,37 @@ async function mark(
   );
 }
 
+/** A Drawing's JSON object, or null when it cannot be read or is not a JSON object. */
+async function sceneOf(notebook: string, path: string): Promise<Scene | null> {
+  const text = await readDrawing(notebook, path).catch(() => null);
+  if (text === null) return null;
+  try {
+    const json: unknown = JSON.parse(text);
+    return json && typeof json === 'object' && !Array.isArray(json) ? (json as Scene) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Rewrites each Drawing's top-level `trashed` entry (ADR 0004): `date(i)` sets it, undefined removes it. Unreadable ones are left as they are. */
+async function markDrawings(
+  notebook: string,
+  paths: readonly string[],
+  date: (scene: Scene, i: number) => string | undefined,
+) {
+  await Promise.all(
+    paths.map(async (path, i) => {
+      const scene = await sceneOf(notebook, path);
+      if (!scene) return;
+      const { trashed, ...rest } = scene;
+      const next = date(scene, i);
+      if (next === trashed) return;
+      const text = JSON.stringify(next === undefined ? rest : { ...rest, trashed: next }, null, 2);
+      await writeDrawing(notebook, path, text).catch(() => {});
+    }),
+  );
+}
+
 /** Trashes the Note or Folder at `path`: it mirrors into `folder` and each of its Notes is dated `now`. */
 export async function trash(
   notebook: string,
@@ -39,14 +70,16 @@ export async function trash(
   folder: string,
   links: Links,
   now: Date,
-): Promise<Undoable> {
+): Promise<Mirrored> {
   const done = await mirror(notebook, path, '', folder, links);
   await mark(notebook, done.after!, (t) => setProperty(t, 'trashed', stamp(now)));
+  await markDrawings(notebook, done.drawings, () => stamp(now));
   return {
     ...done,
     async undo() {
       const back = await done.undo();
       await mark(notebook, back.after!, (t) => removeProperty(t, 'trashed'));
+      await markDrawings(notebook, back.drawings, () => undefined);
       return back;
     },
   };
@@ -58,12 +91,17 @@ export async function restore(
   path: string,
   folder: string,
   links: Links,
-): Promise<Undoable> {
+): Promise<Mirrored> {
   const done = await mirror(notebook, path, folder, '', links);
   const dates: (string | undefined)[] = [];
   await mark(notebook, done.after!, (t, i) => {
     dates[i] = property(t, 'trashed');
     return removeProperty(t, 'trashed');
+  });
+  const drawn: (string | undefined)[] = [];
+  await markDrawings(notebook, done.drawings, (scene, i) => {
+    drawn[i] = typeof scene.trashed === 'string' ? scene.trashed : undefined;
+    return undefined;
   });
   return {
     ...done,
@@ -72,6 +110,7 @@ export async function restore(
       await mark(notebook, back.after!, (t, i) =>
         dates[i] ? setProperty(t, 'trashed', dates[i]) : t,
       );
+      await markDrawings(notebook, back.drawings, (_, i) => drawn[i]);
       return back;
     },
   };
@@ -95,16 +134,27 @@ export async function review(
   const tree = await readTree(notebook, [], folder).catch(() => null);
   if (!tree) return;
   const notes = notesIn(tree);
-  const online = await dataless(notebook, notes); // reading one would download it (spec section 16)
+  const drawings = drawingsIn(tree);
+  // reading one would download it (spec section 16)
+  const online = await dataless(notebook, [...notes, ...drawings]);
   const undated: string[] = [];
+  const undrawn: string[] = [];
   const expired = new Set<string>();
+  const check = (path: string, date: unknown, none: string[]) => {
+    const at = typeof date === 'string' ? Date.parse(date) : NaN;
+    if (Number.isNaN(at)) none.push(path);
+    else if (days > 0 && now.getTime() - at > days * DAY) expired.add(path);
+  };
   for (const path of notes) {
     if (online.has(path)) continue;
     const text = await readNote(notebook, path).catch(() => null);
     if (text === null) continue; // online-only or locked: next launch
-    const at = Date.parse(property(text.replace(/\r\n/g, '\n'), 'trashed') ?? '');
-    if (Number.isNaN(at)) undated.push(path);
-    else if (days > 0 && now.getTime() - at > days * DAY) expired.add(path);
+    check(path, property(text.replace(/\r\n/g, '\n'), 'trashed'), undated);
+  }
+  for (const path of drawings) {
+    if (online.has(path)) continue;
+    const scene = await sceneOf(notebook, path);
+    if (scene) check(path, scene.trashed, undrawn); // unreadable JSON stays until Empty Trash
   }
   for (const path of notes) if (expired.has(originalOf(path))) expired.add(path);
   await mark(
@@ -112,14 +162,14 @@ export async function review(
     undated.filter((p) => !expired.has(p)),
     (t) => setProperty(t, 'trashed', stamp(now)),
   );
+  await markDrawings(notebook, undrawn, () => stamp(now));
   const sweep = async (at: Folder): Promise<void> => {
     for (const item of at.children) {
-      if (item.kind === 'drawing') continue; // shortcut: Drawings never expire yet; their `trashed` date is a later ticket
-      if (item.kind === 'note') {
+      if (item.kind !== 'folder') {
         if (expired.has(item.path)) await remove(join(notebook, item.path)).catch(() => {});
         continue;
       }
-      const inside = notesIn(item);
+      const inside = [...notesIn(item), ...drawingsIn(item)];
       if (inside.length > 0 && inside.every((p) => expired.has(p)))
         await remove(join(notebook, item.path)).catch(() => {});
       else await sweep(item);

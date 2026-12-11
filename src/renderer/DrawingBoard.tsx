@@ -46,6 +46,7 @@ const fit = (api: ExcalidrawImperativeAPI) => {
  * Reads `path` once per mount, after any save still due, and shows it, titled `title`, in the
  * Notebook's `scheme`; leaving unmounts it, so returning re-reads with undo afresh. Real changes
  * autosave through `saver`; leaving saves at once.
+ * A `readOnly` Drawing (archived or trashed) opens in view mode, so its file is never rewritten.
  */
 export default function DrawingBoard({
   path,
@@ -55,6 +56,7 @@ export default function DrawingBoard({
   commands,
   onRun,
   onAway,
+  readOnly,
 }: {
   path: string;
   title: string;
@@ -66,6 +68,7 @@ export default function DrawingBoard({
   onRun: (c: Command) => void;
   /** Puts the Drawing away: Esc when Excalidraw has nothing to cancel. */
   onAway: () => void;
+  readOnly: boolean;
 }) {
   const [changed] = useState(() => drawingChanges(saver, path));
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
@@ -116,10 +119,12 @@ export default function DrawingBoard({
         }}
         UIOptions={UI}
         theme={scheme}
+        viewModeEnabled={readOnly}
         renderTopRightUI={() => (
           <span className="self-center px-2 text-small text-pencil">{title}</span>
         )}
         onChange={(elements, appState, files) =>
+          readOnly || // never written, or the `trashed` entry would go
           appState.isLoading ||
           changed(hashElementsVersion(elements), appState, () =>
             serializeAsJSON(elements, appState, files, 'local'),

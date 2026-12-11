@@ -284,15 +284,17 @@ export async function createFolder(notebook: string, parent: string, name: strin
   return firstFree(notebook, parent, name, (dir) => mkdir(dir));
 }
 
-/** Renames the Note or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" appended. Never replaces anything. */
+/** Renames the Note, Drawing or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" before the extension. Never replaces anything. */
 export async function renameItem(
   notebook: string,
   path: string,
   name: string,
   parent = parentOf(path),
 ) {
-  name = name.trim();
   const note = path.endsWith('.md');
+  const ext = note ? '.md' : kindOf(path) === 'drawing' ? '.excalidraw' : '';
+  name = name.trim();
+  if (ext === '.excalidraw') name = name.replace(/\.excalidraw$/, ''); // nameOf keeps a Drawing's extension
   const from = note ? noteFile(notebook, path) : resolve(notebook, path);
   if (!note && (!path || !inNotebook(notebook, from)))
     throw new Error(`Not in this Notebook: ${path}`);
@@ -301,14 +303,14 @@ export async function renameItem(
   check(notebook, parent, name);
   await lstat(from); // a missing source fails here, not as a clash
   const free = await firstFree(notebook, parent, name, async (file) => {
-    const to = note ? `${file}.md` : file;
+    const to = file + ext;
     // A change of case only is the same file on a Mac's disk, not a clash.
     // shortcut: something made at `to` between this check and the rename is replaced; fine for one user.
     if (to.toLowerCase() !== from.toLowerCase() && (await lstat(to).catch(() => null)))
       throw Object.assign(new Error(`Exists: ${to}`), { code: 'EEXIST' });
     await rename(from, to);
   });
-  return note ? `${free}.md` : free;
+  return free + ext;
 }
 
 /**

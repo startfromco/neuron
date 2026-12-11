@@ -393,7 +393,7 @@ ipcMain.handle('trash:empty', async (event) => {
   const { response } = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender)!, {
     type: 'warning',
     message: 'Empty the Trash?',
-    detail: 'Every Note in it goes to the macOS Trash.',
+    detail: 'Every Note and Drawing in it goes to the macOS Trash.',
     buttons: ['Empty Trash', 'Cancel'],
     defaultId: 1,
     cancelId: 1,
