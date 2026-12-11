@@ -56,7 +56,7 @@ import { changeDetector } from './watch';
 const support = app.getPath('userData');
 const notebooks = registry(support);
 
-// A Notebook given as the first app argument opens alone: `Neuron.app/Contents/MacOS/Neuron ~/Notes`, or `npm run dev -- ~/Notes`.
+// A Notebook given as the first app argument opens alone: `Neuron.app/Contents/MacOS/Neuron ~/Notes`, or `pnpm dev ~/Notes`.
 const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-'));
 
 /** The Notebook each window shows; null while it shows the add-a-Notebook step. */

@@ -1,11 +1,11 @@
 # Budget harness
 
-Measures the packaged app against the budgets in `docs/spec.md` section 3. It runs before each release on the reference Mac, never on every commit (`npm test` runs only its unit tests).
+Measures the packaged app against the budgets in `docs/spec.md` section 3. It runs before each release on the reference Mac, never on every commit (`pnpm test` runs only its unit tests).
 
 ```sh
-npm run bench:notebook            # writes the test Notebook to <OS temp dir>/neuron-test-notebook
-npm run bench                     # packages the app, runs every check, exits 1 if any FAIL
-npm run bench -- ~/some/notebook  # either command takes another folder
+pnpm bench:notebook         # writes the test Notebook to <OS temp dir>/neuron-test-notebook
+pnpm bench                  # packages the app, runs every check, exits 1 if any FAIL
+pnpm bench ~/some/notebook  # either command takes another folder
 ```
 
 The test Notebook (`test-notebook.ts`) is 10,000 Notes in nested Folders, with Links and Tags, a median of about 1 KB and five Notes of about 1 MB. It is the same on every run. Never commit it.

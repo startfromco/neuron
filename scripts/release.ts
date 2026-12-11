@@ -2,8 +2,8 @@
  * One release (spec section 19, steps in docs/release.md): package the Apple silicon app, zip it,
  * publish the zip as a GitHub Release, and write the cask's version and checksum into the tap.
  *
- *   npm run release -- --tap ~/code/homebrew-neuron      (or NEURON_TAP=… npm run release)
- *   npm run release -- --dry-run                         builds, zips and checksums into out/, prints the rest
+ *   pnpm release --tap ~/code/homebrew-neuron      (or NEURON_TAP=… pnpm release)
+ *   pnpm release --dry-run                         builds, zips and checksums into out/, prints the rest
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -35,7 +35,7 @@ const zip = join(root, 'out', `Neuron-${version}-arm64.zip`);
 const template = readFileSync(join(root, 'packaging', 'neuron.rb'), 'utf8');
 cask(template, version, '0'.repeat(64)); // refuses a version that is not plain numbers before building
 
-run(false, 'npm', 'run', 'package');
+run(false, 'pnpm', 'package');
 rmSync(zip, { force: true });
 run(false, 'ditto', '-c', '-k', '--keepParent', app, zip);
 const sha256 = createHash('sha256').update(readFileSync(zip)).digest('hex');

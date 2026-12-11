@@ -1,0 +1,2 @@
+# Electron Forge packages from node_modules on disk and cannot follow pnpm's symlinks.
+nodeLinker: hoisted

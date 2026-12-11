@@ -11,13 +11,13 @@ A macOS, local-first markdown notes app. A Notebook is a plain folder of markdow
 ## Run
 
 ```sh
-npm install
-npm run dev -- ~/Notes
+pnpm install
+pnpm dev ~/Notes
 ```
 
 The packaged app takes the Notebook folder the same way:
 
 ```sh
-npm run package
+pnpm package
 out/Neuron-darwin-arm64/Neuron.app/Contents/MacOS/Neuron ~/Notes
 ```

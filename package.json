@@ -15,7 +15,7 @@
     "package": "electron-forge package --platform=darwin --arch=arm64",
     "release": "node --experimental-strip-types scripts/release.ts",
     "bench:notebook": "node --experimental-strip-types bench/make-notebook.ts",
-    "bench": "npm run package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/run.ts"
+    "bench": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/run.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -28,7 +28,7 @@
     "@lezer/markdown": "1.8.3",
     "@tanstack/react-hotkeys": "0.33.0",
     "@tanstack/react-virtual": "3.14.28",
-    "lucide-react": "1.90.0",
+    "lucide-react": "1.89.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -51,5 +51,6 @@
     "vite": "8.4.1",
     "vitest": "5.1.2"
   },
+  "packageManager": "pnpm@12.21.0",
   "productName": "Neuron"
 }

@@ -1,4 +1,4 @@
-// Writes the test Notebook. Usage: npm run bench:notebook -- [folder], default <OS temp dir>/neuron-test-notebook
+// Writes the test Notebook. Usage: pnpm bench:notebook [folder], default <OS temp dir>/neuron-test-notebook
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';

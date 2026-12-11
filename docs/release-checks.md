@@ -4,7 +4,7 @@ Where each check of `docs/spec.md` section 24 stands for v1, and the budget run 
 
 ## Budget run (section 3)
 
-`npm run bench` on the reference Mac (MacBookPro18,1, M1 Pro, 16 GB), packaged app, the 10,000-Note test Notebook. Run on 2026-12-10 **on AC power**: the agent could not unplug the Mac. Every row of the section 3 table has a check, and every check passed on its median, but the browse check's max misses its budget (below). After the Peek's parse cap, only the three Search checks were run again, the same evening with the machine under heavy load from other work (load average about 30); the other rows are from the full run. The Search checks ran with the Peek beside the results in Search's own Pane ([#69](https://github.com/startfromco/neuron/issues/69)); the Peek has since moved to the other Pane of a Split, and they have not been run again since.
+`pnpm bench` on the reference Mac (MacBookPro18,1, M1 Pro, 16 GB), packaged app, the 10,000-Note test Notebook. Run on 2026-12-10 **on AC power**: the agent could not unplug the Mac. Every row of the section 3 table has a check, and every check passed on its median, but the browse check's max misses its budget (below). After the Peek's parse cap, only the three Search checks were run again, the same evening with the machine under heavy load from other work (load average about 30); the other rows are from the full run. The Search checks ran with the Peek beside the results in Search's own Pane ([#69](https://github.com/startfromco/neuron/issues/69)); the Peek has since moved to the other Pane of a Split, and they have not been run again since.
 
 | Check | Measured | Budget |
 |---|---|---|
@@ -36,8 +36,8 @@ These are the numbers from the final run, after the last change. Found and fixed
 
 Still needs the user:
 
-1. **Launch on battery.** Unplug the Mac, check `pmset -g batt` says `Battery Power` (the bench prints it first), then `npm run bench`.
-2. **True cold start.** Either reboot and run `npm run bench` first thing, or run `sudo -v && npm run bench`: the launch check tries `sudo -n purge` and records a true cold start when it works. The run here could not purge: first launch 460 ms, not a true cold start.
+1. **Launch on battery.** Unplug the Mac, check `pmset -g batt` says `Battery Power` (the bench prints it first), then `pnpm bench`.
+2. **True cold start.** Either reboot and run `pnpm bench` first thing, or run `sudo -v && pnpm bench`: the launch check tries `sudo -n purge` and records a true cold start when it works. The run here could not purge: first launch 460 ms, not a true cold start.
 
 ## Section 24
 

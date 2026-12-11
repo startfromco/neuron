@@ -1,4 +1,4 @@
-# The Homebrew cask for Neuron. `npm run release` copies it into the tap repo
+# The Homebrew cask for Neuron. `pnpm release` copies it into the tap repo
 # (startfromco/homebrew-neuron) as Casks/neuron.rb with this release's version and sha256.
 cask "neuron" do
   version "0.0.0"

@@ -7,15 +7,15 @@ Neuron ships unsigned through a personal Homebrew tap (spec section 19). Each re
 1. Create the public GitHub repo `startfromco/homebrew-neuron` (the `homebrew-` prefix is what lets `brew tap startfromco/neuron` find it).
 2. Clone it next to this repo, for example `git clone git@github.com:startfromco/homebrew-neuron.git ~/code/homebrew-neuron`.
 
-`npm run release` creates `Casks/neuron.rb` in it on the first run, from [`packaging/neuron.rb`](../packaging/neuron.rb).
+`pnpm release` creates `Casks/neuron.rb` in it on the first run, from [`packaging/neuron.rb`](../packaging/neuron.rb).
 
 ## Each release
 
 1. On `main`, with a clean tree, set `version` in `package.json` to the new plain version number (`1.2.3`; no `v`, no beta) and commit it.
 2. Check that `gh auth status` is signed in to an account that can make Releases on `startfromco/neuron` and push to the tap.
-3. Try it first: `npm run release -- --dry-run`. It packages the app, zips it into `out/Neuron-<version>-arm64.zip`, prints its sha256, writes the cask to `out/neuron.rb` and prints the commands it would run to publish.
-4. Release: `npm run release -- --tap ~/code/homebrew-neuron` (or set `NEURON_TAP`). It:
-   - packages the app with `npm run package` (`out/Neuron-darwin-arm64/Neuron.app`);
+3. Try it first: `pnpm release --dry-run`. It packages the app, zips it into `out/Neuron-<version>-arm64.zip`, prints its sha256, writes the cask to `out/neuron.rb` and prints the commands it would run to publish.
+4. Release: `pnpm release --tap ~/code/homebrew-neuron` (or set `NEURON_TAP`). It:
+   - packages the app with `pnpm package` (`out/Neuron-darwin-arm64/Neuron.app`);
    - zips it with `ditto -c -k --keepParent` (no DMG);
    - creates the GitHub Release `<version>` with the zip, tagging `main`'s head (`gh release create`);
    - writes the version and sha256 into the tap's `Casks/neuron.rb`, commits and pushes it.

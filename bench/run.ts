@@ -1,4 +1,4 @@
-// Runs every budget check against the packaged app. Usage: npm run bench -- [notebook folder]
+// Runs every budget check against the packaged app. Usage: pnpm bench [notebook folder]
 import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,9 +7,9 @@ import { checks, launch, SUPPORT, verdict } from './budget.ts';
 
 const app = resolve('out/Neuron-darwin-arm64/Neuron.app/Contents/MacOS/Neuron');
 const notebook = resolve(process.argv[2] ?? join(tmpdir(), 'neuron-test-notebook'));
-if (!existsSync(app)) throw new Error(`No packaged app at ${app}; run npm run package`);
+if (!existsSync(app)) throw new Error(`No packaged app at ${app}; run pnpm package`);
 if (!existsSync(notebook))
-  throw new Error(`No test Notebook at ${notebook}; run npm run bench:notebook`);
+  throw new Error(`No test Notebook at ${notebook}; run pnpm bench:notebook`);
 
 // Everything the app registered and kept for this run goes with its support folder.
 process.on('exit', () => rmSync(SUPPORT, { recursive: true, force: true }));
