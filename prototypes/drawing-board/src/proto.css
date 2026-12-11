@@ -1,0 +1,58 @@
+/* PROTOTYPE, throwaway. */
+html, body, #root { height: 100%; margin: 0; }
+.window { height: 100%; display: flex; flex-direction: column; background: var(--n-canvas); color: var(--n-text); font: 14px/1.5 system-ui, -apple-system, sans-serif; }
+
+/* Stand-in Launchbar, sized like the real one. */
+.launchbar { position: relative; flex: none; height: 36px; display: flex; justify-content: center; align-items: center; gap: 16px; }
+.launchbar button { display: flex; padding: 4px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--n-faint); }
+.launchbar button.lit { background: var(--n-selection); color: var(--n-text); }
+.lights { position: absolute; left: 14px; display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--n-border); }
+.avatar { position: absolute; right: 12px; width: 24px; height: 24px; border-radius: 50%; background: var(--n-selection); color: var(--n-muted); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.bar-title { position: absolute; left: 96px; font-size: 13px; color: var(--n-muted); }
+
+.board { position: relative; flex: 1; min-height: 0; }
+.board-title { align-self: center; padding: 0 8px; font-size: 13px; color: var(--n-muted); }
+
+/* Stand-in Tab list: 240px, floating over the left edge and the Launchbar, as in the app. */
+.edge { position: absolute; inset: 0 auto 0 0; width: 8px; z-index: 20; }
+.tablist { position: fixed; top: 8px; bottom: 8px; left: 8px; width: 240px; z-index: 30; box-sizing: border-box; padding: 40px 8px 8px; display: flex; flex-direction: column; font-size: 13px; background: var(--n-surface); border: 1px solid var(--n-border); border-radius: 8px; box-shadow: 0 2px 12px rgb(0 0 0 / 8%); color: var(--n-muted); }
+.tablist.off { opacity: 0; pointer-events: none; }
+.tablist div { padding: 3px 6px; border-radius: 6px; }
+.tablist .on { background: var(--n-selection); color: var(--n-text); }
+.tablist b { display: inline-block; width: 18px; font-weight: 400; color: var(--n-faint); }
+.tablist .places { margin-top: auto; line-height: 1.9; }
+
+/* Variant "tools" and "zen": Excalidraw's menu, library and help buttons hidden by their internal classes. */
+.v-tools .main-menu-trigger, .v-tools .default-sidebar-trigger, .v-tools .help-icon,
+.v-zen .main-menu-trigger, .v-zen .default-sidebar-trigger, .v-zen .help-icon { display: none !important; }
+
+/* "Colours: notebook": Excalidraw's interface in the Notebook's Theme (no hue), by overriding its variables. */
+.c-notebook .excalidraw, .c-notebook .excalidraw.theme--dark {
+  --color-primary: var(--n-text);
+  --color-primary-darker: var(--n-text);
+  --color-primary-darkest: var(--n-text);
+  --color-primary-light: var(--n-selection);
+  --color-primary-hover: var(--n-muted);
+  --color-brand-hover: var(--n-muted);
+  --color-brand-active: var(--n-text);
+  --color-surface-primary-container: var(--n-selection);
+  --color-surface-lowest: var(--n-surface);
+  --color-surface-low: var(--n-selection);
+  --color-surface-mid: var(--n-selection);
+  --color-surface-high: var(--n-selection);
+  --color-on-surface: var(--n-text);
+  --island-bg-color: var(--n-surface);
+  --default-bg-color: var(--n-canvas);
+  --button-hover-bg: var(--n-selection);
+  --button-selected-bg: var(--n-selection);
+  --button-selected-hover-bg: var(--n-selection);
+  --button-selected-border: var(--n-text);
+  --button-active-border: var(--n-text);
+  --button-active-bg: var(--n-selection);
+}
+
+/* The prototype's own bar: loud on purpose, not part of the design. */
+.switcher { position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 999px; background: #0b3d91; color: #fff; font: 13px system-ui; box-shadow: 0 4px 16px rgb(0 0 0 / 30%); white-space: nowrap; }
+.switcher button { border: 0; border-radius: 999px; padding: 3px 10px; background: rgb(255 255 255 / 18%); color: #fff; font: inherit; cursor: pointer; }
+.switcher i { width: 1px; height: 16px; background: rgb(255 255 255 / 40%); }

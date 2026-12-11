@@ -1,0 +1,19 @@
+{
+  "name": "prototype-drawing-board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "mkdir -p public && cp -R node_modules/@excalidraw/excalidraw/dist/prod/fonts public/",
+    "dev": "vite --port 5186 --strictPort"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "lucide-react": "1.89.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.1"
+  }
+}
