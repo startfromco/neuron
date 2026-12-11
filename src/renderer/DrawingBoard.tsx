@@ -5,7 +5,9 @@
 import { Excalidraw } from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
+import './drawingBoard.css';
 import { useEffect, useState } from 'react';
+import type { Scheme } from '../shared/theme';
 
 declare global {
   interface Window {
@@ -37,8 +39,19 @@ const fit = (api: ExcalidrawImperativeAPI) => {
   });
 };
 
-/** Reads `path` once per mount and shows it; leaving unmounts it, so returning re-reads with undo afresh. Nothing is written: saving is a later ticket. */
-export default function DrawingBoard({ path }: { path: string }) {
+/**
+ * Reads `path` once per mount and shows it, titled `title`, in the Notebook's `scheme`; leaving
+ * unmounts it, so returning re-reads with undo afresh. Nothing is written: saving is a later ticket.
+ */
+export default function DrawingBoard({
+  path,
+  title,
+  scheme,
+}: {
+  path: string;
+  title: string;
+  scheme: Scheme;
+}) {
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
   const [scene, setScene] = useState<object | null>();
   useEffect(() => {
@@ -57,5 +70,17 @@ export default function DrawingBoard({ path }: { path: string }) {
   if (scene === undefined) return null;
   if (scene === null)
     return <div className="p-6 text-center text-graphite">This Drawing can’t be read</div>;
-  return <Excalidraw initialData={scene} excalidrawAPI={fit} UIOptions={UI} />;
+  return (
+    <div className="drawing-board h-full">
+      <Excalidraw
+        initialData={scene}
+        excalidrawAPI={fit}
+        UIOptions={UI}
+        theme={scheme}
+        renderTopRightUI={() => (
+          <span className="self-center px-2 text-small text-pencil">{title}</span>
+        )}
+      />
+    </div>
+  );
 }

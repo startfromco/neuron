@@ -1,0 +1,40 @@
+/*
+ * Excalidraw's interface in the Notebook's Theme (spec section 26), loaded with the Drawing board.
+ * Its own variables are overridden; the drawing's colours are untouched.
+ */
+
+/* Only the tool bar and the zoom and undo controls show. */
+.drawing-board .main-menu-trigger,
+.drawing-board .default-sidebar-trigger,
+.drawing-board .help-icon {
+  display: none !important;
+}
+
+/* No Excalidraw purple: every colour is one of the Theme's roles, set on the page by look.ts. */
+.drawing-board .excalidraw,
+.drawing-board .excalidraw.theme--dark {
+  --color-primary: var(--text);
+  --color-primary-darker: var(--text);
+  --color-primary-darkest: var(--text);
+  --color-primary-light: var(--selection);
+  --color-primary-hover: var(--text-muted);
+  --color-brand-hover: var(--text-muted);
+  --color-brand-active: var(--text);
+  --color-surface-primary-container: var(--selection);
+  --color-surface-lowest: var(--surface);
+  --color-surface-low: var(--selection);
+  --color-surface-mid: var(--selection);
+  --color-surface-high: var(--selection);
+  --color-on-surface: var(--text);
+  --island-bg-color: var(--surface);
+  --default-bg-color: var(--canvas);
+  --default-border-color: var(--border);
+  --popup-bg-color: var(--surface);
+  --sidebar-bg-color: var(--surface);
+  --button-hover-bg: var(--selection);
+  --button-selected-bg: var(--selection);
+  --button-selected-hover-bg: var(--selection);
+  --button-selected-border: var(--text);
+  --button-active-border: var(--text);
+  --button-active-bg: var(--selection);
+}

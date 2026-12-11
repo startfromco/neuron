@@ -252,7 +252,7 @@ export function App({ saved }: { saved: Opened }) {
   );
   // Onboarding's step 3 shows its Appearance on the whole window until the overlay closes.
   const [previewAppearance, setPreviewAppearance] = useState<Settings['appearance'] | null>(null);
-  useLook(theme, previewAppearance ?? look.appearance);
+  const scheme = useLook(theme, previewAppearance ?? look.appearance);
   const themeNames = Object.keys(themes)
     .filter((name) => name !== DEFAULT)
     .sort();
@@ -1146,7 +1146,7 @@ export function App({ saved }: { saved: Opened }) {
         {drawing !== null && (
           <div className="absolute inset-0 bg-paper">
             <Suspense fallback={null}>
-              <DrawingBoard key={drawing} path={drawing} />
+              <DrawingBoard key={drawing} path={drawing} title={titleOf(drawing)} scheme={scheme} />
             </Suspense>
           </div>
         )}
