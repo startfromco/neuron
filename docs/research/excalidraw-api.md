@@ -124,7 +124,7 @@ How a host can tell a real change from a selection or scroll change:
 ### Read-only
 
 - **`viewModeEnabled` prop** (`boolean`). When the prop is given, the host controls view mode and the user cannot toggle it (`components/App.tsx:2168-2170`, `components/App.tsx:2791-2793`; docs `props.mdx`, `viewModeEnabled`).
-- In view mode: the shape toolbar, the properties panel, undo/redo buttons and the library button are not rendered (`components/LayerUI.tsx:231-246`, `components/LayerUI.tsx:342-348`, `components/footer/Footer.tsx`); only actions marked `viewMode: true` answer the keyboard (`actions/manager.tsx:110-112`); tool letter keys, arrow-key moves and Enter do nothing (`components/App.tsx:4299-4301`). The user can still pan, zoom, search and open the main menu and help.
+- In view mode: the shape toolbar, the properties panel, undo/redo buttons and the library button are not rendered (`components/LayerUI.tsx:242-246`, `components/LayerUI.tsx:342-348`, `element/showSelectedShapeActions.ts:5-19`, `components/footer/Footer.tsx`); only actions marked `viewMode: true` answer the keyboard (`actions/manager.tsx:110-112`); tool letter keys, arrow-key moves and Enter do nothing (`components/App.tsx:4299-4301`). The user can still pan, zoom, search and open the main menu and help.
 - **`zenModeEnabled` prop** is not read-only. It only hides most of the interface with a transition; the drawing can still be edited (`components/LayerUI.tsx`, `zen-mode` classes).
 
 ### Theme
@@ -219,7 +219,7 @@ From the `keyTest` of each action (`actions/*.ts(x)`) and from `onKeyDown` (`com
 | ⌘K | Add or edit a link on the selected element | no | `actions/actionLink.tsx:32` |
 | ⌘P | **Swallowed**: `preventDefault()` and a toast that points to the command palette shortcut. Checked before the view mode test, so it happens in view mode too. | yes | `components/App.tsx:4212-4225` |
 | ⌘A | Select all | no | `actions/actionSelectAll.ts:56` |
-| ⌘X, ⌘C, ⌘V | Cut, copy, paste (copy and paste through the clipboard events) | copy only | `actions/actionClipboard.tsx:117`, `components/App.tsx:2599`, `components/App.tsx:2664` |
+| ⌘X, ⌘C, ⌘V | Cut, copy, paste (copy and paste through the clipboard events) | not checked | `actions/actionClipboard.tsx:117`, `components/App.tsx:2599`, `components/App.tsx:2664` |
 | ⌘⇧V | Paste as plain text | no | `components/App.tsx:4227-4236` |
 | ⌘⌥C, ⌘⌥V | Copy styles, paste styles | no | `actions/actionStyles.ts:59`, `actions/actionStyles.ts:165` |
 | ⌘D | Duplicate selection | no | `actions/actionDuplicateSelection.tsx:89` |
@@ -233,7 +233,7 @@ From the `keyTest` of each action (`actions/*.ts(x)`) and from `onKeyDown` (`com
 | ⌘+, ⌘-, ⌘0 | Zoom in, zoom out, reset zoom | yes | `actions/actionCanvas.tsx:159-245` |
 | ⌘' | Toggle grid | yes | `actions/actionToggleGridMode.tsx:31` |
 | ⌘Enter | Edit the points of a selected line or arrow | no | `components/App.tsx:4393-4411` |
-| ⌘⌫, ⌘Delete | Open the "clear canvas" confirm dialog | no | `components/App.tsx:4549-4554` |
+| ⌘⌫, ⌘Delete | Open the "clear canvas" confirm dialog. Not gated by `canvasActions.clearCanvas`. | no | `components/App.tsx:4548-4553` |
 | ⌘/, ⌘⇧P | Command palette. **Not active in the package**: only bound when the host renders the (unexported) `CommandPalette`, which listens on `window` in the capture phase. | n/a | `components/CommandPalette/CommandPalette.tsx:118-161` |
 
 Not ⌘-based, but worth knowing:
@@ -249,7 +249,7 @@ The package's own table of shortcut labels is `actions/shortcuts.ts:57-118`.
 
 - **There is no prop to disable, remap or filter shortcuts** in 0.18.1 (`types.ts:497-586`).
 - The only built-in switches:
-  - `UIOptions.canvasActions.loadScene: false` turns off ⌘O; `saveToActiveFile: false` turns off ⌘S; `toggleTheme: false` turns off ⇧⌥D; `clearCanvas: false` hides the menu item (`actions/manager.tsx:84-91`). ⌘⇧S ("save to disk") has no switch, because its action name `saveFileToDisk` is not a `canvasActions` key.
+  - `UIOptions.canvasActions.loadScene: false` turns off ⌘O; `saveToActiveFile: false` turns off ⌘S; `toggleTheme: false` turns off ⇧⌥D (`actions/manager.tsx:84-91`). `clearCanvas: false` hides the menu item but ⌘⌫ still opens the confirm dialog (`components/App.tsx:4548-4553`). ⌘⇧S ("save to disk") has no switch, because its action name `saveFileToDisk` is not a `canvasActions` key.
   - `viewModeEnabled` turns off every editing shortcut (`actions/manager.tsx:110-112`, `components/App.tsx:4299-4301`).
   - Leaving `handleKeyboardGlobally` at `false` keeps all of it limited to when focus is in the editor.
 - **Interception by the host (inference from how the DOM and React deliver events, not a documented Excalidraw API):** because the default handler is a bubble-phase React `onKeyDown` on the container, a host listener that runs earlier can take a key first and stop it: a native `keydown` listener on `window` or `document` with `{ capture: true }` that calls `stopPropagation()`, or a React `onKeyDownCapture` on a wrapper element. Excalidraw then never sees the key. This is the same technique Excalidraw's own command palette uses for ⌘/ (`components/CommandPalette/CommandPalette.tsx:157-159`).
@@ -261,7 +261,7 @@ The package's own table of shortcut labels is `actions/shortcuts.ts:57-118`.
 - The interception technique in section 5 is an inference and was not tested against the editor.
 - How Electron menu accelerators interact with these handlers was not looked at.
 - What ⌘S, ⌘⇧S and ⌘O do in Electron specifically (they call the browser file picker through `browser-fs-access`) was not tested.
-- The single-key tool shortcuts were not listed one by one.
+- The single-key tool shortcuts were not listed one by one, and whether ⌘C copies in view mode was not checked.
 - The CSS class names in section 4 are internal and can change in any release.
 - The docs site and Context7 were not read separately; the docs cited are the `dev-docs` files in the `v0.18.1` tag, which may differ from what https://docs.excalidraw.com shows today. https://plus.excalidraw.com/docs/sdk was not read.
 - The npm registry showed the package as modified on 2026-12-09 while the `v0.18.1` tag commit is from 2026-04-20; `latest` still pointed at 0.18.1. Pre-release tags (`next`, `rc`) were not examined.
