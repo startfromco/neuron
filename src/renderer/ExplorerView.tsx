@@ -1,4 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -42,7 +43,7 @@ export const selectedRow = `${row} selected bg-highlight group-not-focus-within/
 export const title = 'title flex-[1_0_8em] truncate';
 export const detail = 'detail flex-none text-pencil text-label tabular-nums';
 export const empty = 'empty flex-none text-pencil text-label tabular-nums';
-const chevron = 'chevron flex-none w-3 text-pencil';
+const chevron = 'chevron flex-none flex items-center w-3 text-pencil';
 // The name of a new or renamed row, typed where the text will sit.
 const field = `${title} w-full p-0 border-none bg-transparent text-inherit [font:inherit] outline-none`;
 
@@ -241,7 +242,7 @@ export function Explorer({
                 >
                   {sidelines(depth)}
                   <span className={chevron} aria-hidden="true">
-                    ▸
+                    <ChevronRight size={12} strokeWidth={1.5} />
                   </span>
                   <input
                     className={field}
@@ -304,7 +305,12 @@ export function Explorer({
               >
                 {sidelines(depth)}
                 <span className={chevron} aria-hidden="true">
-                  {item.kind === 'folder' ? (open ? '▾' : '▸') : ''}
+                  {item.kind === 'folder' &&
+                    (open ? (
+                      <ChevronDown size={12} strokeWidth={1.5} />
+                    ) : (
+                      <ChevronRight size={12} strokeWidth={1.5} />
+                    ))}
                 </span>
                 {item.path === renaming ? (
                   <input

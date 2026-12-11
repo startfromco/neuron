@@ -1,6 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Transaction, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
@@ -404,7 +405,7 @@ export function Editor({
                       aria-label={`Remove tag ${t}`}
                       onClick={() => editTags((head) => removeTag(head, t))}
                     >
-                      ×
+                      <X size={10} strokeWidth={1.5} aria-hidden />
                     </button>
                   )}
                 </span>

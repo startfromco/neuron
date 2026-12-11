@@ -1,4 +1,5 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
+import { Archive, List, Paperclip, Search as SearchIcon, Star, Trash, X } from 'lucide-react';
 import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/react-hotkeys';
 import {
   createRef,
@@ -88,11 +89,8 @@ type Look = 'appearance' | 'theme';
 // Tab list and top-bar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
-const icon = (d: string) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-    <path d={d} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-  </svg>
-);
+// Every icon is Lucide's, at one size and weight.
+const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 // A top-bar icon: lit while its View is on.
 const barButton = (lit: boolean) =>
   lit
@@ -102,19 +100,12 @@ const barButton = (lit: boolean) =>
 const NOTICE =
   'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
 const TAB_BUTTON = 'border-none bg-transparent text-inherit [font:inherit] px-1 py-[3px]';
-const STAR = 'M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z';
-const LIST = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 // The Tab list's bottom rows: the special folders' Views.
 const PLACES = [
-  [
-    'attachments',
-    'Attachments',
-    'M10 4.5L5.5 9a1.6 1.6 0 0 0 2.3 2.3l4.9-4.9a2.8 2.8 0 0 0-4-4L3.8 7.3a4 4 0 0 0 5.7 5.7l3.5-3.5',
-  ],
-  ['archive', 'Archive', 'M2 3h12v3H2zM3 6v7h10V6M6.5 8.5h3'],
-  ['trash', 'Trash', 'M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4'],
+  ['attachments', 'Attachments', Paperclip],
+  ['archive', 'Archive', Archive],
+  ['trash', 'Trash', Trash],
 ] as const;
-const LENS = 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.2 10.2l3.3 3.3';
 
 type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
@@ -908,7 +899,7 @@ export function App({ saved }: { saved: Opened }) {
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'favourites' })}
         >
-          {icon(STAR)}
+          <Star {...ICON} />
           {hint('Favourites')}
         </button>
         <button
@@ -922,7 +913,7 @@ export function App({ saved }: { saved: Opened }) {
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
         >
-          {icon(LIST)}
+          <List {...ICON} />
           {hint('Explorer')}
         </button>
         <button
@@ -934,7 +925,7 @@ export function App({ saved }: { saved: Opened }) {
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'search' })}
         >
-          {icon(LENS)}
+          <SearchIcon {...ICON} />
           {hint('Search')}
         </button>
         <button
@@ -1227,19 +1218,19 @@ export function App({ saved }: { saved: Opened }) {
                 <button
                   type="button"
                   // Hidden by opacity, not visibility, so VoiceOver can still reach it.
-                  className={`${TAB_BUTTON} opacity-0 group-hover:opacity-100`}
+                  className={`${TAB_BUTTON} flex items-center opacity-0 group-hover:opacity-100`}
                   aria-label={`Close ${titleOf(path)}`}
                   tabIndex={-1}
                   onMouseDown={keepFocus}
                   onClick={() => dispatch({ type: 'closeTab', path })}
                 >
-                  ×
+                  <X size={12} strokeWidth={1.5} aria-hidden />
                 </button>
               </div>
             ))}
           </div>
           <div className="mt-2 pt-2 border-t border-rule">
-            {PLACES.map(([view, name, d]) => (
+            {PLACES.map(([view, name, Icon]) => (
               <button
                 key={view}
                 type="button"
@@ -1257,7 +1248,7 @@ export function App({ saved }: { saved: Opened }) {
                 }}
               >
                 <span className="w-6 shrink-0 flex text-graphite group-hover/place:text-ink">
-                  {icon(d)}
+                  <Icon {...ICON} />
                 </span>
                 {name}
               </button>
