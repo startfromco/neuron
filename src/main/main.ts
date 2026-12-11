@@ -43,7 +43,7 @@ import {
 import { labels, registry } from './registry';
 import { mirror, move, rename, why, type Renamed } from './rename';
 import { notebookSettings } from './settings';
-import { DEFAULTS, isAvatar, type Settings } from '../shared/settings';
+import { DEFAULTS, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { searchIndex } from './search';
 import { notebookThemes } from './themes';
@@ -480,16 +480,14 @@ ipcMain.handle('explorer:undo', async (event) => {
 });
 ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:add', async (event, choice: unknown) => {
-  const { avatar, theme, copy } = (choice ?? {}) as Partial<Record<keyof Choice, unknown>>;
+  const { appearance, copy } = (choice ?? {}) as Partial<Record<keyof Choice, unknown>>;
   const { notebooks: list } = await notebooks.load();
   if (
-    !isAvatar(avatar) ||
-    typeof theme !== 'string' ||
-    theme === '' ||
+    !['system', 'light', 'dark'].includes(appearance as string) ||
     !(copy === null || (typeof copy === 'string' && list.includes(copy)))
   )
     throw new Error('Not a choice Onboarding offers');
-  await add(BrowserWindow.fromWebContents(event.sender)!, { avatar, theme, copy } as Choice);
+  await add(BrowserWindow.fromWebContents(event.sender)!, { appearance, copy } as Choice);
 });
 ipcMain.handle('notebook:command', (event, command: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
@@ -653,7 +651,7 @@ async function chooseFolder(from: BrowserWindow | undefined, buttonLabel: string
 /** The folder each window's Onboarding surveyed; only that folder can be added from it. */
 const surveyed = new Map<BrowserWindow, string>();
 
-/** Onboarding's first step, a folder picker, then the second step's survey. A Registered folder just opens. */
+/** Onboarding's folder picker, then the survey of the chosen folder. A Registered folder just opens. */
 async function choose(window: BrowserWindow): Promise<Survey | null> {
   const folder = await chooseFolder(window, 'Choose');
   if (!folder) return null;
@@ -672,7 +670,7 @@ async function choose(window: BrowserWindow): Promise<Survey | null> {
   };
 }
 
-/** Onboarding's last step: writes the choice into the surveyed folder, registers it and opens it. */
+/** Add Notebook: writes the choice into the surveyed folder, registers it and opens it. */
 async function add(window: BrowserWindow, choice: Choice) {
   const folder = surveyed.get(window);
   if (!folder) throw new Error('No folder chosen');

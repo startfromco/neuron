@@ -108,7 +108,7 @@ export type OutsideChanges = {
 };
 export type Files = { root: string; files: string[] };
 
-/** Onboarding's second step: what Neuron found in the chosen folder. */
+/** What Onboarding found in the chosen folder. */
 export type Survey = {
   folder: string;
   notes: number;
@@ -116,17 +116,16 @@ export type Survey = {
   adds: string[];
   /** Some files are online-only, so Onboarding suggests making the folder available offline. */
   onlineOnly: boolean;
-  /** The folder's own Avatar and Theme, when it was a Notebook on another Mac. */
-  avatar: string;
-  theme: string;
-  /** The Theme files already in the folder. */
-  themes: string[];
+  /** The Special folders it will use: Attachments, the Archive and the Trash, from the folder's own Settings or the defaults. */
+  special: [attachment: string, archive: string, trash: string];
+  /** The folder's own Appearance, when it was a Notebook on another Mac; `system` otherwise. */
+  appearance: Settings['appearance'];
   /** The Registered Notebooks whose Settings can be copied, with their menu names. */
   notebooks: { path: string; label: string }[];
 };
 
-/** Onboarding's third step: an Avatar and Theme, or another Notebook's Settings to copy. */
-export type Choice = { avatar: string; theme: string; copy: string | null };
+/** What Add Notebook writes: the Appearance, and the Registered Notebook whose Settings to copy, if any. */
+export type Choice = { appearance: Settings['appearance']; copy: string | null };
 
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {

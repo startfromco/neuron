@@ -26,7 +26,6 @@ import {
   type Folder,
   type Moved,
   type Opened,
-  type Survey,
 } from '../shared/notebook';
 import { autosave } from './autosave';
 import {
@@ -1130,9 +1129,6 @@ export function App({ saved }: { saved: Opened }) {
                       className="absolute top-0 left-1/2 -translate-x-1/2 w-12 h-0.5 rounded-full bg-focus pointer-events-none"
                     />
                   )}
-                  {focused && onboarding && (
-                    <Onboarding survey={onboarding} onClose={stopOnboarding} />
-                  )}
                 </section>
               </Fragment>
             );
@@ -1267,6 +1263,7 @@ export function App({ saved }: { saved: Opened }) {
           </div>
         </nav>
       </div>
+      {onboarding && <Onboarding onClose={stopOnboarding} />}
       {palette && (
         <Palette
           notes={notes}
@@ -1361,37 +1358,29 @@ export function App({ saved }: { saved: Opened }) {
   );
 }
 
-/** Onboarding's folder choice, once surveyed; starting it shows the folder picker. Menus start it too. */
-function useOnboarding() {
-  const [survey, setSurvey] = useState<Survey | null>(null);
-  const start = useCallback(
-    () => void window.neuron.chooseFolder().then((found) => found && setSurvey(found)),
-    [],
-  );
-  const stop = useCallback(() => setSurvey(null), []);
+/** Whether Onboarding's overlay is open. The Add Notebook Command and the menu open it. */
+function useOnboarding(open = false) {
+  const [onboarding, setOnboarding] = useState(open);
+  const start = useCallback(() => setOnboarding(true), []);
+  const stop = useCallback(() => setOnboarding(false), []);
   useEffect(() => window.neuron.onOnboard(start), [start]);
-  return [survey, start, stop] as const;
+  return [onboarding, start, stop] as const;
 }
 
-/** A window with no Notebook yet: Onboarding's first step, choosing a folder. */
+/** A window with no Notebook yet: Onboarding opens by itself, and cancelling leaves this to reopen it. */
 export function AddNotebook() {
   useLook(STOCK, 'system');
-  const [survey, start, stop] = useOnboarding();
+  const [onboarding, start, stop] = useOnboarding(true);
   return (
     <div className="grid grid-rows-[40px_1fr] h-screen">
       <header className="relative flex justify-center items-center gap-1 [-webkit-app-region:drag]" />
-      {survey ? (
-        <main className="relative flex-[1_1_0] min-w-0 min-h-0">
-          <Onboarding survey={survey} onClose={stop} />
-        </main>
-      ) : (
-        <main className="flex flex-col items-center justify-center gap-2 text-pencil">
-          <p>Choose a folder of Notes to open as a Notebook, or an empty folder to start one.</p>
-          <button type="button" onClick={start}>
-            Choose a folder…
-          </button>
-        </main>
-      )}
+      <main className="flex flex-col items-center justify-center gap-2 text-pencil">
+        <p>Choose a folder of Notes to open as a Notebook, or an empty folder to start one.</p>
+        <button type="button" onClick={start}>
+          Choose a folder…
+        </button>
+      </main>
+      {onboarding && <Onboarding onClose={stop} />}
     </div>
   );
 }

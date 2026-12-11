@@ -59,7 +59,7 @@ export type Context = {
   toggleFavourite: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
   choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
-  /** Starts Onboarding: choose a folder, see what it holds, pick an Avatar and Theme. */
+  /** Opens Onboarding: choose a folder, see its Special folders, pick an Appearance. */
   addNotebook: () => void;
   /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
   checkForUpdates: () => void;
