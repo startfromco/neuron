@@ -1,8 +1,7 @@
-import { existsSync } from 'node:fs';
-import { constants, copyFile, mkdir, readFile } from 'node:fs/promises';
+import { constants, copyFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { notesIn } from '../shared/links';
-import { onlineIn, type Choice, type Survey } from '../shared/notebook';
+import { onlineIn, type Choice, type Folder, type Survey } from '../shared/notebook';
 import { readSettings, VERSION } from '../shared/settings';
 import { readTree } from './notebook';
 import { notebookSettings } from './settings';
@@ -22,10 +21,20 @@ export async function survey(folder: string): Promise<Omit<Survey, 'notebooks'>>
     settings.trashFolder,
   ];
   const tree = await readTree(folder, special);
+  const roots = (await readdir(folder, { withFileTypes: true })).filter((e) => e.isDirectory());
+  const folders = Object.fromEntries(
+    await Promise.all(
+      roots.map(async ({ name }) => {
+        // Dot and special folders are not in the tree, so they are read on their own.
+        const read = tree.children.find((c): c is Folder => c.kind === 'folder' && c.name === name);
+        return [name, notesIn(read ?? (await readTree(folder, [], name))).length] as const;
+      }),
+    ),
+  );
   return {
     folder,
     notes: notesIn(tree).length,
-    adds: ['.neuron', ...special].filter((name) => !existsSync(join(folder, name))),
+    folders,
     onlineOnly: onlineIn(tree).length > 0,
     special,
     appearance: settings.appearance,
@@ -33,10 +42,11 @@ export async function survey(folder: string): Promise<Omit<Survey, 'notebooks'>>
 }
 
 /**
- * Add Notebook: writes the chosen Appearance, over every Setting but the Avatar of the Notebook at
- * `copy` (its Theme file too), and adds the special folders. The folder's own Avatar is kept.
+ * Add Notebook: writes the chosen Special folder names and Appearance, over every Setting but the
+ * Avatar of the Notebook at `copy` (its Theme file too), and adds the Special folders. The folder's
+ * own Avatar is kept.
  */
-export async function confirm(folder: string, { appearance, copy }: Choice) {
+export async function confirm(folder: string, { special, appearance, copy }: Choice) {
   const copied = copy ? await settingsIn(copy) : undefined;
   // The Theme names a file in `.neuron/themes`, never a path.
   if (copy && copied && copied.theme !== 'default' && !/[/\\]/.test(copied.theme)) {
@@ -53,5 +63,8 @@ export async function confirm(folder: string, { appearance, copy }: Choice) {
   const settings = notebookSettings(folder);
   // A settings file Neuron cannot write safely is left as it is; the Notebook runs on it as usual.
   const { avatar: _, ...rest } = copied ?? {};
-  await settings.save({ ...rest, appearance, version: VERSION }).catch(() => settings.load());
+  const [attachmentFolder, archiveFolder, trashFolder] = special;
+  await settings
+    .save({ ...rest, attachmentFolder, archiveFolder, trashFolder, appearance, version: VERSION })
+    .catch(() => settings.load());
 }

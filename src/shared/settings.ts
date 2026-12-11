@@ -62,6 +62,18 @@ const size =
 /** One folder at the Notebook root: no separators, not `.`, `..` or `.neuron`. */
 const folder: Check = (v) =>
   typeof v === 'string' && /^[^/\\]+$/.test(v) && !['.', '..', '.neuron'].includes(v);
+/**
+ * Why each Special folder name (Attachments, Archive, Trash) cannot be used, or null when it can:
+ * each is one folder at the root, and the three differ.
+ */
+export const specialProblems = (names: readonly unknown[]) =>
+  names.map((name, i) =>
+    !folder(name)
+      ? 'One folder name, without / and not ., .. or .neuron'
+      : names.indexOf(name) < i
+        ? 'Already names another Special folder'
+        : null,
+  );
 const whole: Check = (v) => Number.isInteger(v) && (v as number) >= 0;
 
 const checks: { [K in keyof Settings]: Check } = {

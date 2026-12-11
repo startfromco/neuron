@@ -112,8 +112,8 @@ export type Files = { root: string; files: string[] };
 export type Survey = {
   folder: string;
   notes: number;
-  /** The folders adding it creates: `.neuron` and the special folders not there yet. */
-  adds: string[];
+  /** The folders at its root, each with the Notes it holds at any depth, so step 2 can say what a name points at. */
+  folders: Record<string, number>;
   /** Some files are online-only, so Onboarding suggests making the folder available offline. */
   onlineOnly: boolean;
   /** The Special folders it will use: Attachments, the Archive and the Trash, from the folder's own Settings or the defaults. */
@@ -124,8 +124,12 @@ export type Survey = {
   notebooks: { path: string; label: string }[];
 };
 
-/** What Add Notebook writes: the Appearance, and the Registered Notebook whose Settings to copy, if any. */
-export type Choice = { appearance: Settings['appearance']; copy: string | null };
+/** What Add Notebook writes: the Special folder names, the Appearance, and the Registered Notebook whose Settings to copy, if any. */
+export type Choice = {
+  special: Survey['special'];
+  appearance: Settings['appearance'];
+  copy: string | null;
+};
 
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {

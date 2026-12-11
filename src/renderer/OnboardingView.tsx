@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
+import { specialProblems } from '../shared/settings';
 import { COLUMN, FIELD, ROW, TITLE } from './SettingsView';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
@@ -19,6 +20,7 @@ const APPEARANCES: { label: string; value: Choice['appearance'] }[] = [
 export function Onboarding({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const [survey, setSurvey] = useState<Survey | null>(null);
+  const [special, setSpecial] = useState<Survey['special']>(['', '', '']);
   const [appearance, setAppearance] = useState<Choice['appearance']>('system');
   const [copy, setCopy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -36,16 +38,20 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
       // Cancelled, or a Registered folder, which opens instead.
       if (!found) return;
       setSurvey(found);
+      setSpecial(found.special);
       setAppearance(found.appearance);
       setCopy(null);
     });
 
+  const problems = specialProblems(special);
+  const blocked = !survey || adding || problems.some(Boolean);
+
   const next = () => {
-    if (!survey || adding) return;
+    if (blocked) return;
     if (step < STEPS.length - 1) return setStep(step + 1);
     setAdding(true);
     // On success the window reloads into the new Notebook.
-    void window.neuron.addNotebook({ appearance, copy }).catch(() => setAdding(false));
+    void window.neuron.addNotebook({ special, appearance, copy }).catch(() => setAdding(false));
   };
 
   function onKeyDown(e: KeyboardEvent) {
@@ -55,8 +61,6 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
     else return;
     e.preventDefault(); // the window's Shortcuts skip a key used here
   }
-
-  const copied = survey?.notebooks.find((n) => n.path === copy);
 
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc closes it from inside
@@ -149,21 +153,31 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
         {step === 1 && survey && (
           <>
             <h1 className={TITLE}>Special folders</h1>
-            {copied ? (
-              <p>Neuron uses the Special folders in {copied.label}’s Settings.</p>
-            ) : (
-              survey.special.map((name, i) => (
-                <p key={SPECIAL[i]} className={ROW}>
-                  <span>{SPECIAL[i]}</span>
-                  <span>
-                    <code>{name}</code>{' '}
-                    <span className="text-pencil">
-                      {survey.adds.includes(name) ? 'Will be added' : 'Exists'}
-                    </span>
-                  </span>
-                </p>
-              ))
-            )}
+            {special.map((name, i) => {
+              const notes = Object.hasOwn(survey.folders, name) ? survey.folders[name] : null;
+              return (
+                <div key={SPECIAL[i]}>
+                  <label className={ROW}>
+                    <span>{SPECIAL[i]}</span>
+                    <input
+                      className={FIELD}
+                      value={name}
+                      aria-invalid={!!problems[i]}
+                      aria-describedby={`special-${i}`}
+                      onChange={(e) => {
+                        const names: Survey['special'] = [...special];
+                        names[i] = e.currentTarget.value;
+                        setSpecial(names);
+                      }}
+                    />
+                  </label>
+                  <p id={`special-${i}`} className="m-0 py-1 text-pencil text-label">
+                    {problems[i] ??
+                      (notes === null ? 'Will be added' : `Exists, ${count(notes, 'Note')}`)}
+                  </p>
+                </div>
+              );
+            })}
           </>
         )}
 
@@ -195,7 +209,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
               Back
             </button>
           )}
-          <button type="button" disabled={!survey || adding} onClick={next}>
+          <button type="button" disabled={blocked} onClick={next}>
             {step < STEPS.length - 1 ? 'Continue' : 'Add Notebook'}
           </button>
         </p>

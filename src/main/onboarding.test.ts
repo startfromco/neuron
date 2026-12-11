@@ -16,7 +16,7 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true });
 });
 
-test('the survey counts the Notes and lists the folders it will add, writing nothing', async () => {
+test('the survey counts the Notes and each root folder’s Notes, writing nothing', async () => {
   await mkdir(join(folder, 'Work'));
   await writeFile(join(folder, 'Inbox.md'), '# Inbox');
   await writeFile(join(folder, 'Work', 'Plan.md'), '# Plan');
@@ -29,7 +29,7 @@ test('the survey counts the Notes and lists the folders it will add, writing not
 
   expect(found).toMatchObject({
     notes: 2,
-    adds: ['.neuron', '.attachment', '.archive'],
+    folders: { Work: 1, '.trash': 1 },
     onlineOnly: false,
     special: ['.attachment', '.archive', '.trash'],
     appearance: 'system',
@@ -41,7 +41,7 @@ test('the survey counts the Notes and lists the folders it will add, writing not
 test('an empty folder surveys as a new Notebook with no Notes', async () => {
   expect(await survey(folder)).toMatchObject({
     notes: 0,
-    adds: ['.neuron', '.attachment', '.archive', '.trash'],
+    folders: {},
   });
   expect(await tree()).toEqual([]);
 });
@@ -54,19 +54,28 @@ test('a folder that was a Notebook on another Mac shows its own Appearance and f
   );
 
   expect(await survey(folder)).toMatchObject({
-    adds: ['.attachment', '.archive', '_bin_'],
     special: ['.attachment', '.archive', '_bin_'],
     appearance: 'dark',
   });
 });
 
-test('confirming writes the chosen Appearance to .neuron/settings.json and adds the special folders', async () => {
+test('confirming writes the chosen names and Appearance to .neuron/settings.json and adds the special folders', async () => {
   await writeFile(join(folder, 'Inbox.md'), '# Inbox');
 
-  await confirm(folder, { appearance: 'dark', copy: null });
+  await confirm(folder, {
+    special: ['.attachment', '.archive', '.trash'],
+    appearance: 'dark',
+    copy: null,
+  });
 
   const written = JSON.parse(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8'));
-  expect(written).toEqual({ version: 1, appearance: 'dark' });
+  expect(written).toEqual({
+    version: 1,
+    attachmentFolder: '.attachment',
+    archiveFolder: '.archive',
+    trashFolder: '.trash',
+    appearance: 'dark',
+  });
   expect((await readdir(folder)).sort()).toEqual([
     '.archive',
     '.attachment',
@@ -76,11 +85,37 @@ test('confirming writes the chosen Appearance to .neuron/settings.json and adds 
   ]);
 });
 
+test('confirming writes the chosen Special folder names and adds those folders, using one that exists', async () => {
+  await mkdir(join(folder, 'Old'));
+  await writeFile(join(folder, 'Old', 'Gone.md'), '');
+
+  await confirm(folder, { special: ['Files', 'Old', 'Bin'], appearance: 'system', copy: null });
+
+  const written = JSON.parse(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8'));
+  expect(written).toMatchObject({
+    attachmentFolder: 'Files',
+    archiveFolder: 'Old',
+    trashFolder: 'Bin',
+  });
+  expect(await tree()).toEqual([
+    '.neuron',
+    '.neuron/settings.json',
+    'Bin',
+    'Files',
+    'Old',
+    'Old/Gone.md',
+  ]);
+});
+
 test('confirming keeps a settings file Neuron cannot write safely, and adds no folders it might name', async () => {
   await mkdir(join(folder, '.neuron'));
   await writeFile(join(folder, '.neuron', 'settings.json'), '{ broken');
 
-  await confirm(folder, { appearance: 'light', copy: null });
+  await confirm(folder, {
+    special: ['.attachment', '.archive', '.trash'],
+    appearance: 'light',
+    copy: null,
+  });
 
   expect(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8')).toBe('{ broken');
   expect(await readdir(folder)).toEqual(['.neuron']); // the file may name other folders
@@ -93,7 +128,11 @@ test('confirming leaves a folder’s own Avatar and Theme as they are', async ()
     JSON.stringify({ avatar: '🌱', theme: 'sepia', appearance: 'dark' }),
   );
 
-  await confirm(folder, { appearance: 'light', copy: null });
+  await confirm(folder, {
+    special: ['.attachment', '.archive', '.trash'],
+    appearance: 'light',
+    copy: null,
+  });
 
   const written = JSON.parse(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8'));
   expect(written).toMatchObject({ avatar: '🌱', theme: 'sepia', appearance: 'light' });
@@ -120,7 +159,11 @@ test('copying another Notebook’s Settings takes all but its Avatar, brings its
       JSON.stringify({ avatar: 'N', textSize: 12 }),
     );
 
-    await confirm(folder, { appearance: 'light', copy: other });
+    await confirm(folder, {
+      special: ['.attachment', '.archive', '_bin_'],
+      appearance: 'light',
+      copy: other,
+    });
 
     const written = JSON.parse(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8'));
     expect(written).toMatchObject({

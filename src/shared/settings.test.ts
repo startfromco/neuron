@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isAvatar, readSettings } from './settings';
+import { isAvatar, readSettings, specialProblems } from './settings';
 
 const defaults = {
   version: 1,
@@ -66,4 +66,18 @@ test('a file from a newer Neuron is read for the keys v1 knows, and flagged so i
 test('an Avatar is one or two characters or one emoji, never more', () => {
   for (const avatar of ['', 'N', 'ab', '🌱', '👩🏽‍💻', '🇮🇳']) expect(isAvatar(avatar)).toBe(true);
   for (const avatar of ['abc', '🌱🌱🌱', 7]) expect(isAvatar(avatar)).toBe(false);
+});
+
+test('the three Special folder names are each one folder at the root, and differ', () => {
+  expect(specialProblems(['.attachment', '.archive', '.trash'])).toEqual([null, null, null]);
+  expect(specialProblems(['', 'a/b', '.neuron'])).toEqual([
+    'One folder name, without / and not ., .. or .neuron',
+    'One folder name, without / and not ., .. or .neuron',
+    'One folder name, without / and not ., .. or .neuron',
+  ]);
+  expect(specialProblems(['Old', 'Old', 'Old'])).toEqual([
+    null,
+    'Already names another Special folder',
+    'Already names another Special folder',
+  ]);
 });
