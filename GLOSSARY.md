@@ -74,15 +74,15 @@ A Note the user has marked to keep within reach. The verbs are favourite and unf
 _Avoid_: Star, starred, pin, bookmark
 
 **Archive**:
-Where Notes go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes can be read but not edited. An archived Note remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
+Where Notes and Drawings go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes and Drawings can be read but not edited. An archived Note or Drawing remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
 _Avoid_: Hide, stash
 
 **Trash**:
-Where Notes wait for deletion until the retention period ends, and the View that lists them. Trashed Notes can be read but not edited. A trashed Note remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
+Where Notes and Drawings wait for deletion until the retention period ends, and the View that lists them. Trashed Notes and Drawings can be read but not edited. A trashed Note or Drawing remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
 _Avoid_: Bin, recycle bin, deleted items
 
 **Delete**:
-Permanent removal of a Note, which happens only when the Trash is emptied or the retention period ends.
+Permanent removal of a Note or Drawing, which happens only when the Trash is emptied or the retention period ends.
 _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 
 ### Window and navigation
