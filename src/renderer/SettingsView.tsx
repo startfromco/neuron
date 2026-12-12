@@ -131,12 +131,14 @@ function useInstalledFonts() {
 
 /**
  * A font row's choice, shadcn's combobox: a field-sized button that opens a list of the installed
- * fonts, each shown in its own face, filtered by typing. Default comes first; a name the Mac
+ * fonts, each shown in its own face, filtered by typing. The unset choice comes first; a name the Mac
  * does not list can still be used as typed.
  */
 function FontPicker(props: {
   labelledBy: string;
   value: string;
+  /** What the empty value stands for, such as "System font". */
+  unset: string;
   fonts: string[];
   onPick: (name: string) => void;
 }) {
@@ -144,9 +146,9 @@ function FontPicker(props: {
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const typed = query.trim();
-  // Each row is [the name it saves, the text it shows]; '' is Default.
+  // Each row is [the name it saves, the text it shows]; '' is unset.
   const rows: [string, string][] = [
-    ...(typed ? [] : [['', 'Default'] as [string, string]]),
+    ...(typed ? [] : [['', props.unset] as [string, string]]),
     ...props.fonts
       .filter((f) => f.toLowerCase().includes(typed.toLowerCase()))
       .map((f): [string, string] => [f, f]),
@@ -193,7 +195,7 @@ function FontPicker(props: {
           id={`${props.labelledBy}-value`}
           className={cn('block truncate', !props.value && 'text-graphite')}
         >
-          {props.value || 'Default'}
+          {props.value || props.unset}
         </span>
         <ChevronDownIcon
           aria-hidden="true"
@@ -262,7 +264,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
   const root = useRef<HTMLDivElement>(null);
   // What the Shortcuts filter holds: a Command's name or its key, such as Mod+K.
   const [query, setQuery] = useState('');
-  // Enter saves the field; Esc saves it too, then returns to where you were.
+  // Enter saves the field; Esc puts it back as saved, then returns to where you were.
   useEffect(() => {
     const el = root.current!;
     el.focus(); // focus moves into the View, never lost
@@ -279,7 +281,11 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
         setQuery('');
         return;
       }
-      if (e.target instanceof HTMLInputElement) e.target.blur(); // saves the field
+      if (e.target instanceof HTMLInputElement) {
+        // Esc puts back the saved value first, so leaving the field saves nothing.
+        if (e.key === 'Escape') e.target.value = e.target.defaultValue;
+        e.target.blur(); // saves the field
+      }
       if (e.key === 'Escape') {
         e.preventDefault(); // the window's Esc Shortcut leaves it to this
         onClose();
@@ -313,7 +319,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
     commit(key, value === '' ? NaN : Number(value));
   const fonts = useInstalledFonts();
   /** A font row: type to filter the installed fonts, or type any name; empty is the default. */
-  const font = (label: string, key: 'interfaceFont' | 'font' | 'monospaceFont') => {
+  const font = (label: string, key: 'interfaceFont' | 'font' | 'monospaceFont', unset: string) => {
     const value = s[key] === DEFAULTS[key] ? '' : s[key];
     // A hand-written stack (`Georgia, serif`) is not one font to look up.
     const missing = value && fonts.length > 0 && !/[,"']/.test(value) && !fonts.includes(value);
@@ -324,6 +330,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
           <FontPicker
             labelledBy={`${key}-label`}
             value={value}
+            unset={unset}
             fonts={fonts}
             onPick={(name) => onSave({ [key]: name || DEFAULTS[key] })}
           />
@@ -447,9 +454,9 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
           {section(
             'Font',
             <>
-              {font('Interface font', 'interfaceFont')}
-              {font('Text font', 'font')}
-              {font('Monospace font', 'monospaceFont')}
+              {font('Interface font', 'interfaceFont', 'System font')}
+              {font('Text font', 'font', 'Same as Interface font')}
+              {font('Monospace font', 'monospaceFont', 'System monospace')}
               {/* A slider has no text baseline, so this row centres instead. */}
               <div className={cn(ROW, 'items-center')}>
                 <span id="font-size-label">Font size</span>
@@ -520,6 +527,10 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
           {section(
             'Shortcuts',
             <>
+              <p className="mt-0 mb-2 text-pencil">
+                Write a key as Mod+Shift+E: Mod is ⌘, and Alt is ⌥. Empty a field to put its default
+                back.
+              </p>
               <Input
                 id="shortcut-filter"
                 className="search-field mb-1 h-auto w-full bg-transparent px-2.5 py-2"
