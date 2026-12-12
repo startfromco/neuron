@@ -162,4 +162,4 @@ Under `## Components`, near the other empty-state wording (search `grep -n -i "e
 ## Maintenance notes
 
 - If New Note or Command palette is renamed in `commands.ts`, the `find(...)!` here throws at click time. A reviewer should grep for these names when commands are renamed.
-- Plan 006 adds a New Note icon to the top bar. The two are complementary: this one teaches, that one stays.
+- There is no New Note button in the top bar (product owner's decision; see plan 006), so this empty state is the only on-screen New Note.
