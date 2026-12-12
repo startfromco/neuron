@@ -30,9 +30,9 @@
 
   <g filter="url(#press)">
     <!-- the two dots the N passes by -->
-    <g fill="#ffffff" fill-opacity="0.32">
-      <circle cx="512" cy="302" r="46" />
-      <circle cx="512" cy="722" r="46" />
+    <g fill="url(#ink)">
+      <circle cx="512" cy="302" r="60" />
+      <circle cx="512" cy="722" r="60" />
     </g>
     <g fill="url(#ink)" stroke="url(#ink)">
       <path
@@ -43,13 +43,13 @@
         stroke-linejoin="round"
       />
       <g stroke="none">
-        <circle cx="302" cy="302" r="52" />
-        <circle cx="302" cy="512" r="52" />
-        <circle cx="302" cy="722" r="52" />
-        <circle cx="512" cy="512" r="52" />
-        <circle cx="722" cy="302" r="52" />
-        <circle cx="722" cy="512" r="52" />
-        <circle cx="722" cy="722" r="52" />
+        <circle cx="302" cy="302" r="68" />
+        <circle cx="302" cy="512" r="68" />
+        <circle cx="302" cy="722" r="68" />
+        <circle cx="512" cy="512" r="68" />
+        <circle cx="722" cy="302" r="68" />
+        <circle cx="722" cy="512" r="68" />
+        <circle cx="722" cy="722" r="68" />
       </g>
     </g>
   </g>
