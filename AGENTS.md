@@ -16,7 +16,7 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 ## Git workflow
 
-Every piece of work happens on its own branch off `main` and is committed there. Never commit to `main` directly, and never merge a branch into `main` until the user has reviewed it and said to.
+Every piece of work happens on its own branch off `main` and is committed there. Never commit to `main` directly, and never merge a branch into `main` until the user has reviewed it and said to. After a branch is merged into `main`, delete the local branch (`git branch -d <branch>`).
 
 Commit messages follow strict [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): `type(scope): description`, lowercase imperative description, no trailing period, footers such as `Refs: #<issue>` last.
 
