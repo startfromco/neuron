@@ -65,7 +65,7 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
       onKeyDown={onKeyDown}
     >
       {/* shortcut: not virtualised like the Explorer; fine for hundreds of Favourites, virtualise if Notebooks favourite thousands. */}
-      <div className={`${column} px-4 py-6`}>
+      <div className={`${column} px-4 pt-6 pb-24`}>
         {rows.map(({ item }, i) => (
           // Keys are handled once, on the list, which points at this row with aria-activedescendant.
           // oxlint-disable-next-line jsx-a11y/click-events-have-key-events

@@ -111,6 +111,8 @@ try {
       '# Welcome\n\nSome **bold** text and a link to [[Projects/Plan]].\n\n- [x] done\n- [ ] not done\n\n> A quote\n\n```ts\nconst x = 1;\n```\n',
     );
     writeFileSync(join(dir, 'Projects', 'Plan.md'), '# Plan\n');
+    mkdirSync(join(dir, 'A', 'B', 'C'), { recursive: true });
+    writeFileSync(join(dir, 'A', 'B', 'C', 'deep.md'), '# Deep\n');
     for (let i = 0; i < 8; i++) writeFileSync(join(dir, `Note ${i}.md`), `# Note ${i}\n`);
     writeFileSync(join(dir, '.neuron', 'settings.json'), JSON.stringify({ appearance }));
     const s = `-${appearance}`;
@@ -133,6 +135,30 @@ try {
     await a.key('Escape');
     await a.key(',', { meta: true });
     await a.shot(`07-settings${s}`);
+    if (appearance === 'light') {
+      await a.key('Escape');
+      await a.key('E', { meta: true, shift: true });
+      for (const name of ['A', 'B', 'C']) {
+        await a.evaluate(
+          `[...document.querySelectorAll('[role=treeitem]')].find(e => e.querySelector('[data-slot=item-title]')?.textContent === ${JSON.stringify(name)})?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+        );
+        await sleep(300);
+      }
+      await a.shot('08-explorer-nesting');
+      // Each Sideline sits under its parent Folder's chevron: row k's chevron centre against line k of every deeper row.
+      const misaligned = await a.evaluate(`(() => {
+        const rows = [...document.querySelectorAll('[role=treeitem]')];
+        const chevron = {};
+        for (const r of rows) { const s = r.querySelector('svg'); if (s) { const b = s.getBoundingClientRect(); chevron[r.getAttribute('aria-level')] = b.left + b.width / 2; } }
+        const bad = [];
+        for (const r of rows) [...r.querySelectorAll('.sidelines i')].forEach((line, k) => {
+          const x = line.getBoundingClientRect().left + 0.5, want = chevron[String(k + 1)];
+          if (want === undefined || Math.abs(x - want) > 1) bad.push([r.textContent, k, x, want]);
+        });
+        return JSON.stringify(bad);
+      })()`);
+      if (misaligned !== '[]') throw new Error(`Sidelines off their chevrons: ${misaligned}`);
+    }
     a.close();
   }
 } catch (e) {
