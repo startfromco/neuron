@@ -178,7 +178,7 @@ export function Search({
           )}
         </div>
         {!query.trim() ? (
-          <p className={line}>Type words to find Notes; #tag filters, "quotes" match a phrase</p>
+          <p className={line}>Type #tag to filter by tag, or “quotes” for an exact phrase</p>
         ) : results.query === query && !rows ? (
           <p className={line}>No matches</p>
         ) : (

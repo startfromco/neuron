@@ -82,7 +82,11 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
             <ItemDescription>{parentOf(item.path)}</ItemDescription>
           </Item>
         ))}
-        {!rows.length && <Item className={`${empty} justify-center`}>No stars in the sky</Item>}
+        {!rows.length && (
+          <Item className={`${empty} justify-center`}>
+            No Favourites. Star a Note to list it here.
+          </Item>
+        )}
       </div>
     </div>
   );
