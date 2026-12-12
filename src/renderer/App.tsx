@@ -17,6 +17,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -62,7 +63,7 @@ import { Favourites } from './FavouritesView';
 import { commandHold, HOLD } from './tabList';
 import { isFavourite, toggleFavourite } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
-import type { Settings } from '../shared/settings';
+import { DEFAULTS, family, FONT_SIZE, zoomed, type Settings } from '../shared/settings';
 import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
@@ -316,6 +317,34 @@ export function App({ saved }: { saved: Opened }) {
 
   const saveSettings = (changes: Partial<typeof settings>) =>
     void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
+
+  // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
+  useLayoutEffect(() => {
+    const style = document.documentElement.style;
+    const set = (name: string, font: string) =>
+      font ? style.setProperty(name, family(font)) : style.removeProperty(name);
+    set('--interface-font', settings.interfaceFont);
+    set('--font', settings.font === DEFAULTS.font ? '' : settings.font);
+    set('--monospace-font', settings.monospaceFont);
+  }, [settings.interfaceFont, settings.font, settings.monospaceFont]);
+  useLayoutEffect(() => window.neuron.setZoom(settings.zoom / 100), [settings.zoom]);
+  // Quick font size adjustment: Ctrl+scroll over a Note, which is also how a trackpad pinch arrives.
+  useEffect(() => {
+    if (!settings.quickFontSize) return;
+    let travelled = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || !(e.target as Element).closest?.('.font-note')) return;
+      e.preventDefault();
+      // A mouse notch is one step; a pinch's small deltas add up to one.
+      travelled += Math.max(-10, Math.min(10, e.deltaY));
+      if (Math.abs(travelled) < 10) return;
+      const size = settings.textSize - Math.sign(travelled);
+      travelled = 0;
+      if (size >= FONT_SIZE.min && size <= FONT_SIZE.max) saveSettings({ textSize: size });
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
+  }, [settings.quickFontSize, settings.textSize]);
 
   // Search in Note for the Search result just opened; dropped once that Note stops showing.
   const [find, setFind] = useState<{ path: string; query: string }>();
@@ -800,6 +829,7 @@ export function App({ saved }: { saved: Opened }) {
       const path = showing ?? picked;
       if (path) setPalette({ move: path });
     },
+    zoom: (step) => saveSettings({ zoom: zoomed(settings.zoom, step) }),
     addNotebook,
     checkForUpdates: () => {
       dispatch({ type: 'settings' });
@@ -951,7 +981,6 @@ export function App({ saved }: { saved: Opened }) {
       className="grid grid-rows-[40px_1fr] h-screen"
       style={
         {
-          '--font': settings.font,
           '--text-size': `${settings.textSize}px`,
           '--editor-width': `${settings.editorWidth}px`,
         } as CSSProperties

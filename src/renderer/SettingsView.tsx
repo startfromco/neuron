@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import type { Loaded, Settings } from '../shared/settings';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { DEFAULTS, FONT_SIZE, type Loaded, type Settings } from '../shared/settings';
 import type { ThemeProblem } from '../shared/theme';
 import type { Command } from './commands';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -30,6 +31,8 @@ function Field(props: {
   label: string;
   value: string | number;
   placeholder?: string;
+  /** The id of a `datalist` whose entries the field offers while typing. */
+  list?: string;
   onCommit: (value: string) => void;
 }) {
   const number = typeof props.value === 'number';
@@ -42,6 +45,7 @@ function Field(props: {
         type={number ? 'number' : 'text'}
         defaultValue={props.value}
         placeholder={props.placeholder}
+        list={props.list}
         onBlur={(e) => {
           const value = e.currentTarget.value.trim();
           if (value !== String(props.value)) props.onCommit(value);
@@ -49,6 +53,20 @@ function Field(props: {
       />
     </Label>
   );
+}
+
+/** The names of the fonts installed on this Mac, sorted; empty until the Mac hands them over. */
+function useInstalledFonts() {
+  const [fonts, setFonts] = useState<string[]>([]);
+  useEffect(() => {
+    const query = (window as { queryLocalFonts?: () => Promise<{ family: string }[]> })
+      .queryLocalFonts;
+    void query?.().then(
+      (found) => setFonts([...new Set(found.map((f) => f.family))].sort()),
+      () => {}, // refused: the field still takes a typed name
+    );
+  }, []);
+  return fonts;
 }
 
 const MESSAGES = {
@@ -81,6 +99,32 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
   const number = (key: keyof Settings) => (value: string) => {
     if (value !== '' && Number.isFinite(Number(value))) onSave({ [key]: Number(value) });
   };
+  const fonts = useInstalledFonts();
+  /** A font row: type to filter the installed fonts, or type any name; empty is the default. */
+  const font = (label: string, key: 'interfaceFont' | 'font' | 'monospaceFont') => {
+    const value = s[key] === DEFAULTS[key] ? '' : s[key];
+    // A hand-written stack (`Georgia, serif`) is not one font to look up.
+    const missing = value && fonts.length > 0 && !/[,"']/.test(value) && !fonts.includes(value);
+    return (
+      <Field
+        label={missing ? `${label} (not installed)` : label}
+        value={value}
+        placeholder="Default"
+        list="installed-fonts"
+        onCommit={(name) => onSave({ [key]: name || DEFAULTS[key] })}
+      />
+    );
+  };
+  const reset = (key: 'textSize' | 'zoom') => (
+    <Button
+      type="button"
+      size="bar"
+      disabled={s[key] === DEFAULTS[key]}
+      onClick={() => onSave({ [key]: DEFAULTS[key] })}
+    >
+      Reset
+    </Button>
+  );
   const section = (title: string, children: ReactNode) => (
     <section>
       <h2 className="mt-6 mx-0 mb-2 text-pencil text-label font-semibold">{title}</h2>
@@ -125,15 +169,65 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                       : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows its stock Theme.`}
                 </p>
               )}
-              <Field label="Font" value={s.font} onCommit={text('font')} />
-              <Field label="Text size" value={s.textSize} onCommit={number('textSize')} />
               <Field label="Editor width" value={s.editorWidth} onCommit={number('editorWidth')} />
+              <div className={ROW}>
+                <Label htmlFor="zoom">Zoom (%)</Label>
+                <span className="flex items-center gap-2">
+                  {reset('zoom')}
+                  <Input
+                    id="zoom"
+                    key={s.zoom}
+                    type="number"
+                    className="w-16"
+                    defaultValue={s.zoom}
+                    onBlur={(e) => number('zoom')(e.currentTarget.value.trim())}
+                  />
+                </span>
+              </div>
               <Field
                 label="Avatar"
                 value={s.avatar}
                 placeholder="First letter of the name"
                 onCommit={text('avatar')}
               />
+            </>,
+          )}
+          {section(
+            'Font',
+            <>
+              <datalist id="installed-fonts">
+                {fonts.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </datalist>
+              {font('Interface font', 'interfaceFont')}
+              {font('Text font', 'font')}
+              {font('Monospace font', 'monospaceFont')}
+              <div className={ROW}>
+                <Label htmlFor="font-size">Font size</Label>
+                <span className="flex items-center gap-2">
+                  {reset('textSize')}
+                  <span className="tabular-nums">{s.textSize}</span>
+                  <input
+                    id="font-size"
+                    type="range"
+                    className="w-32 accent-ink"
+                    min={FONT_SIZE.min}
+                    max={FONT_SIZE.max}
+                    value={s.textSize}
+                    onChange={(e) => onSave({ textSize: Number(e.currentTarget.value) })}
+                  />
+                </span>
+              </div>
+              <Label className={ROW}>
+                <span>Quick font size adjustment (Ctrl+scroll or pinch over a Note)</span>
+                <input
+                  type="checkbox"
+                  className="accent-ink"
+                  checked={s.quickFontSize}
+                  onChange={(e) => onSave({ quickFontSize: e.currentTarget.checked })}
+                />
+              </Label>
             </>,
           )}
           {section(

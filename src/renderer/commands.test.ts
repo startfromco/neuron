@@ -72,6 +72,7 @@ function perform(
     trash: () => (trashing = true),
     restore: () => (restoring = true),
     emptyTrash: () => (emptying = true),
+    zoom: () => {},
     checkForUpdates: () => (checking = true),
   };
   if (

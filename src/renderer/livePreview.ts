@@ -912,7 +912,7 @@ const hangingIndent = ViewPlugin.fromClass(
   { decorations: (p) => p.decorations },
 );
 
-const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+const mono = 'var(--monospace-font, ui-monospace), SFMono-Regular, Menlo, monospace';
 
 /** Code in fenced blocks: weight, italics and greys only (spec: Monochrome). */
 const codeStyle = HighlightStyle.define([

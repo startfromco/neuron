@@ -52,9 +52,10 @@
   --color-ring: var(--focus);
 
   --font-*: initial;
-  --font-ui: system-ui, -apple-system, sans-serif;
-  --font-note: var(--font), system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The three font Settings, set on the page by App; unset, each falls back to the Mac's own. */
+  --font-ui: var(--interface-font, system-ui), -apple-system, sans-serif;
+  --font-note: var(--font, var(--interface-font, system-ui)), system-ui, sans-serif;
+  --font-mono: var(--monospace-font, ui-monospace), SFMono-Regular, Menlo, monospace;
 }
 
 @theme {
@@ -112,7 +113,7 @@
     background: var(--canvas);
     color: var(--text);
     font:
-      14px/1.5 system-ui,
+      14px/1.5 var(--interface-font, system-ui),
       -apple-system,
       sans-serif;
   }

@@ -229,7 +229,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 
 **Layout (the Page variant).**
 
-- A 680 px column, 15 px body text at 1.65 line height, in the system font. Width, text size and font are Settings; these are the defaults.
+- A 680 px column, 15 px body text at 1.65 line height, in the system font. Width, Font size and Text font are Settings; these are the defaults.
 - The Title sits on its own line at 30 px, bold.
 - The tag row is directly under it: each Tag as a plain `#tag` word in muted grey, then a faint "+ tag".
 - The Toolbar is a column of four icons at the top right, just outside the text column: the mode (a pencil in Edit mode, an open book in Read mode), Favourite (a star, filled when it is one), Copy Markdown and Copy Path. Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. A copy icon shows a tick for a second. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
@@ -540,7 +540,10 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar and Theme are left
 **Settings.**
 
 - Every Setting is per Notebook. There are no app-wide Settings. A new Notebook starts from Neuron's defaults.
-- The Settings: `theme`, `appearance`, font, text size, editor width, Avatar, the attachment, archive and trash folder names, `trashRetentionDays`, `shortcuts`, and a `version` number reserved for later changes to the file's shape. Key names not written here in code form are left to the build.
+- The Settings: `theme`, `appearance`, the Interface font, Text font and Monospace font, Font size, quick font size adjustment, Zoom, editor width, Avatar, the attachment, archive and trash folder names, `trashRetentionDays`, `shortcuts`, and a `version` number reserved for later changes to the file's shape. Key names not written here in code form are left to the build.
+- The three fonts are picked from the fonts installed on the Mac, or typed. Unset, the Interface font and the Monospace font are the Mac's own, and the Text font follows the Interface font. A font the Mac does not have stays in the file; Neuron shows the default in its place and marks the row "not installed".
+- Font size is 10 to 30 px on its slider (the file takes 8 to 48). Quick font size adjustment, off by default, lets Ctrl+scroll and pinch over a Note change it.
+- Zoom draws the whole window larger or smaller, 50% to 200% in steps of 10: Zoom in (Command+=), Zoom out (Command+-) and Reset zoom (Command+0). On the Drawing board those keys stay Excalidraw's.
 - `.neuron/settings.json` is the source of truth, meant to be edited by hand or by an agent. Neuron applies a change when the file is saved. Unknown keys are kept.
 - If the file is not valid JSON, Neuron runs on defaults, says so quietly and never overwrites it.
 - When two Macs change Settings at once, the last save wins. Conflicted copies in `.neuron` are ignored; Settings are never merged.

@@ -260,6 +260,8 @@ export type NeuronApi = {
   /** Checks GitHub for a newer release again, as `update` reports it. */
   checkForUpdates: () => Promise<string | null>;
   /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
+  /** Draws the whole window at `factor` times its size (1 is 100%). */
+  setZoom: (factor: number) => void;
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
   onSettings: (changed: (loaded: Loaded) => void) => () => void;

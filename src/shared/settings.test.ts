@@ -1,12 +1,16 @@
 import { expect, test } from 'vitest';
-import { isAvatar, readSettings, specialProblems } from './settings';
+import { family, isAvatar, readSettings, specialProblems, zoomed } from './settings';
 
 const defaults = {
   version: 1,
   theme: 'default',
   appearance: 'system',
   font: 'system-ui',
+  interfaceFont: '',
+  monospaceFont: '',
   textSize: 15,
+  quickFontSize: false,
+  zoom: 100,
   editorWidth: 680,
   avatar: '',
   attachmentFolder: '.attachment',
@@ -91,4 +95,20 @@ test('Special folder names that differ only in case name one folder on the Mac',
   expect(specialProblems(['.attachment', '.Neuron', '.trash'])[1]).toBe(
     'One folder name, without / and not ., .. or .neuron',
   );
+});
+
+test('Zoom steps by ten, stops at 50 and 200, and resets to 100', () => {
+  expect([zoomed(100, 1), zoomed(200, 1), zoomed(50, -1), zoomed(170, 0)]).toEqual([
+    110, 200, 50, 100,
+  ]);
+});
+
+test('a font name is quoted for CSS; a keyword or a stack is left as written', () => {
+  expect(['Fira Code', '0xProto', 'serif', 'Georgia, serif', '"Inter"'].map(family)).toEqual([
+    '"Fira Code"',
+    '"0xProto"',
+    'serif',
+    'Georgia, serif',
+    '"Inter"',
+  ]);
 });

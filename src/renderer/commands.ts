@@ -64,6 +64,8 @@ export type Context = {
   copyPath: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
   choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
+  /** Zooms the window one step in (`1`) or out (`-1`), or resets it (`0`). */
+  zoom: (step: -1 | 0 | 1) => void;
   /** Opens Onboarding: choose a folder, see its Special folders, pick an Appearance. */
   addNotebook: () => void;
   /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
@@ -361,6 +363,10 @@ export const commands: Command[] = [
   },
   { name: 'Editing: Undo', when: inEditMode, run: (c) => undo(c.note!.view) },
   { name: 'Editing: Redo', when: inEditMode, run: (c) => redo(c.note!.view) },
+  // No `board`: on the Drawing board these keys zoom Excalidraw's canvas.
+  { name: 'Zoom in', shortcut: 'Mod+=', run: (c) => c.zoom(1) },
+  { name: 'Zoom out', shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
+  { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
   { name: 'Switch appearance', run: (c) => c.choose('appearance') },
   {
     name: 'Switch theme',

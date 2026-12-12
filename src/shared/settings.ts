@@ -11,10 +11,18 @@ export type Settings = {
   /** A Theme file's name under `.neuron/themes/`, or `default` for the stock Theme. */
   theme: string;
   appearance: 'system' | 'light' | 'dark';
-  /** A CSS font family for the Editor. */
+  /** The Text font, as a CSS font family; `system-ui` means unset, which follows the Interface font. */
   font: string;
-  /** The Editor's text size, in pixels. */
+  /** The Interface font, as a CSS font family; empty is the Mac's system font. */
+  interfaceFont: string;
+  /** The Monospace font, as a CSS font family; empty is the Mac's system monospace. */
+  monospaceFont: string;
+  /** The Font size, in pixels. */
   textSize: number;
+  /** Ctrl+scroll and pinch over a Note change the Font size. */
+  quickFontSize: boolean;
+  /** The Zoom, in percent. */
+  zoom: number;
   /** The Editor's column width, in pixels. */
   editorWidth: number;
   /** One or two characters or an emoji; empty shows the Notebook name's first letter. */
@@ -38,7 +46,11 @@ export const DEFAULTS: Settings = {
   theme: 'default',
   appearance: 'system',
   font: 'system-ui',
+  interfaceFont: '',
+  monospaceFont: '',
   textSize: 15,
+  quickFontSize: false,
+  zoom: 100,
   editorWidth: 680,
   avatar: '',
   attachmentFolder: '.attachment',
@@ -47,6 +59,19 @@ export const DEFAULTS: Settings = {
   trashRetentionDays: 30,
   shortcuts: {},
 };
+
+/** The Zoom's range and step, in percent. */
+export const ZOOM = { min: 50, max: 200, step: 10 };
+/** The Font size slider's range, in pixels; the file itself takes 8 to 48. */
+export const FONT_SIZE = { min: 10, max: 30 };
+
+/** The Zoom one step in (`1`) or out (`-1`) from `zoom`, or reset (`0`). */
+export const zoomed = (zoom: number, step: -1 | 0 | 1) =>
+  step === 0 ? DEFAULTS.zoom : Math.min(ZOOM.max, Math.max(ZOOM.min, zoom + step * ZOOM.step));
+
+/** A font Setting as CSS: a bare font name is quoted, a keyword (`serif`) or a hand-written stack is left alone. */
+export const family = (font: string) =>
+  /[,"']|^[a-z-]+$/.test(font) ? font : JSON.stringify(font);
 
 type Check = (v: unknown) => boolean;
 
@@ -85,7 +110,11 @@ const checks: { [K in keyof Settings]: Check } = {
   theme: text,
   appearance: isAppearance,
   font: text,
+  interfaceFont: (v) => typeof v === 'string',
+  monospaceFont: (v) => typeof v === 'string',
   textSize: size(8, 48),
+  quickFontSize: (v) => typeof v === 'boolean',
+  zoom: size(ZOOM.min, ZOOM.max),
   editorWidth: size(320, 2000),
   avatar: isAvatar,
   attachmentFolder: folder,

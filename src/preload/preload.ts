@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { NeuronApi, OutsideChanges } from '../shared/notebook';
 import type { Loaded } from '../shared/settings';
 
@@ -63,6 +63,7 @@ const api: NeuronApi = {
   paste: () => ipcRenderer.send('edit:paste'),
   update: () => ipcRenderer.invoke('update:get'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  setZoom: (factor) => webFrame.setZoomFactor(factor),
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   onSettings: (changed) => {
     const listener = (_event: unknown, loaded: Loaded) => changed(loaded);

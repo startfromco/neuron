@@ -622,6 +622,7 @@ async function createWindow(notebook: string | null) {
     trafficLightPosition: { x: 16, y: 14 },
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
+  window.webContents.setZoomMode('isolated'); // Zoom is a Notebook's Setting, so one window's never reaches another
   shown.set(window, notebook);
   watchShown();
   void saveOpen();
@@ -851,7 +852,7 @@ void app.whenReady().then(() => {
       { role: 'appMenu' },
       // No File menu: the Notebook Commands are in the palette, where `shortcuts` can rebind Command+O.
       { role: 'editMenu' },
-      // Not the stock View menu: Reload throws away unsaved typing, Force Reload takes Command+Shift+R (Rename), and zoom is no Setting.
+      // Not the stock View menu: Reload throws away unsaved typing, Force Reload takes Command+Shift+R (Rename), and Zoom is three Commands that save a Setting.
       { label: 'View', submenu: [{ role: 'togglefullscreen' }] },
       { role: 'windowMenu' },
     ]),
