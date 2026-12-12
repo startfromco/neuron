@@ -31,6 +31,7 @@ import {
 } from './livePreview';
 import { titleOf } from '../shared/notebook';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
+import { Input } from '@/components/ui/input';
 
 const extensions = [
   livePreview,
@@ -474,8 +475,8 @@ export function Editor({
           style={{ right: 'calc(max(8px, (100% - var(--editor-width)) / 2 - 28px) + 36px)' }}
           className="absolute top-3 flex w-[280px] items-center gap-2.5 rounded-float border border-rule bg-sheet px-2.5 py-[5px] text-small shadow-float"
         >
-          <input
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-ink [font:inherit] outline-none placeholder:text-graphite"
+          <Input
+            className="h-auto w-auto flex-1 rounded-none border-0 bg-transparent p-0"
             ref={field}
             aria-label="Search in Note"
             placeholder="Search in Note"

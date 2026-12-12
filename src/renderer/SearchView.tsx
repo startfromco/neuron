@@ -8,6 +8,8 @@ import {
   type SearchHit,
   type SearchResults,
 } from '../shared/notebook';
+import { Input } from '@/components/ui/input';
+import { Item, ItemDescription, ItemTitle } from '@/components/ui/item';
 
 const PAGE = 50;
 
@@ -149,12 +151,13 @@ export function Search({
       data-query={results.query ?? undefined}
       data-indexing={results.indexing ? '' : undefined}
     >
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* The list's selection steps back to code paper once the field loses focus. */}
+      <div className="group/list flex min-w-0 flex-1 flex-col">
         <div className="mx-auto box-border w-full max-w-[600px] px-4 pt-6">
           {/* Fields draw their edge in graphite: rule is too quiet to find an empty field by. */}
-          <input
+          <Input
             ref={field}
-            className="search-field box-border w-full rounded-row border border-graphite bg-transparent px-2.5 py-2 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none focus:border-focus"
+            className="search-field h-auto w-full rounded-row bg-transparent px-2.5 py-2 text-body leading-[inherit] focus:border-focus"
             type="search"
             role="combobox"
             aria-label="Search"
@@ -190,47 +193,47 @@ export function Search({
             {hits.map((hit, i) => (
               // The field handles the keys, pointing at this row with aria-activedescendant.
               // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
-              <div
+              <Item
                 key={hit.path}
                 id={`hit-${i}`}
                 role="option"
                 tabIndex={-1}
                 aria-selected={i === index}
-                className="rounded-row px-2.5 py-1.5 aria-selected:bg-highlight"
+                className="h-auto flex-col items-stretch gap-0 py-1.5"
                 onMouseDown={keepFocus}
                 // A click selects, for the Peek; a double-click opens, as Enter does.
                 onClick={() => setSelected(i)}
                 onDoubleClick={() => choose(i)}
               >
-                <div className="flex gap-2 truncate">
-                  <span className="max-w-[70%] flex-none overflow-hidden text-ellipsis">
-                    {marked(hit.title)}
-                  </span>
-                  <span className="min-w-0 overflow-hidden text-ellipsis text-graphite">
+                <div className="flex min-w-0 gap-2">
+                  <ItemTitle className="max-w-[70%] flex-none">{marked(hit.title)}</ItemTitle>
+                  <ItemDescription className="min-w-0 flex-initial truncate text-graphite text-[length:inherit] normal-nums">
                     {i < results.hits.length
                       ? parentOf(hit.path)
                       : ['Archive', parentOf(hit.path.slice(hit.path.indexOf('/') + 1))]
                           .filter(Boolean)
                           .join(' · ')}
-                  </span>
+                  </ItemDescription>
                 </div>
-                <div className="block truncate text-small text-pencil">{marked(hit.excerpt)}</div>
-              </div>
+                <ItemDescription className="truncate text-small normal-nums">
+                  {marked(hit.excerpt)}
+                </ItemDescription>
+              </Item>
             ))}
             {offer && (
               // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
-              <div
+              <Item
                 id={`hit-${hits.length}`}
                 role="option"
                 tabIndex={-1}
                 aria-selected={index === hits.length}
-                className="rounded-row px-2.5 py-1.5 text-small text-graphite aria-selected:bg-highlight"
+                className="h-auto py-1.5 text-small text-graphite"
                 onMouseDown={keepFocus}
                 onClick={showArchive}
               >
                 Show {results.archived.toLocaleString()}{' '}
                 {results.archived === 1 ? 'match' : 'matches'} in Archive
-              </div>
+              </Item>
             )}
           </div>
         )}
