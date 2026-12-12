@@ -59,12 +59,22 @@ function Field(props: {
 function useInstalledFonts() {
   const [fonts, setFonts] = useState<string[]>([]);
   useEffect(() => {
-    const query = (window as { queryLocalFonts?: () => Promise<{ family: string }[]> })
-      .queryLocalFonts;
-    void query?.().then(
-      (found) => setFonts([...new Set(found.map((f) => f.family))].sort()),
-      () => {}, // refused: the field still takes a typed name
-    );
+    const { queryLocalFonts } = window as {
+      queryLocalFonts?: () => Promise<{ family: string }[]>;
+    };
+    if (!queryLocalFonts) return;
+    // Chromium refuses the list while the window is hidden, so ask again each time it shows.
+    const ask = () =>
+      void queryLocalFonts().then(
+        (found) => {
+          setFonts([...new Set(found.map((f) => f.family))].sort());
+          document.removeEventListener('visibilitychange', ask);
+        },
+        () => {}, // refused: the field still takes a typed name
+      );
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => document.removeEventListener('visibilitychange', ask);
   }, []);
   return fonts;
 }
