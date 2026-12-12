@@ -245,6 +245,8 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 
 The controls are shadcn/ui components kept as source in `src/renderer/components/ui`, sized to the measurements below. They take every colour from the Theme bridge in `src/renderer/theme.css`, which sets each shadcn colour token to one of the twelve roles; this file's measurements stay the source of truth.
 
+**The shadcn Rule.** Every control is built on a shadcn/ui component in `src/renderer/components/ui`. When none fits, add it with `pnpm dlx shadcn@latest add <component>` and restyle it to this file's measurements and the Theme bridge. Never hand-roll a control or use a bare native widget (`<input type="range">`, `<input type="checkbox">`, `<datalist>`); a shadcn wrapper of a native element, such as Native Select, counts as shadcn.
+
 ### Buttons
 
 - **Character:** words and icons, not boxes. Buttons have no fill or border at rest.
@@ -303,6 +305,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button.
 - **Do** ellipsise or wrap long names; never clip them.
 - **Do** keep state changes instant.
+- **Do** build every control on a shadcn/ui component, added with the shadcn CLI and restyled to this file.
 
 ### Don't:
 
@@ -310,5 +313,6 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Don't** add a sidebar, toolbar, right-click menu or banner.
 - **Don't** put shadows or boxes on anything that is part of the page.
 - **Don't** use rule-coloured edges on fields; they are too faint to find.
+- **Don't** hand-roll a control or ship a bare native widget where a shadcn component exists or can be added.
 - **Don't** add translucency or vibrancy to the canvas.
 - **Don't** add animation; there is none in the app.
