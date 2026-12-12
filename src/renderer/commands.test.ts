@@ -52,6 +52,7 @@ function perform(
   let restoring = false;
   let emptying = false;
   let checking = false;
+  let folding: boolean | undefined;
   const context: Context = {
     nav: w.panes[w.focus]!,
     dispatch: (a) => (w = reducePanes(w, a)),
@@ -60,6 +61,7 @@ function perform(
     newNote: () => {},
     newDrawing: () => {},
     newFolder: () => {},
+    foldAll: (open) => (folding = open),
     rename: () => (renamed = true),
     undo: () => (undone = true),
     toggleFavourite: () => (favourited = true),
@@ -97,6 +99,7 @@ function perform(
     trashing,
     restoring,
     emptying,
+    folding,
   };
 }
 
@@ -238,6 +241,16 @@ test('Copy Markdown copies the body without the Frontmatter', () => {
   vi.unstubAllGlobals();
   expect(writeText.mock.calls).toEqual([['# Body\n'], ['No frontmatter']]);
   expect(perform('Copy Markdown', showingB)).toBeNull();
+});
+
+test('Expand and Collapse all Folders act on the Explorer only, with no Shortcut', () => {
+  expect(perform('Expand all Folders', threeTabs)?.folding).toBe(true);
+  expect(perform('Collapse all Folders', threeTabs)?.folding).toBe(false);
+  expect(perform('Expand all Folders', showingB)).toBeNull();
+  expect(perform('Collapse all Folders', { ...threeTabs, search: true })).toBeNull();
+  expect(perform('Collapse all Folders', { ...threeTabs, base: 'favourites' as const })).toBeNull();
+  expect(named('Expand all Folders').shortcut).toBeUndefined();
+  expect(named('Collapse all Folders').shortcut).toBeUndefined();
 });
 
 test('Rename works in the Explorer and the Editor; Undo only in the Explorer', () => {

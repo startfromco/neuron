@@ -212,6 +212,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20).
 
 - One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
+- **Header**: four icons above the list run New Note, New Folder, Expand all Folders and Collapse all Folders. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Favourites and the Places have no header.
 - **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders. No other icons, no preview text, no Tags.
 - **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
 - **Drawings** show a quiet "drawing" label after the Title (section 26).
@@ -347,6 +348,8 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Switch Notebook | Command+O |
 | New Note | Command+N |
 | New Folder | Command+Shift+N |
+| Expand all Folders | none |
+| Collapse all Folders | none |
 | New Drawing | Option+Command+N |
 | Put away | Esc |
 | Close | Command+W |

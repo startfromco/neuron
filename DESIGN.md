@@ -163,7 +163,7 @@ components:
 
 Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.
 
-The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar, no toolbar, no right-click menu and no banner. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
+The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar, no right-click menu and no banner, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
 Colour is deliberately absent. The palette is warm-neutral greys, two lists (light and dark), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
 
@@ -263,7 +263,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Character:** icons and plain words in the chrome (top bar, Toolbar, Tab list); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only.
 - **Filled (the default action):** ink fill, paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
-- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. Views first (Favourites, Explorer, Search), then a 16px rule divider, then New Drawing, the one make-new button (New Note is ⌘N and the palette, not chrome). Every icon has a hover label: its name and Shortcut.
+- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. Views first (Favourites, Explorer, Search), then a 16px rule divider, then New Drawing, the top bar's one make-new button (New Note and New Folder are in the Explorer header, not the top bar). Every icon has a hover label: its name and Shortcut.
 - **Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.
 - **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them: the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
 - **Text buttons:** "Undo" in a notice and similar inline actions are plain words, underlined, in the surrounding colour. Never use one for the main action of a dialog.
@@ -282,6 +282,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2. The list leaves 96px below its last row.
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
 - **Depth:** Sidelines, 1px rule-coloured verticals 24px apart, each straight down from the centre of its parent Folder's chevron; they give way before the Title does.
+- **Explorer header:** above the rows of the Explorer only (not Favourites or the Places): New Note, New Folder, Expand all Folders, Collapse all Folders as graphite 16px icons in 28px squares, 4px apart, the first on the rows' left edge. Hover fills code paper; each has a hover label of its name and Shortcut. Clicking one leaves focus in the list.
 - **Overflow:** names end in an ellipsis; nothing is cut mid-letter.
 - **Empty Notebook:** a 30px title "No Notes yet", one pencil sentence, then New Note (filled) and All Commands (bordered), each showing its Shortcut. Gone as soon as there is one Note.
 
@@ -317,7 +318,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Do** take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in light and dark.
 - **Do** show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.
 - **Do** keep one centred column at the Editor width, with a 16px gutter.
-- **Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button.
+- **Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, and a button only where the product owner asked for one (the Explorer header).
 - **Do** ellipsise or wrap long names; never clip them.
 - **Do** keep state changes instant.
 - **Do** build every control on a shadcn/ui component, added with the shadcn CLI and restyled to this file.
