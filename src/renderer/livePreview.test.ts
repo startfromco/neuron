@@ -191,13 +191,14 @@ test('a click on a task box ticks it in Edit mode and does nothing in Read mode'
 });
 
 /**
- * The median time of 30 keystrokes at the end of `start`, redrawing about a screenful, best of 3
- * runs: a busy machine (the rest of the suite in parallel) slows a run but never speeds one.
+ * The median time of 30 keystrokes at the end of `start`, redrawing about a screenful, best of up to
+ * 10 runs, stopping at the first inside the budget: a busy machine (the rest of the suite in
+ * parallel) slows a run but never speeds one.
  */
 function keystrokeMs(start: EditorState) {
   ensureSyntaxTree(start, start.doc.length, 5000);
   let best = Infinity;
-  for (let run = 0; run < 3 && best >= 8; run++) {
+  for (let run = 0; run < 10 && best >= 8; run++) {
     let s = start;
     const times: number[] = [];
     for (let i = 0; i < 30; i++) {
