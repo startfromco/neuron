@@ -28,7 +28,7 @@ Decisions the product owner made during the review:
 | 7     | [007 — Settings polish + small bugs](007-settings-and-small-ui-bugs.md)                 | DONE (merged in `22bcd2c`)                                                                                   | – (land last; shares `App.tsx`)    |
 | 8     | [009 — Steady Peek and Search timing tests](009-steady-peek-and-search-timing-tests.md) | DONE (merged in `d535adb`)                                                                                   | – (same pattern as 008)            |
 | 9     | [010 — Explorer rows polish](010-explorer-rows-polish.md)                               | DONE (merged in `5930d40`)                                                                                   | –                                  |
-| 10    | [011 — Explorer header](011-explorer-header.md)                                         | DONE (merged in `77ef94c`; Split-Pane Expand/Collapse all checked in the packaged app)                       | 010 (both edit `ExplorerView.tsx`) |
+| 10    | [011 — Explorer header](011-explorer-header.md)                                         | DONE (merged in `77ef94c`; every header button checked in a Split in the packaged app)                       | 010 (both edit `ExplorerView.tsx`) |
 
 Statuses: TODO → IN PROGRESS → DONE / BLOCKED (with a one-line reason).
 
