@@ -877,6 +877,11 @@ export function App({ saved }: { saved: Opened }) {
       )
     );
   };
+  /** The hover label of a Launchbar button: its name, then its Shortcut when it has one that works. */
+  const tip = (name: string, label = name) => {
+    const shortcut = keyOf(name);
+    return shortcut ? `${label} (${format(shortcut, { separatorToken: '' }) as string})` : label;
+  };
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
   useHotkeys(
     commands.flatMap((c) =>
@@ -994,6 +999,7 @@ export function App({ saved }: { saved: Opened }) {
       >
         <Toggle
           aria-label="Favourites"
+          title={tip('Favourites')}
           aria-keyshortcuts={formatAria(keyOf('Favourites'))}
           size="bar"
           className={BAR}
@@ -1007,6 +1013,7 @@ export function App({ saved }: { saved: Opened }) {
         </Toggle>
         <Toggle
           aria-label="Explorer"
+          title={tip('Explorer')}
           aria-keyshortcuts={formatAria(keyOf('Explorer'))}
           size="bar"
           className={BAR}
@@ -1020,6 +1027,7 @@ export function App({ saved }: { saved: Opened }) {
         </Toggle>
         <Toggle
           aria-label="Search"
+          title={tip('Search')}
           aria-keyshortcuts={formatAria(keyOf('Search'))}
           size="bar"
           className={BAR}
@@ -1031,8 +1039,10 @@ export function App({ saved }: { saved: Opened }) {
           <SearchIcon {...ICON} />
           {hint('Search')}
         </Toggle>
+        <Separator orientation="vertical" className="h-4 data-[orientation=vertical]:self-center" />
         <Toggle
           aria-label="New Drawing"
+          title={tip('New Drawing')}
           aria-keyshortcuts={formatAria(keyOf('New Drawing'))}
           size="bar"
           className={BAR}
@@ -1044,23 +1054,28 @@ export function App({ saved }: { saved: Opened }) {
           <Shapes {...ICON} />
           {hint('New Drawing')}
         </Toggle>
-        <Button
-          type="button"
-          // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
-          className="absolute right-3 size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
-          aria-label={`Notebook ${saved.name}`}
-          aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
-          title={saved.name}
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          onClick={(e) => {
-            const { left, bottom } = e.currentTarget.getBoundingClientRect();
-            void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
-          }}
-        >
-          {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
-          {hint('Switch Notebook', 'right')}
-        </Button>
+        <div className="absolute right-3 flex items-center gap-2">
+          <span className="max-w-[160px] truncate text-small text-pencil" aria-hidden>
+            {saved.name}
+          </span>
+          <Button
+            type="button"
+            // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
+            className="relative size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
+            aria-label={`Notebook ${saved.name}`}
+            aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
+            title={saved.name}
+            tabIndex={-1}
+            onMouseDown={keepFocus}
+            onClick={(e) => {
+              const { left, bottom } = e.currentTarget.getBoundingClientRect();
+              void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
+            }}
+          >
+            {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
+            {hint('Switch Notebook', 'right')}
+          </Button>
+        </div>
       </header>
       {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up. */}
       <div className="relative flex min-h-0" inert={!!palette}>

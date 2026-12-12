@@ -81,7 +81,7 @@ components:
     rounded: '{rounded.row}'
     padding: '4px 12px'
   top-bar-button-lit:
-    backgroundColor: '{colors.highlight}'
+    indicator: '2px {colors.ink} bar above'
     textColor: '{colors.ink}'
     rounded: '{rounded.row}'
     padding: '4px 12px'
@@ -263,7 +263,8 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Character:** icons and plain words in the chrome (top bar, Toolbar, Tab list); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only.
 - **Filled (the default action):** ink fill, paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
-- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: ink on highlight.
+- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. Views first (Favourites, Explorer, Search), then a 16px rule divider, then New Drawing, the one make-new button (New Note is ⌘N and the palette, not chrome). Every icon has a hover label: its name and Shortcut.
+- **Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.
 - **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them: the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
 - **Text buttons:** "Undo" in a notice and similar inline actions are plain words, underlined, in the surrounding colour. Never use one for the main action of a dialog.
 - **Focus:** a 2px ink ring, 1px out, on every control reached by keyboard.
