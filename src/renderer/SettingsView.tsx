@@ -6,7 +6,17 @@ import {
   type ReactNode,
 } from 'react';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
-import { DEFAULTS, family, FONT_SIZE, type Loaded, type Settings } from '../shared/settings';
+import {
+  accepts,
+  DEFAULTS,
+  family,
+  FONT_SIZE,
+  specialProblems,
+  TAKES,
+  ZOOM,
+  type Loaded,
+  type Settings,
+} from '../shared/settings';
 import type { ThemeProblem } from '../shared/theme';
 import type { Command } from './commands';
 import { Button } from '@/components/ui/button';
@@ -41,31 +51,49 @@ export const COLUMN = 'mx-auto my-0 max-w-[520px] px-4 pt-6 pb-[40vh]';
 export const TITLE = 'mt-0 mx-0 mb-4 text-title';
 export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
 
+/** Why a row's value is not the one typed or found, said in error ink under the row. */
+function Problem(props: { id: string; message: string | null }) {
+  return props.message ? (
+    <p id={props.id} className="m-0 py-1 text-small text-error-ink">
+      {props.message}
+    </p>
+  ) : null;
+}
+
 /** What a Settings row reads and writes, typed by hand. Saves on Enter or on leaving the field. */
 function Field(props: {
+  id: string;
   label: string;
   value: string | number;
   placeholder?: string;
+  problem?: string | null;
   onCommit: (value: string) => void;
 }) {
   const number = typeof props.value === 'number';
   return (
-    <Label className={ROW}>
-      <span>{props.label}</span>
-      <Input
-        // A new value from the file resets the field.
-        key={props.value}
-        type={number ? 'number' : 'text'}
-        defaultValue={props.value}
-        placeholder={props.placeholder}
-        onBlur={(e) => {
-          const value = e.currentTarget.value.trim();
-          if (value !== String(props.value)) props.onCommit(value);
-        }}
-      />
-    </Label>
+    <>
+      <Label className={ROW}>
+        <span>{props.label}</span>
+        <Input
+          // A new value from the file resets the field; a refused one stays, to be corrected.
+          key={props.value}
+          type={number ? 'number' : 'text'}
+          defaultValue={props.value}
+          placeholder={props.placeholder}
+          aria-invalid={props.problem ? true : undefined}
+          aria-describedby={props.problem ? `${props.id}-problem` : undefined}
+          onBlur={(e) => {
+            const value = e.currentTarget.value.trim();
+            if (value !== String(props.value)) props.onCommit(value);
+          }}
+        />
+      </Label>
+      <Problem id={`${props.id}-problem`} message={props.problem ?? null} />
+    </>
   );
 }
+
+const FOLDERS = ['attachmentFolder', 'archiveFolder', 'trashFolder'] as const;
 
 /** The names of the fonts installed on this Mac, sorted; empty until the Mac hands them over. */
 function useInstalledFonts() {
@@ -198,7 +226,9 @@ const MESSAGES = {
 
 /** The Settings View (spec section 17): the Notebook's `.neuron/settings.json`, shown and changed. */
 export function SettingsView({ loaded, commands, themeProblem, update, onSave, onClose }: Props) {
-  const { settings: s, problem } = loaded;
+  const { settings: s, problem, ignored } = loaded;
+  // A typed value the file could not hold, and the value it was typed over: shown until that changes.
+  const [refused, setRefused] = useState<Partial<Record<keyof Settings, [string, unknown]>>>({});
   const root = useRef<HTMLDivElement>(null);
   // Enter saves the field; Esc saves it too, then returns to where you were.
   useEffect(() => {
@@ -215,10 +245,29 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
     el.addEventListener('keydown', onKeyDown);
     return () => el.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
-  const text = (key: keyof Settings) => (value: string) => onSave({ [key]: value });
-  const number = (key: keyof Settings) => (value: string) => {
-    if (value !== '' && Number.isFinite(Number(value))) onSave({ [key]: Number(value) });
+  /** Saves a typed value the file can hold; refuses any other, saying what the Setting takes. */
+  const commit = (key: keyof Settings, value: string | number) => {
+    const others = FOLDERS.filter((f) => f !== key).map((f) => s[f]);
+    const why = !accepts(key, value)
+      ? TAKES[key]
+      : (FOLDERS as readonly string[]).includes(key)
+        ? specialProblems([...others, value]).at(-1)
+        : null;
+    setRefused((all) => ({ ...all, [key]: why ? [why, s[key]] : undefined }));
+    if (!why) onSave({ [key]: value });
   };
+  /** The row's problem: a refused typed value, else a value in the file Neuron cannot use. */
+  const problemOf = (key: keyof Settings) => {
+    const r = refused[key];
+    if (r && r[1] === s[key]) return r[0];
+    return ignored.includes(key)
+      ? `.neuron/settings.json has a value Neuron can’t use here (${TAKES[key]}), so it shows the default.`
+      : null;
+  };
+  const text = (key: keyof Settings) => (value: string) => commit(key, value);
+  // An empty or unreadable number field is NaN, which no Setting takes.
+  const number = (key: keyof Settings) => (value: string) =>
+    commit(key, value === '' ? NaN : Number(value));
   const fonts = useInstalledFonts();
   /** A font row: type to filter the installed fonts, or type any name; empty is the default. */
   const font = (label: string, key: 'interfaceFont' | 'font' | 'monospaceFont') => {
@@ -226,15 +275,18 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
     // A hand-written stack (`Georgia, serif`) is not one font to look up.
     const missing = value && fonts.length > 0 && !/[,"']/.test(value) && !fonts.includes(value);
     return (
-      <div className={ROW}>
-        <span id={`${key}-label`}>{missing ? `${label} (not installed)` : label}</span>
-        <FontPicker
-          labelledBy={`${key}-label`}
-          value={value}
-          fonts={fonts}
-          onPick={(name) => onSave({ [key]: name || DEFAULTS[key] })}
-        />
-      </div>
+      <>
+        <div className={ROW}>
+          <span id={`${key}-label`}>{missing ? `${label} (not installed)` : label}</span>
+          <FontPicker
+            labelledBy={`${key}-label`}
+            value={value}
+            fonts={fonts}
+            onPick={(name) => onSave({ [key]: name || DEFAULTS[key] })}
+          />
+        </div>
+        <Problem id={`${key}-problem`} message={problemOf(key)} />
+      </>
     );
   };
   const reset = (key: 'textSize' | 'zoom') => (
@@ -281,7 +333,14 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                   <option value="dark">Dark</option>
                 </NativeSelect>
               </Label>
-              <Field label="Theme" value={s.theme} onCommit={text('theme')} />
+              <Problem id="appearance-problem" message={problemOf('appearance')} />
+              <Field
+                id="theme"
+                label="Theme"
+                value={s.theme}
+                problem={problemOf('theme')}
+                onCommit={text('theme')}
+              />
               {themeProblem && (
                 <p className="text-pencil">
                   {themeProblem === 'missing'
@@ -291,7 +350,13 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                       : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows its stock Theme.`}
                 </p>
               )}
-              <Field label="Editor width" value={s.editorWidth} onCommit={number('editorWidth')} />
+              <Field
+                id="editorWidth"
+                label="Editor width"
+                value={s.editorWidth}
+                problem={problemOf('editorWidth')}
+                onCommit={number('editorWidth')}
+              />
               <div className={ROW}>
                 <Label htmlFor="zoom">Zoom (%)</Label>
                 <span className="flex items-center gap-2">
@@ -301,15 +366,26 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                     key={s.zoom}
                     type="number"
                     className="w-16"
+                    min={ZOOM.min}
+                    max={ZOOM.max}
+                    step={ZOOM.step}
                     defaultValue={s.zoom}
-                    onBlur={(e) => number('zoom')(e.currentTarget.value.trim())}
+                    aria-invalid={problemOf('zoom') ? true : undefined}
+                    aria-describedby={problemOf('zoom') ? 'zoom-problem' : undefined}
+                    onBlur={(e) => {
+                      const value = e.currentTarget.value.trim();
+                      if (value !== String(s.zoom)) number('zoom')(value);
+                    }}
                   />
                 </span>
               </div>
+              <Problem id="zoom-problem" message={problemOf('zoom')} />
               <Field
+                id="avatar"
                 label="Avatar"
                 value={s.avatar}
                 placeholder="First letter of the name"
+                problem={problemOf('avatar')}
                 onCommit={text('avatar')}
               />
             </>,
@@ -336,6 +412,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                   />
                 </span>
               </div>
+              <Problem id="textSize-problem" message={problemOf('textSize')} />
               <Label className={ROW}>
                 <span>Quick font size adjustment (Ctrl+scroll or pinch over a Note)</span>
                 <input
@@ -345,21 +422,38 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                   onChange={(e) => onSave({ quickFontSize: e.currentTarget.checked })}
                 />
               </Label>
+              <Problem id="quickFontSize-problem" message={problemOf('quickFontSize')} />
             </>,
           )}
           {section(
             'Folders',
             <>
               <Field
+                id="attachmentFolder"
                 label="Attachments"
                 value={s.attachmentFolder}
+                problem={problemOf('attachmentFolder')}
                 onCommit={text('attachmentFolder')}
               />
-              <Field label="Archive" value={s.archiveFolder} onCommit={text('archiveFolder')} />
-              <Field label="Trash" value={s.trashFolder} onCommit={text('trashFolder')} />
               <Field
+                id="archiveFolder"
+                label="Archive"
+                value={s.archiveFolder}
+                problem={problemOf('archiveFolder')}
+                onCommit={text('archiveFolder')}
+              />
+              <Field
+                id="trashFolder"
+                label="Trash"
+                value={s.trashFolder}
+                problem={problemOf('trashFolder')}
+                onCommit={text('trashFolder')}
+              />
+              <Field
+                id="trashRetentionDays"
                 label="Days in Trash (0 keeps forever)"
                 value={s.trashRetentionDays}
+                problem={problemOf('trashRetentionDays')}
                 onCommit={number('trashRetentionDays')}
               />
             </>,
@@ -369,6 +463,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
             commands.map((c) => (
               <Field
                 key={c.name}
+                id={`shortcut-${c.name}`}
                 label={c.name}
                 // The file's own form, so what is typed here is what the file holds.
                 value={typeof c.shortcut === 'string' ? c.shortcut : ''}

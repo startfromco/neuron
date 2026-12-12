@@ -49,7 +49,13 @@ import {
 import { labels, registry } from './registry';
 import { mirror, move, rename, why, type Renamed } from './rename';
 import { notebookSettings } from './settings';
-import { DEFAULTS, isAppearance, specialProblems, type Settings } from '../shared/settings';
+import {
+  accepts,
+  DEFAULTS,
+  isAppearance,
+  specialProblems,
+  type Settings,
+} from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { searchIndex } from './search';
 import { notebookThemes } from './themes';
@@ -289,6 +295,8 @@ ipcMain.handle('settings:save', (event, changes: unknown) => {
   if (typeof changes !== 'object' || changes === null) throw badArguments();
   // Only the keys v1 knows; the file's other keys are kept by the save itself.
   const known = Object.entries(changes).filter(([key]) => key in DEFAULTS);
+  // A value the file would ignore on reading never reaches it: the agent reads what Neuron shows.
+  if (known.some(([key, value]) => !accepts(key as keyof Settings, value))) throw badArguments();
   return notebookSettings(notebook).save(Object.fromEntries(known) as Partial<Settings>);
 });
 ipcMain.handle('explorer:rescan', async (event) => {

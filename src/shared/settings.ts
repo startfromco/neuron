@@ -39,7 +39,8 @@ export type Settings = {
 /** `invalid`: the file is not a JSON object. `newer`: its `version` is above `VERSION`. */
 export type Problem = 'invalid' | 'newer' | null;
 
-export type Loaded = { settings: Settings; problem: Problem };
+/** `ignored`: keys the file holds with a value Neuron cannot use, so their defaults apply. */
+export type Loaded = { settings: Settings; problem: Problem; ignored: (keyof Settings)[] };
 
 export const DEFAULTS: Settings = {
   version: VERSION,
@@ -84,6 +85,7 @@ const size =
   (min: number, max: number): Check =>
   (v) =>
     typeof v === 'number' && v >= min && v <= max;
+const FOLDER = 'One folder name, without / and not ., .. or .neuron';
 /** One folder at the Notebook root: no separators, not `.`, `..` or `.neuron`. */
 const folder: Check = (v) =>
   typeof v === 'string' && /^[^/\\]+$/.test(v) && !['.', '..', '.neuron'].includes(v.toLowerCase());
@@ -94,7 +96,7 @@ const folder: Check = (v) =>
 export const specialProblems = (names: readonly unknown[]) =>
   names.map((name, i) =>
     !folder(name)
-      ? 'One folder name, without / and not ., .. or .neuron'
+      ? FOLDER
       : names.slice(0, i).some((other) => sameFolder(other, name as string))
         ? 'Already names another Special folder'
         : null,
@@ -124,24 +126,51 @@ const checks: { [K in keyof Settings]: Check } = {
   shortcuts: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
 };
 
+/** Whether `value` is one the `key` Setting can hold, as the file is read. */
+export const accepts = (key: keyof Settings, value: unknown) => checks[key](value);
+
+/** What each Setting takes, said where a value it cannot use was typed or found. */
+export const TAKES: { [K in keyof Settings]: string } = {
+  version: 'A whole number',
+  theme: 'A Theme’s name',
+  appearance: 'System, Light or Dark',
+  font: 'A font’s name',
+  interfaceFont: 'A font’s name',
+  monospaceFont: 'A font’s name',
+  textSize: '8 to 48',
+  quickFontSize: 'On or off',
+  zoom: `${ZOOM.min} to ${ZOOM.max}`,
+  editorWidth: '320 to 2000',
+  avatar: 'One or two characters, or an emoji',
+  attachmentFolder: FOLDER,
+  archiveFolder: FOLDER,
+  trashFolder: FOLDER,
+  trashRetentionDays: 'A whole number of days, 0 or more',
+  shortcuts: 'Command names, each with its keys',
+};
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The Settings in the file's `text`, or the defaults when there is no file. Never throws. */
 export function readSettings(text: string | undefined): Loaded {
-  if (text === undefined) return { settings: DEFAULTS, problem: null };
+  if (text === undefined) return { settings: DEFAULTS, problem: null, ignored: [] };
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
     raw = undefined;
   }
-  if (!isObject(raw)) return { settings: DEFAULTS, problem: 'invalid' };
+  if (!isObject(raw)) return { settings: DEFAULTS, problem: 'invalid', ignored: [] };
   const settings = { ...DEFAULTS } as Record<string, unknown>;
-  for (const [key, check] of Object.entries(checks)) if (check(raw[key])) settings[key] = raw[key];
+  const ignored: (keyof Settings)[] = [];
+  for (const [key, check] of Object.entries(checks)) {
+    if (check(raw[key])) settings[key] = raw[key];
+    else if (raw[key] !== undefined) ignored.push(key as keyof Settings);
+  }
   settings.shortcuts = Object.fromEntries(
     Object.entries(settings.shortcuts as object).filter(([, key]) => typeof key === 'string'),
   );
   const read = settings as Settings;
-  return { settings: read, problem: read.version > VERSION ? 'newer' : null };
+  return { settings: read, problem: read.version > VERSION ? 'newer' : null, ignored };
 }

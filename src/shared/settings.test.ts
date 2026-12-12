@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { family, isAvatar, readSettings, specialProblems, zoomed } from './settings';
+import { accepts, family, isAvatar, readSettings, specialProblems, zoomed } from './settings';
 
 const defaults = {
   version: 1,
@@ -21,7 +21,7 @@ const defaults = {
 };
 
 test('a Notebook with no file runs on the defaults', () => {
-  expect(readSettings(undefined)).toEqual({ settings: defaults, problem: null });
+  expect(readSettings(undefined)).toEqual({ settings: defaults, problem: null, ignored: [] });
 });
 
 test('the file overrides the defaults key by key', () => {
@@ -39,8 +39,12 @@ test('the file overrides the defaults key by key', () => {
 });
 
 test('a file that is not valid JSON runs on the defaults and says so', () => {
-  expect(readSettings('{ "textSize": 18,')).toEqual({ settings: defaults, problem: 'invalid' });
-  expect(readSettings('[1, 2]')).toEqual({ settings: defaults, problem: 'invalid' });
+  expect(readSettings('{ "textSize": 18,')).toEqual({
+    settings: defaults,
+    problem: 'invalid',
+    ignored: [],
+  });
+  expect(readSettings('[1, 2]')).toEqual({ settings: defaults, problem: 'invalid', ignored: [] });
 });
 
 test('a value of the wrong kind falls back to its default', () => {
@@ -57,6 +61,16 @@ test('a value of the wrong kind falls back to its default', () => {
   expect(readSettings(text)).toEqual({
     settings: { ...defaults, shortcuts: { 'Close Note': 'Mod+Q' } },
     problem: null,
+    // Each refused value is named, so Settings can say the file disagrees.
+    ignored: [
+      'appearance',
+      'textSize',
+      'editorWidth',
+      'attachmentFolder',
+      'archiveFolder',
+      'trashFolder',
+      'trashRetentionDays',
+    ],
   });
 });
 
@@ -64,6 +78,7 @@ test('a file from a newer Neuron is read for the keys v1 knows, and flagged so i
   expect(readSettings(JSON.stringify({ version: 2, textSize: 18 }))).toEqual({
     settings: { ...defaults, version: 2, textSize: 18 },
     problem: 'newer',
+    ignored: [],
   });
 });
 
@@ -111,4 +126,12 @@ test('a font name is quoted for CSS; a keyword or a stack is left as written', (
     'Georgia, serif',
     '"Inter"',
   ]);
+});
+
+test('a single value is checked as the file is read', () => {
+  expect(accepts('zoom', 120)).toBe(true);
+  expect(accepts('zoom', 500)).toBe(false);
+  expect(accepts('editorWidth', '800')).toBe(false);
+  expect(accepts('avatar', 'abc')).toBe(false);
+  expect(accepts('trashFolder', '.trash')).toBe(true);
 });
