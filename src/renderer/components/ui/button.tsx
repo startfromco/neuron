@@ -12,6 +12,8 @@ const buttonVariants = cva(
         default: '',
         // The Launchbar: 4px by 12px around a 16px icon, 24px tall, 6px corners.
         bar: 'h-6 px-3 py-1 rounded-row',
+        // The Toolbar: a 16px icon in a 28px square, 6px corners.
+        icon: 'size-7 rounded-row',
       },
     },
     defaultVariants: { size: 'default' },

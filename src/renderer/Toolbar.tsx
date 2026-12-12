@@ -1,5 +1,7 @@
 import { BookOpen, Check, Copy, Pencil, Share, Star } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { Toggle } from '@/components/ui/toggle';
 
 type Props = {
   /** The Note is in Read mode. */
@@ -14,8 +16,9 @@ type Props = {
 };
 
 // The Tab list's hover, so the app has one.
-const BUTTON =
-  'flex p-1.5 border-none rounded-row bg-transparent text-graphite enabled:hover:bg-code-paper enabled:hover:text-ink disabled:opacity-40';
+// Pointer events stay on when disabled, so its title still shows.
+const HOVER =
+  'text-graphite enabled:hover:bg-code-paper enabled:hover:text-ink disabled:pointer-events-auto';
 const TICK = 1000;
 
 /** The Toolbar: a column of icons at the Pane's top right, clear of the text, each running a Command. */
@@ -35,22 +38,23 @@ export function Toolbar({ read, favourite, readOnly, onCommand, shortcutOf }: Pr
     more?: { pressed?: boolean; disabled?: boolean },
   ) => {
     const key = shortcutOf(command);
-    return (
-      <button
-        type="button"
-        className={BUTTON}
-        aria-label={label}
-        aria-pressed={more?.pressed}
-        title={key ? `${label} ${key}` : label}
-        disabled={more?.disabled}
-        onMouseDown={(e) => e.preventDefault()} // focus stays in the Note
-        onClick={() => {
-          onCommand(command);
-          if (command.startsWith('Copy')) setCopied(command);
-        }}
-      >
-        {copied === command ? <Check {...ICON} /> : icon}
-      </button>
+    const shared = {
+      size: 'icon',
+      className: HOVER,
+      'aria-label': label,
+      title: key ? `${label} ${key}` : label,
+      disabled: more?.disabled,
+      onMouseDown: (e: MouseEvent) => e.preventDefault(), // focus stays in the Note
+      onClick: () => {
+        onCommand(command);
+        if (command.startsWith('Copy')) setCopied(command);
+      },
+      children: copied === command ? <Check {...ICON} /> : icon,
+    } as const;
+    return more?.pressed === undefined ? (
+      <Button type="button" {...shared} />
+    ) : (
+      <Toggle pressed={more.pressed} {...shared} />
     );
   };
 
