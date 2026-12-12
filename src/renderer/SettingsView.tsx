@@ -22,6 +22,8 @@ import {
 import type { ThemeProblem } from '../shared/theme';
 import type { Command } from './commands';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Slider } from '@/components/ui/slider';
 import {
   Command as CommandRoot,
   CommandInput,
@@ -51,6 +53,8 @@ type Props = {
 export const VIEW = 'absolute inset-0 overflow-auto bg-paper outline-none';
 export const COLUMN = 'mx-auto my-0 max-w-[520px] px-4 pt-6 pb-[40vh]';
 export const TITLE = 'mt-0 mx-0 mb-4 text-title';
+// A row's control column: 200px, like a Settings field, so the right edges line up.
+const SLOT = 'flex w-50 items-center gap-2';
 export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
 
 /** Why a row's value is not the one typed or found, said in error ink under the row. */
@@ -315,10 +319,14 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
       </>
     );
   };
+  // The font size the thumb is dragged to, shown until the saved one catches up.
+  // Kept with the saved size it started from, so a new saved size wins.
+  const [dragged, setDragged] = useState<[number, number] | null>(null);
+  const textSize = dragged && dragged[1] === s.textSize ? dragged[0] : s.textSize;
   const reset = (key: 'textSize' | 'zoom') => (
     <Button
       type="button"
-      size="bar"
+      className="underline"
       aria-label={key === 'zoom' ? 'Reset zoom' : 'Reset font size'}
       disabled={s[key] === DEFAULTS[key]}
       onClick={() => onSave({ [key]: DEFAULTS[key] })}
@@ -386,13 +394,12 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
               />
               <div className={ROW}>
                 <Label htmlFor="zoom">Zoom (%)</Label>
-                <span className="flex items-center gap-2">
-                  {reset('zoom')}
+                <span className={SLOT}>
                   <Input
                     id="zoom"
                     key={s.zoom}
                     type="number"
-                    className="w-16"
+                    className="w-auto min-w-0 flex-1"
                     min={ZOOM.min}
                     max={ZOOM.max}
                     step={ZOOM.step}
@@ -404,6 +411,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                       if (value !== String(s.zoom)) number('zoom')(value);
                     }}
                   />
+                  {reset('zoom')}
                 </span>
               </div>
               <Problem id="zoom-problem" message={problemOf('zoom')} />
@@ -423,32 +431,37 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
               {font('Interface font', 'interfaceFont')}
               {font('Text font', 'font')}
               {font('Monospace font', 'monospaceFont')}
-              <div className={ROW}>
-                <Label htmlFor="font-size">Font size</Label>
-                <span className="flex items-center gap-2">
-                  {reset('textSize')}
-                  <span className="tabular-nums">{s.textSize}</span>
-                  <input
-                    id="font-size"
-                    type="range"
-                    className="w-32 accent-ink"
+              {/* A slider has no text baseline, so this row centres instead. */}
+              <div className={cn(ROW, 'items-center')}>
+                <span id="font-size-label">Font size</span>
+                <span className={SLOT}>
+                  <Slider
+                    className="flex-1"
+                    aria-labelledby="font-size-label"
+                    aria-valuetext={`${textSize} px`}
                     min={FONT_SIZE.min}
                     max={FONT_SIZE.max}
-                    value={s.textSize}
-                    onChange={(e) => onSave({ textSize: Number(e.currentTarget.value) })}
+                    value={[textSize]}
+                    onValueChange={([n]) => setDragged([n, s.textSize])}
+                    // Writes the file once, when the thumb is let go.
+                    onValueCommit={([n]) => onSave({ textSize: n })}
                   />
+                  <span className="w-10 text-right tabular-nums">{textSize} px</span>
+                  {reset('textSize')}
                 </span>
               </div>
               <Problem id="textSize-problem" message={problemOf('textSize')} />
-              <Label className={ROW}>
-                <span>Quick font size adjustment (Ctrl+scroll or pinch over a Note)</span>
-                <input
-                  type="checkbox"
-                  className="accent-ink"
+              <div className={ROW}>
+                <Label htmlFor="quick-font-size">
+                  Quick font size adjustment (Ctrl+scroll or pinch over a Note)
+                </Label>
+                <Checkbox
+                  id="quick-font-size"
+                  className="self-center"
                   checked={s.quickFontSize}
-                  onChange={(e) => onSave({ quickFontSize: e.currentTarget.checked })}
+                  onCheckedChange={(on) => onSave({ quickFontSize: on === true })}
                 />
-              </Label>
+              </div>
               <Problem id="quickFontSize-problem" message={problemOf('quickFontSize')} />
             </>,
           )}
