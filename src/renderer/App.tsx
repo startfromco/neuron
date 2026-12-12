@@ -1072,6 +1072,7 @@ export function App({ saved }: { saved: Opened }) {
             // Search in the focused Pane shows its selected result here, over what this Pane shows.
             const searching = split.panes[split.focus]!;
             const peek = !focused && searching.search && !searching.settings;
+            const covered = shows !== null || p.search || p.settings || p.base !== 'explorer';
             /** The special folders' Views: an Attachment is a Note-shaped row, so opening one goes to the Mac's own app. */
             const PLACE = {
               archive: {
@@ -1123,7 +1124,7 @@ export function App({ saved }: { saved: Opened }) {
                     selected={p.selected}
                     onSelect={(path) => act({ type: 'select', path })}
                     onOpen={(path) => act({ type: 'open', path })}
-                    covered={shows !== null || p.search || p.settings || p.base !== 'explorer'}
+                    covered={covered}
                     focused={focused}
                     draft={focused ? draft : null}
                     onFolder={onFolder}
@@ -1132,6 +1133,53 @@ export function App({ saved }: { saved: Opened }) {
                     onUnfolded={window.neuron.saveUnfolded}
                     moved={moved}
                   />
+                  {tree?.children.length === 0 && !covered && !(focused && draft) && (
+                    <div className="absolute inset-0">
+                      <div
+                        className={`${column} px-4 py-16 flex flex-col items-center gap-3 text-center`}
+                      >
+                        <p className="m-0 text-title">No Notes yet</p>
+                        <p className="m-0 text-pencil">
+                          Notes you write here are Markdown files in this folder.
+                        </p>
+                        <p className="m-0 flex gap-2">
+                          <Button
+                            type="button"
+                            variant="filled"
+                            size="action"
+                            onClick={() => run(commands.find((c) => c.name === 'New Note')!)}
+                          >
+                            New Note
+                            {keyOf('New Note') && (
+                              <Kbd
+                                aria-hidden
+                                className="ml-2 bg-transparent border-paper text-paper"
+                              >
+                                {format(keyOf('New Note')!, { separatorToken: '' }) as string}
+                              </Kbd>
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="bordered"
+                            size="action"
+                            onClick={() => run(commands.find((c) => c.name === 'Command palette')!)}
+                          >
+                            All Commands
+                            {keyOf('Command palette') && (
+                              <Kbd aria-hidden className="ml-2">
+                                {
+                                  format(keyOf('Command palette')!, {
+                                    separatorToken: '',
+                                  }) as string
+                                }
+                              </Kbd>
+                            )}
+                          </Button>
+                        </p>
+                      </div>
+                    </div>
+                  )}
                   {(p.base === 'archive' || p.base === 'trash' || p.base === 'attachments') && (
                     <div className="absolute inset-0 bg-paper">
                       {PLACE[p.base].tree?.children.length ? (
