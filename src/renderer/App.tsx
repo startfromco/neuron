@@ -1039,7 +1039,7 @@ export function App({ saved }: { saved: Opened }) {
           <SearchIcon {...ICON} />
           {hint('Search')}
         </Toggle>
-        <Separator orientation="vertical" className="h-4" />
+        <Separator orientation="vertical" className="h-4 data-[orientation=vertical]:self-center" />
         <Toggle
           aria-label="New Drawing"
           title={tip('New Drawing')}
