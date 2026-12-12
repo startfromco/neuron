@@ -84,6 +84,14 @@ The Drawing board sets `data-drawing` on `.drawing-board` once Excalidraw has lo
 node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/editor-e2e.ts <shots folder>
 ```
 
+## UI screenshots
+
+`ui-shots.ts` launches the packaged app with a throwaway profile and photographs Onboarding, an empty Notebook, and the Explorer, a Note, the Command palette, Search and Settings in light and dark (12 PNGs). Run it after `pnpm package` and look at the PNGs:
+
+```sh
+node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/ui-shots.ts <shots folder>
+```
+
 ## Adding a check
 
 Append one entry to `checks` in `budget.ts`:
