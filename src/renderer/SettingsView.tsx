@@ -260,12 +260,25 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
   // A typed value the file could not hold, and the value it was typed over: shown until that changes.
   const [refused, setRefused] = useState<Partial<Record<keyof Settings, [string, unknown]>>>({});
   const root = useRef<HTMLDivElement>(null);
+  // What the Shortcuts filter holds: a Command's name or its key, such as Mod+K.
+  const [query, setQuery] = useState('');
   // Enter saves the field; Esc saves it too, then returns to where you were.
   useEffect(() => {
     const el = root.current!;
     el.focus(); // focus moves into the View, never lost
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      // Esc in a filled Shortcuts filter empties it, as in Search, and stays in Settings.
+      if (
+        e.key === 'Escape' &&
+        e.target instanceof HTMLInputElement &&
+        e.target.id === 'shortcut-filter' &&
+        e.target.value
+      ) {
+        e.preventDefault();
+        setQuery('');
+        return;
+      }
       if (e.target instanceof HTMLInputElement) e.target.blur(); // saves the field
       if (e.key === 'Escape') {
         e.preventDefault(); // the window's Esc Shortcut leaves it to this
@@ -333,6 +346,12 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
     >
       Reset
     </Button>
+  );
+  const needle = query.trim().toLowerCase();
+  const shown = commands.filter(
+    (c) =>
+      c.name.toLowerCase().includes(needle) ||
+      (typeof c.shortcut === 'string' && c.shortcut.toLowerCase().includes(needle)),
   );
   const section = (title: string, children: ReactNode) => (
     <section>
@@ -500,22 +519,43 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
           )}
           {section(
             'Shortcuts',
-            commands.map((c) => (
-              <Field
-                key={c.name}
-                id={`shortcut-${c.name}`}
-                label={c.name}
-                // The file's own form, so what is typed here is what the file holds.
-                value={typeof c.shortcut === 'string' ? c.shortcut : ''}
-                placeholder="None"
-                onCommit={(key) => {
-                  const shortcuts = { ...s.shortcuts };
-                  if (key) shortcuts[c.name] = key;
-                  else delete shortcuts[c.name];
-                  onSave({ shortcuts });
-                }}
+            <>
+              <Input
+                id="shortcut-filter"
+                className="search-field mb-1 h-auto w-full bg-transparent px-2.5 py-2"
+                type="search"
+                aria-label="Filter Shortcuts"
+                aria-describedby="shortcut-count"
+                placeholder="Filter by Command or key"
+                spellCheck={false}
+                value={query}
+                onChange={(e) => setQuery(e.currentTarget.value)}
               />
-            )),
+              <output
+                id="shortcut-count"
+                className={shown.length ? 'sr-only' : 'block py-1.5 text-pencil'}
+              >
+                {shown.length
+                  ? `${shown.length} ${shown.length === 1 ? 'Command' : 'Commands'}`
+                  : 'No Command or key matches'}
+              </output>
+              {shown.map((c) => (
+                <Field
+                  key={c.name}
+                  id={`shortcut-${c.name}`}
+                  label={c.name}
+                  // The file's own form, so what is typed here is what the file holds.
+                  value={typeof c.shortcut === 'string' ? c.shortcut : ''}
+                  placeholder="None"
+                  onCommit={(key) => {
+                    const shortcuts = { ...s.shortcuts };
+                    if (key) shortcuts[c.name] = key;
+                    else delete shortcuts[c.name];
+                    onSave({ shortcuts });
+                  }}
+                />
+              ))}
+            </>,
           )}
         </fieldset>
       </div>
