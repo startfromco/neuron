@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
 import { sameFolder, specialProblems } from '../shared/settings';
 import { COLUMN, ROW, TITLE } from './SettingsView';
+import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,7 +12,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Toggle } from '@/components/ui/toggle';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
-const STEPS = ['Notebook', 'Folders', 'Appearance'];
+const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
+const STEPS = ['Notebook', 'Appearance'];
 const SPECIAL = ['Attachments', 'Archive', 'Trash'];
 const APPEARANCES: { label: string; value: Choice['appearance'] }[] = [
   { label: 'System', value: 'system' },
@@ -19,15 +22,15 @@ const APPEARANCES: { label: string; value: Choice['appearance'] }[] = [
 ];
 
 /**
- * Onboarding (spec section 17): one overlay of three steps, Notebook, Folders and Appearance, with a
- * timeline at its top. The folder is chosen and surveyed in the main process. Nothing is written
+ * Onboarding (spec section 17): one overlay of two steps, Notebook and Appearance, with a
+ * stepper at its top. The folder is chosen and surveyed in the main process. Nothing is written
  * until Add Notebook; Esc or Cancel leaves the folder untouched.
  */
 export function Onboarding({
   onAppearance,
   onClose,
 }: {
-  /** Shows an Appearance on the window while step 3 is open; null puts the window's own back. */
+  /** Shows an Appearance on the window while step 2 is open; null puts the window's own back. */
   onAppearance: (appearance: Choice['appearance'] | null) => void;
   onClose: () => void;
 }) {
@@ -37,6 +40,7 @@ export function Onboarding({
   const [appearance, setAppearance] = useState<Choice['appearance']>('system');
   const [copy, setCopy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [folders, setFolders] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,6 +59,7 @@ export function Onboarding({
     });
 
   const problems = specialProblems(special);
+  const showFolders = folders || problems.some(Boolean);
   const blocked = !survey || adding || problems.some(Boolean);
 
   const next = () => {
@@ -94,18 +99,31 @@ export function Onboarding({
         onKeyDown={onKeyDown}
       >
         <DialogTitle className="sr-only">Add Notebook</DialogTitle>
-        <ol className="flex gap-4 m-0 mb-6 p-0 list-none text-label">
+        <ol className="flex items-center gap-3 m-0 mb-6 p-0 list-none text-label">
           {STEPS.map((label, i) => (
-            <li key={label}>
+            <li key={label} className="flex items-center gap-3">
+              {i > 0 && <span aria-hidden className="w-8 h-px bg-rule" />}
               <Button
                 type="button"
-                className={i === step ? 'text-ink disabled:opacity-100' : 'text-pencil'}
+                className={`gap-2 ${i === step ? 'text-ink' : 'text-pencil'} disabled:opacity-100`}
                 aria-current={i === step ? 'step' : undefined}
                 // Finished steps go back; later ones cannot be skipped to.
                 disabled={i >= step}
                 onClick={() => setStep(i)}
               >
-                {i + 1}. {label}
+                <span
+                  aria-hidden
+                  className={`inline-flex size-5 items-center justify-center rounded-full text-label ${
+                    i === step
+                      ? 'bg-ink text-paper'
+                      : i < step
+                        ? 'bg-highlight text-ink'
+                        : 'border border-solid border-rule'
+                  }`}
+                >
+                  {i < step ? <Check size={12} strokeWidth={2} aria-hidden /> : i + 1}
+                </span>
+                {label}
               </Button>
             </li>
           ))}
@@ -125,7 +143,7 @@ export function Onboarding({
             <p>Choose a folder of Notes, or an empty folder to start a new Notebook.</p>
             <p>
               <Button type="button" variant="bordered" size="action" onClick={choose}>
-                Choose a folder…
+                {survey ? 'Change…' : 'Choose a folder…'}
               </Button>
             </p>
             {survey && (
@@ -149,7 +167,7 @@ export function Onboarding({
                       value={copy ?? ''}
                       onChange={(e) => {
                         const path = e.currentTarget.value || null;
-                        // Prefilling replaces any edits on steps 2 and 3; None goes back to the folder's own.
+                        // Prefilling replaces any edits to the folders and step 2; None goes back to the folder's own.
                         const from = survey.notebooks.find((n) => n.path === path) ?? survey;
                         setCopy(path);
                         setSpecial(from.special);
@@ -165,43 +183,51 @@ export function Onboarding({
                     </NativeSelect>
                   </Label>
                 )}
+                <Collapsible open={showFolders} onOpenChange={setFolders}>
+                  <CollapsibleTrigger asChild>
+                    <Button type="button" className="mt-4 gap-1 text-pencil">
+                      {showFolders ? <ChevronDown {...ICON} /> : <ChevronRight {...ICON} />}
+                      Customize folders
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    {special.map((name, i) => {
+                      const found = Object.keys(survey.notesInFolder).find((f) =>
+                        sameFolder(f, name),
+                      );
+                      const notes = found === undefined ? null : survey.notesInFolder[found];
+                      return (
+                        <div key={SPECIAL[i]}>
+                          <Label className={ROW}>
+                            <span>{SPECIAL[i]}</span>
+                            <Input
+                              value={name}
+                              aria-invalid={!!problems[i]}
+                              aria-describedby={`special-${i}`}
+                              onChange={(e) => {
+                                const names: Survey['special'] = [...special];
+                                names[i] = e.currentTarget.value;
+                                setSpecial(names);
+                              }}
+                            />
+                          </Label>
+                          <p id={`special-${i}`} className="m-0 py-1 text-pencil text-label">
+                            {problems[i] ??
+                              (notes === null
+                                ? 'Will be added'
+                                : `Exists, ${count(notes, 'Note')}`)}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </CollapsibleContent>
+                </Collapsible>
               </>
             )}
           </>
         )}
 
-        {step === 1 && survey && (
-          <>
-            <h1 className={TITLE}>Special folders</h1>
-            {special.map((name, i) => {
-              const found = Object.keys(survey.notesInFolder).find((f) => sameFolder(f, name));
-              const notes = found === undefined ? null : survey.notesInFolder[found];
-              return (
-                <div key={SPECIAL[i]}>
-                  <Label className={ROW}>
-                    <span>{SPECIAL[i]}</span>
-                    <Input
-                      value={name}
-                      aria-invalid={!!problems[i]}
-                      aria-describedby={`special-${i}`}
-                      onChange={(e) => {
-                        const names: Survey['special'] = [...special];
-                        names[i] = e.currentTarget.value;
-                        setSpecial(names);
-                      }}
-                    />
-                  </Label>
-                  <p id={`special-${i}`} className="m-0 py-1 text-pencil text-label">
-                    {problems[i] ??
-                      (notes === null ? 'Will be added' : `Exists, ${count(notes, 'Note')}`)}
-                  </p>
-                </div>
-              );
-            })}
-          </>
-        )}
-
-        {step === 2 && (
+        {step === 1 && (
           <>
             <h1 className={TITLE}>Appearance</h1>
             {/* Pulled out by the buttons' padding, so their words start on the column's edge. */}

@@ -25,3 +25,9 @@ test('no motion, no hue', () => {
     /animate-|transition|duration-|fade-|zoom-|slide-|primary|destructive/,
   );
 });
+
+test('two steps, with the special folders folded into the first', () => {
+  expect(source).toMatch(/const STEPS = \['Notebook', 'Appearance'\]/);
+  expect(source).toContain('Customize folders');
+  expect(source).toContain('<Collapsible open={showFolders}');
+});
