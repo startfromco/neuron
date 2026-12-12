@@ -1,4 +1,4 @@
-import { BookOpen, Check, Copy, Pencil, Share, Star } from 'lucide-react';
+import { BookOpen, Check, Copy, Link, Pencil, Star } from 'lucide-react';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
@@ -80,7 +80,7 @@ export function Toolbar({ read, favourite, readOnly, onCommand, shortcutOf }: Pr
         { pressed: favourite },
       )}
       {button('Copy Markdown', 'Copy Markdown', <Copy {...ICON} />)}
-      {button('Copy Path', 'Copy Path', <Share {...ICON} />)}
+      {button('Copy Path', 'Copy Path', <Link {...ICON} />)}
     </div>
   );
 }

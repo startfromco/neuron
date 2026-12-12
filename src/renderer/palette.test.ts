@@ -35,7 +35,9 @@ const label = (r: Result<(typeof commands)[number]>) =>
       ? `> ${r.command.name}`
       : r.kind === 'create'
         ? `Create Note '${r.text}'`
-        : `Search Notes for '${r.text}'`;
+        : r.text
+          ? `Search Notes for '${r.text}'`
+          : 'Search Notes';
 const list = (query: string, recent: string[] = []) =>
   results(query, notes, commands, recent).map(label);
 
@@ -52,7 +54,7 @@ test('with nothing typed: the recently opened Notes, then the Search row', () =>
   expect(list('', ['Inbox.md', 'Gone.md', 'Projects/Roadmap.md'])).toEqual([
     'Inbox · ',
     'Roadmap · Projects',
-    "Search Notes for ''",
+    'Search Notes',
   ]);
 });
 
@@ -76,7 +78,7 @@ test('a closer match ranks first', () => {
 });
 
 test('typing > first shows Commands only', () => {
-  expect(list('>')).toEqual(['> Close other Tabs', '> Explorer', '> Close', "Search Notes for ''"]);
+  expect(list('>')).toEqual(['> Close other Tabs', '> Explorer', '> Close', 'Search Notes']);
   expect(list('> r')).toEqual(['> Explorer', '> Close other Tabs', "Search Notes for 'r'"]);
 });
 

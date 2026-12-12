@@ -1291,6 +1291,7 @@ export function App({ saved }: { saved: Opened }) {
                       commands={commands}
                       themeProblem={themeProblem}
                       update={update}
+                      themes={choices.theme}
                       onSave={saveSettings}
                       onClose={closeSettings}
                     />
