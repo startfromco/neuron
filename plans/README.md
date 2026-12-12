@@ -14,16 +14,16 @@ Decisions the product owner made during the review:
 
 ## Execution order
 
-| Order | Plan                                                                             | Status | Depends on                      |
-| ----- | -------------------------------------------------------------------------------- | ------ | ------------------------------- |
-| 0     | [008 — Steady live-preview timing tests](008-stabilise-livepreview-timing-test.md) | TODO   | – (unblocks every test gate)    |
-| 1     | [001 — UI screenshot harness](001-ui-screenshot-harness.md)                      | DONE (merged in `3f7554c`) | –                               |
-| 2     | [002 — Real buttons + DESIGN.md rule](002-real-buttons-and-design-rule.md)       | TODO   | 001 (visual check)              |
-| 3     | [003 — Onboarding scrim + first-run page](003-onboarding-scrim-and-first-run.md) | TODO   | 002                             |
-| 4     | [004 — Empty Notebook state](004-empty-notebook-state.md)                        | TODO   | 002                             |
-| 5     | [005 — Onboarding: two steps + stepper](005-onboarding-stepper-two-steps.md)     | TODO   | 002, 003                        |
-| 6     | [006 — Top bar labels + Notebook name](006-top-bar-labels-and-new-note.md)            | TODO   | 002                             |
-| 7     | [007 — Settings polish + small bugs](007-settings-and-small-ui-bugs.md)          | TODO   | – (land last; shares `App.tsx`) |
+| Order | Plan                                                                               | Status                                                                                                                    | Depends on                      |
+| ----- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| 0     | [008 — Steady live-preview timing tests](008-stabilise-livepreview-timing-test.md) | DONE (branch `test/steady-timing` @ `3d03397`, awaiting merge)                                                            | – (unblocks every test gate)    |
+| 1     | [001 — UI screenshot harness](001-ui-screenshot-harness.md)                        | DONE (merged in `3f7554c`)                                                                                                | –                               |
+| 2     | [002 — Real buttons + DESIGN.md rule](002-real-buttons-and-design-rule.md)         | DONE (branch `feat/real-buttons` @ `30969e4`, awaiting merge; its test reads the source because vitest has no `@/` alias) | 001 (visual check)              |
+| 3     | [003 — Onboarding scrim + first-run page](003-onboarding-scrim-and-first-run.md)   | TODO                                                                                                                      | 002                             |
+| 4     | [004 — Empty Notebook state](004-empty-notebook-state.md)                          | TODO                                                                                                                      | 002                             |
+| 5     | [005 — Onboarding: two steps + stepper](005-onboarding-stepper-two-steps.md)       | TODO                                                                                                                      | 002, 003                        |
+| 6     | [006 — Top bar labels + Notebook name](006-top-bar-labels-and-new-note.md)         | TODO                                                                                                                      | 002                             |
+| 7     | [007 — Settings polish + small bugs](007-settings-and-small-ui-bugs.md)            | TODO                                                                                                                      | – (land last; shares `App.tsx`) |
 
 Statuses: TODO → IN PROGRESS → DONE / BLOCKED (with a one-line reason).
 
