@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
+import { useFormatForDisplay } from '@tanstack/react-hotkeys';
 import { CheckIcon, ChevronDownIcon, RotateCcwIcon } from 'lucide-react';
 import {
   accepts,
@@ -30,6 +31,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { Kbd } from '@/components/ui/kbd';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -44,6 +46,8 @@ type Props = {
   themeProblem: ThemeProblem;
   /** A newer released version, when the update check found one. */
   update: string | null;
+  /** The Themes in .neuron/themes, Default first: the palette's own list. */
+  themes: { label: string; value: string }[];
   onSave: (changes: Partial<Settings>) => void;
   onClose: () => void;
 };
@@ -77,6 +81,7 @@ function Field(props: {
   value: string | number;
   placeholder?: string;
   problem?: string | null;
+  after?: ReactNode;
   onCommit: (value: string) => void;
 }) {
   const number = typeof props.value === 'number';
@@ -84,6 +89,7 @@ function Field(props: {
     <>
       <Label className={ROW}>
         <span>{props.label}</span>
+        {props.after && <span className="ml-auto">{props.after}</span>}
         <Input
           // A new value from the file resets the field; a refused one stays, to be corrected.
           key={props.value}
@@ -257,11 +263,20 @@ const MESSAGES = {
 };
 
 /** The Settings View (spec section 17): the Notebook's `.neuron/settings.json`, shown and changed. */
-export function SettingsView({ loaded, commands, themeProblem, update, onSave, onClose }: Props) {
+export function SettingsView({
+  loaded,
+  commands,
+  themeProblem,
+  update,
+  themes,
+  onSave,
+  onClose,
+}: Props) {
   const { settings: s, problem, ignored } = loaded;
   // A typed value the file could not hold, and the value it was typed over: shown until that changes.
   const [refused, setRefused] = useState<Partial<Record<keyof Settings, [string, unknown]>>>({});
   const root = useRef<HTMLDivElement>(null);
+  const format = useFormatForDisplay();
   // What the Shortcuts filter holds: a Command's name or its key, such as Mod+K.
   const [query, setQuery] = useState('');
   // Enter saves the field; Esc puts it back as saved, then returns to where you were.
@@ -400,13 +415,26 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                 </NativeSelect>
               </Label>
               <Problem id="appearance-problem" message={problemOf('appearance')} />
-              <Field
-                id="theme"
-                label="Theme"
-                value={s.theme}
-                problem={problemOf('theme')}
-                onCommit={text('theme')}
-              />
+              <Label className={ROW}>
+                <span>Theme</span>
+                <NativeSelect
+                  value={s.theme}
+                  aria-invalid={problemOf('theme') ? true : undefined}
+                  aria-describedby={problemOf('theme') ? 'theme-problem' : undefined}
+                  onChange={(e) => text('theme')(e.currentTarget.value)}
+                >
+                  {/* A named Theme whose file is gone still shows, so the select never lies about the Setting. */}
+                  {!themes.some((t) => t.value === s.theme) && (
+                    <option value={s.theme}>{s.theme}</option>
+                  )}
+                  {themes.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Label>
+              <Problem id="theme-problem" message={problemOf('theme')} />
               {themeProblem && (
                 <p className="text-pencil">
                   {themeProblem === 'missing'
@@ -418,7 +446,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
               )}
               <Field
                 id="editorWidth"
-                label="Editor width"
+                label="Editor width (px)"
                 value={s.editorWidth}
                 problem={problemOf('editorWidth')}
                 onCommit={number('editorWidth')}
@@ -564,6 +592,11 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                   // The file's own form, so what is typed here is what the file holds.
                   value={typeof c.shortcut === 'string' ? c.shortcut : ''}
                   placeholder="None"
+                  after={
+                    typeof c.shortcut === 'string' && c.shortcut ? (
+                      <Kbd aria-hidden>{format(c.shortcut, { separatorToken: '' }) as string}</Kbd>
+                    ) : null
+                  }
                   onCommit={(key) => {
                     const shortcuts = { ...s.shortcuts };
                     if (key) shortcuts[c.name] = key;
