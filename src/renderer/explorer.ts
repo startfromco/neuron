@@ -225,3 +225,6 @@ export function latestOnly<A extends unknown[], T>(
     return mine === latest ? value : undefined;
   };
 }
+
+/** A Folder's count as its row shows and VoiceOver reads it: "3 items", "1 item", "empty". */
+export const itemCount = (n: number) => (n === 0 ? 'empty' : n === 1 ? '1 item' : `${n} items`);

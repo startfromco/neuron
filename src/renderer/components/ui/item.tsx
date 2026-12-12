@@ -18,12 +18,12 @@ function Item({ className, ...props }: React.ComponentProps<'div'>) {
   );
 }
 
-// A 12px icon or chevron, centred on the text's line.
+// A 14px icon or chevron, centred on the text's line.
 function ItemMedia({ className, ...props }: React.ComponentProps<'span'>) {
   return (
     <span
       data-slot="item-media"
-      className={cn('flex-none flex items-center w-3 text-pencil', className)}
+      className={cn('flex-none flex items-center w-3.5 text-pencil', className)}
       {...props}
     />
   );

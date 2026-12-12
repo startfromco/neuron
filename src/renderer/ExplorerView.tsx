@@ -15,6 +15,7 @@ import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
   typeName,
   draftPath,
+  itemCount,
   jump,
   neighbour,
   press,
@@ -43,11 +44,12 @@ export const empty = 'text-pencil text-label';
 const field =
   'flex-[1_0_8em] truncate w-full h-auto p-0 border-none rounded-none bg-transparent text-inherit';
 
+// One 24px step per level, each line under the centre of its parent Folder's chevron (ItemMedia is 14px).
 // Deeper than the column allows, the Sidelines give way before the Title does.
 const sidelines = (depth: number) => (
   <span className="sidelines flex self-stretch min-w-0 overflow-hidden -mr-1">
     {Array.from({ length: depth }, (_, d) => (
-      <i key={d} className="flex-none w-[18px] ml-[5px] border-l border-l-rule" />
+      <i key={d} className="flex-none w-[10px] ml-[13px] border-l border-l-rule" />
     ))}
   </span>
 );
@@ -180,7 +182,8 @@ export function Explorer({
     estimateSize: (i) => (emptyOpen(i) ? 2 * ROW : ROW),
     getItemKey: (i) => rows[i]!.item.path,
     paddingStart: 24,
-    paddingEnd: 24,
+    // Room below the last row, clear of the window's rounded bottom edge.
+    paddingEnd: 96,
   });
 
   useEffect(() => {
@@ -238,7 +241,7 @@ export function Explorer({
                 >
                   {sidelines(depth)}
                   <ItemMedia aria-hidden="true">
-                    <ChevronRight size={12} strokeWidth={1.5} />
+                    <ChevronRight size={14} strokeWidth={2} />
                   </ItemMedia>
                   <Input
                     className={field}
@@ -264,11 +267,7 @@ export function Explorer({
             item.name,
             item.kind !== 'folder' && detailOf(item.path),
             action && i === index && action,
-            item.kind === 'folder'
-              ? count
-                ? `${count} ${count === 1 ? 'item' : 'items'}`
-                : 'empty'
-              : `modified ${shortDate(item.modified)}`,
+            item.kind === 'folder' ? itemCount(count) : `modified ${shortDate(item.modified)}`,
           ]
             .filter(Boolean)
             .join(', ');
@@ -302,9 +301,9 @@ export function Explorer({
                 <ItemMedia aria-hidden="true">
                   {item.kind === 'folder' &&
                     (open ? (
-                      <ChevronDown size={12} strokeWidth={1.5} />
+                      <ChevronDown size={14} strokeWidth={2} />
                     ) : (
-                      <ChevronRight size={12} strokeWidth={1.5} />
+                      <ChevronRight size={14} strokeWidth={2} />
                     ))}
                 </ItemMedia>
                 {item.path === renaming ? (
@@ -333,7 +332,7 @@ export function Explorer({
                   <span className="row-action flex-none text-graphite text-label">{action}</span>
                 )}
                 <ItemDescription>
-                  {item.kind === 'folder' ? count : shortDate(item.modified)}
+                  {item.kind === 'folder' ? itemCount(count) : shortDate(item.modified)}
                 </ItemDescription>
               </Item>
               {emptyOpen(i) && (

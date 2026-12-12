@@ -3,6 +3,7 @@ import type { Folder, Item } from '../shared/notebook';
 import {
   cleanName,
   favouriteRows,
+  itemCount,
   jump,
   latestOnly,
   movedTree,
@@ -299,4 +300,8 @@ test('positions counts each row among its siblings, past unfolded Folders', () =
   const rows = visibleRows(tree, new Set(['A']));
   expect(rows.map((r) => r.item.path)).toEqual(['A', 'A/x.md', 'A/y.md', 'b.md', 'c.md']);
   expect(positions(rows)).toEqual({ pos: [1, 1, 2, 2, 3], size: [3, 2, 2, 3, 3] });
+});
+
+test('a Folder counts its items in words', () => {
+  expect([0, 1, 2, 108].map(itemCount)).toEqual(['empty', '1 item', '2 items', '108 items']);
 });

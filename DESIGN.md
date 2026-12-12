@@ -279,9 +279,9 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Lists (Explorer, palette, Search results)
 
-- **Row:** 30px, 10px padding, 6px corners, Title in ink, date or count right-aligned in pencil.
+- **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2. The list leaves 96px below its last row.
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
-- **Depth:** Sidelines, 1px rule-coloured verticals every 18px, show nesting; they give way before the Title does.
+- **Depth:** Sidelines, 1px rule-coloured verticals 24px apart, each straight down from the centre of its parent Folder's chevron; they give way before the Title does.
 - **Overflow:** names end in an ellipsis; nothing is cut mid-letter.
 - **Empty Notebook:** a 30px title "No Notes yet", one pencil sentence, then New Note (filled) and All Commands (bordered), each showing its Shortcut. Gone as soon as there is one Note.
 
