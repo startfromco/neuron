@@ -237,7 +237,7 @@ There are no breakpoints. A desktop window only changes width, and the column si
 
 ## Elevation & Depth
 
-Flat by default. The page and the top bar are one surface in one colour. Depth exists only for the three things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow.
+Flat by default. The page and the top bar are one surface in one colour. Depth exists only for the three things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow. Onboarding dims the window behind it with black at 24%, the one scrim in Neuron; other sheets and the palette don't dim.
 
 ### Shadow Vocabulary
 

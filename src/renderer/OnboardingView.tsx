@@ -81,6 +81,7 @@ export function Onboarding({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        dim
         ref={root}
         className={`${COLUMN} top-14 max-h-[calc(100vh-112px)] w-full overflow-auto !pb-4 rounded-palette shadow-palette`}
         aria-describedby={undefined}
