@@ -17,11 +17,12 @@ await explorerState(support, notebook).saveTabs({ tabs: ['Keys.md'], selected: '
 const child = spawn(app, [notebook, `--user-data-dir=${support}`, '--remote-debugging-port=0'], {
   env: { ...process.env, NEURON_BENCH: '1' },
 });
-const done = () => {
-  child.kill();
+// On any exit, a crash included: an app left running logs into a closed pipe and shows an EPIPE dialog.
+process.on('exit', () => {
+  child.kill('SIGKILL');
   rmSync(notebook, { recursive: true, force: true });
   rmSync(support, { recursive: true, force: true });
-};
+});
 const usable = new Promise<void>((ok) =>
   child.stdout.on('data', (d: Buffer) => d.toString().includes('neuron:usable') && ok()),
 );
@@ -236,5 +237,4 @@ console.log(
   `${failed ? 'FAIL' : 'pass'}  ${cases.length - failed}/${cases.length}; screenshots in ${shots}`,
 );
 socket.close();
-done();
 process.exit(failed ? 1 : 0); // the app's helpers keep stdio open otherwise
