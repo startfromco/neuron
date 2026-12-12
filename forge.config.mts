@@ -5,7 +5,7 @@ import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 
 const config: ForgeConfig = {
-  packagerConfig: { asar: true },
+  packagerConfig: { asar: true, icon: 'packaging/icon' },
   makers: [new MakerZIP({}, ['darwin'])],
   plugins: [
     new VitePlugin({
