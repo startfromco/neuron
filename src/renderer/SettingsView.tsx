@@ -1,11 +1,26 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DEFAULTS, FONT_SIZE, type Loaded, type Settings } from '../shared/settings';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { CheckIcon, ChevronDownIcon } from 'lucide-react';
+import { DEFAULTS, family, FONT_SIZE, type Loaded, type Settings } from '../shared/settings';
 import type { ThemeProblem } from '../shared/theme';
 import type { Command } from './commands';
 import { Button } from '@/components/ui/button';
+import {
+  Command as CommandRoot,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 
 type Props = {
   loaded: Loaded;
@@ -31,8 +46,6 @@ function Field(props: {
   label: string;
   value: string | number;
   placeholder?: string;
-  /** The id of a `datalist` whose entries the field offers while typing. */
-  list?: string;
   onCommit: (value: string) => void;
 }) {
   const number = typeof props.value === 'number';
@@ -45,7 +58,6 @@ function Field(props: {
         type={number ? 'number' : 'text'}
         defaultValue={props.value}
         placeholder={props.placeholder}
-        list={props.list}
         onBlur={(e) => {
           const value = e.currentTarget.value.trim();
           if (value !== String(props.value)) props.onCommit(value);
@@ -77,6 +89,104 @@ function useInstalledFonts() {
     return () => document.removeEventListener('visibilitychange', ask);
   }, []);
   return fonts;
+}
+
+/**
+ * A font row's choice, shadcn's combobox: a field-sized button that opens a list of the installed
+ * fonts, each shown in its own face, filtered by typing. Default comes first; a name the Mac
+ * does not list can still be used as typed.
+ */
+function FontPicker(props: {
+  labelledBy: string;
+  value: string;
+  fonts: string[];
+  onPick: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [index, setIndex] = useState(0);
+  const typed = query.trim();
+  // Each row is [the name it saves, the text it shows]; '' is Default.
+  const rows: [string, string][] = [
+    ...(typed ? [] : [['', 'Default'] as [string, string]]),
+    ...props.fonts
+      .filter((f) => f.toLowerCase().includes(typed.toLowerCase()))
+      .map((f): [string, string] => [f, f]),
+    ...(typed && !props.fonts.includes(typed)
+      ? [[typed, `Use “${typed}”`] as [string, string]]
+      : []),
+  ];
+  const pick = (name: string) => {
+    if (name !== props.value) props.onPick(name);
+    setOpen(false);
+  };
+  // As in the palette, the selection is Neuron's index, which the keys and pointer hover set.
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === 'ArrowDown') setIndex((i) => Math.min(i + 1, rows.length - 1));
+    else if (e.key === 'ArrowUp') setIndex((i) => Math.max(i - 1, 0));
+    else if (e.key === 'Enter' && rows[index]) pick(rows[index][0]);
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        setQuery('');
+        setIndex(0);
+      }}
+    >
+      <PopoverTrigger
+        aria-labelledby={props.labelledBy}
+        className="relative box-border h-7 w-50 py-1 pr-6 pl-1.5 border border-graphite rounded-field bg-sheet text-left text-ink [font:inherit] focus:border-focus"
+      >
+        <span className={cn('block truncate', !props.value && 'text-graphite')}>
+          {props.value || 'Default'}
+        </span>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-1.5 size-4 -translate-y-1/2 text-graphite"
+        />
+      </PopoverTrigger>
+      <PopoverContent className="w-64 overflow-hidden">
+        <CommandRoot
+          value={String(index)}
+          label="Fonts"
+          disablePointerSelection
+          onKeyDown={(e) => (e.key === 'Home' || e.key === 'End') && e.preventDefault()}
+        >
+          <CommandInput
+            placeholder="Search fonts"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.currentTarget.value);
+              setIndex(0);
+            }}
+            onKeyDown={onKeyDown}
+            className="text-ui px-2.5 py-2"
+          />
+          <CommandList className="max-h-[280px]">
+            {rows.map(([name, text], i) => (
+              <CommandItem
+                // Keyed by place: cmdk reselects its first row when the selected one unmounts.
+                key={i}
+                value={String(i)}
+                onMouseMove={() => setIndex(i)}
+                onSelect={() => pick(name)}
+                style={name ? { fontFamily: family(name) } : undefined}
+              >
+                <span className="flex-1 truncate">{text}</span>
+                {name === props.value && (
+                  <CheckIcon aria-hidden="true" className="size-4 text-pencil" />
+                )}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </CommandRoot>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 const MESSAGES = {
@@ -116,13 +226,15 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
     // A hand-written stack (`Georgia, serif`) is not one font to look up.
     const missing = value && fonts.length > 0 && !/[,"']/.test(value) && !fonts.includes(value);
     return (
-      <Field
-        label={missing ? `${label} (not installed)` : label}
-        value={value}
-        placeholder="Default"
-        list="installed-fonts"
-        onCommit={(name) => onSave({ [key]: name || DEFAULTS[key] })}
-      />
+      <div className={ROW}>
+        <span id={`${key}-label`}>{missing ? `${label} (not installed)` : label}</span>
+        <FontPicker
+          labelledBy={`${key}-label`}
+          value={value}
+          fonts={fonts}
+          onPick={(name) => onSave({ [key]: name || DEFAULTS[key] })}
+        />
+      </div>
     );
   };
   const reset = (key: 'textSize' | 'zoom') => (
@@ -205,11 +317,6 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
           {section(
             'Font',
             <>
-              <datalist id="installed-fonts">
-                {fonts.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </datalist>
               {font('Interface font', 'interfaceFont')}
               {font('Text font', 'font')}
               {font('Monospace font', 'monospaceFont')}
