@@ -1509,10 +1509,14 @@ export function AddNotebook() {
     <div className="grid grid-rows-[40px_1fr] h-screen">
       <header className="relative flex justify-center items-center gap-1 [-webkit-app-region:drag]" />
       <main className="flex flex-col items-center justify-center gap-2 text-pencil">
-        <p>Choose a folder of Notes to open as a Notebook, or an empty folder to start one.</p>
-        <Button type="button" variant="filled" size="action" onClick={start}>
-          Choose a folder…
-        </Button>
+        {!onboarding && (
+          <>
+            <p>Neuron opens a folder of Markdown Notes as a Notebook.</p>
+            <Button type="button" variant="filled" size="action" onClick={start}>
+              Add Notebook…
+            </Button>
+          </>
+        )}
       </main>
       {onboarding && <Onboarding onAppearance={setAppearance} onClose={stop} />}
     </div>

@@ -12,6 +12,10 @@ test('Onboarding sits in the shared Dialog with its field, select and buttons', 
   expect(source).not.toMatch(/<(button|input|select)\b|role="dialog"/);
 });
 
+test('Onboarding dims the window behind it', () => {
+  expect(source).toMatch(/<DialogContent[^>]*\bdim\b/);
+});
+
 test('the hand-written field class is gone', () => {
   expect(source + settings).not.toMatch(/\bFIELD\b/);
 });
