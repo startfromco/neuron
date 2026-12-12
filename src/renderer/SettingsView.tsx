@@ -2,6 +2,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { Loaded, Settings } from '../shared/settings';
 import type { ThemeProblem } from '../shared/theme';
 import type { Command } from './commands';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type Props = {
   loaded: Loaded;
@@ -20,8 +23,8 @@ type Props = {
 export const VIEW = 'absolute inset-0 overflow-auto bg-paper outline-none';
 export const COLUMN = 'mx-auto my-0 max-w-[520px] px-4 pt-6 pb-[40vh]';
 export const TITLE = 'mt-0 mx-0 mb-4 text-title';
-export const ROW = 'flex items-center justify-between gap-4 py-1.5 border-b border-rule';
-/** Fields draw their edge in graphite, never in rule. */
+export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
+/** Onboarding's field until it moves onto Input and NativeSelect (#110). */
 export const FIELD =
   'box-border w-50 h-7 px-1.5 py-1 border border-graphite rounded-field bg-sheet text-ink [font:inherit]';
 
@@ -34,10 +37,9 @@ function Field(props: {
 }) {
   const number = typeof props.value === 'number';
   return (
-    <label className={ROW}>
+    <Label className={ROW}>
       <span>{props.label}</span>
-      <input
-        className={FIELD}
+      <Input
         // A new value from the file resets the field.
         key={props.value}
         type={number ? 'number' : 'text'}
@@ -48,7 +50,7 @@ function Field(props: {
           if (value !== String(props.value)) props.onCommit(value);
         }}
       />
-    </label>
+    </Label>
   );
 }
 
@@ -103,10 +105,9 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
           {section(
             'Look',
             <>
-              <label className={ROW}>
+              <Label className={ROW}>
                 <span>Appearance</span>
-                <select
-                  className={FIELD}
+                <NativeSelect
                   value={s.appearance}
                   onChange={(e) =>
                     onSave({ appearance: e.currentTarget.value as Settings['appearance'] })
@@ -115,8 +116,8 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                   <option value="system">System</option>
                   <option value="light">Light</option>
                   <option value="dark">Dark</option>
-                </select>
-              </label>
+                </NativeSelect>
+              </Label>
               <Field label="Theme" value={s.theme} onCommit={text('theme')} />
               {themeProblem && (
                 <p className="text-pencil">
