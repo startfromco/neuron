@@ -79,8 +79,6 @@ export function Palette({
     setQuery('');
     setIndex(start());
   }
-  // Read while rendering, before the field takes focus; Esc returns focus exactly here.
-  const [before] = useState(() => document.activeElement);
   const field = useRef<HTMLInputElement>(null);
   const format = useFormatForDisplay();
   const options = choice?.options;
@@ -97,9 +95,6 @@ export function Palette({
   useEffect(() => {
     if (previewed !== undefined) preview?.(previewed);
   }, [previewed]); // oxlint-disable-line react-hooks/exhaustive-deps -- a new render's onPreview is the same action
-
-  // Closing returns focus where it was, without a scroll (the Dialog's own return is off).
-  useEffect(() => () => (before as HTMLElement | null)?.focus?.({ preventScroll: true }), [before]);
 
   // cmdk names its list and rows itself, so the field points at them once they are drawn.
   const [listbox, setListbox] = useState('');
@@ -139,7 +134,6 @@ export function Palette({
           e.preventDefault();
           field.current?.focus();
         }}
-        onCloseAutoFocus={(e) => e.preventDefault()}
         // Esc is the field's, like every other key here.
         onEscapeKeyDown={(e) => e.preventDefault()}
       >

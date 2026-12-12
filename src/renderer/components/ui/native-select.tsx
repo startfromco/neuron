@@ -2,7 +2,7 @@ import type * as React from 'react';
 import { cn } from '@/lib/utils';
 import { ChevronDownIcon } from 'lucide-react';
 
-// The field's twin for a choice: the same 200 by 28px box, a graphite chevron. No caret, so it keeps the ring.
+// The field's twin for a choice: the same 200 by 28px box, a graphite chevron. Focus turns the edge ink and, with no caret, keeps the ring.
 function NativeSelect({ className, ...props }: React.ComponentProps<'select'>) {
   return (
     <div
@@ -11,7 +11,7 @@ function NativeSelect({ className, ...props }: React.ComponentProps<'select'>) {
     >
       <select
         data-slot="native-select"
-        className="box-border h-7 w-full min-w-0 appearance-none py-1 pr-6 pl-1.5 border border-input rounded-field bg-sheet text-ink [font:inherit] disabled:cursor-not-allowed"
+        className="box-border h-7 w-full min-w-0 appearance-none py-1 pr-6 pl-1.5 border border-graphite rounded-field focus:border-focus bg-sheet text-ink [font:inherit] disabled:cursor-not-allowed"
         {...props}
       />
       <ChevronDownIcon

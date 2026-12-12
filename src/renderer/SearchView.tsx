@@ -157,7 +157,7 @@ export function Search({
           {/* Fields draw their edge in graphite: rule is too quiet to find an empty field by. */}
           <Input
             ref={field}
-            className="search-field h-auto w-full rounded-row bg-transparent px-2.5 py-2 text-body leading-[inherit] focus:border-focus"
+            className="search-field h-auto w-full rounded-row bg-transparent px-2.5 py-2 text-body leading-[inherit]"
             type="search"
             role="combobox"
             aria-label="Search"

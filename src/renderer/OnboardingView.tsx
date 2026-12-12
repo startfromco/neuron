@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Toggle } from '@/components/ui/toggle';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
 const STEPS = ['Notebook', 'Folders', 'Appearance'];
@@ -36,12 +37,7 @@ export function Onboarding({
   const [appearance, setAppearance] = useState<Choice['appearance']>('system');
   const [copy, setCopy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  // Read while rendering, before the overlay takes focus; closing returns focus exactly here.
-  const [before] = useState(() => document.activeElement);
   const root = useRef<HTMLDivElement>(null);
-
-  // Closing returns focus where it was, without a scroll (the Dialog's own return is off).
-  useEffect(() => () => (before as HTMLElement | null)?.focus?.({ preventScroll: true }), [before]);
 
   useEffect(() => {
     onAppearance(step === STEPS.length - 1 ? appearance : null);
@@ -92,7 +88,6 @@ export function Onboarding({
           e.preventDefault();
           root.current?.focus();
         }}
-        onCloseAutoFocus={(e) => e.preventDefault()}
         // Esc is the sheet's own, like Enter.
         onEscapeKeyDown={(e) => e.preventDefault()}
         onKeyDown={onKeyDown}
@@ -211,16 +206,14 @@ export function Onboarding({
             {/* Pulled out by the buttons' padding, so their words start on the column's edge. */}
             <p className="flex gap-2 -ml-3">
               {APPEARANCES.map(({ label, value }) => (
-                <Button
+                <Toggle
                   key={value}
-                  type="button"
                   size="bar"
-                  aria-pressed={appearance === value}
-                  className={appearance === value ? 'bg-highlight text-ink' : undefined}
-                  onClick={() => setAppearance(value)}
+                  pressed={appearance === value}
+                  onPressedChange={() => setAppearance(value)}
                 >
                   {label}
-                </Button>
+                </Toggle>
               ))}
             </p>
           </>

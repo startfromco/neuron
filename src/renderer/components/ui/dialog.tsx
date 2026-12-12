@@ -1,16 +1,17 @@
-import type * as React from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 
 // A modal sheet: the page behind takes no pointer, focus or VoiceOver while it is open. No motion, no dimming.
-function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
+function Dialog(props: ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
-function DialogContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+function DialogContent({ className, ...props }: ComponentProps<typeof DialogPrimitive.Content>) {
+  // Read while rendering, before the sheet takes focus; closing returns focus exactly here, without
+  // a scroll, so Radix's own return (which scrolls) is off.
+  const [before] = useState(() => document.activeElement);
+  useEffect(() => () => (before as HTMLElement | null)?.focus?.({ preventScroll: true }), [before]);
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay data-slot="dialog-overlay" className="fixed inset-0 z-50" />
@@ -20,13 +21,14 @@ function DialogContent({
           'fixed left-1/2 z-50 -translate-x-1/2 border border-rule bg-sheet text-ink outline-none',
           className,
         )}
+        onCloseAutoFocus={(e) => e.preventDefault()}
         {...props}
       />
     </DialogPrimitive.Portal>
   );
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) {
   return <DialogPrimitive.Title data-slot="dialog-title" className={cn(className)} {...props} />;
 }
 
