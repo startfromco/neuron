@@ -1,12 +1,28 @@
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import {
+  Command as CommandRoot,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Kbd } from '@/components/ui/kbd';
 import { detailOf } from '../shared/notebook';
 import type { Command } from './commands';
 import { choiceRows, results, type Entry, type Option, type Result } from './palette';
 
 type Row = Result<Command> | ({ kind: 'option' } & Option);
 
-/** A row's quiet part: a Folder, the `>` before a Command, its Shortcut. */
+/** A row's quiet part: a Folder, the `>` before a Command. */
 const dim = 'whitespace-nowrap text-label text-pencil';
 
 type Props = {
@@ -82,14 +98,17 @@ export function Palette({
     if (previewed !== undefined) preview?.(previewed);
   }, [previewed]); // oxlint-disable-line react-hooks/exhaustive-deps -- a new render's onPreview is the same action
 
-  useEffect(() => {
-    field.current?.focus();
-    return () => (before as HTMLElement | null)?.focus?.({ preventScroll: true });
-  }, [before]);
+  // Closing returns focus where it was, without a scroll (the Dialog's own return is off).
+  useEffect(() => () => (before as HTMLElement | null)?.focus?.({ preventScroll: true }), [before]);
 
-  useEffect(() => {
-    document.getElementById(`palette-${index}`)?.scrollIntoView({ block: 'nearest' });
-  }, [index]);
+  // cmdk names its list and rows itself, so the field points at them once they are drawn.
+  const [listbox, setListbox] = useState('');
+  const listEl = useCallback((el: HTMLDivElement | null) => setListbox(el?.id ?? ''), []);
+  const selected = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    field.current?.setAttribute('aria-activedescendant', selected.current?.id ?? '');
+    selected.current?.scrollIntoView({ block: 'nearest' });
+  }, [index, rows]);
 
   function choose(row: Row | undefined) {
     if (row?.kind === 'option') choice?.onPick(row.value);
@@ -111,100 +130,93 @@ export function Palette({
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc closes it from the field
-    <div className="fixed inset-0 z-10" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      {/* A <dialog> shown modal would take Esc and the top layer from the palette's own handling. */}
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       {/* A field over one list, near the top of the window. */}
-      <div
-        className="mx-auto mt-14 w-[min(560px,calc(100%-32px))] overflow-hidden rounded-palette border border-rule bg-sheet shadow-palette"
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-        role="dialog"
-        aria-modal="true"
-        aria-label="Command palette"
+      <DialogContent
+        className="top-14 w-[min(560px,calc(100%-32px))] overflow-hidden rounded-palette shadow-palette"
+        aria-describedby={undefined}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          field.current?.focus();
+        }}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        // Esc is the field's, like every other key here.
+        onEscapeKeyDown={(e) => e.preventDefault()}
       >
-        <input
-          ref={field}
-          className="box-border w-full border-0 border-b border-rule bg-transparent px-3.5 py-3 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none"
-          role="combobox"
-          aria-label="Command palette"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-activedescendant={`palette-${index}`}
-          placeholder={choice ? '' : 'Go to a Note, or > for Commands'}
-          value={query}
-          spellCheck={false}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            // Typing selects the best match, under a first row that stays put.
-            setIndex(first && e.target.value.trim() ? 1 : 0);
-          }}
-          onKeyDown={onKeyDown}
-        />
-        {/* Rows hold a Folder path and a Shortcut beside the name, which <select> cannot show. */}
-        <div
-          id="palette-list"
-          className="max-h-[360px] overflow-auto p-1.5"
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-          role="listbox"
-          aria-label="Results"
+        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        {/* Neuron's ranking feeds the rows; the selection is Neuron's index, which pointer hover sets. */}
+        <CommandRoot
+          value={String(index)}
+          label="Command palette"
+          disablePointerSelection
+          // cmdk's Home and End would move its own selection, not Neuron's.
+          onKeyDown={(e) => (e.key === 'Home' || e.key === 'End') && e.preventDefault()}
         >
-          {rows.map((row, i) => (
-            // Keys are handled once, on the field, which points at this row with aria-activedescendant.
-            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
-            <div
-              key={
-                row.kind === 'note'
-                  ? row.note.path
-                  : row.kind === 'command'
-                    ? row.command.name
-                    : row.kind === 'option'
-                      ? row.value
-                      : row.kind
-              }
-              id={`palette-${i}`}
-              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-              role="option"
-              tabIndex={-1}
-              aria-selected={i === index}
-              aria-disabled={row.kind === 'search' && !onSearch}
-              className="flex cursor-default items-baseline gap-2.5 rounded-row px-2 py-[5px] aria-selected:bg-highlight"
-              onMouseMove={() => setIndex(i)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(row)}
-            >
-              {row.kind === 'note' && (
-                <>
-                  <span className="truncate">{row.note.title}</span>
-                  {detailOf(row.note.path) && (
-                    <span className={dim}>{detailOf(row.note.path)}</span>
+          <CommandInput
+            ref={field}
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it is an input
+            role="combobox"
+            aria-label="Command palette"
+            aria-expanded="true"
+            aria-controls={listbox}
+            placeholder={choice ? '' : 'Go to a Note, or > for Commands'}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              // Typing selects the best match, under a first row that stays put.
+              setIndex(first && e.target.value.trim() ? 1 : 0);
+            }}
+            onKeyDown={onKeyDown}
+          />
+          {/* cmdk names the listbox itself; this names the list for the bench. */}
+          <div id="palette-list">
+            <CommandList ref={listEl} label="Results">
+              {rows.map((row, i) => (
+                <CommandItem
+                  // Keyed by place: cmdk reselects its first row when the selected one unmounts.
+                  key={i}
+                  ref={i === index ? selected : undefined}
+                  value={String(i)}
+                  disabled={row.kind === 'search' && !onSearch}
+                  onMouseMove={() => setIndex(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onSelect={() => choose(row)}
+                >
+                  {row.kind === 'note' && (
+                    <>
+                      <span className="truncate">{row.note.title}</span>
+                      {detailOf(row.note.path) && (
+                        <span className={dim}>{detailOf(row.note.path)}</span>
+                      )}
+                      <span className={dim}>{row.note.folder}</span>
+                    </>
                   )}
-                  <span className={dim}>{row.note.folder}</span>
-                </>
-              )}
-              {row.kind === 'command' && (
-                <>
-                  <span className={dim}>&gt;</span>
-                  <span className="truncate">{row.command.name}</span>
-                  {row.command.shortcut && (
-                    <kbd className={`${dim} ml-auto [font-family:inherit]`}>
-                      {format(row.command.shortcut, { separatorToken: '' }) as string}
-                    </kbd>
+                  {row.kind === 'command' && (
+                    <>
+                      <span className={dim}>&gt;</span>
+                      <span className="truncate">{row.command.name}</span>
+                      {row.command.shortcut && (
+                        <Kbd className="ml-auto self-center py-0">
+                          {format(row.command.shortcut, { separatorToken: '' }) as string}
+                        </Kbd>
+                      )}
+                    </>
                   )}
-                </>
-              )}
-              {row.kind === 'option' && <span className="truncate">{row.label}</span>}
-              {row.kind === 'create' && (
-                <span className="truncate">
-                  Create {choice ? 'Folder' : 'Note'} '{row.text}'
-                </span>
-              )}
-              {row.kind === 'search' && (
-                <span className={`truncate ${dim}`}>Search Notes for '{row.text}'</span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+                  {row.kind === 'option' && <span className="truncate">{row.label}</span>}
+                  {row.kind === 'create' && (
+                    <span className="truncate">
+                      Create {choice ? 'Folder' : 'Note'} '{row.text}'
+                    </span>
+                  )}
+                  {row.kind === 'search' && (
+                    <span className={`truncate ${dim}`}>Search Notes for '{row.text}'</span>
+                  )}
+                </CommandItem>
+              ))}
+            </CommandList>
+          </div>
+        </CommandRoot>
+      </DialogContent>
+    </Dialog>
   );
 }
