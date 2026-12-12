@@ -42,6 +42,9 @@ import {
   type Moved,
   type Opened,
 } from '../shared/notebook';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
+import { Toggle } from '@/components/ui/toggle';
 import { autosave } from './autosave';
 import {
   commands as defaults,
@@ -112,11 +115,8 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 // Every icon is Lucide's, at one size and weight.
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
-// A Launchbar icon: lit while its View is on.
-const barButton = (lit: boolean) =>
-  lit
-    ? 'relative flex px-3 py-1 border-none rounded-row bg-highlight text-ink [-webkit-app-region:no-drag]'
-    : 'relative flex px-3 py-1 border-none rounded-row bg-transparent text-graphite [-webkit-app-region:no-drag]';
+// A Launchbar icon, lit while its View is on; the window cannot be dragged by it.
+const BAR = 'relative text-graphite [-webkit-app-region:no-drag]';
 // `save-notice` stays as the bench's hook. A failed save: quiet, out of the text's way.
 const NOTICE =
   'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
@@ -834,14 +834,14 @@ export function App({ saved }: { saved: Opened }) {
     const shortcut = held && keyOf(name);
     return (
       shortcut && (
-        <kbd
+        <Kbd
           aria-hidden
           className={`absolute top-full mt-1 ${
             align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'
-          } px-1.5 py-px font-ui text-label text-ink whitespace-nowrap bg-sheet border border-rule rounded-field shadow-float pointer-events-none`}
+          } shadow-float`}
         >
           {format(shortcut, { separatorToken: '' }) as string}
-        </kbd>
+        </Kbd>
       )
     );
   };
@@ -961,62 +961,62 @@ export function App({ saved }: { saved: Opened }) {
         className="relative z-20 flex justify-center items-center gap-4 [-webkit-app-region:drag]"
         inert={!!palette}
       >
-        <button
-          type="button"
+        <Toggle
           aria-label="Favourites"
           aria-keyshortcuts={formatAria(keyOf('Favourites'))}
-          className={barButton(
-            showing === null && !nav.search && !nav.settings && nav.base === 'favourites',
-          )}
+          size="bar"
+          className={BAR}
+          pressed={showing === null && !nav.search && !nav.settings && nav.base === 'favourites'}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'favourites' })}
         >
           <Star {...ICON} />
           {hint('Favourites')}
-        </button>
-        <button
-          type="button"
+        </Toggle>
+        <Toggle
           aria-label="Explorer"
           aria-keyshortcuts={formatAria(keyOf('Explorer'))}
-          className={barButton(
-            showing === null && !nav.search && !nav.settings && nav.base === 'explorer',
-          )}
+          size="bar"
+          className={BAR}
+          pressed={showing === null && !nav.search && !nav.settings && nav.base === 'explorer'}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
         >
           <SquareText {...ICON} />
           {hint('Explorer')}
-        </button>
-        <button
-          type="button"
+        </Toggle>
+        <Toggle
           aria-label="Search"
           aria-keyshortcuts={formatAria(keyOf('Search'))}
-          className={barButton(nav.search && !nav.settings)}
+          size="bar"
+          className={BAR}
+          pressed={nav.search && !nav.settings}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => dispatch({ type: 'icon', view: 'search' })}
         >
           <SearchIcon {...ICON} />
           {hint('Search')}
-        </button>
-        <button
-          type="button"
+        </Toggle>
+        <Toggle
           aria-label="New Drawing"
           aria-keyshortcuts={formatAria(keyOf('New Drawing'))}
-          className={barButton(drawing !== null)}
+          size="bar"
+          className={BAR}
+          pressed={drawing !== null}
           tabIndex={-1}
           onMouseDown={keepFocus}
           onClick={() => void newDrawing()}
         >
           <Shapes {...ICON} />
           {hint('New Drawing')}
-        </button>
-        <button
+        </Toggle>
+        <Button
           type="button"
-          // The Notebook's Avatar: a monochrome circle at the Launchbar's right end.
-          className="absolute right-3 flex justify-center items-center w-6 h-6 p-0 border-none rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
+          // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
+          className="absolute right-3 size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
           aria-label={`Notebook ${saved.name}`}
           aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
           title={saved.name}
@@ -1029,7 +1029,7 @@ export function App({ saved }: { saved: Opened }) {
         >
           {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
           {hint('Switch Notebook', 'right')}
-        </button>
+        </Button>
       </header>
       {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up. */}
       <div className="relative flex min-h-0" inert={!!palette}>

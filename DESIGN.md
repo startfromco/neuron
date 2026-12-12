@@ -243,6 +243,8 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 
 ## Components
 
+The controls are shadcn/ui components kept as source in `src/renderer/components/ui`, sized to the measurements below. They take every colour from the Theme bridge in `src/renderer/theme.css`, which sets each shadcn colour token to one of the twelve roles; this file's measurements stay the source of truth.
+
 ### Buttons
 
 - **Character:** words and icons, not boxes. Buttons have no fill or border at rest.

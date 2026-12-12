@@ -1,6 +1,8 @@
 /*
  * Tailwind without Preflight: the views style themselves with utilities built from the tokens
  * below (DESIGN.md is the spec). What utilities cannot say sits in the base and components layers.
+ * Preflight stays off because it moves the Editor's column and resizes its checkboxes; the shadcn
+ * components in `components/ui` carry the few resets they need.
  */
 @layer theme, base, components, utilities;
 
@@ -21,10 +23,33 @@
   --color-rule: var(--border);
   --color-highlight: var(--selection);
   --color-focus: var(--focus);
-  --color-accent: var(--accent);
   --color-code-paper: var(--code-background);
   --color-found: var(--search-match);
   --color-error-ink: var(--error);
+
+  /*
+   * The Theme bridge: shadcn's colour tokens, each one of the twelve roles, so the components
+   * take their look from the Theme. `accent` is shadcn's hover and selection fill here; links
+   * read `--accent` itself.
+   */
+  --color-background: var(--canvas);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--text);
+  --color-primary-foreground: var(--canvas);
+  --color-secondary: var(--code-background);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--code-background);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--selection);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--error);
+  --color-border: var(--border);
+  --color-input: var(--text-faint);
+  --color-ring: var(--focus);
 
   --font-*: initial;
   --font-ui: system-ui, -apple-system, sans-serif;
@@ -50,6 +75,11 @@
   --radius-row: 6px;
   --radius-float: 8px;
   --radius-palette: 10px;
+  /* shadcn's radius scale, taken from the ones above. */
+  --radius-sm: var(--radius-field);
+  --radius-md: var(--radius-row);
+  --radius-lg: var(--radius-float);
+  --radius-xl: var(--radius-palette);
 
   --shadow-*: initial;
   --shadow-palette: 0 12px 32px rgb(0 0 0 / 0.16);

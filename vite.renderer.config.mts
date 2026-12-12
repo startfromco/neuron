@@ -20,4 +20,7 @@ const excalidrawFonts: Plugin = {
   },
 };
 
-export default defineConfig({ plugins: [react(), tailwindcss(), excalidrawFonts] });
+export default defineConfig({
+  plugins: [react(), tailwindcss(), excalidrawFonts],
+  resolve: { alias: { '@': join(import.meta.dirname, 'src/renderer') } },
+});
