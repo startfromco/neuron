@@ -20,6 +20,12 @@
         "value": "inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none focus:border-focus",
         "createdAt": "2026-12-07T22:49:44.750Z",
         "reason": "agent triage: detector read the Tailwind arbitrary class [font-family:inherit] as a font name; the field inherits the documented system-ui stack"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none',",
+        "createdAt": "2026-12-12T01:05:53.579Z",
+        "reason": "agent triage: Tailwind arbitrary property [font-family:inherit] keeps the documented system font; class copied unchanged from the pre-shadcn palette field"
       }
     ]
   }
