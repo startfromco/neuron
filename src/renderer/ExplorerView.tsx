@@ -9,6 +9,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import { Item, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
   typeName,
@@ -28,24 +29,17 @@ const ROW = 30;
 const TYPING_PAUSE = 1000;
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
 
-/*
- * Class strings shared with Favourites. The class names before the utilities are hooks:
- * `.explorer`, `.title`, `.detail` and `.selected` are found by Favourites, bench and editor.css.
- */
 // The Explorer: one centred column, rows a fixed 30px so the list can be virtualised.
+// `.explorer` is a hook for bench; `group/list` steps a selected Item back when keys go elsewhere.
 export const explorerList =
-  'explorer group/tree h-full overflow-auto outline-none cursor-default select-none';
+  'explorer group/list h-full overflow-auto outline-none cursor-default select-none';
 // As wide as the Editor's column (its text plus the 16px gutters), so a Split lines up.
-export const column = 'column relative max-w-[calc(var(--editor-width)+2rem)] mx-auto';
-export const row = 'row flex gap-2.5 items-center h-7.5 px-2.5 rounded-row box-border';
-// Keys go elsewhere: the selected row stays found but steps back, as in a Mac list.
-export const selectedRow = `${row} selected bg-highlight group-not-focus-within/tree:bg-code-paper`;
-export const title = 'title flex-[1_0_8em] truncate';
-export const detail = 'detail flex-none text-pencil text-label tabular-nums';
-export const empty = 'empty flex-none text-pencil text-label tabular-nums';
-const chevron = 'chevron flex-none flex items-center w-3 text-pencil';
+export const column = 'column relative box-border max-w-[calc(var(--editor-width)+2rem)] mx-auto';
+// The empty list's one quiet line.
+export const empty = 'text-pencil text-label';
 // The name of a new or renamed row, typed where the text will sit.
-const field = `${title} w-full p-0 border-none bg-transparent text-inherit [font:inherit] outline-none`;
+const field =
+  'flex-[1_0_8em] truncate w-full p-0 border-none bg-transparent text-inherit [font:inherit] outline-none';
 
 // Deeper than the column allows, the Sidelines give way before the Title does.
 const sidelines = (depth: number) => (
@@ -232,18 +226,18 @@ export function Explorer({
                 className="slot absolute top-0 inset-x-4"
                 style={{ height: size, transform: `translateY(${start}px)` }}
               >
-                <div
+                <Item
                   id={`row-${i}`}
-                  className={selectedRow}
                   role="treeitem"
+                  aria-selected
                   aria-level={depth + 1}
                   aria-posinset={place.pos[i]}
                   aria-setsize={place.size[i]}
                 >
                   {sidelines(depth)}
-                  <span className={chevron} aria-hidden="true">
+                  <ItemMedia aria-hidden="true">
                     <ChevronRight size={12} strokeWidth={1.5} />
-                  </span>
+                  </ItemMedia>
                   <input
                     className={field}
                     aria-label="New Folder name"
@@ -258,7 +252,7 @@ export function Explorer({
                     }}
                     onBlur={() => onFolder(null)}
                   />
-                </div>
+                </Item>
               </div>
             );
           const open = item.kind === 'folder' && s.unfolded.has(item.path);
@@ -284,10 +278,9 @@ export function Explorer({
             >
               {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
               {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
-              <div
+              <Item
                 id={`row-${i}`}
                 tabIndex={-1}
-                className={i === index ? selectedRow : row}
                 role="treeitem"
                 aria-level={depth + 1}
                 aria-posinset={place.pos[i]}
@@ -304,14 +297,14 @@ export function Explorer({
                 }
               >
                 {sidelines(depth)}
-                <span className={chevron} aria-hidden="true">
+                <ItemMedia aria-hidden="true">
                   {item.kind === 'folder' &&
                     (open ? (
                       <ChevronDown size={12} strokeWidth={1.5} />
                     ) : (
                       <ChevronRight size={12} strokeWidth={1.5} />
                     ))}
-                </span>
+                </ItemMedia>
                 {item.path === renaming ? (
                   <input
                     className={field}
@@ -329,25 +322,25 @@ export function Explorer({
                     onBlur={() => onRename(null)}
                   />
                 ) : (
-                  <span className={title}>{item.name}</span>
+                  <ItemTitle>{item.name}</ItemTitle>
                 )}
                 {item.kind !== 'folder' && detailOf(item.path) && (
-                  <span className={detail}>{detailOf(item.path)}</span>
+                  <ItemDescription>{detailOf(item.path)}</ItemDescription>
                 )}
                 {action && i === index && (
                   <span className="row-action flex-none text-graphite text-label">{action}</span>
                 )}
-                <span className={detail}>
+                <ItemDescription>
                   {item.kind === 'folder' ? count : shortDate(item.modified)}
-                </span>
-              </div>
+                </ItemDescription>
+              </Item>
               {emptyOpen(i) && (
                 // The Folder's own row already says "empty".
-                <div className={`${row} ${empty}`} aria-hidden="true">
+                <Item className={empty} aria-hidden="true">
                   {sidelines(depth + 1)}
-                  <span className={chevron} />
+                  <ItemMedia />
                   Empty folder
-                </div>
+                </Item>
               )}
             </div>
           );

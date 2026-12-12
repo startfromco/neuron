@@ -2,7 +2,8 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { parentOf } from '../shared/notebook';
 import { jump, press, type Row } from './explorer';
-import { column, detail, empty, explorerList, row, selectedRow, title } from './ExplorerView';
+import { Item, ItemDescription, ItemTitle } from '@/components/ui/item';
+import { column, empty, explorerList } from './ExplorerView';
 
 const TYPING_PAUSE = 1000;
 const NONE: ReadonlySet<string> = new Set();
@@ -34,7 +35,7 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
     if (focused && !covered) list.current?.focus(); // focus is never lost on put away
   }, [covered, focused]);
   useEffect(() => {
-    list.current?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
+    list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
   }, [index, rows]);
 
   function onKeyDown(e: KeyboardEvent) {
@@ -68,23 +69,20 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
         {rows.map(({ item }, i) => (
           // Keys are handled once, on the list, which points at this row with aria-activedescendant.
           // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
-          <div
+          <Item
             key={item.path}
             id={`favourite-${i}`}
-            className={i === index ? selectedRow : row}
             role="option"
             aria-selected={i === index}
             tabIndex={-1}
             onClick={() => onSelect(item.path)}
             onDoubleClick={() => onOpen(item.path)}
           >
-            <span className={title}>{item.name}</span>
-            <span className={detail}>{parentOf(item.path)}</span>
-          </div>
+            <ItemTitle>{item.name}</ItemTitle>
+            <ItemDescription>{parentOf(item.path)}</ItemDescription>
+          </Item>
         ))}
-        {!rows.length && (
-          <div className={`${row} ${empty} justify-center`}>No stars in the sky</div>
-        )}
+        {!rows.length && <Item className={`${empty} justify-center`}>No stars in the sky</Item>}
       </div>
     </div>
   );

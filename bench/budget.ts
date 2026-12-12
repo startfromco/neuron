@@ -124,7 +124,7 @@ export function inPage(
 const UNFOLD = `(async () => {
   const tree = document.querySelector('[role=tree]');
   const press = (key) => tree.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-  const count = (row) => Number(row.querySelector('.detail').textContent);
+  const count = (row) => Number(row.querySelector('[data-slot=item-description]').textContent);
   const folders = [...document.querySelectorAll('[role=treeitem][aria-level="1"][aria-expanded]')];
   const biggest = folders.sort((a, b) => count(b) - count(a))[0];
   biggest.click();
@@ -497,7 +497,7 @@ const RENAME = `(async () => {
     const name = i % 2 ? 'Plan' : 'Goals';
     document.querySelector('[role=tree]').focus();
     key('R', { metaKey: true, shiftKey: true });
-    await until(() => document.activeElement?.matches('.explorer input.title'));
+    await until(() => document.activeElement?.matches('.explorer input'));
     setValue.call(document.activeElement, name);
     runs.push(await timed(() => key('Enter'), () => document.querySelector('.save-notice')?.textContent.startsWith('Renamed ' + name)));
   }
