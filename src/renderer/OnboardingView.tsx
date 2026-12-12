@@ -123,7 +123,7 @@ export function Onboarding({
             </ul>
             <p>Choose a folder of Notes, or an empty folder to start a new Notebook.</p>
             <p>
-              <Button type="button" className="underline" onClick={choose}>
+              <Button type="button" variant="bordered" size="action" onClick={choose}>
                 Choose a folder…
               </Button>
             </p>
@@ -219,17 +219,21 @@ export function Onboarding({
           </>
         )}
 
-        {/* Pulled out by the buttons' padding, so the last word ends on the fields' right edge. */}
-        <p className="flex justify-end gap-2 mt-6 mb-0 -mr-3" data-own-enter>
-          <Button type="button" size="bar" onClick={onClose}>
+        <p className="flex justify-end gap-2 mt-6 mb-0" data-own-enter>
+          <Button type="button" variant="bordered" size="action" onClick={onClose}>
             Cancel
           </Button>
           {step > 0 && (
-            <Button type="button" size="bar" onClick={() => setStep(step - 1)}>
+            <Button
+              type="button"
+              variant="bordered"
+              size="action"
+              onClick={() => setStep(step - 1)}
+            >
               Back
             </Button>
           )}
-          <Button type="button" size="bar" disabled={blocked} onClick={next}>
+          <Button type="button" variant="filled" size="action" disabled={blocked} onClick={next}>
             {step < STEPS.length - 1 ? 'Continue' : 'Add Notebook'}
           </Button>
         </p>
