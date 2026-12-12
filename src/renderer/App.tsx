@@ -44,6 +44,7 @@ import {
 } from '../shared/notebook';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
+import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
 import { autosave } from './autosave';
 import {
@@ -120,7 +121,6 @@ const BAR = 'relative text-graphite [-webkit-app-region:no-drag]';
 // `save-notice` stays as the bench's hook. A failed save: quiet, out of the text's way.
 const NOTICE =
   'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
-const TAB_BUTTON = 'border-none bg-transparent text-inherit [font:inherit] px-1 py-[3px]';
 // The Tab list's bottom rows: the special folders' Views.
 const PLACES = [
   ['attachments', 'Attachments', Paperclip],
@@ -1305,9 +1305,8 @@ export function App({ saved }: { saved: Opened }) {
                       : 'group flex items-center rounded-row text-pencil'
                 }
               >
-                <button
-                  type="button"
-                  className={`${TAB_BUTTON} flex-1 min-w-0 flex gap-2 text-left whitespace-nowrap`}
+                <Button
+                  className="flex-1 min-w-0 justify-start gap-2 px-1 py-[3px] text-left"
                   tabIndex={-1}
                   aria-current={i === nav.active ? 'page' : undefined}
                   aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${i + 1}`))}
@@ -1319,54 +1318,53 @@ export function App({ saved }: { saved: Opened }) {
                 >
                   {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
                   {held && keyOf(`Go to Tab ${i + 1}`) ? (
-                    <span className="w-6 shrink-0 text-ink tabular-nums" aria-hidden>
-                      {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
+                    <span className="w-6 shrink-0 flex" aria-hidden>
+                      <Kbd className="-my-px px-0.5 py-0 leading-[inherit]">
+                        {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
+                      </Kbd>
                     </span>
                   ) : (
                     <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
                   )}
                   <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
                   {detailOf(path) && <span className={detail}>{detailOf(path)}</span>}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
                   // Hidden by opacity, not visibility, so VoiceOver can still reach it.
-                  className={`${TAB_BUTTON} flex items-center opacity-0 group-hover:opacity-100`}
+                  className="px-1 py-[3px] opacity-0 group-hover:opacity-100"
                   aria-label={`Close ${titleOf(path)}`}
                   tabIndex={-1}
                   onMouseDown={keepFocus}
                   onClick={() => dispatch({ type: 'closeTab', path })}
                 >
                   <X size={12} strokeWidth={1.5} aria-hidden />
-                </button>
+                </Button>
               </div>
             ))}
           </div>
-          <div className="mt-2 pt-2 border-t border-rule">
-            {PLACES.map(([view, name, Icon]) => (
-              <button
-                key={view}
-                type="button"
-                className={`${TAB_BUTTON} w-full flex gap-2 items-center text-left rounded-row ${
-                  nav.base === view
-                    ? 'bg-highlight text-ink'
-                    : 'group/place text-pencil hover:bg-code-paper hover:text-ink'
-                }`}
-                tabIndex={-1}
-                aria-current={nav.base === view ? 'page' : undefined}
-                onMouseDown={keepFocus}
-                onClick={() => {
-                  dispatch({ type: 'icon', view });
-                  setHover(false);
-                }}
-              >
-                <span className="w-6 shrink-0 flex text-graphite group-hover/place:text-ink">
-                  <Icon {...ICON} />
-                </span>
-                {name}
-              </button>
-            ))}
-          </div>
+          <Separator className="my-2" />
+          {PLACES.map(([view, name, Icon]) => (
+            <Button
+              key={view}
+              className={`w-full justify-start gap-2 px-1 py-[3px] text-left rounded-row ${
+                nav.base === view
+                  ? 'bg-highlight text-ink'
+                  : 'group/place text-pencil hover:bg-code-paper hover:text-ink'
+              }`}
+              tabIndex={-1}
+              aria-current={nav.base === view ? 'page' : undefined}
+              onMouseDown={keepFocus}
+              onClick={() => {
+                dispatch({ type: 'icon', view });
+                setHover(false);
+              }}
+            >
+              <span className="w-6 shrink-0 flex text-graphite group-hover/place:text-ink">
+                <Icon {...ICON} />
+              </span>
+              {name}
+            </Button>
+          ))}
         </nav>
       </div>
       {onboarding && <Onboarding onAppearance={setPreviewAppearance} onClose={stopOnboarding} />}
