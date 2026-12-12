@@ -1,4 +1,4 @@
-# Plan 006: Top bar: hover labels, a New Note button, creation split from Views, and the Notebook's name
+# Plan 006: Top bar: hover labels, creation split from Views, and the Notebook's name
 
 > **Executor instructions**: Follow this plan step by step. Run every
 > verification command and confirm the expected result before moving to the
@@ -24,12 +24,12 @@
 The top bar is the only visible chrome: four unlabelled icons and a letter in a circle.
 
 - A mouse user hovering an icon gets no label. The Shortcut hint appears only while ⌘ is held, which a new user doesn't know to do.
-- "New Drawing" sits in the row of View switchers as if it were a View, while "New Note", the most common action, has no button at all.
+- "New Drawing" sits in the row of View switchers as if it were a View.
 - The Notebook's name appears only as one letter.
 
 Each fix is small, and none adds a sidebar or toolbar (PRODUCT.md: "no chrome").
 
-**Open question, which the product owner must confirm before Step 2:** DESIGN.md's Do's list (about line 305) says "**Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button." New Note already is a Command (⌘N, with a palette row), so the button adds chrome for an action that already has its Command. That rule exists to keep the bar quiet. If the product owner hasn't approved the button (see `plans/README.md` → Open questions), do Steps 1, 3 and 4 only. Skip Step 2, leave out "New Note" from the Step 4 wording, and say so in your report.
+**No New Note button (product owner's decision, 2026-12-12).** DESIGN.md says "**Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button." New Note is already a Command (⌘N, with a palette row), so it gets no top-bar button. Don't add one.
 
 **Lit state: keep it.** The current View is marked with a 2px ink bar, and that was a deliberate decision at commit `e24f95b` ("fix(launchbar): mark the on View with a bar under its icon instead of a filled box"). DESIGN.md still says "ink on highlight", so **DESIGN.md is what's stale**. This plan updates the doc, not the code.
 
@@ -84,9 +84,7 @@ const BAR =
 </Button>
 ```
 
-- Running a Command by name: `run(commands.find((c) => c.name === name)!)` (pattern at `App.tsx:1190`). The `'New Note'` Command is `Mod+N` (`src/renderer/commands.ts:181`).
 - `Separator` is already imported from `@/components/ui/separator`. Check how it's used elsewhere with `grep -n "<Separator" src/renderer/*.tsx`.
-- `lucide-react` exports `SquarePen` (checked in `node_modules/lucide-react/dist/lucide-react.d.ts`).
 - DESIGN.md `### Buttons` → **Top bar** bullet reads: `…The current View is lit: ink on highlight.` The front matter has `top-bar-button-lit:` (about line 83).
 
 ## Commands you will need
@@ -103,7 +101,7 @@ const BAR =
 
 **In scope**: `src/renderer/App.tsx` (header, the lucide import and one helper), `DESIGN.md` (Top bar bullet and the `top-bar-button-lit` front matter).
 
-**Out of scope**: `BAR`'s lit styling (keep the bar), the Tab list, the note Toolbar (`Toolbar.tsx`, plan 007), the notebook menu in the main process, and `commands.ts` (no new Commands: New Note already exists).
+**Out of scope**: `BAR`'s lit styling (keep the bar), the Tab list, the note Toolbar (`Toolbar.tsx`, plan 007), the notebook menu in the main process, `commands.ts`, and any New Note button (rejected; see Why this matters).
 
 ## Git workflow
 
@@ -127,33 +125,17 @@ Add `title={tip('Favourites')}`, `title={tip('Explorer')}`, `title={tip('Search'
 
 **Verify**: `pnpm typecheck` exits 0, and `grep -c "title={tip(" src/renderer/App.tsx` gives 4.
 
-### Step 2: New Note, grouped with New Drawing
+### Step 2: A divider between the Views and New Drawing
 
-After the Search Toggle and before the New Drawing Toggle, insert a divider and a New Note button. It's a `Button`, not a `Toggle`, because it has no on state:
+After the Search Toggle and before the New Drawing Toggle, insert a divider:
 
 ```tsx
 <Separator orientation="vertical" className="h-4" />
-<Button
-  type="button"
-  aria-label="New Note"
-  aria-keyshortcuts={formatAria(keyOf('New Note'))}
-  title={tip('New Note')}
-  size="bar"
-  className={BAR}
-  tabIndex={-1}
-  onMouseDown={keepFocus}
-  onClick={() => run(commands.find((c) => c.name === 'New Note')!)}
->
-  <SquarePen {...ICON} />
-  {hint('New Note')}
-</Button>
 ```
 
-Add `SquarePen` to the lucide import (alphabetical order). If `Separator` takes different props (check its file in `src/renderer/components/ui/separator.tsx`), match them. It must be graphite or rule-coloured and 16px tall.
+If `Separator` takes different props (check its file in `src/renderer/components/ui/separator.tsx`), match them. It must be graphite or rule-coloured and 16px tall. The header is `[-webkit-app-region:drag]`, and the Separator doesn't need `no-drag`.
 
-The header is `[-webkit-app-region:drag]`, and the Separator doesn't need `no-drag`.
-
-**Verify**: `pnpm typecheck` exits 0. Then visual: `03-explorer-light.png` shows ★ ▢ 🔍 | ✎ ◇ in that order.
+**Verify**: `pnpm typecheck` exits 0. Then visual: `03-explorer-light.png` shows ★ ▢ 🔍 | ◇ in that order.
 
 ### Step 3: Notebook name beside the Avatar
 
@@ -176,7 +158,7 @@ Wrap the Avatar in a right-aligned group and move `absolute right-3` from the Bu
 
 ### Step 4: DESIGN.md
 
-In `### Buttons` → **Top bar**, replace `The current View is lit: ink on highlight.` with: `The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. Views first (Favourites, Explorer, Search), then a 16px rule divider, then the two make-new buttons (New Note, New Drawing). Every icon has a hover label: its name and Shortcut.` Add a bullet: `**Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.` Update `top-bar-button-lit:` in the front matter so it no longer claims a highlight background. Describe the bar instead, for example `indicator: '2px {colors.ink} bar above'`, and keep the YAML valid.
+In `### Buttons` → **Top bar**, replace `The current View is lit: ink on highlight.` with: `The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. Views first (Favourites, Explorer, Search), then a 16px rule divider, then New Drawing, the one make-new button (New Note is ⌘N and the palette, not chrome). Every icon has a hover label: its name and Shortcut.` Add a bullet: `**Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.` Update `top-bar-button-lit:` in the front matter so it no longer claims a highlight background. Describe the bar instead, for example `indicator: '2px {colors.ink} bar above'`, and keep the YAML valid.
 
 **Verify**: `grep -n "ink on highlight" DESIGN.md` finds none.
 
@@ -190,15 +172,14 @@ No component test harness exists for `App.tsx`. Verification is the screenshots 
 
 ## Done criteria
 
-- [ ] `grep -c "title={tip(" src/renderer/App.tsx` gives 5
-- [ ] `03-explorer-light.png` shows the divider, New Note and the Notebook name
+- [ ] `grep -c "title={tip(" src/renderer/App.tsx` gives 4
+- [ ] `03-explorer-light.png` shows the divider and the Notebook name, and no New Note button
 - [ ] `pnpm test`, `pnpm typecheck`, `pnpm lint` and `pnpm format:check` exit 0
 - [ ] Only `src/renderer/App.tsx` and `DESIGN.md` changed
 - [ ] `plans/README.md` status row updated
 
 ## STOP conditions
 
-- The New Note button opens the Note somewhere different from ⌘N.
 - The name span pushes into the centred icons at the minimum window width. Check `minWidth` in `src/main/main.ts` (`grep -n minWidth src/main/main.ts`). If it overlaps there, report it; don't shrink the icons.
 - Someone has changed the lit bar back to a fill since `e24f95b`. Then DESIGN.md is right and this plan's Step 4 is wrong: report it.
 
