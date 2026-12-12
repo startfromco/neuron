@@ -1,5 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "react", "jsx-a11y", "vitest"],
-  "categories": { "correctness": "error" }
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": [".agents/**"]
 }
