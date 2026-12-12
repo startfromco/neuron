@@ -10,10 +10,7 @@ Decisions the product owner made during the review:
 
 - **Buttons: Mac sheet style.** An ink-filled default button and a 1px graphite-bordered secondary, used in dialogs, Onboarding and empty states. The top bar, Toolbar and Tab list keep their icons. This replaces DESIGN.md's "no fill or border at rest" rule (plan 002).
 - **Spec §17 may change**: Onboarding goes from three steps to two (plan 005).
-
-## Open questions
-
-- **Plan 006, New Note button vs. DESIGN.md's "Do add a Command before adding chrome… not a button".** New Note is already a Command (⌘N). Approve the button, or plan 006 runs without its Step 2.
+- **No New Note button in the top bar** (decided 2026-12-12). DESIGN.md's "Command before chrome" rule stands, and ⌘N plus the palette cover it. Plan 006 keeps the hover labels, the divider and the Notebook name.
 
 ## Execution order
 
@@ -25,7 +22,7 @@ Decisions the product owner made during the review:
 | 3     | [003 — Onboarding scrim + first-run page](003-onboarding-scrim-and-first-run.md) | TODO   | 002                             |
 | 4     | [004 — Empty Notebook state](004-empty-notebook-state.md)                        | TODO   | 002                             |
 | 5     | [005 — Onboarding: two steps + stepper](005-onboarding-stepper-two-steps.md)     | TODO   | 002, 003                        |
-| 6     | [006 — Top bar labels + New Note](006-top-bar-labels-and-new-note.md)            | TODO   | 002                             |
+| 6     | [006 — Top bar labels + Notebook name](006-top-bar-labels-and-new-note.md)            | TODO   | 002                             |
 | 7     | [007 — Settings polish + small bugs](007-settings-and-small-ui-bugs.md)          | TODO   | – (land last; shares `App.tsx`) |
 
 Statuses: TODO → IN PROGRESS → DONE / BLOCKED (with a one-line reason).
@@ -51,7 +48,7 @@ Each plan works on its own branch off `main` per `AGENTS.md`, and nothing merges
 2. Onboarding has no scrim, and the first-run page's own "Choose a folder…" shows behind the sheet as a second call to action. → 003
 3. An empty Notebook is a blank window with no New Note and no hint of ⌘N or ⌘P. → 004
 4. The "Special folders" step asks for jargon up front, and the step timeline is three grey disabled words. → 005
-5. Top-bar icons have no hover labels, New Drawing sits among the View switchers, there's no New Note button, and the Notebook shows only as one letter. → 006
+5. Top-bar icons have no hover labels, New Drawing sits among the View switchers, and the Notebook shows only as one letter. → 006 (a New Note button was considered and rejected)
 6. Settings: Theme is free text although a list exists, Editor width has no unit, and Shortcuts show only raw `Mod+…`. The palette shows `Search Notes for ''`, and Copy Path uses the Share icon. → 007
 7. No way to see the UI without a human clicking through it. → 001
 8. `livePreview.test.ts` keystroke timing tests fail under full-suite load (9.10 ms vs an 8 ms budget); they pass alone. → 008
