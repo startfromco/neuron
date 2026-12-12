@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-07T18:00:00Z",
+  "generatedAt": "2026-12-12T23:00:00Z",
   "title": "Design System: Neuron",
   "extensions": {
     "colorMeta": {
@@ -19,15 +19,51 @@
           "#fafaf8"
         ]
       },
-      "sheet": { "role": "neutral", "displayName": "Sheet", "canonical": "#ffffff" },
-      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1c1c1a" },
-      "pencil": { "role": "neutral", "displayName": "Pencil", "canonical": "#52524c" },
-      "graphite": { "role": "neutral", "displayName": "Graphite", "canonical": "#666660" },
-      "rule": { "role": "neutral", "displayName": "Rule", "canonical": "#e2e2de" },
-      "highlight": { "role": "neutral", "displayName": "Highlight", "canonical": "#e6e6e1" },
-      "code-paper": { "role": "neutral", "displayName": "Code paper", "canonical": "#f0f0ec" },
-      "found": { "role": "neutral", "displayName": "Found", "canonical": "#d9d9d2" },
-      "error-ink": { "role": "neutral", "displayName": "Error ink", "canonical": "#3a3a37" }
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "#ffffff"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1c1c1a"
+      },
+      "pencil": {
+        "role": "neutral",
+        "displayName": "Pencil",
+        "canonical": "#52524c"
+      },
+      "graphite": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#666660"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#e2e2de"
+      },
+      "highlight": {
+        "role": "neutral",
+        "displayName": "Highlight",
+        "canonical": "#e6e6e1"
+      },
+      "code-paper": {
+        "role": "neutral",
+        "displayName": "Code paper",
+        "canonical": "#f0f0ec"
+      },
+      "found": {
+        "role": "neutral",
+        "displayName": "Found",
+        "canonical": "#d9d9d2"
+      },
+      "error-ink": {
+        "role": "neutral",
+        "displayName": "Error ink",
+        "canonical": "#3a3a37"
+      }
     },
     "typographyMeta": {
       "note-title": {
@@ -42,7 +78,10 @@
         "displayName": "Interface",
         "purpose": "Explorer and palette rows, Settings labels."
       },
-      "small": { "displayName": "Small", "purpose": "Tab list, tag row, Search excerpts." },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Tab list, tag row, Search excerpts."
+      },
       "label": {
         "displayName": "Label",
         "purpose": "Settings section headings, the Avatar letter."
@@ -57,7 +96,7 @@
       {
         "name": "float",
         "value": "0 2px 12px rgb(0 0 0 / 8%)",
-        "purpose": "Search in Note, floating at a Pane's top right."
+        "purpose": "Search in Note, the Tab list and the Shortcut hints: small things floating over the page."
       }
     ],
     "motion": [],
@@ -71,6 +110,14 @@
       "description": "Icon button in the 40px top bar; the current View is lit.",
       "html": "<div class=\"ds-bar\"><button class=\"ds-bar-btn\" aria-label=\"Favourites\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z\"/></svg></button><button class=\"ds-bar-btn lit\" aria-label=\"Explorer\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button><button class=\"ds-bar-btn\" aria-label=\"Search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-4-4\"/></svg></button></div>",
       "css": ".ds-bar { display: flex; gap: 4px; justify-content: center; background: #fafaf8; padding: 8px; } .ds-bar-btn { display: flex; padding: 4px 12px; border: 0; border-radius: 6px; background: none; color: #666660; } .ds-bar-btn.lit { color: #1c1c1a; background: #e6e6e1; } .ds-bar-btn:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
+    },
+    {
+      "name": "Sheet buttons",
+      "kind": "button",
+      "refersTo": "button-filled",
+      "description": "Mac sheet buttons for decisions: one filled default action, bordered for the rest. 28px tall, 6px corners, greys only.",
+      "html": "<div class=\"ds-actions\"><button class=\"ds-btn ds-btn-bordered\">Cancel</button><button class=\"ds-btn ds-btn-filled\">Open Notebook</button></div>",
+      "css": ".ds-actions { display: flex; gap: 8px; background: #fafaf8; padding: 16px; } .ds-btn { height: 28px; padding: 0 14px; border-radius: 6px; font: inherit; font-size: 14px; cursor: default; } .ds-btn-filled { border: 0; background: #1c1c1a; color: #fafaf8; font-weight: 500; } .ds-btn-filled:hover { background: #52524c; } .ds-btn-bordered { border: 1px solid #666660; background: none; color: #1c1c1a; } .ds-btn-bordered:hover { background: #f0f0ec; } .ds-btn:disabled { opacity: 0.4; } .ds-btn:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
     },
     {
       "name": "Explorer row",
@@ -118,6 +165,14 @@
       "description": "Plain #tag words under the Title, never chips.",
       "html": "<div class=\"ds-tags\"><span>#work</span><span>#draft</span><button class=\"ds-add\">+ tag</button></div>",
       "css": ".ds-tags { display: flex; gap: 10px; align-items: baseline; font: 13px system-ui, sans-serif; color: #52524c; } .ds-add { padding: 0; border: 0; background: none; color: #666660; font: inherit; } .ds-add:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
+    },
+    {
+      "name": "Empty Notebook",
+      "kind": "empty-state",
+      "refersTo": "button-filled",
+      "description": "Shown in the Explorer until there is one Note: a 30px title, one pencil sentence, New Note (filled) and All Commands (bordered) with their Shortcuts.",
+      "html": "<div class=\"ds-empty\"><h1>No Notes yet</h1><p>Notes you write here are Markdown files in this folder.</p><div class=\"ds-actions\"><button class=\"ds-btn ds-btn-filled\">New Note <kbd>⌘N</kbd></button><button class=\"ds-btn ds-btn-bordered\">All Commands <kbd>⌘P</kbd></button></div></div>",
+      "css": ".ds-empty { background: #fafaf8; color: #1c1c1a; padding: 24px 16px; max-width: 520px; font-family: system-ui, -apple-system, sans-serif; } .ds-empty h1 { font-size: 30px; font-weight: 700; line-height: 1.25; margin: 0 0 8px; } .ds-empty p { color: #52524c; font-size: 14px; margin: 0; } .ds-empty .ds-actions { padding: 16px 0 0; } .ds-empty kbd { font: inherit; opacity: 0.7; margin-left: 6px; } .ds-actions { display: flex; gap: 8px; background: #fafaf8; padding: 16px; } .ds-btn { height: 28px; padding: 0 14px; border-radius: 6px; font: inherit; font-size: 14px; cursor: default; } .ds-btn-filled { border: 0; background: #1c1c1a; color: #fafaf8; font-weight: 500; } .ds-btn-filled:hover { background: #52524c; } .ds-btn-bordered { border: 1px solid #666660; background: none; color: #1c1c1a; } .ds-btn-bordered:hover { background: #f0f0ec; } .ds-btn:disabled { opacity: 0.4; } .ds-btn:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
     }
   ],
   "narrative": {
@@ -160,6 +215,11 @@
         "name": "The One Surface Rule",
         "body": "If it is part of the page, it has no shadow and no border box. Only something that covers the page may lift off it.",
         "section": "elevation"
+      },
+      {
+        "name": "The shadcn Rule",
+        "body": "Every control is built on a shadcn/ui component in src/renderer/components/ui. When none fits, add it with the shadcn CLI and restyle it to DESIGN.md and the Theme bridge. Never hand-roll a control or use a bare native widget.",
+        "section": "components"
       }
     ],
     "dos": [
@@ -168,13 +228,15 @@
       "Do keep one centred column at the Editor width, with a 16px gutter.",
       "Do add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button.",
       "Do ellipsise or wrap long names; never clip them.",
-      "Do keep state changes instant."
+      "Do keep state changes instant.",
+      "Do build every control on a shadcn/ui component, added with the shadcn CLI and restyled to this file."
     ],
     "donts": [
       "Don't use hue anywhere in the stock Theme: no blue links, no red errors, no coloured badges.",
       "Don't add a sidebar, toolbar, right-click menu or banner.",
       "Don't put shadows or boxes on anything that is part of the page.",
       "Don't use rule-coloured edges on fields; they are too faint to find.",
+      "Don't hand-roll a control or ship a bare native widget where a shadcn component exists or can be added.",
       "Don't add translucency or vibrancy to the canvas.",
       "Don't add animation; there is none in the app."
     ]
