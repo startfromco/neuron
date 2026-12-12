@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
+  allFolders,
   cleanName,
   favouriteRows,
   itemCount,
@@ -293,6 +294,11 @@ test('an unfolded Folder, and the Folders inside it, stay unfolded once it is re
     'Work/Neuron',
   ]);
   expect(movedFolds(unfolded, 'Inbox.md', 'Done.md')).toBe(unfolded);
+});
+
+test('every Folder in the Notebook, at every depth, and no Notes', () => {
+  const tree = folder('', folder('A', folder('A/B', note('A/B/x'))), note('y'), folder('C'));
+  expect([...allFolders(tree)].sort()).toEqual(['A', 'A/B', 'C']);
 });
 
 test('positions counts each row among its siblings, past unfolded Folders', () => {

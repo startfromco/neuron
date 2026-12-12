@@ -1,9 +1,13 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
 import {
   Archive,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FolderPlus,
   Paperclip,
   Search as SearchIcon,
   Shapes,
+  SquarePen,
   SquareText,
   Star,
   Trash,
@@ -79,6 +83,7 @@ import { Search } from './SearchView';
 import { Peek } from './peek';
 import { findIn, setSearch } from './searchInNote';
 import { SettingsView } from './SettingsView';
+import { HOVER } from './Toolbar';
 
 /** Why main refused, from the error an `invoke` rejects with. */
 const whyNot = (e: unknown) =>
@@ -261,6 +266,8 @@ export function App({ saved }: { saved: Opened }) {
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
   const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  // Expand or Collapse all Folders, for the Explorer of one Pane; a fresh object each time it runs.
+  const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
   /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
@@ -781,6 +788,7 @@ export function App({ saved }: { saved: Opened }) {
     newNote,
     newDrawing: () => void newDrawing(),
     newFolder,
+    foldAll: (open) => setFold({ pane: split.focus, open }),
     rename: () => {
       const title = document.querySelector<HTMLTextAreaElement>(
         `[data-pane="${split.focus}"] textarea.note-title`,
@@ -882,6 +890,28 @@ export function App({ saved }: { saved: Opened }) {
     const shortcut = keyOf(name);
     return shortcut ? `${label} (${format(shortcut, { separatorToken: '' }) as string})` : label;
   };
+  /** The Explorer header (DESIGN.md "Explorer header"): each button runs its Command. */
+  const explorerHeader = (
+    [
+      ['New Note', SquarePen],
+      ['New Folder', FolderPlus],
+      ['Expand all Folders', ChevronsUpDown],
+      ['Collapse all Folders', ChevronsDownUp],
+    ] as const
+  ).map(([name, Icon]) => (
+    <Button
+      key={name}
+      type="button"
+      size="icon"
+      className={HOVER}
+      aria-label={name}
+      title={tip(name)}
+      onMouseDown={(e) => e.preventDefault()} // focus stays in the list
+      onClick={() => run(commands.find((c) => c.name === name)!)}
+    >
+      <Icon {...ICON} />
+    </Button>
+  ));
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
   useHotkeys(
     commands.flatMap((c) =>
@@ -1147,6 +1177,8 @@ export function App({ saved }: { saved: Opened }) {
                     onRename={onRename}
                     onUnfolded={window.neuron.saveUnfolded}
                     moved={moved}
+                    fold={fold?.pane === i ? fold : null}
+                    header={explorerHeader}
                   />
                   {tree?.children.length === 0 && !covered && !(focused && draft) && (
                     <div className="absolute inset-0">

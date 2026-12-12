@@ -8,11 +8,13 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react';
 import { Input } from '@/components/ui/input';
 import { Item, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
+  allFolders,
   typeName,
   draftPath,
   itemCount,
@@ -96,6 +98,10 @@ type Props = {
   onUnfolded?: (paths: string[]) => void;
   /** The last rename or move, so an unfolded Folder stays unfolded at its new path. */
   moved?: { from: string; to: string } | null;
+  /** Expand or Collapse all Folders: unfold every Folder, or fold them all. */
+  fold?: { open: boolean } | null;
+  /** Buttons above the list; only the main Explorer has them, not the Archive, Trash or Attachments. */
+  header?: ReactNode;
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
@@ -115,6 +121,8 @@ export function Explorer({
   action,
   onUnfolded,
   moved,
+  fold,
+  header,
 }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = { selected: selected ?? '', unfolded };
@@ -131,6 +139,16 @@ export function Explorer({
   useLayoutEffect(() => {
     if (moved) setUnfolded((prev) => movedFolds(prev, moved.from, moved.to));
   }, [moved]);
+
+  // The ref stops a Pane that mounts later (a new Split) from replaying an old signal.
+  const seenFold = useRef(fold);
+  useLayoutEffect(() => {
+    if (!fold || fold === seenFold.current || !tree) return;
+    seenFold.current = fold;
+    setUnfolded(fold.open ? allFolders(tree) : new Set());
+    // A selection inside a Folder would be hidden: it moves to its top-level Folder.
+    if (!fold.open && selected?.includes('/')) onSelect(selected.split('/')[0]!);
+  }, [fold, tree, selected, onSelect]);
 
   useLayoutEffect(() => {
     if (draft !== null) setUnfolded((prev) => reveal(prev, draftPath(draft)));
@@ -181,7 +199,7 @@ export function Explorer({
     getScrollElement: () => scroller.current,
     estimateSize: (i) => (emptyOpen(i) ? 2 * ROW : ROW),
     getItemKey: (i) => rows[i]!.item.path,
-    paddingStart: 24,
+    paddingStart: header ? 8 : 24,
     // Room below the last row, clear of the window's rounded bottom edge.
     paddingEnd: 96,
   });
@@ -211,141 +229,151 @@ export function Explorer({
   }
 
   return (
-    <div
-      ref={scroller}
-      className={explorerList}
-      role="tree"
-      aria-label={label}
-      tabIndex={0}
-      inert={covered}
-      aria-activedescendant={rows.length ? `row-${index}` : undefined}
-      onKeyDown={onKeyDown}
-    >
-      <div className={column} style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map(({ index: i, key, start, size }) => {
-          const { item, depth } = rows[i]!;
-          if (draft !== null && item.path === draftPath(draft))
+    <div className="flex flex-col h-full" inert={covered}>
+      {header && (
+        <div
+          role="toolbar"
+          aria-label="Explorer"
+          className={`${column} w-full flex-none flex items-center gap-1 px-4 pt-4`}
+        >
+          {header}
+        </div>
+      )}
+      <div
+        ref={scroller}
+        className={`${explorerList} flex-1 min-h-0`}
+        role="tree"
+        aria-label={label}
+        tabIndex={0}
+        aria-activedescendant={rows.length ? `row-${index}` : undefined}
+        onKeyDown={onKeyDown}
+      >
+        <div className={column} style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map(({ index: i, key, start, size }) => {
+            const { item, depth } = rows[i]!;
+            if (draft !== null && item.path === draftPath(draft))
+              return (
+                <div
+                  key={key}
+                  className="absolute top-0 inset-x-4"
+                  style={{ height: size, transform: `translateY(${start}px)` }}
+                >
+                  <Item
+                    id={`row-${i}`}
+                    role="treeitem"
+                    aria-selected
+                    aria-level={depth + 1}
+                    aria-posinset={place.pos[i]}
+                    aria-setsize={place.size[i]}
+                  >
+                    {sidelines(depth)}
+                    <ItemMedia aria-hidden="true">
+                      <ChevronRight size={14} strokeWidth={2} />
+                    </ItemMedia>
+                    <Input
+                      className={field}
+                      aria-label="New Folder name"
+                      // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
+                      autoFocus
+                      onChange={(e) => typeName(e.currentTarget)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
+                        const name = e.currentTarget.value.trim();
+                        if (e.key === 'Enter' && name) onFolder(name);
+                        else if (e.key === 'Escape') onFolder(null);
+                      }}
+                      onBlur={() => onFolder(null)}
+                    />
+                  </Item>
+                </div>
+              );
+            const open = item.kind === 'folder' && s.unfolded.has(item.path);
+            const count = item.kind === 'folder' ? item.children.length : 0;
+            // VoiceOver reads the row by this, not as a bare number after the name.
+            const spoken = [
+              item.name,
+              item.kind !== 'folder' && detailOf(item.path),
+              action && i === index && action,
+              item.kind === 'folder' ? itemCount(count) : `modified ${shortDate(item.modified)}`,
+            ]
+              .filter(Boolean)
+              .join(', ');
             return (
               <div
                 key={key}
                 className="absolute top-0 inset-x-4"
                 style={{ height: size, transform: `translateY(${start}px)` }}
               >
+                {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
+                {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
                 <Item
                   id={`row-${i}`}
+                  tabIndex={-1}
                   role="treeitem"
-                  aria-selected
                   aria-level={depth + 1}
                   aria-posinset={place.pos[i]}
                   aria-setsize={place.size[i]}
+                  aria-label={item.path === renaming ? undefined : spoken}
+                  aria-selected={i === index}
+                  aria-expanded={item.kind === 'folder' ? open : undefined}
+                  data-path={item.path}
+                  onClick={() => onSelect(item.path)}
+                  onDoubleClick={() =>
+                    item.kind !== 'folder'
+                      ? onOpen(item.path)
+                      : update(press(rows, { ...s, selected: item.path }, 'Enter'))
+                  }
                 >
                   {sidelines(depth)}
                   <ItemMedia aria-hidden="true">
-                    <ChevronRight size={14} strokeWidth={2} />
+                    {item.kind === 'folder' &&
+                      (open ? (
+                        <ChevronDown size={14} strokeWidth={2} />
+                      ) : (
+                        <ChevronRight size={14} strokeWidth={2} />
+                      ))}
                   </ItemMedia>
-                  <Input
-                    className={field}
-                    aria-label="New Folder name"
-                    // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
-                    autoFocus
-                    onChange={(e) => typeName(e.currentTarget)}
-                    onKeyDown={(e) => {
-                      e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
-                      const name = e.currentTarget.value.trim();
-                      if (e.key === 'Enter' && name) onFolder(name);
-                      else if (e.key === 'Escape') onFolder(null);
-                    }}
-                    onBlur={() => onFolder(null)}
-                  />
+                  {item.path === renaming ? (
+                    <Input
+                      className={field}
+                      aria-label={`Rename ${item.name}`}
+                      defaultValue={item.name}
+                      // Rename puts the cursor in the name with all of it selected.
+                      ref={selectAll}
+                      onChange={(e) => typeName(e.currentTarget)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
+                        const name = e.currentTarget.value.trim();
+                        if (e.key === 'Enter') onRename(name && name !== item.name ? name : null);
+                        else if (e.key === 'Escape') onRename(null);
+                      }}
+                      onBlur={() => onRename(null)}
+                    />
+                  ) : (
+                    <ItemTitle>{item.name}</ItemTitle>
+                  )}
+                  {item.kind !== 'folder' && detailOf(item.path) && (
+                    <ItemDescription>{detailOf(item.path)}</ItemDescription>
+                  )}
+                  {action && i === index && (
+                    <span className="row-action flex-none text-graphite text-label">{action}</span>
+                  )}
+                  <ItemDescription>
+                    {item.kind === 'folder' ? itemCount(count) : shortDate(item.modified)}
+                  </ItemDescription>
                 </Item>
+                {emptyOpen(i) && (
+                  // The Folder's own row already says "empty".
+                  <Item className={empty} aria-hidden="true">
+                    {sidelines(depth + 1)}
+                    <ItemMedia />
+                    Empty folder
+                  </Item>
+                )}
               </div>
             );
-          const open = item.kind === 'folder' && s.unfolded.has(item.path);
-          const count = item.kind === 'folder' ? item.children.length : 0;
-          // VoiceOver reads the row by this, not as a bare number after the name.
-          const spoken = [
-            item.name,
-            item.kind !== 'folder' && detailOf(item.path),
-            action && i === index && action,
-            item.kind === 'folder' ? itemCount(count) : `modified ${shortDate(item.modified)}`,
-          ]
-            .filter(Boolean)
-            .join(', ');
-          return (
-            <div
-              key={key}
-              className="absolute top-0 inset-x-4"
-              style={{ height: size, transform: `translateY(${start}px)` }}
-            >
-              {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
-              {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
-              <Item
-                id={`row-${i}`}
-                tabIndex={-1}
-                role="treeitem"
-                aria-level={depth + 1}
-                aria-posinset={place.pos[i]}
-                aria-setsize={place.size[i]}
-                aria-label={item.path === renaming ? undefined : spoken}
-                aria-selected={i === index}
-                aria-expanded={item.kind === 'folder' ? open : undefined}
-                data-path={item.path}
-                onClick={() => onSelect(item.path)}
-                onDoubleClick={() =>
-                  item.kind !== 'folder'
-                    ? onOpen(item.path)
-                    : update(press(rows, { ...s, selected: item.path }, 'Enter'))
-                }
-              >
-                {sidelines(depth)}
-                <ItemMedia aria-hidden="true">
-                  {item.kind === 'folder' &&
-                    (open ? (
-                      <ChevronDown size={14} strokeWidth={2} />
-                    ) : (
-                      <ChevronRight size={14} strokeWidth={2} />
-                    ))}
-                </ItemMedia>
-                {item.path === renaming ? (
-                  <Input
-                    className={field}
-                    aria-label={`Rename ${item.name}`}
-                    defaultValue={item.name}
-                    // Rename puts the cursor in the name with all of it selected.
-                    ref={selectAll}
-                    onChange={(e) => typeName(e.currentTarget)}
-                    onKeyDown={(e) => {
-                      e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
-                      const name = e.currentTarget.value.trim();
-                      if (e.key === 'Enter') onRename(name && name !== item.name ? name : null);
-                      else if (e.key === 'Escape') onRename(null);
-                    }}
-                    onBlur={() => onRename(null)}
-                  />
-                ) : (
-                  <ItemTitle>{item.name}</ItemTitle>
-                )}
-                {item.kind !== 'folder' && detailOf(item.path) && (
-                  <ItemDescription>{detailOf(item.path)}</ItemDescription>
-                )}
-                {action && i === index && (
-                  <span className="row-action flex-none text-graphite text-label">{action}</span>
-                )}
-                <ItemDescription>
-                  {item.kind === 'folder' ? itemCount(count) : shortDate(item.modified)}
-                </ItemDescription>
-              </Item>
-              {emptyOpen(i) && (
-                // The Folder's own row already says "empty".
-                <Item className={empty} aria-hidden="true">
-                  {sidelines(depth + 1)}
-                  <ItemMedia />
-                  Empty folder
-                </Item>
-              )}
-            </div>
-          );
-        })}
+          })}
+        </div>
       </div>
     </div>
   );

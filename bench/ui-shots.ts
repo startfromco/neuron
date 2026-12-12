@@ -138,6 +138,22 @@ try {
     if (appearance === 'light') {
       await a.key('Escape');
       await a.key('E', { meta: true, shift: true });
+      // The Explorer header's Collapse and Expand all Folders, then folded again for 08's unfolding.
+      const rowsWith = (expanded: boolean) =>
+        a.evaluate(
+          `document.querySelectorAll('[role=treeitem][aria-expanded=${expanded}]').length`,
+        ) as Promise<number>;
+      const clickHeader = async (name: string) => {
+        await a.evaluate(`document.querySelector('[aria-label="${name}"]').click()`);
+        await sleep(300);
+      };
+      await clickHeader('Collapse all Folders');
+      const open = await rowsWith(true);
+      if (open !== 0) throw new Error(`Collapse all Folders left ${open} Folders unfolded`);
+      await clickHeader('Expand all Folders');
+      const shut = await rowsWith(false);
+      if (shut !== 0) throw new Error(`Expand all Folders left ${shut} Folders folded`);
+      await clickHeader('Collapse all Folders');
       for (const name of ['A', 'B', 'C']) {
         await a.evaluate(
           `[...document.querySelectorAll('[role=treeitem]')].find(e => e.querySelector('[data-slot=item-title]')?.textContent === ${JSON.stringify(name)})?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,

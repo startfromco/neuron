@@ -17,7 +17,7 @@ type Props = {
 
 // The Tab list's hover, so the app has one.
 // Pointer events stay on when disabled, so its title still shows.
-const HOVER =
+export const HOVER =
   'text-graphite enabled:hover:bg-code-paper enabled:hover:text-ink disabled:pointer-events-auto';
 const TICK = 1000;
 

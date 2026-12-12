@@ -50,6 +50,20 @@ export function reveal(unfolded: ReadonlySet<string>, path: string): ReadonlySet
   return above.length ? new Set([...unfolded, ...above]) : unfolded;
 }
 
+/** Every Folder in the Notebook, at every depth: Expand all Folders unfolds these. */
+export function allFolders(tree: Folder): Set<string> {
+  const paths = new Set<string>();
+  const walk = (folder: Folder) => {
+    for (const item of folder.children)
+      if (item.kind === 'folder') {
+        paths.add(item.path);
+        walk(item);
+      }
+  };
+  walk(tree);
+  return paths;
+}
+
 /** `unfolded` once the Folder at `from` is at `to`: an unfolded Folder, and those inside it, stay unfolded. */
 export function movedFolds(unfolded: ReadonlySet<string>, from: string, to: string) {
   const next = [...unfolded].map((path) => movedPath(path, from, to));

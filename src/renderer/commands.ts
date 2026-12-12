@@ -44,6 +44,8 @@ export type Context = {
   newDrawing: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;
+  /** Unfolds every Folder in the focused Pane's Explorer (`true`), or folds them all (`false`). */
+  foldAll: (open: boolean) => void;
   /** Rename the selected row in place, or the Title of the Note that shows. */
   rename: () => void;
   /** Pick a Folder in the palette and move the selected row, or the Note that shows, into it. */
@@ -180,6 +182,16 @@ export const commands: Command[] = [
   { name: 'Save now', board: 'neuron', shortcut: 'Mod+S', run: (c) => c.save() },
   { name: 'New Note', board: 'neuron', shortcut: 'Mod+N', run: (c) => c.newNote() },
   { name: 'New Folder', board: 'neuron', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
+  {
+    name: 'Expand all Folders',
+    when: (nav) => onExplorer(nav) && nav.base === 'explorer',
+    run: (c) => c.foldAll(true),
+  },
+  {
+    name: 'Collapse all Folders',
+    when: (nav) => onExplorer(nav) && nav.base === 'explorer',
+    run: (c) => c.foldAll(false),
+  },
   { name: 'New Drawing', board: 'neuron', shortcut: 'Mod+Alt+N', run: (c) => c.newDrawing() },
   {
     name: 'Rename',
