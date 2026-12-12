@@ -183,7 +183,7 @@ One of the window's columns. A window has one Pane, or two side by side when spl
 _Avoid_: Split, column, panel
 
 **Setting**:
-A choice about how a Notebook looks or behaves, such as its theme or text size. Settings belong to a Notebook and travel with it; Neuron has no settings of its own.
+A choice about how a Notebook looks or behaves, such as its Theme or Font size. Settings belong to a Notebook and travel with it; Neuron has no settings of its own.
 _Avoid_: Preference, option, config
 
 **Settings**:
@@ -197,6 +197,26 @@ _Avoid_: Skin, colour scheme, palette
 **Appearance**:
 Whether a Notebook shows light or dark, or follows the Mac.
 _Avoid_: Mode, colour mode, dark mode
+
+**Interface font**:
+The font of everything outside a Note's text: the Launchbar, the Explorer, the Command palette, Search and Settings.
+_Avoid_: UI font, system font, base font
+
+**Text font**:
+The font of a Note's Title and body, in both modes and in the Peek.
+_Avoid_: Font (alone), editor font, body font
+
+**Monospace font**:
+The font of code blocks, inline code and raw tables in a Note.
+_Avoid_: Code font, fixed-width font
+
+**Font size**:
+The size of a Note's text. It does not change the rest of the window.
+_Avoid_: Text size, editor size
+
+**Zoom**:
+How large the whole window is drawn, Note text included. The verbs are zoom in, zoom out and reset zoom.
+_Avoid_: Scale, magnification, UI size
 
 **Avatar**:
 The one or two characters, or an emoji, that stand for a Notebook in the Launchbar and wherever Notebooks are listed. It defaults to the first letter of the Notebook's name.
