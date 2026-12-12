@@ -203,7 +203,9 @@ export function Palette({
                     </span>
                   )}
                   {row.kind === 'search' && (
-                    <span className={`truncate ${dim}`}>Search Notes for '{row.text}'</span>
+                    <span className={`truncate ${dim}`}>
+                      {row.text ? `Search Notes for '${row.text}'` : 'Search Notes'}
+                    </span>
                   )}
                 </CommandItem>
               ))}
