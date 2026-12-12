@@ -282,6 +282,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
 - **Depth:** Sidelines, 1px rule-coloured verticals every 18px, show nesting; they give way before the Title does.
 - **Overflow:** names end in an ellipsis; nothing is cut mid-letter.
+- **Empty Notebook:** a 30px title "No Notes yet", one pencil sentence, then New Note (filled) and All Commands (bordered), each showing its Shortcut. Gone as soon as there is one Note.
 
 ### Command palette
 
