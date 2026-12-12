@@ -731,7 +731,7 @@ async function pick(notebook: string, from: BrowserWindow | undefined, replace: 
 async function missing(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
   const options = {
     message: `“${basename(notebook)}” is missing`,
-    detail: `Neuron can't find its folder at ${notebook}.`,
+    detail: `Neuron can’t find its folder at ${notebook}.`,
     buttons: ['Locate…', 'Remove', 'Cancel'],
     defaultId: 0,
     cancelId: 2,

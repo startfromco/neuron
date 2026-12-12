@@ -114,15 +114,16 @@ export function Onboarding({
         {step === 0 && (
           <>
             <h1 className={TITLE}>Welcome to Neuron</h1>
-            <p>A Notebook is a folder of markdown Notes on your Mac.</p>
-            <ul>
-              <li>Your Notes stay plain files in your folder.</li>
+            <p>A Notebook is a folder of Markdown files on your Mac.</p>
+            {/* Bullets hang just inside the column, not a browser indent away. */}
+            <ul className="pl-5">
+              <li>Notes stay plain files that any app or agent can open.</li>
               <li>
-                Link Notes together with <code>[[Title]]</code>.
+                Link one Note to another with <code>[[Title]]</code>.
               </li>
-              <li>Everything runs from the keyboard.</li>
+              <li>⌘P opens any Note or Command.</li>
             </ul>
-            <p>Choose a folder of Notes, or an empty folder to start a new Notebook.</p>
+            <p>Choose a folder that has Notes, or an empty one to start fresh.</p>
             <p>
               <Button type="button" variant="bordered" size="action" onClick={choose}>
                 Choose a folder…
@@ -133,8 +134,8 @@ export function Onboarding({
                 <p>
                   <strong>{survey.folder.split('/').pop()}</strong>:{' '}
                   {survey.notes === 0
-                    ? 'no Notes yet, so this folder becomes a new, empty Notebook.'
-                    : `Neuron found ${count(survey.notes, 'Note')} in this folder.`}
+                    ? 'no Notes yet. It becomes a new Notebook.'
+                    : `${count(survey.notes, 'Note')}.`}
                 </p>
                 {survey.onlineOnly && (
                   <p className="text-pencil">
@@ -193,7 +194,7 @@ export function Onboarding({
                   </Label>
                   <p id={`special-${i}`} className="m-0 py-1 text-pencil text-label">
                     {problems[i] ??
-                      (notes === null ? 'Will be added' : `Exists, ${count(notes, 'Note')}`)}
+                      (notes === null ? 'New folder' : `Already there, ${count(notes, 'Note')}`)}
                   </p>
                 </div>
               );
