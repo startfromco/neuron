@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
-import { CheckIcon, ChevronDownIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon, RotateCcwIcon } from 'lucide-react';
 import {
   accepts,
   DEFAULTS,
@@ -343,17 +343,22 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
   // Kept with the saved size it started from, so a new saved size wins.
   const [dragged, setDragged] = useState<[number, number] | null>(null);
   const textSize = dragged && dragged[1] === s.textSize ? dragged[0] : s.textSize;
-  const reset = (key: 'textSize' | 'zoom') => (
-    <Button
-      type="button"
-      className="underline"
-      aria-label={key === 'zoom' ? 'Reset zoom' : 'Reset font size'}
-      disabled={s[key] === DEFAULTS[key]}
-      onClick={() => onSave({ [key]: DEFAULTS[key] })}
-    >
-      Reset
-    </Button>
-  );
+  const reset = (key: 'textSize' | 'zoom') => {
+    const label = key === 'zoom' ? 'Reset zoom' : 'Reset font size';
+    return (
+      <Button
+        type="button"
+        size="icon"
+        className="text-graphite"
+        aria-label={label}
+        title={label}
+        disabled={s[key] === DEFAULTS[key]}
+        onClick={() => onSave({ [key]: DEFAULTS[key] })}
+      >
+        <RotateCcwIcon aria-hidden="true" className="size-4" />
+      </Button>
+    );
+  };
   const needle = query.trim().toLowerCase();
   const shown = commands.filter(
     (c) =>
