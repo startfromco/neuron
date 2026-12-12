@@ -12,7 +12,7 @@ import {
 } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { linkablesIn, movedPath } from '../shared/links';
@@ -205,7 +205,12 @@ function watchShown() {
       watchers.delete(notebook);
     }
   for (const notebook of showing)
-    if (notebook && !watchers.has(notebook)) watchers.set(notebook, watchNotebook(notebook));
+    if (notebook && !watchers.has(notebook))
+      try {
+        watchers.set(notebook, watchNotebook(notebook));
+      } catch {
+        // Neuron may not read the folder (macOS privacy, or its permissions): the window must still load; the next call tries again.
+      }
 }
 function watchNotebook(notebook: string) {
   const detector = changeDetector(
@@ -273,6 +278,17 @@ ipcMain.handle('explorer:load', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
   const window = BrowserWindow.fromWebContents(event.sender)!;
+  // Neuron may not read the folder (macOS privacy, or its permissions): back to the add step, where choosing the folder grants access.
+  const readable = await readdir(notebook).then(
+    () => true,
+    () => false,
+  );
+  if (!readable) {
+    shown.set(window, null);
+    watchShown();
+    void saveOpen();
+    return null;
+  }
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
   void reviewTrash(notebook);
