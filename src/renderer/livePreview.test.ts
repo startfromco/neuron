@@ -19,6 +19,7 @@ import {
   embedsIn,
   hiddenRanges,
   inline,
+  itemLines,
   livePreview,
   preview,
   readMode,
@@ -565,4 +566,35 @@ test('[[ completion offers Drawings, labelled, and inserts the extension', () =>
     s.selection.main.head,
   );
   expect(after.doc.toString()).toBe('See [[Sketch.excalidraw]]');
+});
+
+test('every list item line hangs from where its text starts, outside quotes and code', () => {
+  const text = [
+    '- bullet',
+    '  - nested',
+    '1. number',
+    '\t- [x] task',
+    '- ',
+    '> - quoted',
+    '```',
+    '- code',
+    '```',
+    'plain',
+  ].join('\n');
+  const state = note(text);
+  ensureSyntaxTree(state, state.doc.length);
+  const got = [...itemLines(state, [{ from: 0, to: state.doc.length }])].map(([line, start]) =>
+    state.sliceDoc(line, start),
+  );
+  expect(got).toEqual(['- ', '  - ', '1. ', '\t- [x] ']);
+  // An indented item's node starts at its parent's text column, not at its marker.
+  for (const [text, want] of [
+    ['- x\n   1. y', ['- ', '   1. ']],
+    [' - x', [' - ']],
+  ] as const) {
+    const s = note(text);
+    ensureSyntaxTree(s, s.doc.length);
+    const lines = [...itemLines(s, [{ from: 0, to: s.doc.length }])];
+    expect(lines.map(([line, start]) => s.sliceDoc(line, start))).toEqual(want);
+  }
 });

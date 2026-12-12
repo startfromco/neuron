@@ -149,6 +149,37 @@ for (const [name, from, keys, want] of cases) {
   );
 }
 
+/** How far a wrapped list line's second row starts from its text (0 when it hangs), on line 2. */
+const hang = () =>
+  evaluate(`new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => { const v = ${VIEW};
+    const line = v.state.doc.line(2);
+    const start = line.from + /^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+(?:\\[[ xX]\\][ \\t]+)?/.exec(line.text)[0].length;
+    const a = v.coordsAtPos(start, 1);
+    let p = start;
+    while (p < line.to && v.coordsAtPos(p, 1).top < a.bottom - 1) p++;
+    ok(p >= line.to ? 'no wrap' : Math.round(v.coordsAtPos(p, 1).left - a.left) || 0); })))`); // || 0: -0 doesn't cross the protocol
+const LONG = 'wrap '.repeat(80).trim();
+for (const [name, item] of [
+  ['bullet', `- ${LONG}`],
+  ['nested bullet', `  - ${LONG}`],
+  ['number', `1. ${LONG}`],
+  ['nested number', `   1. ${LONG}`],
+  ['task', `- [ ] ${LONG}`],
+  ['done task', `- [x] ${LONG}`],
+  ['tab-nested bullet', `\t- ${LONG}`],
+])
+  for (const on of [false, true]) {
+    const text = `- x\n${item}`;
+    await start(text, on ? text.length : -1);
+    const got = await hang();
+    const ok = got === 0;
+    failed += ok ? 0 : 1;
+    cases.push([name, '', [], '']);
+    console.log(
+      `${ok ? 'pass' : 'FAIL'}  Wrapped ${name} hangs under its text, cursor ${on ? 'on' : 'off'} it${ok ? '' : `: off by ${got}`}`,
+    );
+  }
+
 /** Every style the Editor renders, one screenshot with the cursor at the top, then on each block. */
 const EVERY = `# Heading 1
 ## Heading 2
@@ -164,6 +195,7 @@ Links: [[Keys]], [[Missing|shown]], [md](Keys.md), https://example.com
    1. nested number
 - [ ] task
 - [x] done task
+- a bullet long enough to wrap onto a second row, which should start under its text and not under the bullet itself
 
 > a quote
 > [!note] a callout

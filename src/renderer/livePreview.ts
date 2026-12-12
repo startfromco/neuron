@@ -823,6 +823,95 @@ const marks = ViewPlugin.fromClass(
   { decorations: (p) => p.decorations },
 );
 
+/** Each list item line in `ranges`: where the line starts and where its text starts, past the marker. */
+export function itemLines(state: EditorState, ranges: readonly { from: number; to: number }[]) {
+  const out = new Map<number, number>();
+  for (const { from, to } of ranges)
+    syntaxTree(state).iterate({
+      from,
+      to,
+      enter: (n) => {
+        // shortcut: lists inside quotes don't hang (the quote's own padding); add them if asked.
+        if (n.name === 'Blockquote' || n.type.is('LeafBlock')) return false;
+        if (n.name !== 'ListItem') return;
+        const line = state.doc.lineAt(n.from);
+        // An indented item's node starts at its parent's text column, so the marker is matched from the line start.
+        const mark = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/.exec(line.text);
+        if (
+          mark &&
+          mark[0].length < line.text.length &&
+          !line.text.slice(0, n.from - line.from).trim()
+        )
+          out.set(line.from, line.from + mark[0].length);
+      },
+    });
+  return out;
+}
+
+const hung = StateEffect.define<DecorationSet>();
+const tab = Decoration.mark({ class: 'md-tab' });
+
+/** Where each hanging line starts and how far it hangs: equal keys draw the same. */
+const keyOf = (set: DecorationSet) => {
+  let key = '';
+  for (let c = set.iter(); c.value; c.next())
+    key += `${c.from}:${c.value.spec.attributes?.style ?? 'tab'},`;
+  return key;
+};
+
+/**
+ * A wrapped list item's later rows start under its text, not under its marker. The marker's
+ * drawn width (bullet, box, number, raw on the cursor's line) is measured, then set as the line's
+ * padding with a matching negative text-indent.
+ */
+const hangingIndent = ViewPlugin.fromClass(
+  class {
+    decorations = Decoration.none;
+    gone = false;
+    constructor(readonly view: EditorView) {
+      this.measure();
+    }
+    update(u: ViewUpdate) {
+      for (const tr of u.transactions)
+        for (const e of tr.effects) if (e.is(hung)) return void (this.decorations = e.value);
+      this.decorations = this.decorations.map(u.changes);
+      this.measure();
+    }
+    measure() {
+      this.view.requestMeasure({
+        key: this,
+        read: (view) => {
+          const left =
+            view.contentDOM.getBoundingClientRect().left +
+            parseFloat(getComputedStyle(view.contentDOM).paddingLeft);
+          const out: Range<Decoration>[] = [];
+          for (const [line, start] of itemLines(view.state, view.visibleRanges)) {
+            const x = Math.round(((view.coordsAtPos(start, 1)?.left ?? left) - left) * 2) / 2;
+            if (x <= 0) continue;
+            const indent = /^[ \t]*/.exec(view.state.sliceDoc(line, start))![0];
+            if (/ \t/.test(indent)) continue; // shortcut: a space before a tab would shift the tab stop; hang it if asked
+            const style = `padding-left: ${x}px; text-indent: -${x}px`;
+            out.push(Decoration.line({ class: 'md-hang', attributes: { style } }).range(line));
+            // A tab reaches the next tab stop from where its row starts, which text-indent moves; in its own box it keeps its width.
+            for (let i = indent.indexOf('\t'); i >= 0; i = indent.indexOf('\t', i + 1))
+              out.push(tab.range(line + i, line + i + 1));
+          }
+          return Decoration.set(out, true);
+        },
+        write: (set, view) => {
+          if (keyOf(set) === keyOf(this.decorations)) return;
+          // A view can't dispatch while it draws; a microtask still lands before the frame paints.
+          queueMicrotask(() => !this.gone && view.dispatch({ effects: hung.of(set) }));
+        },
+      });
+    }
+    destroy() {
+      this.gone = true;
+    }
+  },
+  { decorations: (p) => p.decorations },
+);
+
 const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
 /** Code in fenced blocks: weight, italics and greys only (spec: Monochrome). */
@@ -859,6 +948,7 @@ const rendering = [
   bodyStart,
   preview,
   marks,
+  hangingIndent,
   keymap.of([
     { key: 'ArrowDown', run: walk(true) },
     { key: 'ArrowUp', run: walk(false) },
@@ -893,6 +983,8 @@ const rendering = [
     },
     '.md-hr': { borderBottom: '1px solid var(--border)', lineHeight: '.8' },
     '.md-tag': { color: 'var(--text-muted)' },
+    '.md-tab': { display: 'inline-block' },
+    '.md-hang *': { textIndent: '0' }, // inline-blocks (bullet, box) would hang their own text
     '.md-bullet': { color: 'var(--text-muted)', display: 'inline-block', width: '1.2em' },
     '.md-box': {
       display: 'inline-block',
