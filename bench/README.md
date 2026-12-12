@@ -76,6 +76,14 @@ The Drawing board sets `data-drawing` on `.drawing-board` once Excalidraw has lo
 - **Open a Drawing** and **Put away a Drawing**: the test Drawing is selected at launch; Enter opens it once to load Excalidraw, then 11 times Enter is timed to the canvas ready and Esc to the Explorer focused.
 - **Memory** shows the test Drawing last, after the 10 largest Notes.
 
+## Editor keys
+
+`editor-e2e.ts` presses real keys in the packaged app (Enter, Backspace, Tab, Shift+Tab, Down in lists, quotes and code blocks) and prints each case's result, the cursor shown as `|`. It also screenshots a Note that holds every markdown style. Run it after `pnpm package`; it exits 1 if any case fails:
+
+```sh
+node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/editor-e2e.ts <shots folder>
+```
+
 ## Adding a check
 
 Append one entry to `checks` in `budget.ts`:

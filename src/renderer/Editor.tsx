@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
+import { editingKeys } from './editingKeys';
 import type { OpenNote } from './commands';
 import { Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
@@ -40,6 +41,7 @@ const extensions = [
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
   // Command+I is Format: Italic, not selecting the parent syntax.
+  editingKeys,
   keymap.of([
     ...defaultKeymap.filter((binding) => binding.key !== 'Escape' && binding.key !== 'Mod-i'),
     ...historyKeymap,
