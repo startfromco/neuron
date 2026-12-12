@@ -24,9 +24,6 @@ export const VIEW = 'absolute inset-0 overflow-auto bg-paper outline-none';
 export const COLUMN = 'mx-auto my-0 max-w-[520px] px-4 pt-6 pb-[40vh]';
 export const TITLE = 'mt-0 mx-0 mb-4 text-title';
 export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
-/** Onboarding's field until it moves onto Input and NativeSelect (#110). */
-export const FIELD =
-  'box-border w-50 h-7 px-1.5 py-1 border border-graphite rounded-field bg-sheet text-ink [font:inherit]';
 
 /** What a Settings row reads and writes, typed by hand. Saves on Enter or on leaving the field. */
 function Field(props: {

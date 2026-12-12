@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
 import { sameFolder, specialProblems } from '../shared/settings';
-import { COLUMN, FIELD, ROW, TITLE } from './SettingsView';
+import { COLUMN, ROW, TITLE } from './SettingsView';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
 const STEPS = ['Notebook', 'Folders', 'Appearance'];
@@ -35,10 +40,8 @@ export function Onboarding({
   const [before] = useState(() => document.activeElement);
   const root = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    root.current?.focus();
-    return () => (before as HTMLElement | null)?.focus?.({ preventScroll: true });
-  }, [before]);
+  // Closing returns focus where it was, without a scroll (the Dialog's own return is off).
+  useEffect(() => () => (before as HTMLElement | null)?.focus?.({ preventScroll: true }), [before]);
 
   useEffect(() => {
     onAppearance(step === STEPS.length - 1 ? appearance : null);
@@ -80,36 +83,34 @@ export function Onboarding({
   }
 
   return (
-    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc closes it from inside
-    <div
-      className="fixed inset-0 z-10 overflow-auto bg-paper/70"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      {/* A <dialog> shown modal would take Esc and the top layer from the overlay's own handling. */}
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the dialog takes Esc and Enter from any step */}
-      <div
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
         ref={root}
-        className={`${COLUMN} mt-14 !pb-4 rounded-palette border border-rule bg-sheet shadow-palette text-ink outline-none`}
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add Notebook"
-        tabIndex={-1}
+        className={`${COLUMN} top-14 max-h-[calc(100vh-112px)] w-full overflow-auto !pb-4 rounded-palette shadow-palette`}
+        aria-describedby={undefined}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          root.current?.focus();
+        }}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        // Esc is the sheet's own, like Enter.
+        onEscapeKeyDown={(e) => e.preventDefault()}
         onKeyDown={onKeyDown}
       >
+        <DialogTitle className="sr-only">Add Notebook</DialogTitle>
         <ol className="flex gap-4 m-0 mb-6 p-0 list-none text-label">
           {STEPS.map((label, i) => (
             <li key={label}>
-              <button
+              <Button
                 type="button"
-                className={i === step ? 'text-ink' : 'text-pencil'}
+                className={i === step ? 'text-ink disabled:opacity-100' : 'text-pencil'}
                 aria-current={i === step ? 'step' : undefined}
                 // Finished steps go back; later ones cannot be skipped to.
                 disabled={i >= step}
                 onClick={() => setStep(i)}
               >
                 {i + 1}. {label}
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
@@ -127,9 +128,9 @@ export function Onboarding({
             </ul>
             <p>Choose a folder of Notes, or an empty folder to start a new Notebook.</p>
             <p>
-              <button type="button" onClick={choose}>
+              <Button type="button" className="underline" onClick={choose}>
                 Choose a folder…
-              </button>
+              </Button>
             </p>
             {survey && (
               <>
@@ -146,10 +147,9 @@ export function Onboarding({
                   </p>
                 )}
                 {survey.notebooks.length > 0 && (
-                  <label className={ROW}>
+                  <Label className={ROW}>
                     <span>Copy Settings from</span>
-                    <select
-                      className={FIELD}
+                    <NativeSelect
                       value={copy ?? ''}
                       onChange={(e) => {
                         const path = e.currentTarget.value || null;
@@ -166,8 +166,8 @@ export function Onboarding({
                           {n.label}
                         </option>
                       ))}
-                    </select>
-                  </label>
+                    </NativeSelect>
+                  </Label>
                 )}
               </>
             )}
@@ -182,10 +182,9 @@ export function Onboarding({
               const notes = found === undefined ? null : survey.notesInFolder[found];
               return (
                 <div key={SPECIAL[i]}>
-                  <label className={ROW}>
+                  <Label className={ROW}>
                     <span>{SPECIAL[i]}</span>
-                    <input
-                      className={FIELD}
+                    <Input
                       value={name}
                       aria-invalid={!!problems[i]}
                       aria-describedby={`special-${i}`}
@@ -195,7 +194,7 @@ export function Onboarding({
                         setSpecial(names);
                       }}
                     />
-                  </label>
+                  </Label>
                   <p id={`special-${i}`} className="m-0 py-1 text-pencil text-label">
                     {problems[i] ??
                       (notes === null ? 'Will be added' : `Exists, ${count(notes, 'Note')}`)}
@@ -209,36 +208,39 @@ export function Onboarding({
         {step === 2 && (
           <>
             <h1 className={TITLE}>Appearance</h1>
-            <p className="flex gap-2">
+            {/* Pulled out by the buttons' padding, so their words start on the column's edge. */}
+            <p className="flex gap-2 -ml-3">
               {APPEARANCES.map(({ label, value }) => (
-                <button
+                <Button
                   key={value}
                   type="button"
+                  size="bar"
                   aria-pressed={appearance === value}
-                  className={appearance === value ? 'bg-highlight' : undefined}
+                  className={appearance === value ? 'bg-highlight text-ink' : undefined}
                   onClick={() => setAppearance(value)}
                 >
                   {label}
-                </button>
+                </Button>
               ))}
             </p>
           </>
         )}
 
-        <p className="flex justify-end gap-2 mt-6 mb-0" data-own-enter>
-          <button type="button" onClick={onClose}>
+        {/* Pulled out by the buttons' padding, so the last word ends on the fields' right edge. */}
+        <p className="flex justify-end gap-2 mt-6 mb-0 -mr-3" data-own-enter>
+          <Button type="button" size="bar" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
           {step > 0 && (
-            <button type="button" onClick={() => setStep(step - 1)}>
+            <Button type="button" size="bar" onClick={() => setStep(step - 1)}>
               Back
-            </button>
+            </Button>
           )}
-          <button type="button" disabled={blocked} onClick={next}>
+          <Button type="button" size="bar" disabled={blocked} onClick={next}>
             {step < STEPS.length - 1 ? 'Continue' : 'Add Notebook'}
-          </button>
+          </Button>
         </p>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
