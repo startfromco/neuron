@@ -206,7 +206,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 - **Interface** (400, 14px, 1.5): rows in the Explorer and palette, Settings labels.
 - **Small** (400, 13px): the Tab list, tag row, Search excerpts and Search in Note.
 - **Label** (600, 12px): Settings section headings, the Avatar letter. Row actions and notices use 12px at weight 400.
-- **Code** (400, 0.88em mono): inline code and code blocks.
+- **Code** (400, 0.88em mono): inline code and code blocks; keywords in a code block at 650.
 
 ### Named Rules
 

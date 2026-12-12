@@ -240,7 +240,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 - Links are underlined in the text colour. A `#tag` in the body is muted grey.
 - Tables are hairline rows with a heavier line under the header, no outer box and no stripes.
 - Task boxes are grey outlines; a done task is filled, struck through and muted. A click ticks the box in Edit mode and does nothing in Read mode.
-- Inline code and code blocks sit on `codeBackground` in the system monospace font.
+- Inline code and code blocks sit on `codeBackground` in the system monospace font. A code block whose fence names a language is highlighted in greys: keywords bold, comments italic and muted, strings and numbers muted.
 - Quotes are italic and muted with a thin line on the left.
 - Highlight (`==text==`) is a grey tint.
 - Images fill the column width with a hairline border.

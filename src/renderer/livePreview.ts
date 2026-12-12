@@ -1,5 +1,11 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { syntaxTree } from '@codemirror/language';
+import {
+  HighlightStyle,
+  languageDataProp,
+  syntaxHighlighting,
+  syntaxTree,
+} from '@codemirror/language';
+import { languages } from '@codemirror/language-data';
 import {
   EditorState,
   StateEffect,
@@ -17,6 +23,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import type { SyntaxNodeRef } from '@lezer/common';
+import { tags, type Highlighter } from '@lezer/highlight';
 import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
 import { titleOf } from '../shared/notebook';
@@ -818,10 +825,31 @@ const marks = ViewPlugin.fromClass(
 
 const mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
+/** Code in fenced blocks: weight, italics and greys only (spec: Monochrome). */
+const codeStyle = HighlightStyle.define([
+  { tag: tags.keyword, fontWeight: '650' },
+  { tag: tags.comment, color: 'var(--text-muted)', fontStyle: 'italic' },
+  {
+    tag: [tags.string, tags.regexp, tags.number, tags.bool, tags.atom],
+    color: 'var(--text-muted)',
+  },
+]);
+/** Skips markdown's own tree, so its HTML comments and link titles stay plain text. */
+export const codeHighlighter: Highlighter = {
+  style: codeStyle.style,
+  scope: (type) => type.prop(languageDataProp) !== markdownLanguage.data,
+};
+const codeHighlight = [
+  EditorView.styleModule.of(codeStyle.module!),
+  syntaxHighlighting(codeHighlighter),
+];
+
 /** Everything that draws a Note; an embedded Note gets only this. */
 const rendering = [
+  codeHighlight,
   markdown({
     base: markdownLanguage,
+    codeLanguages: languages,
     extensions: [highlight, tag, wikiLink],
     addKeymap: false,
     completeHTMLTags: false,

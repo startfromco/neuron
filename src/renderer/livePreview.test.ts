@@ -1,4 +1,6 @@
-import { ensureSyntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, LanguageDescription } from '@codemirror/language';
+import { languages } from '@codemirror/language-data';
+import { highlightTree } from '@lezer/highlight';
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { EditorState, RangeSet, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
@@ -12,6 +14,7 @@ import {
   suggestTitles,
 } from './links';
 import {
+  codeHighlighter,
   embedState,
   embedsIn,
   hiddenRanges,
@@ -124,6 +127,21 @@ test('bullets, numbers, quotes, rules and code blocks render', () => {
   expect(lineClasses(s, 6)).toEqual(['md-hr']);
   expect([8, 9, 10].map((n) => shown(s, n))).toEqual(['', 'x', '']);
   expect(lineClasses(s, 9)).toEqual(['md-codeblock']);
+});
+
+test('code in a fenced block is highlighted by its language; the markdown around it is not', async () => {
+  await LanguageDescription.matchLanguageName(languages, 'js')!.load();
+  const s = note('|# Title <!-- aside -->\n[a](b.md "c")\n\n```js\nconst a = "b"; // note\n```');
+  const styled = new Map<string, string>();
+  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to, cls) =>
+    styled.set(s.sliceDoc(from, to), cls),
+  );
+  const code = ['const', '"b"', '// note'].map((text) => styled.get(text));
+  expect(code.every(Boolean)).toBe(true);
+  expect(new Set(code).size).toBe(3);
+  expect([...styled.keys()].filter((text) => !['const', '"b"', '// note'].includes(text))).toEqual(
+    [],
+  );
 });
 
 test('task boxes render; a done task is struck through', () => {
