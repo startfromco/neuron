@@ -465,8 +465,9 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
                     className="flex-1"
                     aria-labelledby="font-size-label"
                     aria-valuetext={`${textSize} px`}
-                    min={FONT_SIZE.min}
-                    max={FONT_SIZE.max}
+                    // A size from the file outside the usual range widens it, so the thumb still shows it.
+                    min={Math.min(FONT_SIZE.min, s.textSize)}
+                    max={Math.max(FONT_SIZE.max, s.textSize)}
                     value={[textSize]}
                     onValueChange={([n]) => setDragged([n, s.textSize])}
                     // Writes the file once, when the thumb is let go.
