@@ -14,16 +14,17 @@ Decisions the product owner made during the review:
 
 ## Execution order
 
-| Order | Plan                                                                               | Status                                                                                                       | Depends on                      |
-| ----- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------- |
-| 0     | [008 — Steady live-preview timing tests](008-stabilise-livepreview-timing-test.md) | DONE (merged in `9c37d75`)                                                                                   | – (unblocks every test gate)    |
-| 1     | [001 — UI screenshot harness](001-ui-screenshot-harness.md)                        | DONE (merged in `3f7554c`)                                                                                   | –                               |
-| 2     | [002 — Real buttons + DESIGN.md rule](002-real-buttons-and-design-rule.md)         | DONE (merged in `d78c280`; its test reads the source because vitest has no `@/` alias)                       | 001 (visual check)              |
-| 3     | [003 — Onboarding scrim + first-run page](003-onboarding-scrim-and-first-run.md)   | DONE (merged in `f1ee5ed`)                                                                                   | 002                             |
-| 4     | [004 — Empty Notebook state](004-empty-notebook-state.md)                          | DONE (merged in `75dce94`; block wrapped in `absolute inset-0` like the Places block)                        | 002                             |
-| 5     | [005 — Onboarding: two steps + stepper](005-onboarding-stepper-two-steps.md)       | DONE (merged in `e1b4d58`; the merge carried `fix/copy-polish`'s folder-status wording into the Collapsible) | 002, 003                        |
-| 6     | [006 — Top bar labels + Notebook name](006-top-bar-labels-and-new-note.md)         | DONE (merged in `0114e1b`)                                                                                   | 002                             |
-| 7     | [007 — Settings polish + small bugs](007-settings-and-small-ui-bugs.md)            | DONE (branch `feat/settings-polish` @ `06846e8`, awaiting merge)                                             | – (land last; shares `App.tsx`) |
+| Order | Plan                                                                                    | Status                                                                                                       | Depends on                      |
+| ----- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| 0     | [008 — Steady live-preview timing tests](008-stabilise-livepreview-timing-test.md)      | DONE (merged in `9c37d75`)                                                                                   | – (unblocks every test gate)    |
+| 1     | [001 — UI screenshot harness](001-ui-screenshot-harness.md)                             | DONE (merged in `3f7554c`)                                                                                   | –                               |
+| 2     | [002 — Real buttons + DESIGN.md rule](002-real-buttons-and-design-rule.md)              | DONE (merged in `d78c280`; its test reads the source because vitest has no `@/` alias)                       | 001 (visual check)              |
+| 3     | [003 — Onboarding scrim + first-run page](003-onboarding-scrim-and-first-run.md)        | DONE (merged in `f1ee5ed`)                                                                                   | 002                             |
+| 4     | [004 — Empty Notebook state](004-empty-notebook-state.md)                               | DONE (merged in `75dce94`; block wrapped in `absolute inset-0` like the Places block)                        | 002                             |
+| 5     | [005 — Onboarding: two steps + stepper](005-onboarding-stepper-two-steps.md)            | DONE (merged in `e1b4d58`; the merge carried `fix/copy-polish`'s folder-status wording into the Collapsible) | 002, 003                        |
+| 6     | [006 — Top bar labels + Notebook name](006-top-bar-labels-and-new-note.md)              | DONE (merged in `0114e1b`)                                                                                   | 002                             |
+| 7     | [007 — Settings polish + small bugs](007-settings-and-small-ui-bugs.md)                 | DONE (merged in `22bcd2c`)                                                                                   | – (land last; shares `App.tsx`) |
+| 8     | [009 — Steady Peek and Search timing tests](009-steady-peek-and-search-timing-tests.md) | TODO                                                                                                         | – (same pattern as 008)         |
 
 Statuses: TODO → IN PROGRESS → DONE / BLOCKED (with a one-line reason).
 
@@ -32,6 +33,7 @@ Statuses: TODO → IN PROGRESS → DONE / BLOCKED (with a one-line reason).
               ├──► 004
               └──► 006
 007 (independent; land after the others to avoid App.tsx conflicts)
+009 (independent; test-only)
 ```
 
 Each plan works on its own branch off `main` per `AGENTS.md`, and nothing merges until the user has reviewed it. Plans 003–006 assume 002 is already on the branch they start from.
@@ -52,7 +54,7 @@ Each plan works on its own branch off `main` per `AGENTS.md`, and nothing merges
 6. Settings: Theme is free text although a list exists, Editor width has no unit, and Shortcuts show only raw `Mod+…`. The palette shows `Search Notes for ''`, and Copy Path uses the Share icon. → 007
 7. No way to see the UI without a human clicking through it. → 001
 8. `livePreview.test.ts` keystroke timing tests fail under full-suite load (9.10 ms vs an 8 ms budget); they pass alone. → 008
-9. **Not yet planned:** `peek.test.ts` "a 1 MB Note shows with every match tinted inside the 50 ms budget" failed once under full-suite load during the 005 review, then passed 3/3. Same cause as finding 8; the fix is 008's best-of-N loop, budget unchanged. `search.test.ts:104` (200 ms) has the same shape. Earlier in the 003 review an unrecorded test failed once, probably one of these two.
+9. `peek.test.ts` "a 1 MB Note shows with every match tinted inside the 50 ms budget" failed once under full-suite load during the 005 review, then passed 3/3. It failed again in the 006 review. Same cause as finding 8; `search.test.ts:104` (200 ms) has the same shape. Earlier in the 003 review an unrecorded test failed once, probably one of these two. → 009 (both tests)
 
 ## Considered and rejected / deferred
 
