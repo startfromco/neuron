@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -53,11 +55,15 @@ export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b bo
 
 /** Why a row's value is not the one typed or found, said in error ink under the row. */
 function Problem(props: { id: string; message: string | null }) {
-  return props.message ? (
-    <p id={props.id} className="m-0 py-1 text-small text-error-ink">
+  // Always there, empty when all is well: an <output> is a status region, which only speaks when its text changes.
+  return (
+    <output
+      id={props.id}
+      className={props.message ? 'block py-1 text-small text-error-ink' : 'block'}
+    >
       {props.message}
-    </p>
-  ) : null;
+    </output>
+  );
 }
 
 /** What a Settings row reads and writes, typed by hand. Saves on Enter or on leaving the field. */
@@ -144,6 +150,15 @@ function FontPicker(props: {
       ? [[typed, `Use “${typed}”`] as [string, string]]
       : []),
   ];
+  // As in the palette: cmdk names its list and rows itself, so the field points at them once drawn.
+  const field = useRef<HTMLInputElement>(null);
+  const selected = useRef<HTMLDivElement>(null);
+  const [listbox, setListbox] = useState('');
+  const listEl = useCallback((el: HTMLDivElement | null) => setListbox(el?.id ?? ''), []);
+  useLayoutEffect(() => {
+    field.current?.setAttribute('aria-activedescendant', selected.current?.id ?? '');
+    selected.current?.scrollIntoView({ block: 'nearest' });
+  });
   const pick = (name: string) => {
     if (name !== props.value) props.onPick(name);
     setOpen(false);
@@ -166,10 +181,14 @@ function FontPicker(props: {
       }}
     >
       <PopoverTrigger
-        aria-labelledby={props.labelledBy}
+        // The row's label, then the font it holds.
+        aria-labelledby={`${props.labelledBy} ${props.labelledBy}-value`}
         className="relative box-border h-7 w-50 py-1 pr-6 pl-1.5 border border-graphite rounded-field bg-sheet text-left text-ink [font:inherit] focus:border-focus"
       >
-        <span className={cn('block truncate', !props.value && 'text-graphite')}>
+        <span
+          id={`${props.labelledBy}-value`}
+          className={cn('block truncate', !props.value && 'text-graphite')}
+        >
           {props.value || 'Default'}
         </span>
         <ChevronDownIcon
@@ -185,6 +204,12 @@ function FontPicker(props: {
           onKeyDown={(e) => (e.key === 'Home' || e.key === 'End') && e.preventDefault()}
         >
           <CommandInput
+            ref={field}
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it is an input
+            role="combobox"
+            aria-label="Search fonts"
+            aria-expanded="true"
+            aria-controls={listbox}
             placeholder="Search fonts"
             value={query}
             onChange={(e) => {
@@ -194,11 +219,12 @@ function FontPicker(props: {
             onKeyDown={onKeyDown}
             className="text-ui px-2.5 py-2"
           />
-          <CommandList className="max-h-[280px]">
+          <CommandList ref={listEl} label="Fonts" className="max-h-[280px]">
             {rows.map(([name, text], i) => (
               <CommandItem
                 // Keyed by place: cmdk reselects its first row when the selected one unmounts.
                 key={i}
+                ref={i === index ? selected : undefined}
                 value={String(i)}
                 onMouseMove={() => setIndex(i)}
                 onSelect={() => pick(name)}
@@ -293,6 +319,7 @@ export function SettingsView({ loaded, commands, themeProblem, update, onSave, o
     <Button
       type="button"
       size="bar"
+      aria-label={key === 'zoom' ? 'Reset zoom' : 'Reset font size'}
       disabled={s[key] === DEFAULTS[key]}
       onClick={() => onSave({ [key]: DEFAULTS[key] })}
     >
