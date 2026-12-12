@@ -9,6 +9,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import { Input } from '@/components/ui/input';
 import { Item, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
@@ -38,8 +39,9 @@ export const column = 'column relative box-border max-w-[calc(var(--editor-width
 // The empty list's one quiet line.
 export const empty = 'text-pencil text-label';
 // The name of a new or renamed row, typed where the text will sit.
+// A name typed in place in its row: no Settings box, the row is its edge.
 const field =
-  'flex-[1_0_8em] truncate w-full p-0 border-none bg-transparent text-inherit [font:inherit] outline-none';
+  'flex-[1_0_8em] truncate w-full h-auto p-0 border-none rounded-none bg-transparent text-inherit';
 
 // Deeper than the column allows, the Sidelines give way before the Title does.
 const sidelines = (depth: number) => (
@@ -223,7 +225,7 @@ export function Explorer({
             return (
               <div
                 key={key}
-                className="slot absolute top-0 inset-x-4"
+                className="absolute top-0 inset-x-4"
                 style={{ height: size, transform: `translateY(${start}px)` }}
               >
                 <Item
@@ -238,7 +240,7 @@ export function Explorer({
                   <ItemMedia aria-hidden="true">
                     <ChevronRight size={12} strokeWidth={1.5} />
                   </ItemMedia>
-                  <input
+                  <Input
                     className={field}
                     aria-label="New Folder name"
                     // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
@@ -273,7 +275,7 @@ export function Explorer({
           return (
             <div
               key={key}
-              className="slot absolute top-0 inset-x-4"
+              className="absolute top-0 inset-x-4"
               style={{ height: size, transform: `translateY(${start}px)` }}
             >
               {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
@@ -306,7 +308,7 @@ export function Explorer({
                     ))}
                 </ItemMedia>
                 {item.path === renaming ? (
-                  <input
+                  <Input
                     className={field}
                     aria-label={`Rename ${item.name}`}
                     defaultValue={item.name}

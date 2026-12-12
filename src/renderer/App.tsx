@@ -1257,14 +1257,14 @@ export function App({ saved }: { saved: Opened }) {
                 {quiet.undo && (
                   <>
                     {' · '}
-                    <button
+                    <Button
                       type="button"
-                      className="p-0 border-none bg-transparent text-inherit [font:inherit] underline cursor-pointer"
+                      className="underline cursor-pointer"
                       onMouseDown={keepFocus}
                       onClick={() => void undo()}
                     >
                       Undo
-                    </button>
+                    </Button>
                   </>
                 )}
               </span>
@@ -1480,9 +1480,9 @@ export function AddNotebook() {
       <header className="relative flex justify-center items-center gap-1 [-webkit-app-region:drag]" />
       <main className="flex flex-col items-center justify-center gap-2 text-pencil">
         <p>Choose a folder of Notes to open as a Notebook, or an empty folder to start one.</p>
-        <button type="button" onClick={start}>
+        <Button type="button" className="underline" onClick={start}>
           Choose a folder…
-        </button>
+        </Button>
       </main>
       {onboarding && <Onboarding onAppearance={setAppearance} onClose={stop} />}
     </div>
