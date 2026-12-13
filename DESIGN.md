@@ -295,7 +295,8 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Tab list
 
 - **Style:** sheet box, 1px rule border, 8px corners, the Float shadow. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
-- **Shown:** only while ⌘ is held alone or the pointer is at the left edge or over it. It appears and goes instantly.
+- **Shown:** while ⌘ is held alone or the pointer is at the left edge or over it, or always when pinned. It appears and goes instantly.
+- **Pin:** a graphite 16px pin icon at its top right, lit while pinned; it still floats over the column, never pushing it.
 - **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
 - **Places:** Attachments, Archive and Trash pinned at the bottom under a 1px rule, each a graphite 16px icon and a 13px name in pencil; the one showing is on the highlight in ink. Under the pointer a row goes to the code paper fill, name and icon in ink. The Tabs scroll above them.

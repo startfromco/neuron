@@ -182,6 +182,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - Holding ⌘ alone for 300 ms shows it, and letting go hides it. Another key or a mouse press first calls it off, so a Shortcut or a ⌘-click never flashes it; Go to Tab 1 to 9 still works while it shows.
 - The pointer at the window's left edge shows it too. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
 - It never takes focus and never moves the Panes. It shows even with no Open notes.
+- The pin at its top right, or the Pin / unpin Tab list Command, keeps it shown until unpinned. The Notebook's Settings remember it (`pinTabs`, off by default).
 - Under a rule at its bottom are Attachments, Archive and Trash. Clicking one shows that View in the focused Pane, and the row of the showing View is on the highlight; Esc returns to the Explorer. They have no Shortcuts; the palette has Show Attachments, Show Archive and Show Trash.
 - Attachments lists the files in the attachment folder (the Setting, default `.attachment`), Folders unfolding. Opening one opens a PDF in Preview, an image, text, audio or video file in its default app, and shows anything else in Finder. It is view-only. With no attachment folder it says "No Attachments. Paste or drop a file into a Note to add one." and nothing is made on disk.
 - An empty or missing Archive or Trash says "Nothing in the Archive" or "The Trash is empty" the same way, centred at the top of the column.

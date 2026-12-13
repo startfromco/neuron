@@ -159,7 +159,7 @@ An Open note's or Open drawing's entry in the Tab list, numbered by the order it
 _Avoid_: Buffer, item
 
 **Tab list**:
-The vertical list of Tabs that floats over the left edge of the window. It is hidden until called up, by holding ⌘ or moving the pointer to the left edge. Below the Tabs it always has Attachments, Archive and Trash.
+The vertical list of Tabs that floats over the left edge of the window. It is hidden until called up, by holding ⌘ or moving the pointer to the left edge, unless pinned. Below the Tabs it always has Attachments, Archive and Trash.
 _Avoid_: Sidebar, tab bar, strip, rail
 
 **Put away**:

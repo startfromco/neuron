@@ -75,6 +75,7 @@ function perform(
     restore: () => (restoring = true),
     emptyTrash: () => (emptying = true),
     zoom: () => {},
+    pinTabs: () => {},
     checkForUpdates: () => (checking = true),
   };
   if (

@@ -5,6 +5,8 @@ import {
   ChevronsUpDown,
   FolderPlus,
   Paperclip,
+  Pin,
+  PinOff,
   Search as SearchIcon,
   Shapes,
   SquarePen,
@@ -838,6 +840,7 @@ export function App({ saved }: { saved: Opened }) {
       if (path) setPalette({ move: path });
     },
     zoom: (step) => saveSettings({ zoom: zoomed(settings.zoom, step) }),
+    pinTabs: () => saveSettings({ pinTabs: !settings.pinTabs }),
     addNotebook,
     checkForUpdates: () => {
       dispatch({ type: 'settings' });
@@ -1409,11 +1412,23 @@ export function App({ saved }: { saved: Opened }) {
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // The whole window height, 8px in at top and bottom, over the Launchbar: the traffic lights sit inside it and the Tabs start below them.
           className={`fixed top-2 bottom-2 left-2 z-30 w-[240px] px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
-            held || hover ? '' : 'opacity-0 pointer-events-none'
+            held || hover || settings.pinTabs ? '' : 'opacity-0 pointer-events-none'
           }`}
           aria-label="Tabs"
           {...overTabs}
         >
+          <Toggle
+            size="icon"
+            className={`absolute top-2 right-2 ${HOVER}`}
+            aria-label="Pin / unpin Tab list"
+            title={tip('Pin / unpin Tab list', settings.pinTabs ? 'Unpin' : 'Pin')}
+            pressed={settings.pinTabs}
+            tabIndex={-1}
+            onMouseDown={keepFocus}
+            onPressedChange={() => saveSettings({ pinTabs: !settings.pinTabs })}
+          >
+            {settings.pinTabs ? <PinOff {...ICON} /> : <Pin {...ICON} />}
+          </Toggle>
           {/* The Tabs scroll; the places below stay put. */}
           <div className="flex-1 min-h-0 overflow-y-auto">
             {nav.tabs.map((path, i) => (
