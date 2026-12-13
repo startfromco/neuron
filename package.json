@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "package": "electron-forge package --platform=darwin --arch=arm64",
+    "prepare": "git config core.hooksPath .githooks",
+    "bump": "node --experimental-strip-types scripts/bump.ts",
     "release": "node --experimental-strip-types scripts/release.ts",
     "bench:notebook": "node --experimental-strip-types bench/make-notebook.ts",
     "bench": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/run.ts"
