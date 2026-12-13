@@ -23,10 +23,7 @@
   </g>
   <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#rim)" stroke-width="4" />
   <g transform="translate(0 -40)">
-    <g filter="url(#pen)" fill="none" stroke="#1c1c1a" stroke-linecap="round">
-      <path d="M232 772 C410 746 630 782 800 750" stroke-width="34" />
-      <path d="M282 818 C440 802 600 826 724 810" stroke-width="20" />
-    </g>
+    <line x1="262" x2="762" y1="768" y2="768" stroke="#ffffff" stroke-width="44" stroke-linecap="butt" />
     <text x="512" y="672" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="500" font-weight="800" letter-spacing="-10" text-anchor="middle" fill="#ffffff" stroke="#ffffff" stroke-width="14" stroke-linejoin="round" paint-order="stroke">Ne</text>
   </g>
 </svg>
