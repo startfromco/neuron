@@ -1,9 +1,10 @@
 # Electron Forge packages from node_modules on disk and cannot follow pnpm's symlinks.
 nodeLinker: hoisted
 
-# Security fixes for packages Excalidraw and mermaid pin; drop each once upstream ships a fix.
+# Security fixes for packages Excalidraw, mermaid and @electron/rebuild pin; drop each once upstream ships a fix.
 overrides:
   'nanoid@<4': ^3.3.18
   lodash-es: ^4.18.0
   'nanoid@>=4 <5': ^5.1.16
   katex: ^0.18.2
+  node-gyp: ^13.2.0
