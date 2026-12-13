@@ -11,7 +11,7 @@ Neuron ships unsigned through a personal Homebrew tap (spec section 19). Each re
 
 ## Each release
 
-1. On `main`, with a clean tree, set `version` in `package.json` to the new plain version number (`1.2.3`; no `v`, no beta) and commit it.
+1. On `main`, with a clean tree, check `version` in `package.json`. Every merge into `main` sets it already: the `post-merge` hook in `.githooks` (switched on by `pnpm install`) runs `pnpm bump`. That goes through the commits since the version last changed, oldest first, and bumps once per commit: major for a breaking change (`!` or a `BREAKING CHANGE:` footer), minor for a `feat`, and patch for a `fix` or `perf`. It commits the change as `chore(release): set version to <version>`. Run `pnpm bump` yourself after a merge the hook missed, such as one made on GitHub.
 2. Check that `gh auth status` is signed in to an account that can make Releases on `startfromco/neuron` and push to the tap.
 3. Try it first: `pnpm release --dry-run`. It packages the app, zips it into `out/Neuron-<version>-arm64.zip`, prints its sha256, writes the cask to `out/neuron.rb` and prints the commands it would run to publish.
 4. Release: `pnpm release --tap ~/code/homebrew-neuron` (or set `NEURON_TAP`). It:

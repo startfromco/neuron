@@ -1,0 +1,4 @@
+#!/bin/sh
+# After a merge into main, bump package.json's version by Conventional Commits (scripts/bump.ts).
+[ "$(git branch --show-current)" = main ] || exit 0
+exec node --experimental-strip-types scripts/bump.ts
