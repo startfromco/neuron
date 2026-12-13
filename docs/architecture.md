@@ -1,0 +1,99 @@
+# Architecture
+
+How Neuron is built. What it does is in [`spec.md`](spec.md); why the big choices were made is in [`adr/`](adr/); the words with a capital letter (Note, Notebook, Tab, View) are defined in [`GLOSSARY.md`](../GLOSSARY.md).
+
+## The shape
+
+Neuron is an Electron app with three processes' worth of code and one folder of shared types:
+
+```
+┌────────────────────────── Electron main process (src/main) ──────────────────────────┐
+│  main.ts: windows, menus, IPC handlers, one file watcher per open Notebook           │
+│  notebook.ts  rename.ts  trash.ts      → the Notebook folder on disk (the only writer) │
+│  search.ts (SQLite FTS5)  links.ts     → per-Notebook indexes, rebuilt from the files  │
+│  registry.ts  explorer-state.ts        → ~/Library/Application Support/Neuron/         │
+│  settings.ts  themes.ts  watch.ts      → .neuron/ and outside changes                  │
+│  onboarding.ts  update.ts                                                             │
+└───────────────▲─────────────────────────────────────────────────────┬─────────────────┘
+                │ ipcRenderer.invoke (request/response)               │ webContents.send (events)
+┌───────────────┴──────── preload (src/preload/preload.ts) ───────────▼─────────────────┐
+│  contextBridge exposes one typed object, window.neuron (NeuronApi in src/shared)       │
+└───────────────▲─────────────────────────────────────────────────────┬─────────────────┘
+                │                                                     │
+┌───────────────┴──────────── renderer (src/renderer, React 19) ──────▼─────────────────┐
+│  App.tsx: Panes, Views, Tab list, Launchbar     commands.ts: every action is a Command │
+│  Editor.tsx + livePreview.ts (CodeMirror 6)     DrawingBoard.tsx (Excalidraw, lazy)    │
+│  navigation.ts (pure reducer)  autosave.ts  outside.ts  palette.ts  formatting.ts …    │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+                 src/shared: types and pure rules used on both sides
+```
+
+Rules that hold the shape together:
+
+- **Only the main process touches files.** The renderer never sees `fs`; it asks through `window.neuron`. Every IPC handler in `main.ts` checks its arguments (a bad one throws `Bad arguments`) and resolves paths against the window's own Notebook, so a page cannot reach outside it.
+- **The preload is a thin bridge.** `src/preload/preload.ts` maps each `NeuronApi` method to one IPC channel and nothing more. The `NeuronApi` type in `src/shared/notebook.ts` is the contract both sides compile against.
+- **Shared code is pure.** `src/shared` holds rules that both sides need and that must agree: what counts as a Note or a Drawing (`notebook.ts`), Frontmatter edits (`frontmatter.ts`), Link reading and resolving (`links.ts`), the Search query grammar (`search-query.ts`), Settings (`settings.ts`) and Themes (`theme.ts`). No I/O, so they are tested directly.
+- **One window, one Notebook.** Each `BrowserWindow` shows one Notebook (or Onboarding). A Notebook is open in at most one window.
+
+## Main process (`src/main`)
+
+| File | Owns |
+|---|---|
+| `main.ts` | App start, windows, the Avatar menu, every `ipcMain` handler, the per-Notebook watcher, quit and close flow (waits for the page to save, asks once if a save failed). |
+| `notebook.ts` | Reading the Notebook tree, reading and writing Notes and Drawings, creating Notes and Folders, atomic writes (write a temp file, then `rename` into place), Conflicted copies, Archive moves. |
+| `rename.ts` | Rename and move of Notes, Drawings and Folders, and rewriting every Link to them in other Notes in the background. Returns an undo. |
+| `links.ts` | The link index: which Note links where. Built in the background, kept current on save and rename. Rename needs it; there is no backlinks panel. |
+| `search.ts` | The Search index: SQLite FTS5 through Electron's built-in `node:sqlite`. One database per Notebook, disposable, rebuilt from the files when its schema version changes. Syncs in batches so main keeps the event loop. |
+| `trash.ts` | Trash and restore (the `trashed` Property, or the `trashed` key in a Drawing's JSON), Empty Trash, and the launch review that deletes expired items to the macOS Trash. |
+| `watch.ts` | Turns raw `fs.watch` events into a batch of real changes: compares contents by hash (Dropbox fires events with no change), detects moves, notices files going online-only. |
+| `settings.ts`, `themes.ts` | Read and watch `.neuron/settings.json` and `.neuron/themes/*.json`; push changes to the window. |
+| `registry.ts` | This Mac's list of Registered Notebooks and which were open at quit. |
+| `explorer-state.ts` | Per-Notebook state kept on this Mac: open Tabs, unfolded Folders, split width, window bounds. |
+| `onboarding.ts` | Surveying a chosen folder (Note count, online-only files, Special folders) and adding it as a Notebook. |
+| `update.ts` | The launch-time check for a newer GitHub Release. Neuron never updates itself. |
+
+### Where state lives
+
+| What | Where | Synced |
+|---|---|---|
+| Notes, Drawings, Attachments | the Notebook folder | yes, with the folder |
+| Settings and Themes | `<Notebook>/.neuron/` | yes |
+| Archive, Trash, Attachments | `.archive/`, `.trash/`, `.attachment/` (names are Settings) | yes |
+| Registered Notebooks | `~/Library/Application Support/Neuron/` | no |
+| Tabs, unfolded Folders, split width, window bounds | the same, per Notebook | no |
+| Search index (SQLite) | the same, per Notebook | no; disposable |
+
+## Renderer (`src/renderer`)
+
+- **`App.tsx`** holds the window: the Launchbar, one or two Panes, the Tab list, the Command palette and every View (Explorer, Favourites, Search, Editor, Settings, Archive, Trash, Attachments, Onboarding, Drawing board).
+- **`navigation.ts`** is the navigation model as a pure reducer, ported from `prototypes/navigation-model.html`: which View each Pane shows, what Esc returns to, how Split behaves. The window renders whatever it returns.
+- **`commands.ts`** is the Command registry. Each entry has a name, an optional default Shortcut, a `when` condition and a `run`. The window binds Shortcuts with TanStack Hotkeys and the palette lists every Command whose `when` holds. To add an action, add one entry; it gets its Shortcut and palette row for free. Shortcuts can be rebound in Settings (`shortcuts`).
+- **The Editor** is CodeMirror 6 with a hand-built live-preview layer (`livePreview.ts`): markdown marks show only on the cursor's line, tables render as grids, Embeds render in place. Decorations that change line heights come from a state field, not a view plugin. `editingKeys.ts` handles list, quote, task and fence keys; `formatting.ts` the Formatting Commands; `links.ts` Link following and `[[` completion; `searchInNote.ts` Search in Note.
+- **Saving** (`autosave.ts`) writes one second after typing stops and at once on switching Tab, Esc, blur or quit, and only when the text changed. Each write carries the contents it expects on disk, so main can refuse a write that would clobber an outside change.
+- **Outside changes** (`outside.ts`) decide what an Open note does when its file changes on disk: reload in place when nothing is unsaved, otherwise save the unsaved text as a Conflicted copy beside it.
+- **The Drawing board** (`DrawingBoard.tsx`) is the only file that imports Excalidraw, through `React.lazy`, so launch loads none of it. `boardKeys.ts` splits keys between Neuron and Excalidraw.
+- **Controls** are shadcn/ui components in `components/ui`, restyled to [`DESIGN.md`](../DESIGN.md). Colours come from the Theme as CSS variables (`theme.css`, `look.ts`).
+
+## Data flow, by example
+
+**Typing in a Note.** CodeMirror updates its state on the keystroke; nothing else runs. After a second of quiet `autosave.ts` calls `window.neuron.writeNote(path, text, expected)`. Main compares the file with `expected`, writes a temp file and renames it into place, then updates the link index and the Search index for that one Note in the background and tells the window Search changed.
+
+**An agent edits a Note.** The recursive `fs.watch` on the Notebook fires. `watch.ts` waits for the events to go quiet (100 ms), reads the files, compares hashes with what it knew, and produces `{ changed, removed, moved, online, settings }`. Main reindexes, then sends `notebook:changed`; the renderer refreshes the Explorer and lets each affected Open note reload or keep a Conflicted copy.
+
+**Launch.** Main opens the windows open at quit. Each window shows the Explorer from the saved tree and Tabs at once, then rescans and indexes in the background (`explorer:rescan`). It never waits for a rescan, and never loads Excalidraw.
+
+**Rename.** `rename.ts` renames the file, shows the result at once, then rewrites up to every linking Note in the background, using the link index to find them. The returned undo puts both back.
+
+## Build, packaging and release
+
+- **Build.** Electron Forge with its Vite plugin: `vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`, wired in `forge.config.mts`. Tailwind CSS 4 through `@tailwindcss/vite`.
+- **Hardening.** Electron Fuses in `forge.config.mts`: no `RunAsNode`, no `NODE_OPTIONS`, no inspector flags, ASAR integrity validation, app loaded only from the ASAR. A content security policy in `index.html`; Excalidraw needs only `data:` images added, never `'unsafe-eval'`.
+- **Packaging.** `pnpm package` builds `out/Neuron-darwin-arm64/Neuron.app` for Apple silicon. Icon in `packaging/`.
+- **Versioning.** A `post-merge` hook in `.githooks` runs `scripts/bump.ts` on `main`, bumping `package.json` by Conventional Commits.
+- **Release.** `scripts/release.ts` zips the app, makes a GitHub Release and updates the Homebrew cask in the tap. See [`release.md`](release.md).
+
+## Testing and budgets
+
+- **Unit tests** sit beside the code as `*.test.ts` and run with Vitest (`pnpm test`). Pure modules (`navigation.ts`, `palette.ts`, `formatting.ts`, everything in `src/shared`) are tested directly; main-process modules are tested against temp folders.
+- **Performance budgets** (spec section 3) are release gates, not per-commit checks. `bench/` generates a 10,000-Note test Notebook and drives the packaged app to time launch, open, typing, Search, rename, memory and the Drawing board. A check fails when it misses its budget by more than 20%. See [`bench/README.md`](../bench/README.md) and [`release-checks.md`](release-checks.md).
+- **CI** runs CodeQL (`.github/workflows/codeql.yml`).
