@@ -21,6 +21,8 @@ export type Settings = {
   textSize: number;
   /** Ctrl+scroll and pinch over a Note change the Font size. */
   quickFontSize: boolean;
+  /** The Tab list stays shown instead of waiting to be called up. */
+  pinTabs: boolean;
   /** The Zoom, in percent. */
   zoom: number;
   /** The Editor's column width, in pixels. */
@@ -51,6 +53,7 @@ export const DEFAULTS: Settings = {
   monospaceFont: '',
   textSize: 15,
   quickFontSize: false,
+  pinTabs: false,
   zoom: 100,
   editorWidth: 680,
   avatar: '',
@@ -116,6 +119,7 @@ const checks: { [K in keyof Settings]: Check } = {
   monospaceFont: (v) => typeof v === 'string',
   textSize: size(8, 48),
   quickFontSize: (v) => typeof v === 'boolean',
+  pinTabs: (v) => typeof v === 'boolean',
   zoom: size(ZOOM.min, ZOOM.max),
   editorWidth: size(320, 2000),
   avatar: isAvatar,
@@ -139,6 +143,7 @@ export const TAKES: { [K in keyof Settings]: string } = {
   monospaceFont: 'A font’s name',
   textSize: '8 to 48',
   quickFontSize: 'On or off',
+  pinTabs: 'On or off',
   zoom: `${ZOOM.min} to ${ZOOM.max}`,
   editorWidth: '320 to 2000',
   avatar: 'One or two characters, or an emoji',

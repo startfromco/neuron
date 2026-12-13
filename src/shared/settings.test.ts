@@ -10,6 +10,7 @@ const defaults = {
   monospaceFont: '',
   textSize: 15,
   quickFontSize: false,
+  pinTabs: false,
   zoom: 100,
   editorWidth: 680,
   avatar: '',

@@ -68,6 +68,8 @@ export type Context = {
   choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
   /** Zooms the window one step in (`1`) or out (`-1`), or resets it (`0`). */
   zoom: (step: -1 | 0 | 1) => void;
+  /** Pins the Tab list so it stays shown, or unpins it. */
+  pinTabs: () => void;
   /** Opens Onboarding: choose a folder, see its Special folders, pick an Appearance. */
   addNotebook: () => void;
   /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
@@ -379,6 +381,7 @@ export const commands: Command[] = [
   { name: 'Zoom in', shortcut: 'Mod+=', run: (c) => c.zoom(1) },
   { name: 'Zoom out', shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
   { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
+  { name: 'Pin / unpin Tab list', run: (c) => c.pinTabs() },
   { name: 'Switch appearance', run: (c) => c.choose('appearance') },
   {
     name: 'Switch theme',
