@@ -1,7 +1,7 @@
 <!-- A flat neuron: hexagonal soma, round nucleus, six forked dendrites. Sharp corners, no shading. The icns is made from a render. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <rect x="100" y="100" width="824" height="824" rx="185" fill="#111" />
-  <path d="M512.0 372.0 L512.0 252.0 M450.4 183.6 L512.0 252.0 L573.6 183.6 M633.2 442.0 L737.2 382.0 M765.6 294.5 L737.2 382.0 L827.2 401.1 M633.2 582.0 L737.2 642.0 M827.2 622.9 L737.2 642.0 L765.6 729.5 M512.0 652.0 L512.0 772.0 M573.6 840.4 L512.0 772.0 L450.4 840.4 M390.8 582.0 L286.8 642.0 M258.4 729.5 L286.8 642.0 L196.8 622.9 M390.8 442.0 L286.8 382.0 M196.8 401.1 L286.8 382.0 L258.4 294.5" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10" />
-  <polygon points="512.0,352.0 650.6,432.0 650.6,592.0 512.0,672.0 373.4,592.0 373.4,432.0" fill="#fff" />
+  <path d="M512.0 357.0 L512.0 237.0 M453.6 176.6 L512.0 237.0 L570.4 176.6 M646.2 434.5 L750.2 374.5 M773.3 293.8 L750.2 374.5 L831.7 394.8 M646.2 589.5 L750.2 649.5 M831.7 629.2 L750.2 649.5 L773.3 730.2 M512.0 667.0 L512.0 787.0 M570.4 847.4 L512.0 787.0 L453.6 847.4 M377.8 589.5 L273.8 649.5 M250.7 730.2 L273.8 649.5 L192.3 629.2 M377.8 434.5 L273.8 374.5 M192.3 394.8 L273.8 374.5 L250.7 293.8" fill="none" stroke="#fff" stroke-width="54" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="10" />
+  <polygon points="512.0,337.0 663.6,424.5 663.6,599.5 512.0,687.0 360.4,599.5 360.4,424.5" fill="#fff" />
   <circle cx="512" cy="512" r="62" fill="#111" />
 </svg>
