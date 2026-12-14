@@ -209,6 +209,8 @@ export type Panes = {
   focus: number;
   /** The Note last opened beside Search: closing Search shows it. */
   opened?: string;
+  /** The Split Search opened over: closing Search puts it back. */
+  under?: Panes;
 };
 
 export type PaneAction =
@@ -242,7 +244,12 @@ function inPane(w: Panes, i: number, a: Action): Panes {
         ? reduce(p, a)
         : reduce(p, { type: 'moved', from: a.from, to: a.to }),
     );
-    return { ...w, panes };
+    // The Split under Search is renamed too, so its Note comes back under its new name.
+    const under = w.under && {
+      ...w.under,
+      panes: w.under.panes.map((p) => reduce(p, { type: 'moved', from: a.from, to: a.to })),
+    };
+    return { ...w, panes, under };
   }
   const pane = reduce(w.panes[i]!, a);
   const panes = w.panes.map((p, j) => (j === i ? pane : follow(p, pane.tabs)));
@@ -281,7 +288,10 @@ function reduceWindow(w: Panes, a: PaneAction): Panes {
   if (leaves && w.panes.length === 2) {
     // The Pane left behind puts its Note away first, so an untyped new Note vanishes.
     const left = reduce(w.panes[1 - w.focus]!, { type: 'icon', view: 'explorer' });
-    return reducePanes({ panes: [follow(w.panes[w.focus]!, left.tabs)], focus: 0 }, a);
+    const next = reducePanes({ panes: [follow(w.panes[w.focus]!, left.tabs)], focus: 0 }, a);
+    return a.type === 'icon' && a.view === 'favourites'
+      ? next
+      : { ...next, under: { panes: w.panes, focus: w.focus } };
   }
   const next = reduceSplit(w, a);
   const opened = next.panes.findIndex((p, i) => p.search && !w.panes[i]?.search);
@@ -295,13 +305,16 @@ function reduceWindow(w: Panes, a: PaneAction): Panes {
   }
   const closed = next.panes.findIndex((p, i) => !p.search && w.panes[i]?.search);
   if (closed === -1 || next.panes.length === 1) return next;
-  // Search closing ends the Split, keeping the Note last opened from it, else the one there before.
+  // Search closing ends its Split, keeping the Note last opened from it, else the one there before.
   let pane = next.panes[closed]!;
   if (pane.active === w.panes[closed]!.active && w.opened && pane.tabs.includes(w.opened))
     pane = { ...pane, active: pane.tabs.indexOf(w.opened) };
   // With no Note to go back to, Esc lands on the Explorer.
   if (a.type === 'esc' && pane.active === null) pane = { ...pane, base: 'explorer' };
-  return { panes: [pane], focus: 0 };
+  if (!w.under) return { panes: [pane], focus: 0 };
+  // The Split Search opened over comes back, that Pane showing what Search left and the other following the Tab list.
+  const { panes, focus } = w.under;
+  return { panes: panes.map((p, i) => (i === focus ? pane : follow(p, pane.tabs))), focus };
 }
 
 function reduceSplit(w: Panes, a: PaneAction): Panes {
