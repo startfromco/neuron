@@ -1,6 +1,6 @@
 import { movedPath } from '../shared/links';
 import type { View } from './navigation';
-import { byName, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
+import { byName, outermost, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
@@ -66,7 +66,7 @@ export function rightClick(rows: Row[], s: Selection, path: string): Selection {
 /**
  * Where a drag of `dragged` lands when dropped on `target` (spec section 13): a Folder, a Note's or
  * Drawing's Folder, or the Notebook root ('') for the empty space (null). The paths that move leave
- * out those already there; null refuses the drop: into a dragged Folder or under it, or nothing to move.
+ * out those inside a dragged Folder (it carries them) and those already there; null refuses the drop: into a dragged Folder or under it, or nothing to move.
  */
 export function dropOn(
   dragged: readonly string[],
@@ -74,7 +74,7 @@ export function dropOn(
 ): { folder: string; paths: string[] } | null {
   const folder = !target ? '' : target.kind === 'folder' ? target.path : parentOf(target.path);
   if (dragged.some((p) => folder === p || folder.startsWith(`${p}/`))) return null;
-  const paths = dragged.filter((p) => parentOf(p) !== folder);
+  const paths = outermost(dragged).filter((p) => parentOf(p) !== folder);
   return paths.length ? { folder, paths } : null;
 }
 

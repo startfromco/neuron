@@ -9,7 +9,7 @@ import {
   type Edit,
 } from '../shared/links';
 import { isFavourite, removeProperty, setProperty } from '../shared/frontmatter';
-import { isIn, kindOf, nameOf, parentOf, type Moved } from '../shared/notebook';
+import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared/notebook';
 import type { linkIndex } from './links';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
 
@@ -150,9 +150,6 @@ export async function move(
   const { moved, undo } = await moveItems(notebook, [{ path, folder, name }], links);
   return { ...moved[0]!, undo: async () => (await undo())[0]! };
 }
-
-/** A Selection without what is inside a selected Folder: the Folder covers it. */
-const outermost = (paths: string[]) => paths.filter((path) => !paths.some((p) => isIn(p, path)));
 
 /** Move of a Selection: each of `paths` into `folder` as one batch, leaving out anything inside a Folder that moves too. */
 export const moveAll = (notebook: string, paths: string[], folder: string, links: Links) =>

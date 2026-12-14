@@ -608,3 +608,12 @@ test('a drop on the Folder the items are already in does nothing; only the items
     paths: ['Inbox.md'],
   });
 });
+
+test('a drop moves a selected Folder with what is in it: an item inside it does not move out', () => {
+  expect(dropOn(['A', 'A/x.md'], null)).toBeNull();
+  expect(dropOn(['A', 'A/x.md', 'Projects/Plan.md'], null)).toEqual({
+    folder: '',
+    paths: ['Projects/Plan.md'],
+  });
+  expect(dropOn(['A', 'A/x.md'], folder('Projects'))).toEqual({ folder: 'Projects', paths: ['A'] });
+});
