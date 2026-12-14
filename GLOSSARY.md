@@ -108,7 +108,7 @@ The View that shows an Open note, on top of the Explorer, in either mode.
 _Avoid_: Preview, reader, canvas
 
 **Drawing board**:
-The View that shows an Open drawing and the tools to draw on it. Unlike other Views it fills the whole window below the Launchbar, not a Pane.
+The View that shows an Open drawing and the tools to draw on it. Unlike other Views it fills the whole window below the Launchbar, beside a pinned Tab list, not a Pane.
 _Avoid_: Canvas, whiteboard, drawing tool
 
 **Search**:
