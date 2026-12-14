@@ -555,28 +555,25 @@ test('a Drawing is never favourited', () => {
   expect(perform('Favourite / unfavourite', { ...board, selected: 'A.md' })?.favourited).toBe(true);
 });
 
-test('a Selection of several rows leaves out every Command that acts on one row, until the batch Commands come', () => {
+test('a Selection of several rows leaves out every Command that acts on one row; the batch Commands stay', () => {
   const one = { ...threeTabs, selected: 'A.md', paths: ['A.md'] };
   const several = { ...threeTabs, selected: 'A.md', paths: ['A.md', 'B.md'] };
   const inTrash = { base: 'trash' as const, selected: '.trash/A.md' };
-  const single = [
-    'Rename',
-    'Open in other Pane',
-    'Archive',
-    'Trash',
-    'Favourite / unfavourite',
-    'Open',
-  ];
-  for (const name of single) {
+  for (const name of ['Rename', 'Open in other Pane', 'Open']) {
     expect(perform(name, one)).not.toBeNull();
     expect(perform(name, several)).toBeNull();
   }
+  // Move, Archive, Trash, Restore and Favourite take the whole Selection.
+  for (const name of ['Move', 'Archive', 'Trash', 'Favourite / unfavourite'])
+    expect([name, perform(name, several)]).not.toEqual([name, null]);
   expect(perform('Restore', { ...one, ...inTrash, paths: ['.trash/A.md'] })).not.toBeNull();
-  expect(perform('Restore', { ...several, ...inTrash })).toBeNull();
+  expect(perform('Restore', { ...several, ...inTrash })).not.toBeNull();
+  // A Selection of several is not stopped by a Drawing among it: Favourite skips it.
+  expect(
+    perform('Favourite / unfavourite', { ...several, selected: 'Plan.excalidraw' }),
+  ).not.toBeNull();
   // A Note that shows is what these act on, whatever the Explorer has selected.
   expect(perform('Rename', { ...several, active: 1 })?.renamed).toBe(true);
-  // Move takes the whole Selection.
-  expect(perform('Move', several)?.moving).toBe(true);
   // Commands that do not act on the Selection stay.
   expect(perform('New Note', several)).not.toBeNull();
   expect(perform('Undo', several)?.undone).toBe(true);

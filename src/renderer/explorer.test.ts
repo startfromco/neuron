@@ -532,14 +532,20 @@ test('the Row menu in the Archive, Trash, Attachments and Favourites Views', () 
   ]);
 });
 
-test('with several rows selected the Row menu leaves out what the Command table says acts on one row', () => {
+test('with several rows selected the Row menu keeps the batch Commands and leaves out what acts on one row', () => {
   const several = inView('explorer', 'A.md', ['A.md', 'B.md']);
-  expect(labels(note('A'), 'explorer', table(several))).toEqual(['Move', 'Reveal in Finder']);
+  expect(labels(note('A'), 'explorer', table(several))).toEqual([
+    'Move',
+    'Favourite',
+    'Archive',
+    'Trash',
+    'Reveal in Finder',
+  ]);
   expect(
     labels(folder('F'), 'explorer', table({ ...several, selected: 'F', paths: ['F', 'A.md'] })),
-  ).toEqual(['New Note', 'New Folder', 'Move', 'Reveal in Finder']);
+  ).toEqual(['New Note', 'New Folder', 'Move', 'Archive', 'Trash', 'Reveal in Finder']);
   const trash = inView('trash', '.trash/A.md', ['.trash/A.md', '.trash/B.md']);
-  expect(labels(note('.trash/A'), 'trash', table(trash))).toEqual(['Reveal in Finder']);
+  expect(labels(note('.trash/A'), 'trash', table(trash))).toEqual(['Restore', 'Reveal in Finder']);
   // Each entry runs the Command of that name from the table.
   expect(rowMenu(note('.archive/A'), 'archive', () => true).map((e) => e.command)).toEqual([
     'Open',

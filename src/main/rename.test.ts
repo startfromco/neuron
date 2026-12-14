@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { linkIndex } from './links';
 import { readNote } from './notebook';
-import { mirror, move, moveAll, rename, why } from './rename';
+import { batch, favouriteAll, mirror, move, moveAll, rename, why } from './rename';
 
 let notebook: string;
 let links: ReturnType<typeof linkIndex>;
@@ -326,4 +326,75 @@ test('a name clash in a batch gives the incoming item " 2", and a Folder covers 
   expect(await read('Home/Plan.md')).toBe('Home plan.');
   expect(await read('Work/Sub/Deep.md')).toBe('Deep.');
   expect(await read('Inbox.md')).toBe('[[Home/Plan]] and [[Work/Sub/Deep]]');
+});
+
+test('a batch Archive mirrors every item, a Folder covering what is selected inside it, and one undo puts it all back', async () => {
+  const before = { 'Plan.md': 'Plan.', 'Work/Daily.md': 'Daily.', 'Work/Sub/Deep.md': 'Deep.' };
+  await notebookOf(before);
+  const paths = ['Plan.md', 'Work', 'Work/Sub/Deep.md'];
+  const done = await batch(paths, (p) => mirror(notebook, p, '', '.archive', links));
+  expect(done.moved.map((m) => [m.from, m.to])).toEqual([
+    ['Plan.md', '.archive/Plan.md'],
+    ['Work', '.archive/Work'],
+  ]);
+  expect(await read('.archive/Work/Sub/Deep.md')).toBe('Deep.');
+  expect(links.linkables()).toEqual([]);
+
+  const back = await batch(['.archive/Plan.md', '.archive/Work'], (p) =>
+    mirror(notebook, p, '.archive', '', links),
+  );
+  expect(back.moved.map((m) => m.to)).toEqual(['Plan.md', 'Work']);
+  await back.undo();
+  await done.undo();
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
+});
+
+test('a batch Archive that fails part-way puts back every item it had archived', async () => {
+  const before = { 'Plan.md': 'Plan.', 'Work/Daily.md': 'Daily.', 'Locked/Notes.md': 'Stuck.' };
+  await notebookOf(before);
+  await chmod(join(notebook, 'Locked'), 0o555);
+  const error = await batch(['Plan.md', 'Work', 'Locked/Notes.md'], (p) =>
+    mirror(notebook, p, '', '.archive', links),
+  ).catch((e: unknown) => e);
+  await chmod(join(notebook, 'Locked'), 0o755);
+  expect(why(error)).toBe('it is locked by another app');
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
+  expect(links.linkables().sort()).toEqual(['Locked/Notes.md', 'Plan.md', 'Work/Daily.md']);
+});
+
+test('a batch Favourite favourites every Note if any is not one, else unfavourites all; Drawings are skipped, Folders cover their Notes', async () => {
+  await notebookOf({
+    'A.md': '---\nfavourite: true\n---\nA.',
+    'B.md': 'B.',
+    'Work/C.md': 'C.',
+    'Plan.excalidraw': '{}',
+  });
+  const on = await favouriteAll(notebook, ['A.md', 'B.md', 'Work', 'Plan.excalidraw']);
+  expect(on.moved.flatMap((m) => Object.keys(m.written)).sort()).toEqual(['B.md', 'Work/C.md']);
+  expect(await read('A.md')).toBe('---\nfavourite: true\n---\nA.');
+  expect(await read('B.md')).toBe('---\nfavourite: true\n---\nB.');
+  expect(await read('Work/C.md')).toBe('---\nfavourite: true\n---\nC.');
+  expect(await read('Plan.excalidraw')).toBe('{}');
+
+  const off = await favouriteAll(notebook, ['A.md', 'B.md', 'Work']);
+  for (const p of ['A.md', 'B.md', 'Work/C.md']) expect(await read(p)).not.toContain('favourite');
+  // Undo puts back only the Favourite line, keeping what was typed since.
+  await writeFile(join(notebook, 'B.md'), 'B, typed since.');
+  await off.undo();
+  expect(await read('B.md')).toBe('---\nfavourite: true\n---\nB, typed since.');
+  await on.undo();
+  expect(await read('A.md')).toBe('---\nfavourite: true\n---\nA.');
+  expect(await read('B.md')).toBe('B, typed since.');
+});
+
+test('a batch Favourite that fails part-way leaves every Note as it was', async () => {
+  const before = { 'A.md': 'A.', 'B.md': 'B.', 'Locked/C.md': 'C.' };
+  await notebookOf(before);
+  await chmod(join(notebook, 'Locked'), 0o555); // C reads, but its atomic save cannot write
+  const error = await favouriteAll(notebook, ['A.md', 'B.md', 'Locked/C.md']).catch(
+    (e: unknown) => e,
+  );
+  await chmod(join(notebook, 'Locked'), 0o755);
+  expect(why(error)).toBe('it is locked by another app');
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
 });
