@@ -956,12 +956,18 @@ export function App({ saved }: { saved: Opened }) {
   }, [nav.tabs, states, unwritten, writing]);
 
   // Past the most Tabs kept open, the least recently shown close as by hand; a showing or unwritten Note stays.
-  const keptOpen = [...split.panes.map(showingIn), ...unwritten].filter((p) => p !== null);
+  // The Split kept under Search comes back when Search closes, so its Notes count as showing.
+  const keptOpen = [...split.panes, ...(split.under?.panes ?? [])]
+    .map(showingIn)
+    .concat([...unwritten])
+    .filter((p) => p !== null);
+  // Rerun when what must stay changes: a Note put away may now be the one to close.
+  const kept = keptOpen.join('\n');
   useEffect(() => {
     for (const path of overCap(nav.tabs, recent, keptOpen, settings.maxTabs))
       dispatch({ type: 'closeTab', path });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keptOpen is new each render; the Tabs and the order it rides on are listed
-  }, [nav.tabs, recent, settings.maxTabs]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keptOpen is new each render; `kept` stands in for it
+  }, [nav.tabs, recent, kept, settings.maxTabs]);
 
   const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
