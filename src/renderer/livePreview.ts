@@ -109,6 +109,8 @@ export const readMode = StateField.define<boolean>({
   provide: (f) => [
     EditorView.editable.from(f, (on) => !on),
     EditorState.readOnly.from(f, (on) => on),
+    // Spell checking in Edit mode only; the Peek and embedded Notes are always in Read mode.
+    EditorView.contentAttributes.from(f, (on) => ({ spellcheck: on ? 'false' : 'true' })),
   ],
 });
 
