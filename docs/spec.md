@@ -420,7 +420,9 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **Rename.** In the Explorer the selected row's Title becomes editable in place; Enter confirms, Esc cancels. In the Editor the cursor goes to the Title with all of it selected. Folders rename the same way.
 
-**Move.** A Folder picker that looks like the Command palette: type to narrow, Enter moves. "Notebook root" is always the first row; "Create Folder '…'" appears when nothing matches. It moves a Folder as well as a Note. No drag and drop.
+**Move.** A Folder picker that looks like the Command palette: type to narrow, Enter moves. "Notebook root" is always the first row; "Create Folder '…'" appears when nothing matches. It moves a Folder as well as a Note.
+
+**Drag to move.** In the Explorer, selected rows can be dragged; dragging one of several selected rows carries the whole Selection, and a row outside it is selected first. A drop on a Folder moves into it, on a Note or Drawing into that row's Folder, and on the empty space below the rows to the Notebook root. The Folder that would take the drop is highlighted; a folded Folder unfolds after the pointer rests on it for about 600 ms and stays unfolded. A Folder cannot be dropped into itself or anything under it, and a drop onto the Folder an item is already in does nothing. Esc cancels. With two Panes, a drag from one Pane's Explorer can drop on the other's. A drop is a Move: Links are rewritten, and the quiet line and Command+Z behave the same. Only the Explorer starts or takes drags, not the Archive, Trash, Attachments or Favourites; rows are never reordered, and files dropped in from Finder and rows dragged into the Editor are not handled.
 
 **Favourite.** Command+D toggles. Explorer rows show no mark.
 
@@ -642,7 +644,7 @@ Not in v1 and not promised for the later tier.
 
 - AI inside the app; a plugin system; accounts, a server or a sync engine; Windows, Linux, mobile and Intel Macs; the Mac App Store.
 - iCloud Drive support.
-- Drag and drop; duplicating a Note.
+- Dropping files from Finder into the Explorer, dragging a row into the Editor, reordering rows by drag; duplicating a Note.
 - A backlinks panel; block links (`[[Title#^id]]` opens the Note at the top).
 - A property editor; Tag hierarchy; a sort control in the Explorer.
 - Typo tolerance, stemming and mid-word matching in Search; Folder and date filters; search history.

@@ -5,6 +5,7 @@ import {
   allFolders,
   cleanName,
   click,
+  dropOn,
   favouriteRows,
   itemCount,
   jump,
@@ -568,4 +569,42 @@ test('a right-click outside the Selection selects that row; inside a Selection o
     anchor: 'A.md',
   });
   expect(rightClick(rows, s, 'F')).toMatchObject({ selected: 'F', paths: ['F'] });
+});
+
+test('a drop on a Folder moves into it; on a Note or Drawing into its Folder; on empty space to the Notebook root', () => {
+  const plan = note('Projects/Plan');
+  const sketch: Item = {
+    kind: 'drawing',
+    name: 'Sketch',
+    path: 'Projects/Sketch.excalidraw',
+    modified: 0,
+  };
+  expect(dropOn(['Inbox.md'], folder('Projects'))).toEqual({
+    folder: 'Projects',
+    paths: ['Inbox.md'],
+  });
+  expect(dropOn(['Inbox.md'], plan)).toEqual({ folder: 'Projects', paths: ['Inbox.md'] });
+  expect(dropOn(['Inbox.md'], sketch)).toEqual({ folder: 'Projects', paths: ['Inbox.md'] });
+  expect(dropOn(['Projects/Plan.md', 'Projects/Neuron'], null)).toEqual({
+    folder: '',
+    paths: ['Projects/Plan.md', 'Projects/Neuron'],
+  });
+});
+
+test('a drop into the dragged Folder itself or anything under it is refused', () => {
+  expect(dropOn(['Projects'], folder('Projects'))).toBeNull();
+  expect(dropOn(['Projects'], folder('Projects/Neuron'))).toBeNull();
+  expect(dropOn(['Inbox.md', 'Projects'], note('Projects/Neuron/Spec'))).toBeNull();
+  // A name that only starts the same is not under it.
+  expect(dropOn(['Pro'], folder('Projects'))).toEqual({ folder: 'Projects', paths: ['Pro'] });
+});
+
+test('a drop on the Folder the items are already in does nothing; only the items elsewhere move', () => {
+  expect(dropOn(['Projects/Plan.md'], folder('Projects'))).toBeNull();
+  expect(dropOn(['Projects/Plan.md'], note('Projects/Plan'))).toBeNull();
+  expect(dropOn(['Inbox.md', 'Areas'], null)).toBeNull();
+  expect(dropOn(['Projects/Plan.md', 'Inbox.md'], folder('Projects'))).toEqual({
+    folder: 'Projects',
+    paths: ['Inbox.md'],
+  });
 });
