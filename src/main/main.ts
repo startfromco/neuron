@@ -656,6 +656,22 @@ async function createWindow(notebook: string | null) {
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
   window.webContents.setZoomMode('isolated'); // Zoom is a Notebook's Setting, so one window's never reaches another
+  // Electron leaves the spelling menu to the app; no misspelled word, no menu.
+  window.webContents.on('context-menu', (_event, { misspelledWord, dictionarySuggestions }) => {
+    if (!misspelledWord) return;
+    const contents = window.webContents;
+    Menu.buildFromTemplate([
+      ...dictionarySuggestions.map((word) => ({
+        label: word,
+        click: () => contents.replaceMisspelling(word),
+      })),
+      ...(dictionarySuggestions.length ? [{ type: 'separator' as const }] : []),
+      {
+        label: 'Add to Dictionary',
+        click: () => contents.session.addWordToSpellCheckerDictionary(misspelledWord),
+      },
+    ]).popup({ window });
+  });
   shown.set(window, notebook);
   watchShown();
   void saveOpen();

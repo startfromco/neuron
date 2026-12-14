@@ -163,7 +163,7 @@ components:
 
 Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.
 
-The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar, no right-click menu and no banner, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
+The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar, no banner and no right-click menu but the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
 Colour is deliberately absent. The palette is warm-neutral greys, two lists (light and dark), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
 
@@ -327,7 +327,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Don't:
 
 - **Don't** use hue anywhere in the stock Theme: no blue links, no red errors, no coloured badges.
-- **Don't** add a sidebar, toolbar, right-click menu or banner.
+- **Don't** add a sidebar, toolbar, right-click menu or banner. The one right-click menu is the Mac's spelling suggestions on a misspelled word.
 - **Don't** put shadows or boxes on anything that is part of the page.
 - **Don't** use rule-coloured edges on fields; they are too faint to find.
 - **Don't** hand-roll a control or ship a bare native widget where a shadcn component exists or can be added.
