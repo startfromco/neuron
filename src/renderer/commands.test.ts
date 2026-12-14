@@ -53,6 +53,7 @@ function perform(
   let emptying = false;
   let checking = false;
   let revealing = false;
+  let opening = false;
   let folding: boolean | undefined;
   const context: Context = {
     nav: w.panes[w.focus]!,
@@ -62,6 +63,7 @@ function perform(
     newNote: () => {},
     newDrawing: () => {},
     newFolder: () => {},
+    open: () => (opening = true),
     foldAll: (open) => (folding = open),
     rename: () => (renamed = true),
     undo: () => (undone = true),
@@ -99,6 +101,7 @@ function perform(
     favourited,
     checking,
     revealing,
+    opening,
     archiving,
     trashing,
     restoring,
@@ -556,7 +559,14 @@ test('a Selection of several rows leaves out every Command that acts on one row,
   const one = { ...threeTabs, selected: 'A.md', paths: ['A.md'] };
   const several = { ...threeTabs, selected: 'A.md', paths: ['A.md', 'B.md'] };
   const inTrash = { base: 'trash' as const, selected: '.trash/A.md' };
-  const single = ['Rename', 'Open in other Pane', 'Archive', 'Trash', 'Favourite / unfavourite'];
+  const single = [
+    'Rename',
+    'Open in other Pane',
+    'Archive',
+    'Trash',
+    'Favourite / unfavourite',
+    'Open',
+  ];
   for (const name of single) {
     expect(perform(name, one)).not.toBeNull();
     expect(perform(name, several)).toBeNull();
@@ -570,4 +580,19 @@ test('a Selection of several rows leaves out every Command that acts on one row,
   // Commands that do not act on the Selection stay.
   expect(perform('New Note', several)).not.toBeNull();
   expect(perform('Undo', several)?.undone).toBe(true);
+});
+
+test('Open opens the selected Note, Drawing or Attachment from the palette or the Row menu, never a Folder', () => {
+  expect(perform('Open', { ...threeTabs, selected: 'A.md' })?.opening).toBe(true);
+  expect(perform('Open', { ...threeTabs, selected: 'Plan.excalidraw' })?.opening).toBe(true);
+  expect(
+    perform('Open', { ...threeTabs, base: 'attachments', selected: 'files/cat.png' })?.opening,
+  ).toBe(true);
+  expect(perform('Open', { ...threeTabs, selected: 'Folder' })).toBeNull();
+  expect(perform('Open', { ...threeTabs, selected: null })).toBeNull();
+  expect(perform('Open', { ...threeTabs, base: 'favourites', favourite: 'A.md' })?.opening).toBe(
+    true,
+  );
+  expect(perform('Open', { ...showingB, selected: 'A.md' })).toBeNull();
+  expect(named('Open').shortcut).toBeUndefined();
 });

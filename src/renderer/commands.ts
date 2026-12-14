@@ -18,7 +18,7 @@ import * as format from './formatting';
 import { insertLink } from './links';
 import { bodyStart, readMode, toggleReadMode } from './livePreview';
 import { drawingOf, panesOf, type Navigation, type PaneAction } from './navigation';
-import { isDrawing } from '../shared/notebook';
+import { isDrawing, kindOf } from '../shared/notebook';
 
 /** The Note showing in the Editor. */
 export type OpenNote = {
@@ -44,6 +44,8 @@ export type Context = {
   newDrawing: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;
+  /** Opens the selected row as Enter does: a Note or Drawing in the Pane, an Attachment in the Mac's own app. */
+  open: () => void;
   /** Unfolds every Folder in the focused Pane's Explorer (`true`), or folds them all (`false`). */
   foldAll: (open: boolean) => void;
   /** Rename the selected row in place, or the Title of the Note that shows. */
@@ -284,6 +286,16 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+\\' as RegisterableHotkeyChord,
     when: (_nav, { split }) => split,
     run: (c) => c.dispatch({ type: 'switchPane' }),
+  },
+  {
+    // Enter opens the row in the list itself; this row serves the palette and the Row menu.
+    name: 'Open',
+    when: (nav) =>
+      onExplorer(nav) &&
+      !several(nav) &&
+      rowOf(nav) !== null &&
+      (nav.base === 'attachments' || kindOf(rowOf(nav)!) !== null),
+    run: (c) => c.open(),
   },
   {
     // Search and the palette take Command+Enter on their own selection.
