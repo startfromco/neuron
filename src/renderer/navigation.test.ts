@@ -481,6 +481,12 @@ test('a Tab closed while Search is open does not come back with the Split', () =
   expect(closed.panes[1]!.tabs).toEqual(['A.md']);
 });
 
+test('a Note renamed while Search is open comes back in its Pane under its new name', () => {
+  const moved: PaneAction = { type: 'moved', from: 'A.md', to: 'A2.md' };
+  const back = [search, moved, esc].reduce(reducePanes, aB);
+  expect([shown(back, 0), shown(back, 1), back.focus]).toEqual(['A2.md', 'B.md', 1]);
+});
+
 test('a Drawing shown as Search closes still ends the Split it puts back', () => {
   const drawn = [search, open('Plan.excalidraw')].reduce(reducePanes, aB);
   expect(drawn.panes).toHaveLength(1);

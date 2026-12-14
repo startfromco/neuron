@@ -244,7 +244,12 @@ function inPane(w: Panes, i: number, a: Action): Panes {
         ? reduce(p, a)
         : reduce(p, { type: 'moved', from: a.from, to: a.to }),
     );
-    return { ...w, panes };
+    // The Split under Search is renamed too, so its Note comes back under its new name.
+    const under = w.under && {
+      ...w.under,
+      panes: w.under.panes.map((p) => reduce(p, { type: 'moved', from: a.from, to: a.to })),
+    };
+    return { ...w, panes, under };
   }
   const pane = reduce(w.panes[i]!, a);
   const panes = w.panes.map((p, j) => (j === i ? pane : follow(p, pane.tabs)));
