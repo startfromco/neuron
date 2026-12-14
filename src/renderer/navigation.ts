@@ -17,6 +17,10 @@ export type Navigation = {
   active: number | null;
   /** The row selected in the Explorer, by path; null is the Notebook root. */
   selected: string | null;
+  /** The Selection, when several rows are selected together; empty when `selected` stands alone. Only `selected` is saved. */
+  paths: string[];
+  /** Where a ⇧ range starts in the Explorer; null is the current row. */
+  anchor: string | null;
   /** The row selected in Favourites, by path. */
   favourite: string | null;
   /** The Settings View shows over the rest of the Pane. */
@@ -35,7 +39,8 @@ export type Action =
   | { type: 'open'; path: string }
   /** Enter or a click on a Search result. */
   | { type: 'openResult'; path: string }
-  | { type: 'select'; path: string | null }
+  /** `paths` and `anchor` come with a Selection of several; left out, `path` is selected alone. */
+  | { type: 'select'; path: string | null; paths?: string[]; anchor?: string }
   /** Command+1 to 9 and clicking a Tab: `n` counts from 1. */
   | { type: 'switchTo'; n: number }
   /** Control+Tab is 1, Control+Shift+Tab is -1. */
@@ -71,6 +76,8 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   tabs,
   active: null,
   selected,
+  paths: [],
+  anchor: null,
   favourite: null,
   settings: false,
   fresh: null,
@@ -86,8 +93,12 @@ const putAway = (s: Navigation, path: string, base = s.base): Navigation =>
     : { ...s, active: null, base, ...pick(base, path) };
 
 /** Selects `path` in the base View `base`. */
-const pick = (base: View, path: string | null) =>
-  base === 'favourites' ? { favourite: path } : { selected: path };
+const pick = (
+  base: View,
+  path: string | null,
+  paths: string[] = [],
+  anchor: string | null = null,
+) => (base === 'favourites' ? { favourite: path } : { selected: path, paths, anchor });
 
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
@@ -121,13 +132,21 @@ function step(s: Navigation, a: Action): Navigation {
     case 'keep':
       return s.fresh === a.path ? { ...s, fresh: null } : s;
     case 'created':
-      return { ...s, tabs: s.tabs.map((t) => (t === a.from ? a.to : t)), selected: a.to };
+      return {
+        ...s,
+        tabs: s.tabs.map((t) => (t === a.from ? a.to : t)),
+        selected: a.to,
+        paths: [],
+        anchor: null,
+      };
     case 'moved': {
       const move = (p: string) => movedPath(p, a.from, a.to);
       return {
         ...s,
         tabs: s.tabs.map(move),
         selected: s.selected === null ? null : move(s.selected),
+        paths: s.paths.map(move),
+        anchor: s.anchor === null ? null : move(s.anchor),
         favourite: s.favourite === null ? null : move(s.favourite),
         fresh: s.fresh === null ? null : move(s.fresh),
       };
@@ -146,6 +165,8 @@ function step(s: Navigation, a: Action): Navigation {
         search: false,
         fromSearch: false,
         selected: a.path,
+        paths: [],
+        anchor: null,
       };
     }
     case 'open': {
@@ -155,7 +176,7 @@ function step(s: Navigation, a: Action): Navigation {
     case 'openResult':
       return { ...reduce(s, { type: 'open', path: a.path }), fromSearch: true };
     case 'select':
-      return { ...s, ...pick(s.base, a.path) };
+      return { ...s, ...pick(s.base, a.path, a.paths, a.anchor ?? null) };
     case 'switchTo':
       return a.n >= 1 && a.n <= s.tabs.length
         ? { ...s, active: a.n - 1, search: false, fromSearch: false }
@@ -189,8 +210,11 @@ function step(s: Navigation, a: Action): Navigation {
       if (a.view === 'search') return { ...s, search: !s.search };
       if (s.active !== null)
         return putAway({ ...s, search: false, fromSearch: false }, s.tabs[s.active]!, a.view);
-      if (s.search) return { ...s, search: false, base: a.view };
-      return s.base === a.view ? { ...s, ...pick(a.view, null) } : { ...s, base: a.view };
+      // The Selection of several belongs to the list it was made in.
+      if (s.search) return { ...s, search: false, base: a.view, paths: [], anchor: null };
+      return s.base === a.view
+        ? { ...s, ...pick(a.view, null) }
+        : { ...s, base: a.view, paths: [], anchor: null };
     case 'search':
       return { ...s, search: true };
     case 'query':

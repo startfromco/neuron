@@ -112,6 +112,9 @@ const showing = (nav: Navigation) => nav.active !== null;
 const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.settings;
 /** The row selected in the base View that shows. */
 const rowOf = (nav: Navigation) => (nav.base === 'favourites' ? nav.favourite : nav.selected);
+/** Several rows are selected in the list that shows: Commands that act on one row do not apply. */
+const several = (nav: Navigation) =>
+  !showing(nav) && nav.base !== 'favourites' && nav.paths.length > 1;
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 /** A Drawing shows on the Drawing board (spec section 26). */
 const onBoard = (nav: Navigation) => drawingOf(panesOf(nav)) !== null;
@@ -202,19 +205,24 @@ export const commands: Command[] = [
     board: 'neuron',
     shortcut: 'Mod+Shift+R',
     // Rows are renamed in place in the Explorer only.
-    when: (nav) => !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer'),
+    when: (nav) =>
+      !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer') && !several(nav),
     run: (c) => c.rename(),
   },
   {
     name: 'Favourite / unfavourite',
     shortcut: 'Mod+D',
     when: (nav) =>
-      !nav.search && !nav.settings && !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav)),
+      !nav.search &&
+      !nav.settings &&
+      !several(nav) &&
+      !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav)),
     run: (c) => c.toggleFavourite(),
   },
   {
     name: 'Move',
-    when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
+    when: (nav) =>
+      (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings && !several(nav),
     run: (c) => c.move(),
   },
   {
@@ -226,6 +234,7 @@ export const commands: Command[] = [
       nav.base !== 'trash' &&
       !nav.search &&
       !nav.settings &&
+      !several(nav) &&
       canPutAway(nav, notebook),
     keyWhen: (nav) => !onBoard(nav),
     run: (c) => c.archive(),
@@ -242,6 +251,7 @@ export const commands: Command[] = [
       nav.base !== 'trash' &&
       !nav.search &&
       !nav.settings &&
+      !several(nav) &&
       canPutAway(nav, notebook),
     // Command+Backspace in the Editor deletes to the start of the line.
     keyWhen: (nav) => !showing(nav),
@@ -250,7 +260,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Restore',
-    when: (nav) => nav.base === 'trash' && !nav.search && !nav.settings,
+    when: (nav) => nav.base === 'trash' && !nav.search && !nav.settings && !several(nav),
     run: (c) => c.restore(),
   },
   { name: 'Show Trash', run: (c) => c.dispatch({ type: 'icon', view: 'trash' }) },
@@ -280,7 +290,7 @@ export const commands: Command[] = [
     // Search and the palette take Command+Enter on their own selection.
     name: 'Open in other Pane',
     shortcut: 'Mod+Enter',
-    when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md'),
+    when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md') && !several(nav),
     run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
   },
   {

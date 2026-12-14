@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
+  afterLeaving,
   allFolders,
   cleanName,
+  click,
   favouriteRows,
   itemCount,
   jump,
@@ -310,4 +312,129 @@ test('positions counts each row among its siblings, past unfolded Folders', () =
 
 test('a Folder counts its items in words', () => {
   expect([0, 1, 2, 108].map(itemCount)).toEqual(['empty', '1 item', '2 items', '108 items']);
+});
+
+// Projects and Projects/Neuron unfolded: Areas, Projects, Neuron, Spec, Plan, Inbox, Ideas.
+const open = new Set(['Projects', 'Projects/Neuron']);
+const openRows = visibleRows(tree, open);
+const many = (selected: string, paths: string[], anchor = selected): Selection => ({
+  selected,
+  unfolded: open,
+  paths,
+  anchor,
+});
+const picked = (s: Selection) => ({ selected: s.selected, paths: s.paths, anchor: s.anchor });
+
+test('a plain click selects only the clicked row and makes it the anchor', () => {
+  const s = click(openRows, many('Inbox.md', ['Inbox.md', 'Ideas.md']), 'Projects/Plan.md');
+  expect(picked(s)).toEqual({
+    selected: 'Projects/Plan.md',
+    paths: ['Projects/Plan.md'],
+    anchor: 'Projects/Plan.md',
+  });
+});
+
+test('⌘-click adds a row to the Selection, or takes it out', () => {
+  const added = click(openRows, many('Areas', ['Areas']), 'Inbox.md', { meta: true });
+  expect(picked(added)).toEqual({
+    selected: 'Inbox.md',
+    paths: ['Areas', 'Inbox.md'],
+    anchor: 'Inbox.md',
+  });
+  // Taking out the current row hands it to the next selected row, else the one before.
+  const out = click(openRows, many('Inbox.md', ['Areas', 'Inbox.md', 'Ideas.md']), 'Inbox.md', {
+    meta: true,
+  });
+  expect(picked(out)).toEqual({
+    selected: 'Ideas.md',
+    paths: ['Areas', 'Ideas.md'],
+    anchor: 'Ideas.md',
+  });
+  // The last selected row stays: the Selection is never empty.
+  const last = click(openRows, many('Inbox.md', ['Inbox.md']), 'Inbox.md', { meta: true });
+  expect(last.paths).toEqual(['Inbox.md']);
+});
+
+test('⇧-click selects every visible row from the anchor to the clicked one, keeping the anchor', () => {
+  const s = click(openRows, many('Projects/Plan.md', ['Projects/Plan.md']), 'Projects', {
+    shift: true,
+  });
+  expect(picked(s)).toEqual({
+    selected: 'Projects',
+    paths: ['Projects', 'Projects/Neuron', 'Projects/Neuron/Spec.md', 'Projects/Plan.md'],
+    anchor: 'Projects/Plan.md',
+  });
+  // A second ⇧-click replaces the range, from the same anchor.
+  expect(click(openRows, s, 'Inbox.md', { shift: true }).paths).toEqual([
+    'Projects/Plan.md',
+    'Inbox.md',
+  ]);
+});
+
+test('⌘⇧-click adds the range to the rows already selected', () => {
+  const s = click(openRows, many('Projects/Plan.md', ['Areas', 'Projects/Plan.md']), 'Ideas.md', {
+    meta: true,
+    shift: true,
+  });
+  expect(s.paths).toEqual(['Areas', 'Projects/Plan.md', 'Inbox.md', 'Ideas.md']);
+});
+
+test('a ⇧ range takes the rows that show: a folded Folder counts as its one row', () => {
+  const rows = visibleRows(tree, new Set(['Projects']));
+  const s = click(rows, { selected: 'Areas', unfolded: new Set(['Projects']) }, 'Inbox.md', {
+    shift: true,
+  });
+  expect(s.paths).toEqual(['Areas', 'Projects', 'Projects/Neuron', 'Projects/Plan.md', 'Inbox.md']);
+});
+
+test('⇧ with Up or Down grows and shrinks the Selection from the anchor', () => {
+  const down = press(openRows, many('Projects/Plan.md', ['Projects/Plan.md']), 'ArrowDown', {
+    shift: true,
+  });
+  expect(picked(down)).toEqual({
+    selected: 'Inbox.md',
+    paths: ['Projects/Plan.md', 'Inbox.md'],
+    anchor: 'Projects/Plan.md',
+  });
+  const back = press(openRows, down, 'ArrowUp', { shift: true });
+  expect(picked(back).paths).toEqual(['Projects/Plan.md']);
+  const up = press(openRows, back, 'ArrowUp', { shift: true });
+  expect(picked(up)).toEqual({
+    selected: 'Projects/Neuron/Spec.md',
+    paths: ['Projects/Neuron/Spec.md', 'Projects/Plan.md'],
+    anchor: 'Projects/Plan.md',
+  });
+});
+
+test('a plain arrow key returns to a Selection of one', () => {
+  const s = press(openRows, many('Inbox.md', ['Areas', 'Inbox.md'], 'Areas'), 'ArrowDown');
+  expect(picked(s)).toEqual({ selected: 'Ideas.md', paths: ['Ideas.md'], anchor: 'Ideas.md' });
+  const left = press(
+    openRows,
+    many('Projects/Plan.md', ['Inbox.md', 'Projects/Plan.md']),
+    'ArrowLeft',
+  );
+  expect(picked(left)).toEqual({ selected: 'Projects', paths: ['Projects'], anchor: 'Projects' });
+});
+
+test('⌘A selects every visible row, keeping the current row', () => {
+  const s = press(openRows, many('Inbox.md', ['Inbox.md']), 'a', { meta: true });
+  expect(s.selected).toBe('Inbox.md');
+  expect(s.paths).toEqual(openRows.map((row) => row.item.path));
+});
+
+test('when selected rows leave, the rest stay selected; when the current row leaves, its neighbour is the Selection', () => {
+  const without = (...paths: string[]) => openRows.filter((row) => !paths.includes(row.item.path));
+  expect(afterLeaving(openRows, without('Areas'), 'Inbox.md', ['Areas', 'Inbox.md'])).toEqual({
+    selected: 'Inbox.md',
+    paths: ['Inbox.md'],
+  });
+  expect(
+    afterLeaving(openRows, without('Inbox.md', 'Projects/Plan.md'), 'Inbox.md', [
+      'Projects/Plan.md',
+      'Inbox.md',
+    ]),
+  ).toEqual({ selected: 'Ideas.md', paths: ['Ideas.md'] });
+  // Nothing selected left: nothing changes.
+  expect(afterLeaving(openRows, without('Areas'), 'Inbox.md', ['Inbox.md'])).toBeNull();
 });
