@@ -15,7 +15,7 @@ import {
 } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { linkText, markdownTarget, parseLink, resolveFile } from '../shared/links';
+import { linkText, markdownTarget, parseLink, resolveFile, webAddress } from '../shared/links';
 import { isDrawing, parentOf, titleOf } from '../shared/notebook';
 
 export type Context = {
@@ -91,6 +91,26 @@ export function attachmentAt(state: EditorState, pos: number): string | null {
   return null;
 }
 
+/** What following a `[text](https://...)` does: main opens it in the default browser. */
+export const openWebAddress = Facet.define<
+  (url: string) => void,
+  ((url: string) => void) | undefined
+>({ combine: (handlers) => handlers[0] });
+
+/** The http, https or mailto address of the `[text](url)` at `pos`; null if there is none. */
+export function webAddressAt(state: EditorState, pos: number): string | null {
+  for (
+    let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+    node;
+    node = node.parent
+  )
+    if (node.name === 'Link') {
+      const url = node.getChild('URL');
+      return url && webAddress(state.sliceDoc(url.from, url.to));
+    }
+  return null;
+}
+
 /** The line number of the heading with this text, ignoring case; null if there is none. */
 export function headingLine(state: EditorState, heading: string): number | null {
   const want = heading.trim().toLowerCase();
@@ -106,8 +126,11 @@ export const follow = (view: EditorView, pos: number) => {
   const handler = view.state.facet(followLink);
   const file = attachmentAt(view.state, pos);
   const open = view.state.facet(openAttachment);
+  const web = webAddressAt(view.state, pos);
+  const browse = view.state.facet(openWebAddress);
   if (link && handler) handler(link);
   else if (file && open) open(file);
+  else if (web && browse) browse(web);
   else return false;
   return true;
 };

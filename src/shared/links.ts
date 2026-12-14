@@ -70,6 +70,13 @@ export function markdownTarget(url: string, from: string): string | null {
   return parts.join('/');
 }
 
+/** `url` if it is an http, https or mailto address, the only ones a Note may open; null otherwise. Note text is untrusted. */
+export function webAddress(url: string): string | null {
+  return URL.canParse(url) && ['http:', 'https:', 'mailto:'].includes(new URL(url).protocol)
+    ? url
+    : null;
+}
+
 const LINKS = /(!?)\[\[([^\]\n]+)\]\]|(!?)\[[^\]\n]*\]\(([^)\s]+\.md)\)/g;
 
 /** Every Link and Note Embed target in a Note's text, in order, for rename. Images are not Links. */

@@ -15,7 +15,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { linkablesIn, movedPath } from '../shared/links';
+import { linkablesIn, movedPath, webAddress } from '../shared/links';
 import {
   isDrawing,
   isIn,
@@ -416,6 +416,11 @@ ipcMain.handle('attachment:open', (event, path: unknown) => {
   if (!inNotebook(notebook, file)) return;
   if (/\.pdf$/i.test(file)) execFile('open', ['-a', 'Preview', file]);
   else execFile('open', OPENABLE.test(file) ? [file] : ['-R', file]);
+});
+// Note text is untrusted: checked here again, not trusted from the page.
+ipcMain.handle('web:open', (_event, url: unknown) => {
+  const web = typeof url === 'string' && webAddress(url);
+  if (web) return shell.openExternal(web);
 });
 ipcMain.handle('attachments:read', async (event) => {
   const notebook = notebookOf(event);

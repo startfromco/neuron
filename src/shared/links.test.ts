@@ -10,6 +10,7 @@ import {
   resolve,
   resolveFile,
   rewriteLinks,
+  webAddress,
   targetsIn,
   undoRewrites,
 } from './links';
@@ -286,4 +287,12 @@ test('linkablesIn lists every Note and Drawing in a Folder', () => {
     ],
   };
   expect(linkablesIn(folder)).toEqual(['A.md', 'B.excalidraw', 'F/C.excalidraw']);
+});
+
+test('webAddress lets through only http, https and mailto', () => {
+  expect(webAddress('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
+  expect(webAddress('HTTP://example.com')).toBe('HTTP://example.com');
+  expect(webAddress('mailto:me@example.com')).toBe('mailto:me@example.com');
+  for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'Plan.md', 'neuron://x', ''])
+    expect(webAddress(bad)).toBeNull();
 });

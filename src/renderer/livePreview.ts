@@ -29,7 +29,14 @@ import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
 import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
-import { drawingTarget, markdownTarget, parseLink, resolve, resolveFile } from '../shared/links';
+import {
+  drawingTarget,
+  markdownTarget,
+  parseLink,
+  resolve,
+  resolveFile,
+  webAddress,
+} from '../shared/links';
 import { follow, followLink, linkContext, type Context } from './links';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
@@ -630,9 +637,12 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     const marks = n.node.getChildren('LinkMark');
     const from = r.state.field(linkContext, false)?.path ?? '';
     const target = url && markdownTarget(r.state.sliceDoc(url.from, url.to), from);
-    if (!target || !/\.md$/i.test(r.state.sliceDoc(url.from, url.to)) || marks.length < 2) return;
+    const web = url && webAddress(r.state.sliceDoc(url.from, url.to));
+    if (!web && (!target || !/\.md$/i.test(r.state.sliceDoc(url.from, url.to)))) return;
+    if (marks.length < 2) return;
     r.mark(n.from, marks[0]!.to);
-    link(r, marks[0]!.to, marks[1]!.from, target);
+    if (web) r.add(span('md-link').range(marks[0]!.to, marks[1]!.from));
+    else link(r, marks[0]!.to, marks[1]!.from, target!);
     r.mark(marks[1]!.from, n.to);
   },
   Paragraph(n, r) {
