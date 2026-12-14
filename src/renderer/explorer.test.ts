@@ -19,6 +19,7 @@ import {
   reveal,
   rightClick,
   rowMenu,
+  selectionNotes,
   untitled,
   visibleRows,
   withDraft,
@@ -444,10 +445,28 @@ test('when selected rows leave, the rest stay selected; when the current row lea
   expect(afterLeaving(openRows, without('Areas'), 'Inbox.md', ['Inbox.md'])).toBeNull();
 });
 
+test('the Notes a Selection holds: selected Notes, and every Note under a selected Folder; Drawings are not Notes', () => {
+  const tree = folder('', folder('F', note('F/C'), folder('F/G', note('F/G/D'))), note('A'), {
+    kind: 'drawing',
+    name: 'Plan',
+    path: 'Plan.excalidraw',
+    modified: 0,
+  });
+  expect(selectionNotes(tree, ['F', 'A.md', 'F/C.md', 'Plan.excalidraw'])).toEqual([
+    'A.md',
+    'F/C.md',
+    'F/G/D.md',
+  ]);
+  expect(selectionNotes(tree, ['Plan.excalidraw'])).toEqual([]);
+  // A Note outside the tree, as in the Archive View, still counts.
+  expect(selectionNotes(tree, ['.archive/B.md'])).toEqual(['.archive/B.md']);
+});
+
 /** Whether each Command applies with `nav`, as the window asks the Command table. */
 const table = (nav: Navigation) => (name: string) => {
   const c = commands.find((c) => c.name === name)!;
-  return !c.when || c.when(nav, { themes: [], note: null, split: false, putAway: false });
+  const notes = nav.paths.filter((p) => p.endsWith('.md'));
+  return !c.when || c.when(nav, { themes: [], note: null, split: false, putAway: false, notes });
 };
 const inView = (base: Navigation['base'], selected: string, paths: string[] = []): Navigation => ({
   ...restore([], selected),

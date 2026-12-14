@@ -92,6 +92,8 @@ export type Notebook = {
   split: boolean;
   /** What shows sits in the Archive or the Trash. */
   putAway: boolean;
+  /** The Notes the Selection holds, a selected Folder counting by the Notes under it. */
+  notes: readonly string[];
 };
 
 export type Command = {
@@ -115,7 +117,7 @@ const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.set
 /** The row selected in the base View that shows. */
 const rowOf = (nav: Navigation) => (nav.base === 'favourites' ? nav.favourite : nav.selected);
 /** Several rows are selected in the list that shows: Commands that act on one row do not apply. */
-const several = (nav: Navigation) =>
+export const several = (nav: Navigation) =>
   !showing(nav) && nav.base !== 'favourites' && nav.paths.length > 1;
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 /** A Drawing shows on the Drawing board (spec section 26). */
@@ -214,11 +216,13 @@ export const commands: Command[] = [
   {
     name: 'Favourite / unfavourite',
     shortcut: 'Mod+D',
-    when: (nav) =>
+    when: (nav, { notes }) =>
       !nav.search &&
       !nav.settings &&
-      // A Selection of several skips its Drawings.
-      (several(nav) || !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav))),
+      // A Selection of several skips its Drawings, so it needs a Note.
+      (several(nav)
+        ? notes.length > 0
+        : !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav))),
     run: (c) => c.toggleFavourite(),
   },
   {

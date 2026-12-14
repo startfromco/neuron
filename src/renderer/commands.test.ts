@@ -84,7 +84,13 @@ function perform(
   };
   if (
     command.when &&
-    !command.when(context.nav, { themes, note, split: w.panes.length > 1, putAway })
+    !command.when(context.nav, {
+      themes,
+      note,
+      split: w.panes.length > 1,
+      putAway,
+      notes: context.nav.paths.filter((p) => p.endsWith('.md')),
+    })
   )
     return null;
   command.run(context);
@@ -224,11 +230,11 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   for (const c of formatting) {
     expect([
       c.name,
-      c.when?.(showingB, { themes: [], note: null, split: false, putAway: false }),
+      c.when?.(showingB, { themes: [], note: null, split: false, putAway: false, notes: [] }),
     ]).toEqual([c.name, false]);
     expect([
       c.name,
-      c.when?.(showingB, { themes: [], note, split: false, putAway: false }),
+      c.when?.(showingB, { themes: [], note, split: false, putAway: false, notes: [] }),
     ]).toEqual([c.name, true]);
   }
   perform('Format: Bold', showingB, [], note);
@@ -572,6 +578,14 @@ test('a Selection of several rows leaves out every Command that acts on one row;
   expect(
     perform('Favourite / unfavourite', { ...several, selected: 'Plan.excalidraw' }),
   ).not.toBeNull();
+  // With no Note in the Selection there is nothing to favourite.
+  expect(
+    perform('Favourite / unfavourite', {
+      ...several,
+      selected: 'Plan.excalidraw',
+      paths: ['Plan.excalidraw', 'Sketch.excalidraw'],
+    }),
+  ).toBeNull();
   // A Note that shows is what these act on, whatever the Explorer has selected.
   expect(perform('Rename', { ...several, active: 1 })?.renamed).toBe(true);
   // Commands that do not act on the Selection stay.

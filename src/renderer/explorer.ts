@@ -1,6 +1,15 @@
-import { movedPath } from '../shared/links';
+import { movedPath, notesIn } from '../shared/links';
 import type { View } from './navigation';
-import { byName, outermost, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
+import {
+  byName,
+  isIn,
+  kindOf,
+  outermost,
+  parentOf,
+  titleOf,
+  type Folder,
+  type Item,
+} from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
@@ -76,6 +85,15 @@ export function dropOn(
   if (dragged.some((p) => folder === p || folder.startsWith(`${p}/`))) return null;
   const paths = outermost(dragged).filter((p) => parentOf(p) !== folder);
   return paths.length ? { folder, paths } : null;
+}
+
+/** The Notes a Selection holds: each selected Note, and every Note in `tree` under a selected Folder. */
+export function selectionNotes(tree: Folder, paths: readonly string[]): string[] {
+  const notes = paths.filter((p) => kindOf(p) === 'note');
+  const folders = paths.filter((p) => kindOf(p) === null);
+  // The tree is walked only for a selected Folder: this runs on every render.
+  if (!folders.length) return notes;
+  return [...new Set([...notes, ...notesIn(tree).filter((n) => folders.some((p) => isIn(p, n)))])];
 }
 
 /** One Row menu entry:the Command it runs, by its name in the Command table, and the words it shows. */
