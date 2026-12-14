@@ -1030,6 +1030,10 @@ export function App({ saved }: { saved: Opened }) {
     );
   };
 
+  // A pinned Tab list takes its own column: what sits beside it starts right of it.
+  // 274px: the Tab list's 8px inset, its 258px box (240px plus padding and border) and an 8px gap.
+  const panesLeft = settings.pinTabs ? 'left-[274px]' : 'left-0';
+
   return (
     <div
       className="grid grid-rows-[40px_1fr] h-screen"
@@ -1126,9 +1130,9 @@ export function App({ saved }: { saved: Opened }) {
           </Button>
         </div>
       </header>
-      {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up. */}
+      {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up, or beside them when pinned. */}
       <div className="relative flex min-h-0" inert={!!palette}>
-        <main className="flex-1 flex min-w-0">
+        <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-[274px]' : ''}`}>
           {split.panes.map((p, i) => {
             const focused = i === split.focus;
             const shows = showingIn(p);
@@ -1359,9 +1363,9 @@ export function App({ saved }: { saved: Opened }) {
             );
           })}
         </main>
-        {/* The Drawing board fills the window below the Launchbar, over the one Pane (spec section 26). */}
+        {/* The Drawing board fills the window below the Launchbar, right of a pinned Tab list, over the one Pane (spec section 26). */}
         {drawing !== null && (
-          <div className="absolute inset-0 bg-paper">
+          <div className={`absolute inset-y-0 right-0 ${panesLeft} bg-paper`}>
             <Suspense fallback={null}>
               <DrawingBoard
                 key={drawing}
@@ -1383,7 +1387,7 @@ export function App({ saved }: { saved: Opened }) {
           </div>
         )}
         {/* One live region, always there, so VoiceOver reads each notice as it appears. */}
-        <output className="notices">
+        <output className={`notices absolute bottom-0 right-0 ${panesLeft}`}>
           {loaded.problem && !failed && (
             <span className={NOTICE}>
               {loaded.problem === 'invalid'
