@@ -4,8 +4,75 @@ import { byName, parentOf, titleOf, type Folder, type Item } from '../shared/not
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
 
-/** The selected row and the unfolded Folders, each by path. */
-export type Selection = { selected: string; unfolded: ReadonlySet<string> };
+/**
+ * The Selection and the unfolded Folders, each by path. `selected` is the current row: arrows
+ * move from it and Enter opens it. `paths` is every selected row, the current one among them,
+ * and `anchor` is where a ⇧ range starts; left out, they are the current row alone.
+ */
+export type Selection = {
+  selected: string;
+  unfolded: ReadonlySet<string>;
+  paths?: readonly string[];
+  anchor?: string;
+};
+
+/** The modifiers held with a key or click: ⇧ extends a range, ⌘ toggles a row or selects all. */
+export type Mods = { shift?: boolean; meta?: boolean };
+
+/** `s` as a Selection of the current row alone. */
+const one = (s: Selection): Selection => ({ ...s, paths: [s.selected], anchor: s.selected });
+
+/** The current row moved to `path`, with every visible row from the anchor to it selected. */
+function extend(rows: Row[], s: Selection, path: string): Selection {
+  const anchor = s.anchor ?? s.selected;
+  const to = rows.findIndex((row) => row.item.path === path);
+  let from = rows.findIndex((row) => row.item.path === anchor);
+  if (from === -1) from = to;
+  const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1);
+  return { ...s, selected: path, paths: range.map((row) => row.item.path), anchor };
+}
+
+/** A click on the row at `path` (spec section 8), as Finder takes it. */
+export function click(rows: Row[], s: Selection, path: string, mods: Mods = {}): Selection {
+  const had = s.paths ?? [s.selected];
+  const inRowOrder = (paths: Set<string>) =>
+    rows.filter((row) => paths.has(row.item.path)).map((row) => row.item.path);
+  if (mods.shift) {
+    const range = extend(rows, s, path);
+    return mods.meta ? { ...range, paths: inRowOrder(new Set([...had, ...range.paths!])) } : range;
+  }
+  if (!mods.meta) return one({ ...s, selected: path });
+  if (!had.includes(path))
+    return { ...s, selected: path, paths: inRowOrder(new Set([...had, path])), anchor: path };
+  const left = had.filter((p) => p !== path);
+  if (!left.length) return s;
+  const selected =
+    path === s.selected
+      ? (neighbour(
+          rows,
+          rows.filter((row) => left.includes(row.item.path)),
+          path,
+        ) ?? left[0]!)
+      : s.selected;
+  return { ...s, selected, paths: left, anchor: selected };
+}
+
+/** After rows left, the Selection that stays: the selected rows still there, or the current row's neighbour alone once it left; null when nothing selected left. */
+export function afterLeaving(
+  before: Row[],
+  after: Row[],
+  selected: string,
+  paths: readonly string[],
+): { selected: string; paths: string[] } | null {
+  const there = new Set(after.map((row) => row.item.path));
+  if (!before.some((row) => row.item.path === selected)) return null;
+  if (!there.has(selected)) {
+    const next = neighbour(before, after, selected);
+    return next ? { selected: next, paths: [next] } : null;
+  }
+  const kept = paths.filter((path) => there.has(path));
+  return kept.length === paths.length ? null : { selected, paths: kept };
+}
 
 /** Every visible row, top to bottom: the children of each unfolded Folder sit beneath it. */
 export function visibleRows(tree: Folder, unfolded: ReadonlySet<string>): Row[] {
@@ -70,15 +137,25 @@ export function movedFolds(unfolded: ReadonlySet<string>, from: string, to: stri
   return next.some((path, i) => path !== [...unfolded][i]) ? new Set(next) : unfolded;
 }
 
-/** The Explorer's keys (spec section 8). Enter on a Note is left to whoever opens Notes. */
-export function press(rows: Row[], s: Selection, key: string): Selection {
+/**
+ * The Explorer's keys (spec section 8). Enter on a Note is left to whoever opens Notes.
+ * ⇧ with Up or Down extends the Selection, ⌘A selects every visible row, any other key leaves a Selection of one.
+ */
+export function press(rows: Row[], s: Selection, key: string, mods: Mods = {}): Selection {
+  if (mods.meta) return key === 'a' ? { ...s, paths: rows.map((row) => row.item.path) } : s;
+  const next = move(rows, s, key, mods.shift);
+  return mods.shift && (key === 'ArrowUp' || key === 'ArrowDown') ? next : one(next);
+}
+
+function move(rows: Row[], s: Selection, key: string, shift = false): Selection {
   const i = Math.max(
     0,
     rows.findIndex((row) => row.item.path === s.selected),
   );
   const item = rows[i]?.item;
   if (!item) return s;
-  const select = (index: number) => ({ ...s, selected: rows[index]!.item.path });
+  const select = (index: number) =>
+    shift ? extend(rows, s, rows[index]!.item.path) : { ...s, selected: rows[index]!.item.path };
   const toggle = (on: boolean) => {
     const unfolded = new Set(s.unfolded);
     if (on) unfolded.add(item.path);

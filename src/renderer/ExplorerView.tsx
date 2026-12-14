@@ -14,12 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Item, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
+  afterLeaving,
   allFolders,
+  click,
   typeName,
   draftPath,
   itemCount,
   jump,
-  neighbour,
   press,
   movedFolds,
   positions,
@@ -30,6 +31,7 @@ import {
 } from './explorer';
 
 const ROW = 30;
+const NONE: readonly string[] = [];
 const TYPING_PAUSE = 1000;
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
 
@@ -74,9 +76,14 @@ type Props = {
   tree: Folder | null;
   /** The Folders unfolded at launch. */
   saved: Pick<ExplorerState, 'unfolded'>;
-  /** The selected row's path; null is the Notebook root. */
+  /** The current row's path; null is the Notebook root. */
   selected: string | null;
-  onSelect: (path: string) => void;
+  /** The Selection when several rows are selected, the current row among them; empty when it stands alone. */
+  paths?: readonly string[];
+  /** Where a ⇧ range starts; null is the current row. */
+  anchor?: string | null;
+  /** `several` comes with a Selection of several rows; left out, `path` is selected alone. */
+  onSelect: (path: string, several?: { paths: string[]; anchor: string }) => void;
   onOpen: (path: string) => void;
   /** Another View is on top: the Explorer keeps its place but takes no focus. */
   covered: boolean;
@@ -109,6 +116,8 @@ export function Explorer({
   tree,
   saved,
   selected,
+  paths = NONE,
+  anchor = null,
   onSelect,
   onOpen,
   covered,
@@ -125,7 +134,12 @@ export function Explorer({
   header,
 }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
-  const s: Selection = { selected: selected ?? '', unfolded };
+  const s: Selection = {
+    selected: selected ?? '',
+    unfolded,
+    paths: paths.length ? paths : undefined,
+    anchor: anchor ?? undefined,
+  };
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
   // Stable, so a re-render while typing does not select the name again.
@@ -168,16 +182,21 @@ export function Explorer({
     return draft === null ? all : withDraft(all, draft);
   }, [tree, s.unfolded, draft]);
   const place = useMemo(() => positions(rows), [rows]);
-  // A selected row that left (archived, trashed, gone outside) hands the selection to its neighbour.
+  // Selected rows that left (archived, trashed, folded away, gone outside) leave the Selection; the current row hands it to its neighbour.
   const before = useRef(rows);
   useEffect(() => {
     const prev = before.current;
     before.current = rows;
-    const was = (list: typeof rows) => list.some((row) => row.item.path === selected);
-    if (selected === null || !was(prev) || was(rows)) return;
-    const next = neighbour(prev, rows, selected);
-    if (next) onSelect(next);
-  }, [rows, selected, onSelect]);
+    if (selected === null) return;
+    const next = afterLeaving(prev, rows, selected, paths.length ? paths : [selected]);
+    if (next)
+      onSelect(
+        next.selected,
+        next.paths.length > 1 ? { paths: next.paths, anchor: anchor ?? next.selected } : undefined,
+      );
+  }, [rows, selected, paths, anchor, onSelect]);
+  // Every selected row shows selected; on its own the current row does, the first row when none is.
+  const chosen = useMemo(() => (paths.length > 1 ? new Set(paths) : null), [paths]);
   const index = Math.max(
     0,
     rows.findIndex((row) => row.item.path === (draft === null ? s.selected : draftPath(draft))),
@@ -210,10 +229,22 @@ export function Explorer({
 
   function update(next: Selection) {
     setUnfolded(next.unfolded);
-    if (next.selected !== s.selected) onSelect(next.selected);
+    const all = next.paths ?? [next.selected];
+    if (next.selected === s.selected && all.join('\n') === (s.paths ?? [s.selected]).join('\n'))
+      return;
+    onSelect(
+      next.selected,
+      all.length > 1 ? { paths: [...all], anchor: next.anchor ?? next.selected } : undefined,
+    );
   }
+  /** The Selection as keys and clicks see it: with nothing selected, the first row is current. */
+  const here = { ...s, selected: rows[index]?.item.path ?? '' };
 
   function onKeyDown(e: KeyboardEvent) {
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
+      update(press(rows, here, 'a', { meta: true }));
+      return e.preventDefault(); // not the Edit menu's Select All
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const now = performance.now();
     if (now - typed.current.at > TYPING_PAUSE) typed.current.text = '';
@@ -223,7 +254,7 @@ export function Explorer({
     } else if (e.key === 'Enter' && rows[index] && rows[index].item.kind !== 'folder') {
       onOpen(rows[index].item.path);
     } else if (KEYS.has(e.key)) {
-      update(press(rows, { ...s, selected: rows[index]?.item.path ?? '' }, e.key));
+      update(press(rows, here, e.key, { shift: e.shiftKey }));
     } else if (e.key !== ' ') return; // a lone Space does nothing, but must not page-scroll the list
     e.preventDefault();
   }
@@ -244,6 +275,7 @@ export function Explorer({
         className={`${explorerList} flex-1 min-h-0`}
         role="tree"
         aria-label={label}
+        aria-multiselectable
         tabIndex={0}
         aria-activedescendant={rows.length ? `row-${index}` : undefined}
         onKeyDown={onKeyDown}
@@ -314,16 +346,21 @@ export function Explorer({
                   aria-posinset={place.pos[i]}
                   aria-setsize={place.size[i]}
                   aria-label={item.path === renaming ? undefined : spoken}
-                  aria-selected={i === index}
+                  aria-selected={chosen ? chosen.has(item.path) : i === index}
                   aria-expanded={item.kind === 'folder' ? open : undefined}
                   data-path={item.path}
-                  // A click on a Folder unfolds or folds it, unless it lands in the Folder's rename field.
-                  onClick={() =>
-                    item.kind === 'folder' && item.path !== renaming
-                      ? update(press(rows, { ...s, selected: item.path }, 'Enter'))
-                      : onSelect(item.path)
+                  // ⌘ and ⇧ change the Selection. A plain click on a Folder unfolds or folds it, unless it lands in the Folder's rename field.
+                  onClick={(e) =>
+                    e.metaKey || e.shiftKey
+                      ? update(click(rows, here, item.path, { meta: e.metaKey, shift: e.shiftKey }))
+                      : item.kind === 'folder' && item.path !== renaming
+                        ? update(press(rows, { ...s, selected: item.path }, 'Enter'))
+                        : onSelect(item.path)
                   }
-                  onDoubleClick={() => item.kind !== 'folder' && onOpen(item.path)}
+                  // A plain double-click: its first click made this the current row, the only one opened.
+                  onDoubleClick={(e) =>
+                    !e.metaKey && !e.shiftKey && item.kind !== 'folder' && onOpen(item.path)
+                  }
                 >
                   {sidelines(depth)}
                   <ItemMedia aria-hidden="true">

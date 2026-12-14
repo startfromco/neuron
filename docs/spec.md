@@ -218,6 +218,7 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 - **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
 - **Drawings** show a quiet "drawing" label after the Title (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
+- **Selection**: as in Finder, in the Explorer, Archive, Trash and Attachments Views. A plain click or arrow key selects one row. ⌘-click adds or removes a row, ⇧-click and ⇧ with Up or Down select every visible row from the anchor, ⌘A selects every visible row. Enter and double-click open only the current row, the one last moved to. Rename, Open in other Pane, Move, Archive, Trash, Restore and Favourite need a Selection of one. Only the current row is saved.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
 - **Conflicted copies** sit beside their original with a muted "conflicted copy" label.

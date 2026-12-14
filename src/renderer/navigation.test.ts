@@ -23,6 +23,8 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     tabs: ['A.md', 'B.md'],
     active: null,
     selected: 'B.md',
+    paths: [],
+    anchor: null,
     favourite: null,
     settings: false,
     fresh: null,
@@ -657,4 +659,23 @@ test('a Drawing counts as a Tab, and a Tab never shown counts as least recent', 
   expect(overCap(['A.md', 'B.excalidraw', 'C.md'], ['C.md', 'A.md'], ['C.md'], 2)).toEqual([
     'B.excalidraw',
   ]);
+});
+
+test('a Selection of several follows a move, and leaves with a plain select or another View', () => {
+  const several = run(start, {
+    type: 'select',
+    path: 'B.md',
+    paths: ['A.md', 'B.md'],
+    anchor: 'A.md',
+  });
+  expect(several).toMatchObject({ selected: 'B.md', paths: ['A.md', 'B.md'], anchor: 'A.md' });
+  expect(run(several, { type: 'moved', from: 'A.md', to: 'Z.md' })).toMatchObject({
+    paths: ['Z.md', 'B.md'],
+    anchor: 'Z.md',
+  });
+  expect(run(several, { type: 'select', path: 'C.md' })).toMatchObject({ paths: [], anchor: null });
+  expect(run(several, { type: 'icon', view: 'archive' })).toMatchObject({
+    selected: 'B.md',
+    paths: [],
+  });
 });

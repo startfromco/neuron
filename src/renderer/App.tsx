@@ -1190,7 +1190,9 @@ export function App({ saved }: { saved: Opened }) {
                     tree={tree}
                     saved={saved}
                     selected={p.selected}
-                    onSelect={(path) => act({ type: 'select', path })}
+                    paths={p.paths}
+                    anchor={p.anchor}
+                    onSelect={(path, several) => act({ type: 'select', path, ...several })}
                     onOpen={(path) => act({ type: 'open', path })}
                     covered={covered}
                     focused={focused}
@@ -1258,7 +1260,9 @@ export function App({ saved }: { saved: Opened }) {
                           tree={PLACE[p.base].tree}
                           saved={NOTHING_UNFOLDED}
                           selected={p.selected}
-                          onSelect={(path) => act({ type: 'select', path })}
+                          paths={p.paths}
+                          anchor={p.anchor}
+                          onSelect={(path, several) => act({ type: 'select', path, ...several })}
                           onOpen={PLACE[p.base].open ?? ((path) => act({ type: 'open', path }))}
                           covered={shows !== null || p.search || p.settings}
                           focused={focused}
