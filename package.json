@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "0.138.1",
+  "version": "0.140.0",
   "private": true,
   "description": "A local-first markdown notes app for macOS",
   "repository": "github:startfromco/neuron",
