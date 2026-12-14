@@ -51,7 +51,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | First open of a Notebook: Search complete | 10 s |
 | Rename: shown at once; up to 100 linking Notes rewritten in the background | 200 ms |
 | Move a Selection of 1,000 Notes as one batch, every Link and Search result following | 1 s |
-| Memory with the test Notebook, 10 Open notes and one Drawing showing, as Activity Monitor shows it (a ceiling) | 400 MB |
+| Memory with the test Notebook, 10 Open notes and one Drawing showing, as Activity Monitor shows it (a ceiling) | 300 MB |
 | First Drawing of a session: keydown to the canvas drawn and ready, Excalidraw's code loaded included | 400 ms |
 | Open a Drawing, or switch to its Tab, with Excalidraw already loaded | 100 ms |
 | Put away a Drawing with Esc | 50 ms |
