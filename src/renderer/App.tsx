@@ -1014,8 +1014,9 @@ export function App({ saved }: { saved: Opened }) {
     );
   };
 
-  // A pinned Tab list takes its own column: what sits beside it starts right of it (240px and its 8px margins).
-  const panesLeft = settings.pinTabs ? 'left-[256px]' : 'left-0';
+  // A pinned Tab list takes its own column: what sits beside it starts right of it.
+  // 274px: the Tab list's 8px inset, its 258px box (240px plus padding and border) and an 8px gap.
+  const panesLeft = settings.pinTabs ? 'left-[274px]' : 'left-0';
 
   return (
     <div
@@ -1115,7 +1116,7 @@ export function App({ saved }: { saved: Opened }) {
       </header>
       {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up, or beside them when pinned. */}
       <div className="relative flex min-h-0" inert={!!palette}>
-        <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-[256px]' : ''}`}>
+        <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-[274px]' : ''}`}>
           {split.panes.map((p, i) => {
             const focused = i === split.focus;
             const shows = showingIn(p);
