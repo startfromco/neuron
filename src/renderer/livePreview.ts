@@ -1047,7 +1047,13 @@ export const noteTextStyle = [
   EditorView.lineWrapping,
   EditorView.theme({
     '&.cm-focused': { outline: 'none' },
-    '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65' },
+    // Text wraps, so nothing scrolls sideways: a caret or trailing space at a line's end can't flash a scrollbar.
+    '.cm-scroller': {
+      fontFamily: 'inherit',
+      lineHeight: '1.65',
+      overflowX: 'clip',
+      overflowY: 'visible',
+    },
     '.cm-content': { padding: '0', caretColor: 'var(--text)' },
     '.cm-line': { padding: '0' },
   }),

@@ -378,7 +378,7 @@ export function Editor({
     <>
       {/* On top of the Explorer, one centred column as wide as the Settings say. */}
       {/* No effect while the Pane is wider than the column; narrower, it keeps the text clear of the Toolbar. */}
-      <div className="editor absolute inset-0 overflow-auto bg-paper px-7">
+      <div className="editor absolute inset-0 overflow-x-hidden overflow-y-auto bg-paper px-7">
         <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
           {/* A textarea, so a long Title wraps instead of running out of sight. */}
           <textarea
