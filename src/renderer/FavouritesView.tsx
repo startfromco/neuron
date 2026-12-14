@@ -2,7 +2,8 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { parentOf } from '../shared/notebook';
 import { jump, press, type Row } from './explorer';
-import { Item, ItemDescription, ItemTitle } from '@/components/ui/item';
+import { Item, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
+import { RowIcon } from './rowIcon';
 import { column, empty, explorerList } from './ExplorerView';
 
 const TYPING_PAUSE = 1000;
@@ -79,6 +80,9 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
             onClick={() => onSelect(item.path)}
             onDoubleClick={() => onOpen(item.path)}
           >
+            <ItemMedia aria-hidden="true">
+              <RowIcon item={item} />
+            </ItemMedia>
             <ItemTitle>{item.name}</ItemTitle>
             <ItemDescription>{parentOf(item.path)}</ItemDescription>
           </Item>

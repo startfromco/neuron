@@ -253,6 +253,8 @@ export type NeuronApi = {
   saveAttachment: (from: string, name: string, bytes: Uint8Array) => Promise<string>;
   /** Opens a PDF in Preview, by its path inside the Notebook. */
   openAttachment: (path: string) => Promise<void>;
+  /** Shows a file or Folder in Finder, selected; a path outside the Notebook is refused. */
+  reveal: (path: string) => Promise<void>;
   /** Opens an http, https or mailto address in the Mac's default browser or mail app; main refuses any other. */
   openWebAddress: (url: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */

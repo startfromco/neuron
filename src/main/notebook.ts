@@ -142,6 +142,13 @@ export function inNotebook(notebook: string, file: string) {
   return path.split(sep)[0] !== '..' && !isAbsolute(path);
 }
 
+/** The file or Folder at `path`. `path` comes from the renderer, so anything outside the Notebook is refused. */
+export function itemFile(notebook: string, path: string) {
+  const file = resolve(notebook, path);
+  if (!inNotebook(notebook, file)) throw new Error(`Not in this Notebook: ${path}`);
+  return file;
+}
+
 /** The file of a Note. `path` comes from the renderer, so anything outside the Notebook or not a Note is refused. */
 function noteFile(notebook: string, path: string) {
   const file = resolve(notebook, path);

@@ -214,9 +214,9 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 
 - One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
 - **Header**: four icons above the list run New Note, New Folder, Expand all Folders and Collapse all Folders. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Favourites and the Places have no header.
-- **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders. No other icons, no preview text, no Tags.
+- **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders; a small icon on each Note and Drawing (one for each), and on each Attachment by kind: image, PDF, other. No preview text, no Tags.
 - **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
-- **Drawings** show a quiet "drawing" label after the Title (section 26).
+- **Drawings** carry the Drawing icon in place of a label (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
 - **Selection**: as in Finder, in the Explorer, Archive, Trash and Attachments Views. A plain click or arrow key selects one row. ⌘-click adds or removes a row, ⇧-click and ⇧ with Up or Down select every visible row from the anchor, ⌘A selects every visible row. Enter and double-click open only the current row, the one last moved to. Rename, Open in other Pane, Move, Archive, Trash, Restore and Favourite need a Selection of one. Only the current row is saved.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
@@ -366,6 +366,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Search in Note | Command+F |
 | Copy Path (the Note's absolute path) | none |
 | Copy Markdown (the Note's body, without Frontmatter) | none |
+| Reveal in Finder (the selected row's file or Folder) | none |
 | Save now | Command+S |
 | Split (add or close a Pane) | Command+\ |
 | Switch Pane | Command+Shift+\ |
@@ -803,7 +804,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
 - A fourth Launchbar icon after Search: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
-- A Drawing's row is its Title with a quiet "drawing" label where "conflicted copy" goes, and the modified date on the right. The same row in the Explorer, the Command palette, the Archive, the Trash and the Tab list. No row icon.
+- A Drawing's row in the Explorer, Favourites, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. In the Command palette and the Tab list, which have no icons, a quiet "drawing" label goes where "conflicted copy" goes.
 - Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Favourite for a Drawing.
 - Search does not look inside Drawings and lists none.
 - Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.

@@ -60,6 +60,7 @@ const api: NeuronApi = {
   files: () => ipcRenderer.invoke('notebook:files'),
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
   openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
+  reveal: (path) => ipcRenderer.invoke('item:reveal', path),
   openWebAddress: (url) => ipcRenderer.invoke('web:open', url),
   usable: () => ipcRenderer.send('app:usable'),
   paste: () => ipcRenderer.send('edit:paste'),

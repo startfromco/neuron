@@ -52,6 +52,7 @@ function perform(
   let restoring = false;
   let emptying = false;
   let checking = false;
+  let revealing = false;
   let folding: boolean | undefined;
   const context: Context = {
     nav: w.panes[w.focus]!,
@@ -66,6 +67,7 @@ function perform(
     undo: () => (undone = true),
     toggleFavourite: () => (favourited = true),
     copyPath: () => {},
+    reveal: () => (revealing = true),
     choose: (what) => (choosing = what),
     move: () => (moving = true),
     note,
@@ -96,6 +98,7 @@ function perform(
     moving,
     favourited,
     checking,
+    revealing,
     archiving,
     trashing,
     restoring,
@@ -267,6 +270,24 @@ test('Rename works in the Explorer and the Editor; Undo only in the Explorer', (
   expect(perform('Rename', inSettings)).toBeNull();
   expect(perform('Undo', inSettings)).toBeNull();
   expect(named('Undo').leaveFields).toBe(true);
+});
+
+test('Reveal in Finder is palette-only, acts on the selected row in every list View, and can be given a Shortcut', () => {
+  expect(named('Reveal in Finder').shortcut).toBeUndefined();
+  for (const base of ['explorer', 'archive', 'trash', 'attachments'] as const)
+    expect(perform('Reveal in Finder', { ...threeTabs, base, selected: 'a/B.md' })?.revealing).toBe(
+      true,
+    );
+  expect(
+    perform('Reveal in Finder', { ...threeTabs, base: 'favourites', favourite: 'B.md' })?.revealing,
+  ).toBe(true);
+  // Nothing selected, or the row covered by a Note, Search or Settings.
+  expect(perform('Reveal in Finder', threeTabs)).toBeNull();
+  expect(perform('Reveal in Finder', { ...showingB, selected: 'B.md' })).toBeNull();
+  expect(perform('Reveal in Finder', { ...threeTabs, selected: 'B.md', search: true })).toBeNull();
+  expect(
+    shortcutOf(rebind(commands, { 'Reveal in Finder': 'Mod+Shift+O' }), 'Reveal in Finder'),
+  ).toBe('Mod+Shift+O');
 });
 
 test('Move is palette-only and acts on the selected row or the Note that shows', () => {

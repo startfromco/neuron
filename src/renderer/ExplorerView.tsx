@@ -12,7 +12,8 @@ import {
 } from 'react';
 import { Input } from '@/components/ui/input';
 import { Item, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
-import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
+import { RowIcon } from './rowIcon';
+import { conflicted, detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
   afterLeaving,
   allFolders,
@@ -364,12 +365,13 @@ export function Explorer({
                 >
                   {sidelines(depth)}
                   <ItemMedia aria-hidden="true">
-                    {item.kind === 'folder' &&
-                      (open ? (
-                        <ChevronDown size={14} strokeWidth={2} />
-                      ) : (
-                        <ChevronRight size={14} strokeWidth={2} />
-                      ))}
+                    {item.kind !== 'folder' ? (
+                      <RowIcon item={item} />
+                    ) : open ? (
+                      <ChevronDown size={14} strokeWidth={2} />
+                    ) : (
+                      <ChevronRight size={14} strokeWidth={2} />
+                    )}
                   </ItemMedia>
                   {item.path === renaming ? (
                     <Input
@@ -390,8 +392,9 @@ export function Explorer({
                   ) : (
                     <ItemTitle>{item.name}</ItemTitle>
                   )}
-                  {item.kind !== 'folder' && detailOf(item.path) && (
-                    <ItemDescription>{detailOf(item.path)}</ItemDescription>
+                  {/* The icon says Drawing; only a Conflicted copy keeps its word. */}
+                  {item.kind !== 'folder' && conflicted(item.path) && (
+                    <ItemDescription>conflicted copy</ItemDescription>
                   )}
                   {action && i === index && (
                     <span className="row-action flex-none text-graphite text-label">{action}</span>
