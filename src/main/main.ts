@@ -48,7 +48,7 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import { mirror, move, rename, why, type Renamed } from './rename';
+import { mirror, moveAll, rename, why, type Renamed } from './rename';
 import { notebookSettings } from './settings';
 import {
   accepts,
@@ -529,7 +529,7 @@ ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
   return createFolder(notebook, parent, name);
 });
 /** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
-const undos = new Map<string, () => Promise<Moved>>();
+const undos = new Map<string, () => Promise<Moved[]>>();
 /** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
 const reindexMoved = (notebook: string, done: Moved) =>
   Promise.all([
@@ -543,7 +543,7 @@ const reindexMoved = (notebook: string, done: Moved) =>
 async function moving(notebook: string, run: Promise<Renamed>) {
   try {
     const { undo, ...done } = await run;
-    undos.set(notebook, undo);
+    undos.set(notebook, async () => [await undo()]);
     await reindexMoved(notebook, done);
     return done;
   } catch (error) {
@@ -555,10 +555,22 @@ ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
   if (typeof path !== 'string' || typeof name !== 'string') throw badArguments();
   return moving(notebook, rename(notebook, path, name, linksOf(notebook)));
 });
-ipcMain.handle('item:move', (event, path: unknown, folder: unknown) => {
+ipcMain.handle('item:move', async (event, paths: unknown, folder: unknown) => {
   const notebook = openNotebook(event);
-  if (typeof path !== 'string' || typeof folder !== 'string') throw badArguments();
-  return moving(notebook, move(notebook, path, folder, linksOf(notebook)));
+  if (
+    !Array.isArray(paths) ||
+    !paths.every((p) => typeof p === 'string') ||
+    typeof folder !== 'string'
+  )
+    throw badArguments();
+  try {
+    const { moved, undo } = await moveAll(notebook, paths as string[], folder, linksOf(notebook));
+    undos.set(notebook, undo);
+    for (const done of moved) await reindexMoved(notebook, done);
+    return moved;
+  } catch (error) {
+    return { error: why(error) };
+  }
 });
 for (const [channel, archiving] of [
   ['item:archive', true],
@@ -593,7 +605,7 @@ ipcMain.handle('explorer:undo', async (event) => {
   undos.delete(notebook);
   try {
     const done = await undo();
-    await reindexMoved(notebook, done);
+    for (const back of done) await reindexMoved(notebook, back);
     return done;
   } catch (error) {
     return { error: why(error) };

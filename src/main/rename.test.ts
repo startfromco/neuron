@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { linkIndex } from './links';
 import { readNote } from './notebook';
-import { mirror, move, rename, why } from './rename';
+import { mirror, move, moveAll, rename, why } from './rename';
 
 let notebook: string;
 let links: ReturnType<typeof linkIndex>;
@@ -232,4 +232,98 @@ test('a Drawing archives unchanged; a clash numbers it before the extension', as
   await done.undo();
   expect(await read('Plan.excalidraw')).toBe(json);
   expect(links.linkables()).toContain('Plan.excalidraw');
+});
+
+test('a batch Move moves every item, rewrites Links to and from each, and one undo puts it all back', async () => {
+  const before = {
+    'Plan.md': 'Plan links [[Daily]].',
+    'Work/Daily.md': 'Daily links [[Plan]] and [[Sketch.excalidraw]].',
+    'Sketch.excalidraw': '{}',
+    'Inbox.md': '[[Work/Daily]], [[Plan]] and [[Sketch.excalidraw]]',
+    'Home/Sketch.excalidraw': '{}',
+    'Home/Plan.md': 'Another plan.',
+    'Home/Daily.md': 'Another daily.',
+    'Archive/Old.md': 'Old.',
+  };
+  await notebookOf(before);
+  const done = await moveAll(
+    notebook,
+    ['Plan.md', 'Work/Daily.md', 'Sketch.excalidraw'],
+    'Archive',
+    links,
+  );
+  expect(done.moved.map((m) => m.to)).toEqual([
+    'Archive/Plan.md',
+    'Archive/Daily.md',
+    'Archive/Sketch.excalidraw',
+  ]);
+  expect(await read('Inbox.md')).toBe(
+    '[[Archive/Daily]], [[Archive/Plan|Plan]] and [[Archive/Sketch.excalidraw|Sketch]]',
+  );
+  // Plan moved beside it, so [[Plan]] still opens it.
+  expect(await read('Archive/Daily.md')).toBe('Daily links [[Plan]] and [[Sketch.excalidraw]].');
+  // From the root [[Daily]] opened Home/Daily; beside Archive/Daily it would not, so it gets the path.
+  expect(await read('Archive/Plan.md')).toBe('Plan links [[Home/Daily|Daily]].');
+  expect(done.moved.flatMap((m) => Object.keys(m.written))).toContain('Inbox.md');
+
+  const undone = await done.undo();
+  expect(undone.map((m) => m.to).sort()).toEqual(['Plan.md', 'Sketch.excalidraw', 'Work/Daily.md']);
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
+});
+
+test('a batch Move that fails part-way leaves every file and every Link as it was', async () => {
+  const before = {
+    'Plan.md': 'The plan.',
+    'Work/Daily.md': 'Daily.',
+    'Inbox.md': '[[Plan]] and [[Work/Daily]] and [[Locked/Notes]]',
+    'Locked/Notes.md': 'Cannot leave.',
+    'Archive/Old.md': 'Old.',
+  };
+  await notebookOf(before);
+  await chmod(join(notebook, 'Locked'), 0o555); // Locked/Notes.md cannot be taken out
+  const error = await moveAll(
+    notebook,
+    ['Plan.md', 'Work/Daily.md', 'Locked/Notes.md'],
+    'Archive',
+    links,
+  ).catch((e: unknown) => e);
+  await chmod(join(notebook, 'Locked'), 0o755);
+  expect(why(error)).toBe('it is locked by another app');
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
+  expect(await readdir(join(notebook, 'Archive'))).toEqual(['Old.md']);
+  expect(links.linksTo(['Plan.md', 'Work/Daily.md']).sort()).toEqual(['Inbox.md']);
+});
+
+test('a name clash in a batch gives the incoming item " 2", and a Folder covers what is selected inside it', async () => {
+  await notebookOf({
+    'Plan.md': 'Root plan.',
+    'Home/Plan.md': 'Home plan.',
+    'Work/Plan.md': 'Work plan.',
+    'Work/Sub/Deep.md': 'Deep.',
+    'Dest/Plan.md': 'Already there.',
+    'Inbox.md': '[[Home/Plan]] and [[Work/Sub/Deep]]',
+  });
+  const done = await moveAll(
+    notebook,
+    ['Plan.md', 'Work/Plan.md', 'Home/Plan.md', 'Work', 'Work/Sub/Deep.md'],
+    'Dest',
+    links,
+  );
+  expect(done.moved.map((m) => [m.from, m.to])).toEqual([
+    ['Plan.md', 'Dest/Plan 2.md'],
+    ['Home/Plan.md', 'Dest/Plan 3.md'],
+    ['Work', 'Dest/Work'],
+  ]);
+  expect(await read('Dest/Plan.md')).toBe('Already there.');
+  expect(await read('Dest/Plan 3.md')).toBe('Home plan.');
+  expect(await read('Dest/Work/Plan.md')).toBe('Work plan.');
+  expect(await read('Dest/Work/Sub/Deep.md')).toBe('Deep.');
+  // [[Work/Sub/Deep]] still names its last parts, so it is left as written.
+  expect(await read('Inbox.md')).toBe('[[Dest/Plan 3]] and [[Work/Sub/Deep]]');
+
+  await done.undo();
+  expect(await read('Plan.md')).toBe('Root plan.');
+  expect(await read('Home/Plan.md')).toBe('Home plan.');
+  expect(await read('Work/Sub/Deep.md')).toBe('Deep.');
+  expect(await read('Inbox.md')).toBe('[[Home/Plan]] and [[Work/Sub/Deep]]');
 });

@@ -562,7 +562,6 @@ test('a Selection of several rows leaves out every Command that acts on one row,
   const single = [
     'Rename',
     'Open in other Pane',
-    'Move',
     'Archive',
     'Trash',
     'Favourite / unfavourite',
@@ -576,6 +575,8 @@ test('a Selection of several rows leaves out every Command that acts on one row,
   expect(perform('Restore', { ...several, ...inTrash })).toBeNull();
   // A Note that shows is what these act on, whatever the Explorer has selected.
   expect(perform('Rename', { ...several, active: 1 })?.renamed).toBe(true);
+  // Move takes the whole Selection.
+  expect(perform('Move', several)?.moving).toBe(true);
   // Commands that do not act on the Selection stay.
   expect(perform('New Note', several)).not.toBeNull();
   expect(perform('Undo', several)?.undone).toBe(true);

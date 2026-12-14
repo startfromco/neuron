@@ -14,25 +14,46 @@ import { readNote, readTree, renameItem, writeNote } from './notebook';
 
 type Links = ReturnType<typeof linkIndex>;
 
-/** A Note's Title or a Folder's name: the last part of its path. */
+/** One item of a move: the Note, Drawing or Folder at `path`, to go to `folder` as `name`. */
+type Item = { path: string; folder: string; name: string };
+
+/** Maps a path through `pairs` of [from, to] that do not nest: the one at it or above it moves it. */
+const through = (pairs: [string, string][]) => {
+  const tos = new Map(pairs);
+  return (p: string) => {
+    for (let at = p; at; at = parentOf(at)) {
+      const to = tos.get(at);
+      if (to !== undefined) return to + p.slice(at.length);
+    }
+    return p;
+  };
+};
 
 /**
- * Moves the Note or Folder at `path` to `name` in `folder`, then rewrites the Notes `sources` names
- * (by their paths before) with `rewrite`, each through the atomic save. A source that cannot be read
- * moves it back; a write that fails puts every file back and moves it back.
+ * Moves each of `items` in turn, then rewrites the Notes `sources` names (by their paths before) with
+ * `rewrite`, each through the atomic save. A move that fails, or a source that cannot be read, moves
+ * back what moved; a write that fails puts every file back and moves back what moved.
  */
 async function moveAndWrite(
   notebook: string,
-  path: string,
-  folder: string,
-  name: string,
+  items: Item[],
   sources: (move: (p: string) => string) => string[],
   rewrite: (at: string, text: string, move: (p: string) => string) => string,
 ) {
-  const to = await renameItem(notebook, path, name, folder);
-  const move = (p: string) => movedPath(p, path, to);
-  const back = () => renameItem(notebook, to, nameOf(path), parentOf(path)).catch(() => {});
-  const list = sources(move);
+  const done: [string, string][] = [];
+  const back = async () => {
+    for (const [from, to] of done.toReversed())
+      await renameItem(notebook, to, nameOf(from), parentOf(from)).catch(() => {});
+  };
+  const list = await (async () => {
+    for (const { path, folder, name } of items)
+      done.push([path, await renameItem(notebook, path, name, folder)]);
+    return sources(through(done));
+  })().catch(async (error: unknown) => {
+    await back();
+    throw error;
+  });
+  const move = through(done);
   const texts = await Promise.all(list.map((s) => readNote(notebook, move(s)))).catch(
     async (error: unknown) => {
       await back();
@@ -55,18 +76,69 @@ async function moveAndWrite(
     throw failed.reason;
   }
   const written = Object.fromEntries(changed.map((i) => [move(list[i]!), next[i]!]));
-  return { to, written };
+  return { done, written };
 }
 
 /** What a rename or move did, and the one step that undoes it. */
 export type Renamed = Moved & { undo: () => Promise<Moved> };
 
+/** What a batch Move did, item by item, and the one step that undoes all of it. */
+export type MovedAll = { moved: Moved[]; undo: () => Promise<Moved[]> };
+
 /**
- * Move (spec sections 6 and 13): puts the Note or Folder at `path` in `folder`, as `name`, and
- * rewrites every Link that would open a different Note: Links to it or to anything under it, Links
- * its Title would take over, and its own. Keeps `links` current. This is the one step rename, move
- * and archive share.
+ * Move (spec sections 6 and 13): puts each item in its Folder, under its name, all or none, and
+ * rewrites in one pass every Link that would open a different Note: Links to them or to anything
+ * under them, Links their Titles would take over, and their own. Keeps `links` current. Every
+ * rewritten Note of the batch rides on its first item's `written`.
  */
+async function moveItems(notebook: string, items: Item[], links: Links): Promise<MovedAll> {
+  const before = links.linkables();
+  const notesOf = (path: string) => before.filter((n) => movedPath(n, path, '\0') !== n);
+  const edits = new Map<string, Edit[]>();
+  let after: string[] | undefined;
+  const { done, written } = await moveAndWrite(
+    notebook,
+    items,
+    (move) => links.changedBy(move),
+    (at, text, move) => {
+      after ??= before.map(move);
+      const result = rewriteLinks(text, at, move(at), move, before, after);
+      edits.set(move(at), result.edits);
+      return result.text;
+    },
+  );
+  const follow = (pairs: [string, string][], texts: Record<string, string>) => {
+    for (const [from, to] of pairs) links.moved(from, to);
+    for (const [p, text] of Object.entries(texts)) links.saved(p, text);
+  };
+  follow(done, written);
+  return {
+    moved: done.map(([from, to], i) => ({
+      from,
+      to,
+      notes: notesOf(from),
+      written: i ? {} : written,
+    })),
+    async undo() {
+      const undone = done.toReversed();
+      const back = await moveAndWrite(
+        notebook,
+        undone.map(([from, to]) => ({ path: to, folder: parentOf(from), name: nameOf(from) })),
+        () => Object.keys(written),
+        (at, text) => undoRewrites(text, edits.get(at)!),
+      );
+      follow(back.done, back.written);
+      return back.done.map(([from, to], i) => ({
+        from,
+        to,
+        notes: notesOf(undone[i]![0]).map((n) => movedPath(n, undone[i]![0], from)),
+        written: i ? {} : back.written,
+      }));
+    },
+  };
+}
+
+/** Move of one Note, Drawing or Folder into `folder`, as `name`: rename and archive share it. */
 export async function move(
   notebook: string,
   path: string,
@@ -74,44 +146,19 @@ export async function move(
   links: Links,
   name = nameOf(path),
 ): Promise<Renamed> {
-  const before = links.linkables();
-  const notes = before.filter((n) => movedPath(n, path, '\0') !== n);
-  const edits = new Map<string, Edit[]>();
-  const { to, written } = await moveAndWrite(
-    notebook,
-    path,
-    folder,
-    name,
-    (move) => links.changedBy(move),
-    (at, text, move) => {
-      const done = rewriteLinks(text, at, move(at), move, before, before.map(move));
-      edits.set(move(at), done.edits);
-      return done.text;
-    },
-  );
-  links.moved(path, to);
-  for (const [p, text] of Object.entries(written)) links.saved(p, text);
-  const moved = notes.map((n) => movedPath(n, path, to));
-  return {
-    from: path,
-    to,
-    notes,
-    written,
-    async undo() {
-      const back = await moveAndWrite(
-        notebook,
-        to,
-        parentOf(path),
-        nameOf(path),
-        () => Object.keys(written),
-        (at, text) => undoRewrites(text, edits.get(at)!),
-      );
-      links.moved(to, back.to);
-      for (const [p, text] of Object.entries(back.written)) links.saved(p, text);
-      return { from: to, to: back.to, notes: moved, written: back.written };
-    },
-  };
+  const { moved, undo } = await moveItems(notebook, [{ path, folder, name }], links);
+  return { ...moved[0]!, undo: async () => (await undo())[0]! };
 }
+
+/** Move of a Selection: each of `paths` into `folder` as one batch, leaving out anything inside a Folder that moves too. */
+export const moveAll = (notebook: string, paths: string[], folder: string, links: Links) =>
+  moveItems(
+    notebook,
+    paths
+      .filter((path) => !paths.some((p) => isIn(p, path)))
+      .map((path) => ({ path, folder, name: nameOf(path) })),
+    links,
+  );
 
 /** Rename (spec sections 6 and 13): a move that keeps the Folder. */
 export const rename = (notebook: string, path: string, name: string, links: Links) =>
