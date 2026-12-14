@@ -143,12 +143,14 @@ function indexInBackground(notebook: string, tree: Folder) {
     .catch(() => {}) // the index was closed mid-sync: its Notebook was removed or located
     .finally(() => syncing.delete(notebook));
 }
-/** Keeps the index current after Neuron itself wrote, created or removed the Note at `path`; the change detector then knows it as Neuron's own. */
-const reindex = async (notebook: string, path: string) => {
+/** Keeps the index current after Neuron itself wrote, created or removed the Notes at `paths`, in one write; the change detector then knows them as Neuron's own. */
+const reindex = async (notebook: string, ...paths: string[]) => {
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   const index = indexOf(notebook);
   // Trashed Notes are never indexed.
-  return (isIn(trashFolder, path) ? Promise.resolve(index.drop(path)) : index.update(path))
+  return Promise.resolve()
+    .then(() => index.drop(...paths.filter((p) => isIn(trashFolder, p))))
+    .then(() => index.update(...paths.filter((p) => !isIn(trashFolder, p))))
     .then(() => searchChanged(notebook))
     .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
 };
@@ -540,20 +542,27 @@ ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
 /** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
 const undos = new Map<string, () => Promise<Moved[]>>();
 /** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
-const reindexMoved = (notebook: string, done: Moved) =>
-  Promise.all([
-    ...done.notes.flatMap((note, i) => [
-      reindex(notebook, note),
-      reindex(notebook, done.after?.[i] ?? movedPath(note, done.from, done.to)),
-    ]),
-    ...Object.keys(done.written).map((path) => reindex(notebook, path)),
-  ]);
+const reindexMoved = async (notebook: string, moved: Moved[]) => {
+  const pairs = moved.flatMap((done) =>
+    done.notes.map(
+      (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
+    ),
+  );
+  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const index = indexOf(notebook);
+  try {
+    // Trashed Notes are never indexed.
+    index.drop(...pairs.flatMap(([from, to]) => (isIn(trashFolder, to) ? [from, to] : [])));
+    await index.moved(pairs.filter(([, to]) => !isIn(trashFolder, to)));
+  } catch {} // shortcut: as in reindex, the next launch's sync catches what failed
+  await reindex(notebook, ...moved.flatMap((done) => Object.keys(done.written)));
+};
 /** Runs a rename or move, keeping its undo; a failure comes back as the reason, for the quiet line. */
 async function moving(notebook: string, run: Promise<Renamed>) {
   try {
     const { undo, ...done } = await run;
     undos.set(notebook, async () => [await undo()]);
-    await reindexMoved(notebook, done);
+    await reindexMoved(notebook, [done]);
     return done;
   } catch (error) {
     return { error: why(error) };
@@ -574,7 +583,7 @@ async function batching(notebook: string, run: () => Promise<MovedAll>) {
   try {
     const { moved, undo } = await run();
     undos.set(notebook, undo);
-    for (const done of moved) await reindexMoved(notebook, done);
+    await reindexMoved(notebook, moved);
     return moved;
   } catch (error) {
     return { error: why(error) };
@@ -632,7 +641,7 @@ ipcMain.handle('explorer:undo', async (event) => {
   undos.delete(notebook);
   try {
     const done = await undo();
-    for (const back of done) await reindexMoved(notebook, back);
+    await reindexMoved(notebook, done);
     return done;
   } catch (error) {
     return { error: why(error) };

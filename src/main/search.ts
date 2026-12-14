@@ -96,6 +96,8 @@ export function searchIndex(file: string, notebook: string) {
   // Every path that starts with `dir/`: those sort from `dir/` up to `dir0`, as `0` follows `/`.
   const selectUnder = db.prepare('SELECT path FROM files WHERE path > ? AND path < ?');
   const removeFile = db.prepare('DELETE FROM files WHERE path = ? RETURNING id');
+  const movePath = db.prepare('UPDATE files SET path = ? WHERE path = ? RETURNING id');
+  const retitle = db.prepare('UPDATE notes SET title = ? WHERE rowid = ?');
   const removeText = db.prepare('DELETE FROM notes WHERE rowid = ?');
   const addText = db.prepare('INSERT INTO notes (rowid, title, body, tags) VALUES (?, ?, ?, ?)');
   const removeTags = db.prepare('DELETE FROM tags WHERE id = ?');
@@ -171,6 +173,37 @@ export function searchIndex(file: string, notebook: string) {
     for (const tag of [...front.map((t) => t.toLowerCase()), ...tagsIn(body)]) addTag.run(tag, id);
   }
 
+  /**
+   * Reindexes Notes after Neuron saved, created, moved or removed them, in one write however many
+   * (a batch Move's thousand). Call it after the files are written. A Note that cannot be read is left as it was.
+   */
+  async function update(...paths: string[]) {
+    const read: ({ text: string; mtimeMs: number } | 'gone' | null)[] = [];
+    for (let i = 0; i < paths.length; i += BATCH)
+      read.push(
+        ...(await Promise.all(
+          paths.slice(i, i + BATCH).map(async (path) => {
+            try {
+              const [text, { mtimeMs }] = await Promise.all([
+                readFile(join(notebook, path), 'utf8'),
+                stat(join(notebook, path)),
+              ]);
+              return { text, mtimeMs };
+            } catch (error) {
+              return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'gone' : null;
+            }
+          }),
+        )),
+      );
+    write(() =>
+      paths.forEach((path, i) => {
+        const note = read[i];
+        if (note === 'gone') drop(path);
+        else if (note) put(path, note.mtimeMs, note.text);
+      }),
+    );
+  }
+
   function drop(path: string) {
     const row = removeFile.get(path) as { id: number } | undefined;
     if (row) {
@@ -218,22 +251,29 @@ export function searchIndex(file: string, notebook: string) {
       onProgress?.();
     },
 
-    /** Reindexes one Note after Neuron saved, created or removed it. Call it after the file is written. */
-    async update(path: string) {
-      try {
-        const [text, { mtimeMs }] = await Promise.all([
-          readFile(join(notebook, path), 'utf8'),
-          stat(join(notebook, path)),
-        ]);
-        write(() => put(path, mtimeMs, text));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-        write(() => drop(path));
-      }
+    update,
+
+    /**
+     * Follows Notes Neuron moved, each [from, to], without reading them: a move changes the path and
+     * maybe the Title, never the text. A Note not indexed at `from` is read at `to` instead.
+     */
+    async moved(pairs: readonly (readonly [string, string])[]) {
+      const unknown: string[] = [];
+      write(() => {
+        for (const [from, to] of pairs) {
+          if (from === to) continue;
+          drop(to); // a row left at `to` would block the move
+          const row = movePath.get(to, from) as { id: number } | undefined;
+          if (!row) unknown.push(to);
+          else if (basename(from, '.md') !== basename(to, '.md'))
+            retitle.run(basename(to, '.md'), row.id);
+        }
+      });
+      await update(...unknown);
     },
 
-    /** Takes a Note out of Search without reading it: it went online-only. */
-    drop: (path: string) => write(() => drop(path)),
+    /** Takes Notes out of Search without reading them: they went online-only, or into the Trash. */
+    drop: (...paths: string[]) => write(() => paths.forEach(drop)),
 
     /** The hash of a Note's contents as last indexed (`contentHash`), or undefined when it is not in the index. */
     hashOf: (path: string) => (selectHash.get(path) as { hash: string } | undefined)?.hash,

@@ -1,4 +1,4 @@
-import { linksChangedBy, linksTo, movedPath, targetsIn } from '../shared/links';
+import { linksChangedBy, linksTo, movedPath, targetsIn, through } from '../shared/links';
 import { isDrawing } from '../shared/notebook';
 
 /**
@@ -34,16 +34,15 @@ export function linkIndex(read: (path: string) => Promise<string>) {
       linkables.add(path);
       index.set(path, targetsIn(text, path));
     },
-    /** The Note or Folder at `from` is now at `to`. */
-    moved(from: string, to: string) {
+    /** Each Note or Folder at a `from` of `pairs` is now at its `to`; none is inside another. */
+    moved(pairs: readonly (readonly [string, string])[]) {
       moves++;
-      const move = (path: string) => movedPath(path, from, to);
+      const move = through(pairs);
       linkables = new Set([...linkables].map(move));
-      for (const [path, targets] of [...index]) {
-        if (move(path) === path) continue;
-        index.delete(path);
-        index.set(move(path), targets);
-      }
+      // All out, then all in: one Note's new path may be another's old one.
+      const out = [...index].filter(([path]) => move(path) !== path);
+      for (const [path] of out) index.delete(path);
+      for (const [path, targets] of out) index.set(move(path), targets);
     },
     /** The Note or Folder at `path` left the Notebook (archived or trashed): its Notes no longer link or resolve. */
     gone(path: string) {

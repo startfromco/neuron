@@ -1,5 +1,12 @@
 /** Links (spec section 6): reading, resolving and writing them. Pure; Notes are paths inside the Notebook. */
-import { conflicted, isDrawing, notesAndDrawingsIn, titleOf, type Folder } from './notebook';
+import {
+  conflicted,
+  isDrawing,
+  notesAndDrawingsIn,
+  parentOf,
+  titleOf,
+  type Folder,
+} from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -12,6 +19,20 @@ export type Link = {
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const depth = (path: string) => path.split('/').length;
+const nameKey = (path: string) => path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+
+/** Paths by lower-cased file name: `resolve` given these looks only at the paths a name can match, not at every one. */
+export type Names = ReadonlyMap<string, readonly string[]>;
+export function namesOf(paths: readonly string[]): Names {
+  const names = new Map<string, string[]>();
+  for (const path of paths) {
+    const key = nameKey(path);
+    const list = names.get(key);
+    if (list) list.push(path);
+    else names.set(key, [path]);
+  }
+  return names;
+}
 
 /** The parts of a `[[...]]`, given the text between the brackets. */
 export function parseLink(inner: string): Link {
@@ -35,15 +56,19 @@ export const drawingTarget = (target: string) => /\.excalidraw$/i.test(target);
  * ignored. A target ending `.excalidraw` opens only a Drawing, any other only a Note. A shared
  * Title goes to the one in `from`'s Folder, then the shortest path.
  */
-export const resolve = (target: string, from: string, notes: readonly string[]) =>
+export const resolve = (target: string, from: string, notes: readonly string[] | Names) =>
   resolveFile(drawingTarget(target) ? target : `${target.replace(/\.md$/i, '')}.md`, from, notes);
 
 /** The file an Embed's `name` (`photo.png` or `Folder/photo.png`) shows, by the same rules; null if there is none. */
-export function resolveFile(name: string, from: string, paths: readonly string[]): string | null {
+export function resolveFile(
+  name: string,
+  from: string,
+  paths: readonly string[] | Names,
+): string | null {
   const t = name.toLowerCase();
   const here = folderOf(from).toLowerCase();
   let best: string | null = null;
-  for (const path of paths) {
+  for (const path of paths instanceof Map ? (paths.get(nameKey(t)) ?? []) : paths) {
     const p = path.toLowerCase();
     // A name matches the last part of a path; `Folder/name` matches its last parts.
     if (conflicted(path) || (p !== t && !p.endsWith(`/${t}`))) continue;
@@ -120,12 +145,13 @@ export function linksTo(
   notes: readonly string[],
 ) {
   const wanted = new Set(paths);
+  const names = namesOf(notes);
   // Only a target ending in one of their Titles can resolve to them; the rest skip `resolve`.
   const titles = new Set(paths.map((p) => titleOf(p).toLowerCase()));
   const named = (t: string) => titles.has(titleOf(t.toLowerCase()));
   return [...index]
     .filter(([from, targets]) =>
-      targets.some((t) => named(t) && wanted.has(resolve(t, from, notes) ?? '')),
+      targets.some((t) => named(t) && wanted.has(resolve(t, from, names) ?? '')),
     )
     .map(([from]) => from);
 }
@@ -139,7 +165,8 @@ export function linksChangedBy(
   notes: readonly string[],
   move: (path: string) => string,
 ) {
-  const after = notes.map(move);
+  const before = namesOf(notes);
+  const after = namesOf(notes.map(move));
   const lower = (t: string) => titleOf(t.toLowerCase());
   const titles = new Set(
     notes.filter((n) => move(n) !== n).flatMap((n) => [lower(n), lower(move(n))]),
@@ -149,7 +176,7 @@ export function linksChangedBy(
       move(from) !== from
         ? targets.length > 0 // a relative markdown link changes with its Note's Folder
         : targets.some((t) => {
-            const was = titles.has(lower(t)) && resolve(t, from, notes);
+            const was = titles.has(lower(t)) && resolve(t, from, before);
             return was && move(was) !== resolve(t, from, after);
           }),
     )
@@ -160,11 +187,23 @@ export function linksChangedBy(
 export const movedPath = (path: string, from: string, to: string) =>
   path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
 
+/** Where `path` is once each [from, to] of `pairs`, none inside another, has moved: one lookup per Folder above it, however many pairs. */
+export const through = (pairs: readonly (readonly [string, string])[]) => {
+  const tos = new Map(pairs);
+  return (path: string) => {
+    for (let at = path; at; at = parentOf(at)) {
+      const to = tos.get(at);
+      if (to !== undefined) return to + path.slice(at.length);
+    }
+    return path;
+  };
+};
+
 /** One rewritten Link: its text now, and before. */
 export type Edit = [now: string, was: string];
 
 /** A Link target for the Note at `path`, written in the Note at `from`: its Title, or its path when the Title alone opens another Note or `was` was a path. */
-function targetFor(was: string, path: string, from: string, notes: readonly string[]) {
+function targetFor(was: string, path: string, from: string, notes: readonly string[] | Names) {
   const title = titleTarget(path);
   return !was.includes('/') && resolve(title, from, notes) === path ? title : pathTarget(path);
 }
@@ -188,8 +227,8 @@ export function rewriteLinks(
   at: string,
   now: string,
   move: (path: string) => string,
-  before: readonly string[],
-  after: readonly string[],
+  before: readonly string[] | Names,
+  after: readonly string[] | Names,
 ) {
   const edits: Edit[] = [];
   const out = text.replace(

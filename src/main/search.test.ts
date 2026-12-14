@@ -142,6 +142,41 @@ test('keeps a Note current when Neuron saves, creates or removes it', async () =
   expect(paths('review')).toEqual(['New.md']);
 });
 
+test('follows moved Notes without reading them, retitling a renamed one; a Note it never had is read', async () => {
+  await put('Plan.md', 'meeting');
+  await put('Work/Goals.md', 'review');
+  await put('Late.md', 'harbour');
+  await indexed();
+  // Only the files Search never had are on disk at their new paths: the others must not be read.
+  await rm(join(notebook, 'Plan.md'));
+  await rm(join(notebook, 'Work/Goals.md'));
+  await put('Inbox/Late.md', 'harbour');
+  index.drop('Late.md');
+
+  await index.moved([
+    ['Plan.md', 'Inbox/Plan.md'],
+    ['Work/Goals.md', 'Inbox/Aims.md'],
+    ['Late.md', 'Inbox/Late.md'],
+  ]);
+  expect(paths('meeting')).toEqual(['Inbox/Plan.md']);
+  expect(paths('review')).toEqual(['Inbox/Aims.md']);
+  expect(paths('aims')).toEqual(['Inbox/Aims.md']);
+  expect(paths('goals')).toEqual([]);
+  expect(paths('harbour')).toEqual(['Inbox/Late.md']);
+});
+
+test('reindexes many Notes in one go', async () => {
+  await put('a.md', 'meeting');
+  await put('b.md', 'meeting');
+  await indexed();
+  await put('a.md', 'review');
+  await rm(join(notebook, 'b.md'));
+  await put('c.md', 'review');
+  await index.update('a.md', 'b.md', 'c.md');
+  expect(paths('meeting')).toEqual([]);
+  expect(paths('review').sort()).toEqual(['a.md', 'c.md']);
+});
+
 test('remembers the contents it last saw of each Note, for the change detector', async () => {
   await put('Plan.md', 'meeting');
   await put('Projects/Deep/Site.md', 'site');

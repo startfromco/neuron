@@ -95,5 +95,5 @@ Rules that hold the shape together:
 ## Testing and budgets
 
 - **Unit tests** sit beside the code as `*.test.ts` and run with Vitest (`pnpm test`). Pure modules (`navigation.ts`, `palette.ts`, `formatting.ts`, everything in `src/shared`) are tested directly; main-process modules are tested against temp folders.
-- **Performance budgets** (spec section 3) are release gates, not per-commit checks. `bench/` generates a 10,000-Note test Notebook and drives the packaged app to time launch, open, typing, Search, rename, memory and the Drawing board. A check fails when it misses its budget by more than 20%. See [`bench/README.md`](../bench/README.md) and [`release-checks.md`](release-checks.md).
+- **Performance budgets** (spec section 3) are release gates, not per-commit checks. `bench/` generates a 10,000-Note test Notebook and drives the packaged app to time launch, open, typing, Search, rename, memory and the Drawing board. A check fails when it misses its budget by more than 20%. See [`bench/README.md`](../bench/README.md) and [`release-checks.md`](release-checks.md). What past slow paths taught us, and how to find the next one: [`performance.md`](performance.md).
 - **CI** runs CodeQL (`.github/workflows/codeql.yml`).
