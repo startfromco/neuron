@@ -11,7 +11,7 @@ Sections 1 to 19 are the **v1 core**, and section 26 adds Drawings to it. Sectio
 Every build decision is judged against these.
 
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
-- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no right-click menu, no banners, no prompts except Empty Trash and quitting with a failed save.
+- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no banners, and only two right-click menus: the Row menu and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
 - **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split. The Drawing board is the one exception: it fills the window (section 26).
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
@@ -214,10 +214,12 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 
 - One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
 - **Header**: four icons above the list run New Note, New Folder, Expand all Folders and Collapse all Folders. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Favourites and the Places have no header.
-- **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders. No other icons, no preview text, no Tags.
+- **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders; a small icon on each Note and Drawing (one for each), and on each Attachment by kind: image, PDF, other. No preview text, no Tags.
 - **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
-- **Drawings** show a quiet "drawing" label after the Title (section 26).
+- **Drawings** carry the Drawing icon in place of a label (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
+- **Selection**: as in Finder, in the Explorer, Archive, Trash and Attachments Views. A plain click or arrow key selects one row. ⌘-click adds or removes a row, ⇧-click and ⇧ with Up or Down select every visible row from the anchor, ⌘A selects every visible row. Enter and double-click open only the current row, the one last moved to. Move sends the whole Selection to the Folder picked as one batch: a selected Folder covers what is inside it, a failure puts everything back, one line such as "Moved 5 items" reports it, and one Undo or ⌘Z undoes it all, rewritten Links included. Archive, Unarchive, Trash, Restore and Favourite act on the whole Selection the same way; Trash asks nothing. Favourite takes the Notes in the Selection, skipping Drawings: it favourites all of them if any is not yet a Favourite, else unfavourites all. It is offered only when the Selection holds a Note, a Folder counting by the Notes in it, and the Row menu names it Favourite or Unfavourite by the same rule. Rename and Open in other Pane need a Selection of one. Only the current row is saved.
+- **Row menu**: a right-click on a row, or on the space below the rows in the Explorer, opens a menu of the Commands that apply to what was clicked, each with its Shortcut as rebound. On a Note or Drawing: Open, Open in other Pane, Rename, Move, Favourite (Notes only), Archive, Trash, Reveal in Finder. On a Folder: New Note, New Folder (both inside that Folder), Rename, Move, Archive, Trash, Reveal in Finder. On the space below the rows: New Note, New Folder, Expand all Folders, Collapse all Folders. In the Archive and Trash: Open, Unarchive or Restore, Reveal in Finder. In Attachments: Open, Reveal in Finder. In Favourites: Open, Open in other Pane, Unfavourite, Reveal in Finder. A right-click outside the Selection selects that row; inside a Selection of several it keeps the Selection. Commands that do not apply to the Selection are left out, not greyed. Every entry is a Command in the palette. Arrows, Enter and Esc work it, and focus goes back to the list when it closes.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
 - **Conflicted copies** sit beside their original with a muted "conflicted copy" label.
@@ -365,9 +367,11 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Search in Note | Command+F |
 | Copy Path (the Note's absolute path) | none |
 | Copy Markdown (the Note's body, without Frontmatter) | none |
+| Reveal in Finder (the selected row's file or Folder) | none |
 | Save now | Command+S |
 | Split (add or close a Pane) | Command+\ |
 | Switch Pane | Command+Shift+\ |
+| Open (the selected row, as Enter does; used by the Row menu) | none |
 | Open in other Pane | Command+Enter (Explorer, Search, palette) |
 | Format: Bold | Command+B |
 | Format: Italic | Command+I |
@@ -417,7 +421,9 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **Rename.** In the Explorer the selected row's Title becomes editable in place; Enter confirms, Esc cancels. In the Editor the cursor goes to the Title with all of it selected. Folders rename the same way.
 
-**Move.** A Folder picker that looks like the Command palette: type to narrow, Enter moves. "Notebook root" is always the first row; "Create Folder '…'" appears when nothing matches. It moves a Folder as well as a Note. No drag and drop.
+**Move.** A Folder picker that looks like the Command palette: type to narrow, Enter moves. "Notebook root" is always the first row; "Create Folder '…'" appears when nothing matches. It moves a Folder as well as a Note.
+
+**Drag to move.** In the Explorer, selected rows can be dragged; dragging one of several selected rows carries the whole Selection, and a row outside it is selected first. A drop on a Folder moves into it, on a Note or Drawing into that row's Folder, and on the empty space below the rows to the Notebook root. The Folder that would take the drop is highlighted; a folded Folder unfolds after the pointer rests on it for about 600 ms and stays unfolded. A Folder cannot be dropped into itself or anything under it, and a drop onto the Folder an item is already in does nothing. Esc cancels. With two Panes, a drag from one Pane's Explorer can drop on the other's. A drop is a Move: Links are rewritten, and the quiet line and Command+Z behave the same. Only the Explorer starts or takes drags, not the Archive, Trash, Attachments or Favourites; rows are never reordered, and files dropped in from Finder and rows dragged into the Editor are not handled.
 
 **Favourite.** Command+D toggles. Explorer rows show no mark.
 
@@ -639,7 +645,7 @@ Not in v1 and not promised for the later tier.
 
 - AI inside the app; a plugin system; accounts, a server or a sync engine; Windows, Linux, mobile and Intel Macs; the Mac App Store.
 - iCloud Drive support.
-- A right-click menu; drag and drop; duplicating a Note; revealing a Note in Finder.
+- Dropping files from Finder into the Explorer, dragging a row into the Editor, reordering rows by drag; duplicating a Note.
 - A backlinks panel; block links (`[[Title#^id]]` opens the Note at the top).
 - A property editor; Tag hierarchy; a sort control in the Explorer.
 - Typo tolerance, stemming and mid-word matching in Search; Folder and date filters; search history.
@@ -802,7 +808,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
 - A fourth Launchbar icon after Search: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
-- A Drawing's row is its Title with a quiet "drawing" label where "conflicted copy" goes, and the modified date on the right. The same row in the Explorer, the Command palette, the Archive, the Trash and the Tab list. No row icon.
+- A Drawing's row in the Explorer, Favourites, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. In the Command palette and the Tab list, which have no icons, a quiet "drawing" label goes where "conflicted copy" goes.
 - Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Favourite for a Drawing.
 - Search does not look inside Drawings and lists none.
 - Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.

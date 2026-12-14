@@ -52,6 +52,8 @@ function perform(
   let restoring = false;
   let emptying = false;
   let checking = false;
+  let revealing = false;
+  let opening = false;
   let folding: boolean | undefined;
   const context: Context = {
     nav: w.panes[w.focus]!,
@@ -61,11 +63,13 @@ function perform(
     newNote: () => {},
     newDrawing: () => {},
     newFolder: () => {},
+    open: () => (opening = true),
     foldAll: (open) => (folding = open),
     rename: () => (renamed = true),
     undo: () => (undone = true),
     toggleFavourite: () => (favourited = true),
     copyPath: () => {},
+    reveal: () => (revealing = true),
     choose: (what) => (choosing = what),
     move: () => (moving = true),
     note,
@@ -80,7 +84,13 @@ function perform(
   };
   if (
     command.when &&
-    !command.when(context.nav, { themes, note, split: w.panes.length > 1, putAway })
+    !command.when(context.nav, {
+      themes,
+      note,
+      split: w.panes.length > 1,
+      putAway,
+      notes: context.nav.paths.filter((p) => p.endsWith('.md')),
+    })
   )
     return null;
   command.run(context);
@@ -96,6 +106,8 @@ function perform(
     moving,
     favourited,
     checking,
+    revealing,
+    opening,
     archiving,
     trashing,
     restoring,
@@ -218,11 +230,11 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   for (const c of formatting) {
     expect([
       c.name,
-      c.when?.(showingB, { themes: [], note: null, split: false, putAway: false }),
+      c.when?.(showingB, { themes: [], note: null, split: false, putAway: false, notes: [] }),
     ]).toEqual([c.name, false]);
     expect([
       c.name,
-      c.when?.(showingB, { themes: [], note, split: false, putAway: false }),
+      c.when?.(showingB, { themes: [], note, split: false, putAway: false, notes: [] }),
     ]).toEqual([c.name, true]);
   }
   perform('Format: Bold', showingB, [], note);
@@ -267,6 +279,24 @@ test('Rename works in the Explorer and the Editor; Undo only in the Explorer', (
   expect(perform('Rename', inSettings)).toBeNull();
   expect(perform('Undo', inSettings)).toBeNull();
   expect(named('Undo').leaveFields).toBe(true);
+});
+
+test('Reveal in Finder is palette-only, acts on the selected row in every list View, and can be given a Shortcut', () => {
+  expect(named('Reveal in Finder').shortcut).toBeUndefined();
+  for (const base of ['explorer', 'archive', 'trash', 'attachments'] as const)
+    expect(perform('Reveal in Finder', { ...threeTabs, base, selected: 'a/B.md' })?.revealing).toBe(
+      true,
+    );
+  expect(
+    perform('Reveal in Finder', { ...threeTabs, base: 'favourites', favourite: 'B.md' })?.revealing,
+  ).toBe(true);
+  // Nothing selected, or the row covered by a Note, Search or Settings.
+  expect(perform('Reveal in Finder', threeTabs)).toBeNull();
+  expect(perform('Reveal in Finder', { ...showingB, selected: 'B.md' })).toBeNull();
+  expect(perform('Reveal in Finder', { ...threeTabs, selected: 'B.md', search: true })).toBeNull();
+  expect(
+    shortcutOf(rebind(commands, { 'Reveal in Finder': 'Mod+Shift+O' }), 'Reveal in Finder'),
+  ).toBe('Mod+Shift+O');
 });
 
 test('Move is palette-only and acts on the selected row or the Note that shows', () => {
@@ -529,4 +559,51 @@ test('Archive and Trash are palette rows on the Drawing board, left out for an a
 test('a Drawing is never favourited', () => {
   expect(perform('Favourite / unfavourite', { ...board, selected: 'Plan.excalidraw' })).toBeNull();
   expect(perform('Favourite / unfavourite', { ...board, selected: 'A.md' })?.favourited).toBe(true);
+});
+
+test('a Selection of several rows leaves out every Command that acts on one row; the batch Commands stay', () => {
+  const one = { ...threeTabs, selected: 'A.md', paths: ['A.md'] };
+  const several = { ...threeTabs, selected: 'A.md', paths: ['A.md', 'B.md'] };
+  const inTrash = { base: 'trash' as const, selected: '.trash/A.md' };
+  for (const name of ['Rename', 'Open in other Pane', 'Open']) {
+    expect(perform(name, one)).not.toBeNull();
+    expect(perform(name, several)).toBeNull();
+  }
+  // Move, Archive, Trash, Restore and Favourite take the whole Selection.
+  for (const name of ['Move', 'Archive', 'Trash', 'Favourite / unfavourite'])
+    expect([name, perform(name, several)]).not.toEqual([name, null]);
+  expect(perform('Restore', { ...one, ...inTrash, paths: ['.trash/A.md'] })).not.toBeNull();
+  expect(perform('Restore', { ...several, ...inTrash })).not.toBeNull();
+  // A Selection of several is not stopped by a Drawing among it: Favourite skips it.
+  expect(
+    perform('Favourite / unfavourite', { ...several, selected: 'Plan.excalidraw' }),
+  ).not.toBeNull();
+  // With no Note in the Selection there is nothing to favourite.
+  expect(
+    perform('Favourite / unfavourite', {
+      ...several,
+      selected: 'Plan.excalidraw',
+      paths: ['Plan.excalidraw', 'Sketch.excalidraw'],
+    }),
+  ).toBeNull();
+  // A Note that shows is what these act on, whatever the Explorer has selected.
+  expect(perform('Rename', { ...several, active: 1 })?.renamed).toBe(true);
+  // Commands that do not act on the Selection stay.
+  expect(perform('New Note', several)).not.toBeNull();
+  expect(perform('Undo', several)?.undone).toBe(true);
+});
+
+test('Open opens the selected Note, Drawing or Attachment from the palette or the Row menu, never a Folder', () => {
+  expect(perform('Open', { ...threeTabs, selected: 'A.md' })?.opening).toBe(true);
+  expect(perform('Open', { ...threeTabs, selected: 'Plan.excalidraw' })?.opening).toBe(true);
+  expect(
+    perform('Open', { ...threeTabs, base: 'attachments', selected: 'files/cat.png' })?.opening,
+  ).toBe(true);
+  expect(perform('Open', { ...threeTabs, selected: 'Folder' })).toBeNull();
+  expect(perform('Open', { ...threeTabs, selected: null })).toBeNull();
+  expect(perform('Open', { ...threeTabs, base: 'favourites', favourite: 'A.md' })?.opening).toBe(
+    true,
+  );
+  expect(perform('Open', { ...showingB, selected: 'A.md' })).toBeNull();
+  expect(named('Open').shortcut).toBeUndefined();
 });

@@ -7,21 +7,28 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react';
 import { Input } from '@/components/ui/input';
 import { Item, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
-import { detailOf, type ExplorerState, type Folder } from '../shared/notebook';
+import { RowIcon } from './rowIcon';
+import { RowMenu, type Menu } from './RowMenu';
+import { conflicted, detailOf, type ExplorerState, type Folder } from '../shared/notebook';
 import {
+  afterLeaving,
   allFolders,
+  click,
+  dropOn,
   typeName,
   draftPath,
   itemCount,
   jump,
-  neighbour,
   press,
   movedFolds,
+  rightClick,
   positions,
   reveal,
   visibleRows,
@@ -30,8 +37,16 @@ import {
 } from './explorer';
 
 const ROW = 30;
+const NONE: readonly string[] = [];
 const TYPING_PAUSE = 1000;
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
+// How long a drag rests on a folded Folder before it unfolds.
+const SPRING = 600;
+// The paths being dragged, shared by both Panes' Explorers; null when no row is dragged, so a drag from Finder is never taken.
+let dragging: readonly string[] | null = null;
+// The drag's own type: `dragging` alone could outlast a drag whose row scrolled away before it ended.
+const ROWS = 'application/x-neuron-rows';
+const ours = (e: DragEvent) => (e.dataTransfer.types.includes(ROWS) ? dragging : null);
 
 // The Explorer: one centred column, rows a fixed 30px so the list can be virtualised.
 // `.explorer` is a hook for bench; `group/list` steps a selected Item back when keys go elsewhere.
@@ -74,9 +89,14 @@ type Props = {
   tree: Folder | null;
   /** The Folders unfolded at launch. */
   saved: Pick<ExplorerState, 'unfolded'>;
-  /** The selected row's path; null is the Notebook root. */
+  /** The current row's path; null is the Notebook root. */
   selected: string | null;
-  onSelect: (path: string) => void;
+  /** The Selection when several rows are selected, the current row among them; empty when it stands alone. */
+  paths?: readonly string[];
+  /** Where a ⇧ range starts; null is the current row. */
+  anchor?: string | null;
+  /** `several` comes with a Selection of several rows; left out, `path` is selected alone. */
+  onSelect: (path: string, several?: { paths: string[]; anchor: string }) => void;
   onOpen: (path: string) => void;
   /** Another View is on top: the Explorer keeps its place but takes no focus. */
   covered: boolean;
@@ -96,12 +116,16 @@ type Props = {
   action?: string;
   /** Keeps the unfolded Folders for the next launch. */
   onUnfolded?: (paths: string[]) => void;
-  /** The last rename or move, so an unfolded Folder stays unfolded at its new path. */
-  moved?: { from: string; to: string } | null;
+  /** The last rename or move, each item of a batch in order, so an unfolded Folder stays unfolded at its new path. */
+  moved?: { from: string; to: string }[] | null;
   /** Expand or Collapse all Folders: unfold every Folder, or fold them all. */
   fold?: { open: boolean } | null;
   /** Buttons above the list; only the main Explorer has them, not the Archive, Trash or Attachments. */
   header?: ReactNode;
+  /** The Row menu on a right-click. */
+  menu: Menu;
+  /** A drop of dragged rows: the paths that move and their Folder. Left out, rows neither drag nor take drops. */
+  onDrop?: (paths: string[], folder: string) => void;
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
@@ -109,6 +133,8 @@ export function Explorer({
   tree,
   saved,
   selected,
+  paths = NONE,
+  anchor = null,
   onSelect,
   onOpen,
   covered,
@@ -123,9 +149,16 @@ export function Explorer({
   moved,
   fold,
   header,
+  menu,
+  onDrop,
 }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
-  const s: Selection = { selected: selected ?? '', unfolded };
+  const s: Selection = {
+    selected: selected ?? '',
+    unfolded,
+    paths: paths.length ? paths : undefined,
+    anchor: anchor ?? undefined,
+  };
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
   // Stable, so a re-render while typing does not select the name again.
@@ -137,7 +170,8 @@ export function Explorer({
   }, [selected]);
 
   useLayoutEffect(() => {
-    if (moved) setUnfolded((prev) => movedFolds(prev, moved.from, moved.to));
+    if (moved)
+      setUnfolded((prev) => moved.reduce((folds, m) => movedFolds(folds, m.from, m.to), prev));
   }, [moved]);
 
   // The ref stops a Pane that mounts later (a new Split) from replaying an old signal.
@@ -168,16 +202,21 @@ export function Explorer({
     return draft === null ? all : withDraft(all, draft);
   }, [tree, s.unfolded, draft]);
   const place = useMemo(() => positions(rows), [rows]);
-  // A selected row that left (archived, trashed, gone outside) hands the selection to its neighbour.
+  // Selected rows that left (archived, trashed, folded away, gone outside) leave the Selection; the current row hands it to its neighbour.
   const before = useRef(rows);
   useEffect(() => {
     const prev = before.current;
     before.current = rows;
-    const was = (list: typeof rows) => list.some((row) => row.item.path === selected);
-    if (selected === null || !was(prev) || was(rows)) return;
-    const next = neighbour(prev, rows, selected);
-    if (next) onSelect(next);
-  }, [rows, selected, onSelect]);
+    if (selected === null) return;
+    const next = afterLeaving(prev, rows, selected, paths.length ? paths : [selected]);
+    if (next)
+      onSelect(
+        next.selected,
+        next.paths.length > 1 ? { paths: next.paths, anchor: anchor ?? next.selected } : undefined,
+      );
+  }, [rows, selected, paths, anchor, onSelect]);
+  // Every selected row shows selected; on its own the current row does, the first row when none is.
+  const chosen = useMemo(() => (paths.length > 1 ? new Set(paths) : null), [paths]);
   const index = Math.max(
     0,
     rows.findIndex((row) => row.item.path === (draft === null ? s.selected : draftPath(draft))),
@@ -210,10 +249,92 @@ export function Explorer({
 
   function update(next: Selection) {
     setUnfolded(next.unfolded);
-    if (next.selected !== s.selected) onSelect(next.selected);
+    const all = next.paths ?? [next.selected];
+    if (next.selected === s.selected && all.join('\n') === (s.paths ?? [s.selected]).join('\n'))
+      return;
+    onSelect(
+      next.selected,
+      all.length > 1 ? { paths: [...all], anchor: next.anchor ?? next.selected } : undefined,
+    );
+  }
+  /** The Selection as keys and clicks see it: with nothing selected, the first row is current. */
+  const here = { ...s, selected: rows[index]?.item.path ?? '' };
+
+  /** A right-click selects the row under it as `rightClick` says; null on the space below the rows. */
+  function onRightClick(e: MouseEvent) {
+    const path = (e.target as Element).closest('[data-path]')?.getAttribute('data-path');
+    const row = rows.find((row) => row.item.path === path);
+    if (row) update(rightClick(rows, here, row.item.path));
+    return row?.item ?? null;
+  }
+
+  // The Folder a drag would land in, highlighted; '' is the Notebook root, which has no row.
+  const [over, setOver] = useState<string | null>(null);
+  const spring = useRef<{ path: string; timer: number } | null>(null);
+  const unspring = () => {
+    if (spring.current) clearTimeout(spring.current.timer);
+    spring.current = null;
+  };
+  useEffect(() => unspring, []);
+  const rowOf = (e: DragEvent) => {
+    const path = (e.target as Element).closest('[data-row]')?.getAttribute('data-row');
+    return rows.find((row) => row.item.path === path)?.item ?? null;
+  };
+
+  /** Dragging a row carries the Selection when the row is in it; a row outside it is selected first. */
+  function onDragStart(e: DragEvent) {
+    const item = rowOf(e);
+    if (!item) return;
+    const all = paths.length > 1 ? paths : [s.selected];
+    if (!all.includes(item.path)) onSelect(item.path);
+    dragging = all.includes(item.path) ? all : [item.path];
+    e.dataTransfer.effectAllowed = 'move';
+    // Not text/plain, so the Editor does not take the row as text.
+    e.dataTransfer.setData(ROWS, '');
+  }
+
+  function onDragOver(e: DragEvent) {
+    const dragged = ours(e);
+    if (!dragged) return;
+    const item = rowOf(e);
+    if (item?.kind === 'folder' && !s.unfolded.has(item.path)) {
+      if (spring.current?.path !== item.path) {
+        unspring();
+        const path = item.path;
+        spring.current = {
+          path,
+          timer: window.setTimeout(() => setUnfolded((prev) => new Set(prev).add(path)), SPRING),
+        };
+      }
+    } else unspring();
+    const to = dropOn(dragged, item);
+    setOver(to && to.folder);
+    if (!to) return; // refused: the pointer shows it cannot drop
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  }
+
+  function onDragLeave(e: DragEvent) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    unspring();
+    setOver(null);
+  }
+
+  function onDropRows(e: DragEvent) {
+    unspring();
+    setOver(null);
+    const dragged = ours(e);
+    const to = dragged && dropOn(dragged, rowOf(e));
+    if (!to) return;
+    e.preventDefault();
+    onDrop?.(to.paths, to.folder);
   }
 
   function onKeyDown(e: KeyboardEvent) {
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
+      update(press(rows, here, 'a', { meta: true }));
+      return e.preventDefault(); // not the Edit menu's Select All
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const now = performance.now();
     if (now - typed.current.at > TYPING_PAUSE) typed.current.text = '';
@@ -223,10 +344,170 @@ export function Explorer({
     } else if (e.key === 'Enter' && rows[index] && rows[index].item.kind !== 'folder') {
       onOpen(rows[index].item.path);
     } else if (KEYS.has(e.key)) {
-      update(press(rows, { ...s, selected: rows[index]?.item.path ?? '' }, e.key));
+      update(press(rows, here, e.key, { shift: e.shiftKey }));
     } else if (e.key !== ' ') return; // a lone Space does nothing, but must not page-scroll the list
     e.preventDefault();
   }
+
+  const list = (
+    <div
+      ref={scroller}
+      className={`${explorerList} flex-1 min-h-0`}
+      role="tree"
+      aria-label={label}
+      aria-multiselectable
+      tabIndex={0}
+      aria-activedescendant={rows.length ? `row-${index}` : undefined}
+      onKeyDown={onKeyDown}
+      {...(onDrop && {
+        onDragStart,
+        onDragOver,
+        onDragLeave,
+        onDrop: onDropRows,
+        // Esc or a drop anywhere ends the drag.
+        onDragEnd: () => (dragging = null),
+      })}
+    >
+      <div className={column} style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map(({ index: i, key, start, size }) => {
+          const { item, depth } = rows[i]!;
+          if (draft !== null && item.path === draftPath(draft))
+            return (
+              <div
+                key={key}
+                className="absolute top-0 inset-x-4"
+                style={{ height: size, transform: `translateY(${start}px)` }}
+              >
+                <Item
+                  id={`row-${i}`}
+                  role="treeitem"
+                  aria-selected
+                  aria-level={depth + 1}
+                  aria-posinset={place.pos[i]}
+                  aria-setsize={place.size[i]}
+                >
+                  {sidelines(depth)}
+                  <ItemMedia aria-hidden="true">
+                    <ChevronRight size={14} strokeWidth={2} />
+                  </ItemMedia>
+                  <Input
+                    className={field}
+                    aria-label="New Folder name"
+                    // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
+                    autoFocus
+                    onChange={(e) => typeName(e.currentTarget)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
+                      const name = e.currentTarget.value.trim();
+                      if (e.key === 'Enter' && name) onFolder(name);
+                      else if (e.key === 'Escape') onFolder(null);
+                    }}
+                    onBlur={() => onFolder(null)}
+                  />
+                </Item>
+              </div>
+            );
+          const open = item.kind === 'folder' && s.unfolded.has(item.path);
+          const count = item.kind === 'folder' ? item.children.length : 0;
+          // VoiceOver reads the row by this, not as a bare number after the name.
+          const spoken = [
+            item.name,
+            item.kind !== 'folder' && detailOf(item.path),
+            action && i === index && action,
+            item.kind === 'folder' ? itemCount(count) : `modified ${shortDate(item.modified)}`,
+          ]
+            .filter(Boolean)
+            .join(', ');
+          return (
+            <div
+              key={key}
+              className="absolute top-0 inset-x-4"
+              style={{ height: size, transform: `translateY(${start}px)` }}
+              // A drop on the row, or on its "Empty folder" line, lands by this row.
+              data-row={item.path}
+            >
+              {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
+              {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
+              <Item
+                id={`row-${i}`}
+                tabIndex={-1}
+                role="treeitem"
+                aria-level={depth + 1}
+                aria-posinset={place.pos[i]}
+                aria-setsize={place.size[i]}
+                aria-label={item.path === renaming ? undefined : spoken}
+                aria-selected={chosen ? chosen.has(item.path) : i === index}
+                aria-expanded={item.kind === 'folder' ? open : undefined}
+                data-path={item.path}
+                draggable={!!onDrop && item.path !== renaming}
+                className={over === item.path ? 'bg-highlight!' : undefined}
+                // ⌘ and ⇧ change the Selection. A plain click on a Folder unfolds or folds it, unless it lands in the Folder's rename field.
+                onClick={(e) =>
+                  e.metaKey || e.shiftKey
+                    ? update(click(rows, here, item.path, { meta: e.metaKey, shift: e.shiftKey }))
+                    : item.kind === 'folder' && item.path !== renaming
+                      ? update(press(rows, { ...s, selected: item.path }, 'Enter'))
+                      : onSelect(item.path)
+                }
+                // A plain double-click: its first click made this the current row, the only one opened.
+                onDoubleClick={(e) =>
+                  !e.metaKey && !e.shiftKey && item.kind !== 'folder' && onOpen(item.path)
+                }
+              >
+                {sidelines(depth)}
+                <ItemMedia aria-hidden="true">
+                  {item.kind !== 'folder' ? (
+                    <RowIcon item={item} />
+                  ) : open ? (
+                    <ChevronDown size={14} strokeWidth={2} />
+                  ) : (
+                    <ChevronRight size={14} strokeWidth={2} />
+                  )}
+                </ItemMedia>
+                {item.path === renaming ? (
+                  <Input
+                    className={field}
+                    aria-label={`Rename ${item.name}`}
+                    defaultValue={item.name}
+                    // Rename puts the cursor in the name with all of it selected.
+                    ref={selectAll}
+                    onChange={(e) => typeName(e.currentTarget)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
+                      const name = e.currentTarget.value.trim();
+                      if (e.key === 'Enter') onRename(name && name !== item.name ? name : null);
+                      else if (e.key === 'Escape') onRename(null);
+                    }}
+                    onBlur={() => onRename(null)}
+                  />
+                ) : (
+                  <ItemTitle>{item.name}</ItemTitle>
+                )}
+                {/* The icon says Drawing; only a Conflicted copy keeps its word. */}
+                {item.kind !== 'folder' && conflicted(item.path) && (
+                  <ItemDescription>conflicted copy</ItemDescription>
+                )}
+                {action && i === index && (
+                  <span className="row-action flex-none text-graphite text-label">{action}</span>
+                )}
+                <ItemDescription>
+                  {item.kind === 'folder' ? itemCount(count) : shortDate(item.modified)}
+                </ItemDescription>
+              </Item>
+              {emptyOpen(i) && (
+                // The Folder's own row already says "empty".
+                <Item className={empty} aria-hidden="true">
+                  {sidelines(depth + 1)}
+                  <ItemMedia />
+                  Empty folder
+                </Item>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex flex-col h-full" inert={covered}>
@@ -239,143 +520,9 @@ export function Explorer({
           {header}
         </div>
       )}
-      <div
-        ref={scroller}
-        className={`${explorerList} flex-1 min-h-0`}
-        role="tree"
-        aria-label={label}
-        tabIndex={0}
-        aria-activedescendant={rows.length ? `row-${index}` : undefined}
-        onKeyDown={onKeyDown}
-      >
-        <div className={column} style={{ height: virtualizer.getTotalSize() }}>
-          {virtualizer.getVirtualItems().map(({ index: i, key, start, size }) => {
-            const { item, depth } = rows[i]!;
-            if (draft !== null && item.path === draftPath(draft))
-              return (
-                <div
-                  key={key}
-                  className="absolute top-0 inset-x-4"
-                  style={{ height: size, transform: `translateY(${start}px)` }}
-                >
-                  <Item
-                    id={`row-${i}`}
-                    role="treeitem"
-                    aria-selected
-                    aria-level={depth + 1}
-                    aria-posinset={place.pos[i]}
-                    aria-setsize={place.size[i]}
-                  >
-                    {sidelines(depth)}
-                    <ItemMedia aria-hidden="true">
-                      <ChevronRight size={14} strokeWidth={2} />
-                    </ItemMedia>
-                    <Input
-                      className={field}
-                      aria-label="New Folder name"
-                      // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
-                      autoFocus
-                      onChange={(e) => typeName(e.currentTarget)}
-                      onKeyDown={(e) => {
-                        e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
-                        const name = e.currentTarget.value.trim();
-                        if (e.key === 'Enter' && name) onFolder(name);
-                        else if (e.key === 'Escape') onFolder(null);
-                      }}
-                      onBlur={() => onFolder(null)}
-                    />
-                  </Item>
-                </div>
-              );
-            const open = item.kind === 'folder' && s.unfolded.has(item.path);
-            const count = item.kind === 'folder' ? item.children.length : 0;
-            // VoiceOver reads the row by this, not as a bare number after the name.
-            const spoken = [
-              item.name,
-              item.kind !== 'folder' && detailOf(item.path),
-              action && i === index && action,
-              item.kind === 'folder' ? itemCount(count) : `modified ${shortDate(item.modified)}`,
-            ]
-              .filter(Boolean)
-              .join(', ');
-            return (
-              <div
-                key={key}
-                className="absolute top-0 inset-x-4"
-                style={{ height: size, transform: `translateY(${start}px)` }}
-              >
-                {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
-                {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
-                <Item
-                  id={`row-${i}`}
-                  tabIndex={-1}
-                  role="treeitem"
-                  aria-level={depth + 1}
-                  aria-posinset={place.pos[i]}
-                  aria-setsize={place.size[i]}
-                  aria-label={item.path === renaming ? undefined : spoken}
-                  aria-selected={i === index}
-                  aria-expanded={item.kind === 'folder' ? open : undefined}
-                  data-path={item.path}
-                  // A click on a Folder unfolds or folds it, unless it lands in the Folder's rename field.
-                  onClick={() =>
-                    item.kind === 'folder' && item.path !== renaming
-                      ? update(press(rows, { ...s, selected: item.path }, 'Enter'))
-                      : onSelect(item.path)
-                  }
-                  onDoubleClick={() => item.kind !== 'folder' && onOpen(item.path)}
-                >
-                  {sidelines(depth)}
-                  <ItemMedia aria-hidden="true">
-                    {item.kind === 'folder' &&
-                      (open ? (
-                        <ChevronDown size={14} strokeWidth={2} />
-                      ) : (
-                        <ChevronRight size={14} strokeWidth={2} />
-                      ))}
-                  </ItemMedia>
-                  {item.path === renaming ? (
-                    <Input
-                      className={field}
-                      aria-label={`Rename ${item.name}`}
-                      defaultValue={item.name}
-                      // Rename puts the cursor in the name with all of it selected.
-                      ref={selectAll}
-                      onChange={(e) => typeName(e.currentTarget)}
-                      onKeyDown={(e) => {
-                        e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
-                        const name = e.currentTarget.value.trim();
-                        if (e.key === 'Enter') onRename(name && name !== item.name ? name : null);
-                        else if (e.key === 'Escape') onRename(null);
-                      }}
-                      onBlur={() => onRename(null)}
-                    />
-                  ) : (
-                    <ItemTitle>{item.name}</ItemTitle>
-                  )}
-                  {item.kind !== 'folder' && detailOf(item.path) && (
-                    <ItemDescription>{detailOf(item.path)}</ItemDescription>
-                  )}
-                  {action && i === index && (
-                    <span className="row-action flex-none text-graphite text-label">{action}</span>
-                  )}
-                  <ItemDescription>
-                    {item.kind === 'folder' ? itemCount(count) : shortDate(item.modified)}
-                  </ItemDescription>
-                </Item>
-                {emptyOpen(i) && (
-                  // The Folder's own row already says "empty".
-                  <Item className={empty} aria-hidden="true">
-                    {sidelines(depth + 1)}
-                    <ItemMedia />
-                    Empty folder
-                  </Item>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <RowMenu menu={menu} list={scroller} onRightClick={onRightClick}>
+        {list}
+      </RowMenu>
     </div>
   );
 }

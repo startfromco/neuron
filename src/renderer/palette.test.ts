@@ -93,7 +93,8 @@ test('case is ignored', () => {
 test('the Folder picker lists every Folder but the one moving and those inside it', () => {
   const t = folder('', [folder('A', [folder('A/B', []), note('A/x')]), folder('C', [])]);
   expect(foldersOf(t).map((o) => o.label)).toEqual(['A', 'A/B', 'C']);
-  expect(foldersOf(t, 'A').map((o) => o.label)).toEqual(['C']);
+  expect(foldersOf(t, ['A']).map((o) => o.label)).toEqual(['C']);
+  expect(foldersOf(t, ['A/B', 'C']).map((o) => o.label)).toEqual(['A']);
 });
 
 test('a pick-one list narrows as you type, keeps its first row, and offers to create when nothing matches', () => {

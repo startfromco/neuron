@@ -1,11 +1,139 @@
-import { movedPath } from '../shared/links';
-import { byName, parentOf, titleOf, type Folder, type Item } from '../shared/notebook';
+import { movedPath, notesIn } from '../shared/links';
+import { commands, type Clicked } from './commands';
+import type { View } from './navigation';
+import {
+  byName,
+  isIn,
+  kindOf,
+  outermost,
+  parentOf,
+  titleOf,
+  type Folder,
+  type Item,
+} from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
 
-/** The selected row and the unfolded Folders, each by path. */
-export type Selection = { selected: string; unfolded: ReadonlySet<string> };
+/**
+ * The Selection and the unfolded Folders, each by path. `selected` is the current row: arrows
+ * move from it and Enter opens it. `paths` is every selected row, the current one among them,
+ * and `anchor` is where a ⇧ range starts; left out, they are the current row alone.
+ */
+export type Selection = {
+  selected: string;
+  unfolded: ReadonlySet<string>;
+  paths?: readonly string[];
+  anchor?: string;
+};
+
+/** The modifiers held with a key or click: ⇧ extends a range, ⌘ toggles a row or selects all. */
+export type Mods = { shift?: boolean; meta?: boolean };
+
+/** `s` as a Selection of the current row alone. */
+const one = (s: Selection): Selection => ({ ...s, paths: [s.selected], anchor: s.selected });
+
+/** The current row moved to `path`, with every visible row from the anchor to it selected. */
+function extend(rows: Row[], s: Selection, path: string): Selection {
+  const anchor = s.anchor ?? s.selected;
+  const to = rows.findIndex((row) => row.item.path === path);
+  let from = rows.findIndex((row) => row.item.path === anchor);
+  if (from === -1) from = to;
+  const range = rows.slice(Math.min(from, to), Math.max(from, to) + 1);
+  return { ...s, selected: path, paths: range.map((row) => row.item.path), anchor };
+}
+
+/** A click on the row at `path` (spec section 8), as Finder takes it. */
+export function click(rows: Row[], s: Selection, path: string, mods: Mods = {}): Selection {
+  const had = s.paths ?? [s.selected];
+  const inRowOrder = (paths: Set<string>) =>
+    rows.filter((row) => paths.has(row.item.path)).map((row) => row.item.path);
+  if (mods.shift) {
+    const range = extend(rows, s, path);
+    return mods.meta ? { ...range, paths: inRowOrder(new Set([...had, ...range.paths!])) } : range;
+  }
+  if (!mods.meta) return one({ ...s, selected: path });
+  if (!had.includes(path))
+    return { ...s, selected: path, paths: inRowOrder(new Set([...had, path])), anchor: path };
+  const left = had.filter((p) => p !== path);
+  if (!left.length) return s;
+  const selected =
+    path === s.selected
+      ? (neighbour(
+          rows,
+          rows.filter((row) => left.includes(row.item.path)),
+          path,
+        ) ?? left[0]!)
+      : s.selected;
+  return { ...s, selected, paths: left, anchor: selected };
+}
+
+/** A right-click on the row at `path`: a row outside the Selection is selected alone; inside it the Selection stays, the row current. */
+export function rightClick(rows: Row[], s: Selection, path: string): Selection {
+  return (s.paths ?? [s.selected]).includes(path) ? { ...s, selected: path } : click(rows, s, path);
+}
+
+/**
+ * Where a drag of `dragged` lands when dropped on `target` (spec section 13): a Folder, a Note's or
+ * Drawing's Folder, or the Notebook root ('') for the empty space (null). The paths that move leave
+ * out those inside a dragged Folder (it carries them) and those already there; null refuses the drop: into a dragged Folder or under it, or nothing to move.
+ */
+export function dropOn(
+  dragged: readonly string[],
+  target: Item | null,
+): { folder: string; paths: string[] } | null {
+  const folder = !target ? '' : target.kind === 'folder' ? target.path : parentOf(target.path);
+  if (dragged.some((p) => folder === p || folder.startsWith(`${p}/`))) return null;
+  const paths = outermost(dragged).filter((p) => parentOf(p) !== folder);
+  return paths.length ? { folder, paths } : null;
+}
+
+/** The Notes a Selection holds: each selected Note, and every Note in `tree` under a selected Folder. */
+export function selectionNotes(tree: Folder, paths: readonly string[]): string[] {
+  const notes = paths.filter((p) => kindOf(p) === 'note');
+  const folders = paths.filter((p) => kindOf(p) === null);
+  // The tree is walked only for a selected Folder: this runs on every render.
+  if (!folders.length) return notes;
+  return [...new Set([...notes, ...notesIn(tree).filter((n) => folders.some((p) => isIn(p, n)))])];
+}
+
+/** One Row menu entry: the Command it runs, by its name in the Command table, and the words it shows. */
+export type Entry = { command: string; label: string };
+
+/**
+ * The Row menu (spec section 8) for a right-click on `clicked`, or on the empty space below the
+ * rows (null), in `view`: the Commands whose `menu` offers them there, in table order. Entries whose
+ * Command does not apply to the Selection are left out: `applies` asks the Command table.
+ * `favourite` says every Note of the Selection is a Favourite.
+ */
+export function rowMenu(
+  clicked: Item | null,
+  view: View,
+  applies: (command: string) => boolean,
+  favourite = false,
+): Entry[] {
+  const at: Clicked = !clicked ? 'space' : clicked.kind === 'folder' ? 'folder' : 'file';
+  return commands
+    .filter((c) => c.menu?.[view]?.includes(at) && applies(c.name))
+    .map((c) => ({ command: c.name, label: c.label?.(view, favourite) ?? c.name }));
+}
+
+/** After rows left, the Selection that stays: the selected rows still there, or the current row's neighbour alone once it left; null when nothing selected left. */
+export function afterLeaving(
+  before: Row[],
+  after: Row[],
+  selected: string,
+  paths: readonly string[],
+): { selected: string; paths: string[] } | null {
+  const there = new Set(after.map((row) => row.item.path));
+  if (!before.some((row) => row.item.path === selected)) return null;
+  if (!there.has(selected)) {
+    const next = neighbour(before, after, selected);
+    return next ? { selected: next, paths: [next] } : null;
+  }
+  const kept = paths.filter((path) => there.has(path));
+  return kept.length === paths.length ? null : { selected, paths: kept };
+}
 
 /** Every visible row, top to bottom: the children of each unfolded Folder sit beneath it. */
 export function visibleRows(tree: Folder, unfolded: ReadonlySet<string>): Row[] {
@@ -70,15 +198,25 @@ export function movedFolds(unfolded: ReadonlySet<string>, from: string, to: stri
   return next.some((path, i) => path !== [...unfolded][i]) ? new Set(next) : unfolded;
 }
 
-/** The Explorer's keys (spec section 8). Enter on a Note is left to whoever opens Notes. */
-export function press(rows: Row[], s: Selection, key: string): Selection {
+/**
+ * The Explorer's keys (spec section 8). Enter on a Note is left to whoever opens Notes.
+ * ⇧ with Up or Down extends the Selection, ⌘A selects every visible row, any other key leaves a Selection of one.
+ */
+export function press(rows: Row[], s: Selection, key: string, mods: Mods = {}): Selection {
+  if (mods.meta) return key === 'a' ? { ...s, paths: rows.map((row) => row.item.path) } : s;
+  const next = move(rows, s, key, mods.shift);
+  return mods.shift && (key === 'ArrowUp' || key === 'ArrowDown') ? next : one(next);
+}
+
+function move(rows: Row[], s: Selection, key: string, shift = false): Selection {
   const i = Math.max(
     0,
     rows.findIndex((row) => row.item.path === s.selected),
   );
   const item = rows[i]?.item;
   if (!item) return s;
-  const select = (index: number) => ({ ...s, selected: rows[index]!.item.path });
+  const select = (index: number) =>
+    shift ? extend(rows, s, rows[index]!.item.path) : { ...s, selected: rows[index]!.item.path };
   const toggle = (on: boolean) => {
     const unfolded = new Set(s.unfolded);
     if (on) unfolded.add(item.path);

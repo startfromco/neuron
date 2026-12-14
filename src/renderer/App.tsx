@@ -57,12 +57,23 @@ import { autosave } from './autosave';
 import {
   commands as defaults,
   rebind,
+  several as severalIn,
   type Command,
   type Context,
   type OpenNote,
 } from './commands';
 import { Editor, type Jump } from './Editor';
-import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
+import {
+  favouriteRows,
+  itemCount,
+  latestOnly,
+  movedTree,
+  placeOf,
+  rowMenu,
+  selectionNotes,
+  untitled,
+} from './explorer';
+import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Favourites } from './FavouritesView';
@@ -74,7 +85,15 @@ import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
-import { drawingOf, overCap, panesOf, reducePanes, restore, type Action } from './navigation';
+import {
+  drawingOf,
+  overCap,
+  panesOf,
+  reducePanes,
+  restore,
+  type Action,
+  type View,
+} from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftDrawingChanged } from './outside';
@@ -264,10 +283,10 @@ export function App({ saved }: { saved: Opened }) {
     latestPaths.current = paths;
   });
   /** Open, closed, listing one look Setting's choices, listing every Conflicted copy, or picking a Folder to move a Note or Folder into. */
-  const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string }>(false);
+  const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string[] }>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
-  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  const [moved, setMoved] = useState<{ from: string; to: string }[] | null>(null);
   // Expand or Collapse all Folders, for the Explorer of one Pane; a fresh object each time it runs.
   const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
@@ -448,11 +467,13 @@ export function App({ saved }: { saved: Opened }) {
     },
     [unwritten, write, saver],
   );
-  /** Main renamed `from` to `to`, or undid that: Tabs, editor states, autosave and the tree follow, and Open notes show their rewritten Links. */
+  /** Main renamed `from` to `to`, or undid that, for each item of a batch in order: Tabs, editor states, autosave and the tree follow, and Open notes show their rewritten Links. */
   const followMove = useCallback(
-    (m: Moved) => {
-      const back = (path: string) => movedPath(path, m.to, m.from);
-      for (const [now, text] of Object.entries(m.written)) {
+    (list: Moved[]) => {
+      // A rewritten Note is named by its path now; every item of the batch may have moved it.
+      const back = (path: string) =>
+        list.reduce((p, m) => (p === path ? movedPath(path, m.to, m.from) : p), path);
+      for (const [now, text] of list.flatMap((m) => Object.entries(m.written))) {
         const path = back(now);
         saver.opened(path, Text.of(text.split('\n')));
         const kept = states.get(path);
@@ -462,55 +483,59 @@ export function App({ saved }: { saved: Opened }) {
         else if (kept)
           states.set(path, kept.update({ changes: change(kept.doc, text), ...quietly }).state);
       }
-      for (const [path, state] of [...states]) {
-        const now = movedPath(path, m.from, m.to);
-        if (now === path) continue;
-        states.delete(path);
-        states.set(now, state);
+      for (const m of list) {
+        for (const [path, state] of [...states]) {
+          const now = movedPath(path, m.from, m.to);
+          if (now === path) continue;
+          states.delete(path);
+          states.set(now, state);
+        }
+        for (const path of [...unwritten]) {
+          const now = movedPath(path, m.from, m.to);
+          if (now === path) continue;
+          unwritten.delete(path);
+          unwritten.add(now);
+        }
+        saver.moved(m.from, m.to);
+        dispatch({ type: 'moved', from: m.from, to: m.to });
+        setTree((tree) => tree && movedTree(tree, m.from, m.to));
+        setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
       }
-      for (const path of [...unwritten]) {
-        const now = movedPath(path, m.from, m.to);
-        if (now === path) continue;
-        unwritten.delete(path);
-        unwritten.add(now);
-      }
-      saver.moved(m.from, m.to);
-      dispatch({ type: 'moved', from: m.from, to: m.to });
-      setTree((tree) => tree && movedTree(tree, m.from, m.to));
-      setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
-      setMoved({ from: m.from, to: m.to });
+      setMoved(list.map(({ from, to }) => ({ from, to })));
       void refresh();
     },
     [states, unwritten, saver, refresh, liveOf],
   );
 
   /**
-   * Rename and Move (spec section 13): the file, then every Link it changes, with an Undo on the
-   * quiet line. The item stays selected at its new place.
+   * Rename and Move (spec section 13): the files, then every Link they change, with an Undo on the
+   * quiet line. Move takes the whole Selection as one batch; an item moved alone stays selected at
+   * its new place, and a Selection of several follows its items.
    */
   const relocate = useCallback(
-    async (path: string, verb: 'rename' | 'move', folder: string, name?: string) => {
+    async (paths: string[], verb: 'rename' | 'move', folder: string, name?: string) => {
       if (moving.current) return;
       moving.current = true;
       try {
         const done = await saver.exclusive(async () => {
           const done =
             verb === 'rename'
-              ? await window.neuron.rename(path, name!)
-              : await window.neuron.move(path, folder);
+              ? await window.neuron.rename(paths[0]!, name!).then((d) => ('error' in d ? d : [d]))
+              : await window.neuron.move(paths, folder);
           if (!('error' in done)) {
             followMove(done);
-            dispatch({ type: 'select', path: done.to });
+            if (done.length === 1) dispatch({ type: 'select', path: done[0]!.to });
           }
           return done;
         });
-        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${titleOf(path)}: ${done.error}` });
+        const what = paths.length === 1 ? titleOf(paths[0]!) : itemCount(paths.length);
+        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${what}: ${done.error}` });
         else
           setQuiet({
             text:
               verb === 'rename'
-                ? `Renamed ${titleOf(done.to)}`
-                : `Moved ${titleOf(done.to)} to ${folder || 'Notebook root'}`,
+                ? `Renamed ${titleOf(done[0]!.to)}`
+                : `Moved ${done.length === 1 ? titleOf(done[0]!.to) : itemCount(done.length)} to ${folder || 'Notebook root'}`,
             undo: true,
           });
       } finally {
@@ -522,7 +547,7 @@ export function App({ saved }: { saved: Opened }) {
   const rename = useCallback(
     // A Drawing's row shows its Title; main keeps only `.md` on its own.
     (path: string, name: string) =>
-      relocate(path, 'rename', '', isDrawing(path) ? `${name}.excalidraw` : name),
+      relocate([path], 'rename', '', isDrawing(path) ? `${name}.excalidraw` : name),
     [relocate],
   );
 
@@ -545,32 +570,37 @@ export function App({ saved }: { saved: Opened }) {
   }, [saver, followMove]);
 
   /**
-   * Archive and Trash (spec section 14): the row or Note mirrors into the Archive or trash folder, or
-   * back out of it, with an Undo on the quiet line. Its Tabs close and the selection passes to the next row.
+   * Archive and Trash (spec section 14): the rows or Note mirror into the Archive or trash folder, or
+   * back out of it, as one batch with an Undo on the quiet line. Their Tabs close and the selection
+   * passes to the next row.
    */
   const mirror = useCallback(
-    async (path: string, op: 'archive' | 'unarchive' | 'trash' | 'restore') => {
+    async (paths: string[], op: 'archive' | 'unarchive' | 'trash' | 'restore') => {
       if (moving.current) return;
       moving.current = true;
       try {
         const done = await saver.exclusive(async () => {
-          const done = await window.neuron[op](path);
-          if (!('error' in done)) {
-            dispatch({ type: 'gone', path });
-            saver.moved(done.from, done.to);
-          }
+          const done = await window.neuron[op](paths);
+          if (!('error' in done))
+            for (const d of done) {
+              dispatch({ type: 'gone', path: d.from });
+              saver.moved(d.from, d.to);
+            }
           return done;
         });
-        if ('error' in done)
-          return setQuiet({ text: `Couldn’t ${op} ${titleOf(path)}: ${done.error}` });
-        const folder = parentOf(done.to) || 'Notebook root';
-        const said = {
-          archive: `Archived ${titleOf(path)}`,
-          unarchive: `Unarchived ${titleOf(done.to)} to ${folder}`,
-          trash: `Trashed ${titleOf(path)}`,
-          restore: `Restored to ${folder}`,
-        };
-        setQuiet({ text: said[op], undo: true });
+        const what = paths.length === 1 ? titleOf(paths[0]!) : itemCount(paths.length);
+        if ('error' in done) return setQuiet({ text: `Couldn’t ${op} ${what}: ${done.error}` });
+        const folder = parentOf(done[0]!.to) || 'Notebook root';
+        const said =
+          done.length > 1
+            ? `${{ archive: 'Archived', unarchive: 'Unarchived', trash: 'Trashed', restore: 'Restored' }[op]} ${itemCount(done.length)}`
+            : {
+                archive: `Archived ${what}`,
+                unarchive: `Unarchived ${titleOf(done[0]!.to)} to ${folder}`,
+                trash: `Trashed ${what}`,
+                restore: `Restored to ${folder}`,
+              }[op];
+        setQuiet({ text: said, undo: true });
         await refresh();
       } finally {
         moving.current = false;
@@ -745,8 +775,45 @@ export function App({ saved }: { saved: Opened }) {
           .path
       : nav.selected;
 
+  /** Several rows are selected in the list that shows: the batch Commands take them all. */
+  const several = severalIn(nav);
+  /** The Notes the Selection holds, a selected Folder counting by its Notes in the Explorer's tree. */
+  const notes = useMemo(
+    () => (tree ? selectionNotes(tree, several ? nav.paths : picked ? [picked] : []) : []),
+    [tree, several, nav.paths, picked],
+  );
+
+  /** Favourite of a Selection of several: main writes every Note's Frontmatter as one batch, with an Undo on the quiet line. */
+  const favouriteAll = async (paths: string[]) => {
+    if (moving.current) return;
+    moving.current = true;
+    try {
+      const done = await saver.exclusive(async () => {
+        const done = await window.neuron.favourite(paths);
+        if (!('error' in done)) followMove(done);
+        return done;
+      });
+      if ('error' in done)
+        return setQuiet({ text: `Couldn’t favourite ${itemCount(paths.length)}: ${done.error}` });
+      if (!done.length) return;
+      const on = isFavourite(Object.values(done[0]!.written)[0]!);
+      setFavourites((was) => {
+        const next = new Set(was);
+        for (const { from } of done)
+          if (on) next.add(from);
+          else next.delete(from);
+        return next;
+      });
+      const noun = done.length === 1 ? titleOf(done[0]!.from) : itemCount(done.length);
+      setQuiet({ text: `${on ? 'Favourited' : 'Unfavourited'} ${noun}`, undo: true });
+    } finally {
+      moving.current = false;
+    }
+  };
+
   /** Command+D (spec section 13): the Note that shows, else the selected Note in the base View. The list follows at once. */
   const favourite = async () => {
+    if (several) return favouriteAll(nav.paths);
     const path = showing ?? picked;
     if (!path?.endsWith('.md') || unwritten.has(path)) return; // a new Note gets Frontmatter once written
     const shown = liveOf(path);
@@ -792,6 +859,11 @@ export function App({ saved }: { saved: Opened }) {
     newNote,
     newDrawing: () => void newDrawing(),
     newFolder,
+    open: () => {
+      if (!picked) return;
+      if (nav.base === 'attachments') void window.neuron.openAttachment(picked);
+      else dispatch({ type: 'open', path: picked });
+    },
     foldAll: (open) => setFold({ pane: split.focus, open }),
     rename: () => {
       const title = document.querySelector<HTMLTextAreaElement>(
@@ -810,21 +882,24 @@ export function App({ saved }: { saved: Opened }) {
     archive: () => {
       const archived = (path: string | null) => isIn(settings.archiveFolder, path);
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
-      if (showing !== null) return void (archived(showing) || mirror(showing, 'archive'));
+      if (showing !== null) return void (archived(showing) || mirror([showing], 'archive'));
       // The two lists share the selection: one from the other list stands for the first row, as it shows.
       const back = nav.base === 'archive';
+      if (several) return void mirror(nav.paths, back ? 'unarchive' : 'archive');
       const row =
         (archived(picked) === back ? picked : null) ?? (back ? archive : tree)?.children[0]?.path;
-      if (row) void mirror(row, back ? 'unarchive' : 'archive');
+      if (row) void mirror([row], back ? 'unarchive' : 'archive');
     },
     trash: () => {
+      if (several) return void mirror(nav.paths, 'trash');
       const path = showing ?? picked;
-      if (path && !putAway(path)) void mirror(path, 'trash');
+      if (path && !putAway(path)) void mirror([path], 'trash');
     },
     restore: () => {
+      if (several) return void mirror(nav.paths, 'restore');
       const inTrash = (path: string | null) => isIn(settings.trashFolder, path);
       const path = [showing, picked].find(inTrash) ?? trashed?.children[0]?.path;
-      if (path) void mirror(path, 'restore');
+      if (path) void mirror([path], 'restore');
     },
     emptyTrash: () =>
       void window.neuron.emptyTrash().then((emptied) => {
@@ -837,9 +912,12 @@ export function App({ saved }: { saved: Opened }) {
     copyPath: () => {
       if (files && showing !== null) void navigator.clipboard.writeText(`${files.root}/${showing}`);
     },
+    reveal: () => {
+      if (picked) void window.neuron.reveal(picked);
+    },
     move: () => {
-      const path = showing ?? picked;
-      if (path) setPalette({ move: path });
+      const paths = several ? nav.paths : [showing ?? picked];
+      if (paths[0] != null) setPalette({ move: paths as string[] });
     },
     zoom: (step) => saveSettings({ zoom: zoomed(settings.zoom, step) }),
     pinTabs: () => saveSettings({ pinTabs: !settings.pinTabs }),
@@ -860,6 +938,7 @@ export function App({ saved }: { saved: Opened }) {
       note: lives[split.focus]!.current,
       split: split.panes.length > 1,
       putAway: putAway(showing),
+      notes,
     });
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
@@ -874,6 +953,25 @@ export function App({ saved }: { saved: Opened }) {
     const c = commands.find((c) => c.name === name);
     return c?.shortcut && works(c) ? c.shortcut : undefined;
   };
+  /** The Row menu of a list in `view`: the Commands the table says apply, each with its Shortcut. */
+  const menuOf = (view: View): Menu => ({
+    view,
+    entries: (clicked) =>
+      rowMenu(
+        clicked,
+        view,
+        (name) => applies(commands.find((c) => c.name === name)!),
+        // The batch rule: Unfavourite only when every Note of the Selection is a Favourite.
+        notes.length > 0 && notes.every((n) => favourites.has(n)),
+      ).map(({ command, label }) => {
+        const shortcut = keyOf(command);
+        return {
+          label,
+          shortcut: shortcut && (format(shortcut, { separatorToken: '' }) as string),
+          run: () => run(commands.find((c) => c.name === command)!),
+        };
+      }),
+  });
   /** While ⌘ is held: a key-cap badge under a Launchbar button with the Shortcut of the Command `name`. */
   const hint = (name: string, align: 'centre' | 'right' = 'centre') => {
     const shortcut = held && keyOf(name);
@@ -1190,7 +1288,9 @@ export function App({ saved }: { saved: Opened }) {
                     tree={tree}
                     saved={saved}
                     selected={p.selected}
-                    onSelect={(path) => act({ type: 'select', path })}
+                    paths={p.paths}
+                    anchor={p.anchor}
+                    onSelect={(path, several) => act({ type: 'select', path, ...several })}
                     onOpen={(path) => act({ type: 'open', path })}
                     covered={covered}
                     focused={focused}
@@ -1202,6 +1302,8 @@ export function App({ saved }: { saved: Opened }) {
                     moved={moved}
                     fold={fold?.pane === i ? fold : null}
                     header={explorerHeader}
+                    menu={menuOf('explorer')}
+                    onDrop={(paths, folder) => void relocate(paths, 'move', folder)}
                   />
                   {tree?.children.length === 0 && !covered && !(focused && draft) && (
                     <div className="absolute inset-0">
@@ -1258,7 +1360,9 @@ export function App({ saved }: { saved: Opened }) {
                           tree={PLACE[p.base].tree}
                           saved={NOTHING_UNFOLDED}
                           selected={p.selected}
-                          onSelect={(path) => act({ type: 'select', path })}
+                          paths={p.paths}
+                          anchor={p.anchor}
+                          onSelect={(path, several) => act({ type: 'select', path, ...several })}
                           onOpen={PLACE[p.base].open ?? ((path) => act({ type: 'open', path }))}
                           covered={shows !== null || p.search || p.settings}
                           focused={focused}
@@ -1268,6 +1372,7 @@ export function App({ saved }: { saved: Opened }) {
                           onRename={ignore}
                           label={PLACE[p.base].label}
                           action={PLACE[p.base].action}
+                          menu={menuOf(p.base)}
                         />
                       ) : (
                         <div className={`${column} px-4 py-6`}>
@@ -1284,6 +1389,7 @@ export function App({ saved }: { saved: Opened }) {
                       onOpen={(path) => act({ type: 'open', path })}
                       covered={shows !== null || p.search || p.settings}
                       focused={focused}
+                      menu={menuOf('favourites')}
                     />
                   )}
                   {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}

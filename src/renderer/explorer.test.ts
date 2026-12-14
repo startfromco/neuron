@@ -1,8 +1,11 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
+  afterLeaving,
   allFolders,
   cleanName,
+  click,
+  dropOn,
   favouriteRows,
   itemCount,
   jump,
@@ -14,11 +17,16 @@ import {
   press,
   movedFolds,
   reveal,
+  rightClick,
+  rowMenu,
+  selectionNotes,
   untitled,
   visibleRows,
   withDraft,
   type Selection,
 } from './explorer';
+import { commands } from './commands';
+import { restore, type Navigation } from './navigation';
 
 const note = (path: string): Item => ({
   kind: 'note',
@@ -310,4 +318,321 @@ test('positions counts each row among its siblings, past unfolded Folders', () =
 
 test('a Folder counts its items in words', () => {
   expect([0, 1, 2, 108].map(itemCount)).toEqual(['empty', '1 item', '2 items', '108 items']);
+});
+
+// Projects and Projects/Neuron unfolded: Areas, Projects, Neuron, Spec, Plan, Inbox, Ideas.
+const open = new Set(['Projects', 'Projects/Neuron']);
+const openRows = visibleRows(tree, open);
+const many = (selected: string, paths: string[], anchor = selected): Selection => ({
+  selected,
+  unfolded: open,
+  paths,
+  anchor,
+});
+const picked = (s: Selection) => ({ selected: s.selected, paths: s.paths, anchor: s.anchor });
+
+test('a plain click selects only the clicked row and makes it the anchor', () => {
+  const s = click(openRows, many('Inbox.md', ['Inbox.md', 'Ideas.md']), 'Projects/Plan.md');
+  expect(picked(s)).toEqual({
+    selected: 'Projects/Plan.md',
+    paths: ['Projects/Plan.md'],
+    anchor: 'Projects/Plan.md',
+  });
+});
+
+test('⌘-click adds a row to the Selection, or takes it out', () => {
+  const added = click(openRows, many('Areas', ['Areas']), 'Inbox.md', { meta: true });
+  expect(picked(added)).toEqual({
+    selected: 'Inbox.md',
+    paths: ['Areas', 'Inbox.md'],
+    anchor: 'Inbox.md',
+  });
+  // Taking out the current row hands it to the next selected row, else the one before.
+  const out = click(openRows, many('Inbox.md', ['Areas', 'Inbox.md', 'Ideas.md']), 'Inbox.md', {
+    meta: true,
+  });
+  expect(picked(out)).toEqual({
+    selected: 'Ideas.md',
+    paths: ['Areas', 'Ideas.md'],
+    anchor: 'Ideas.md',
+  });
+  // The last selected row stays: the Selection is never empty.
+  const last = click(openRows, many('Inbox.md', ['Inbox.md']), 'Inbox.md', { meta: true });
+  expect(last.paths).toEqual(['Inbox.md']);
+});
+
+test('⇧-click selects every visible row from the anchor to the clicked one, keeping the anchor', () => {
+  const s = click(openRows, many('Projects/Plan.md', ['Projects/Plan.md']), 'Projects', {
+    shift: true,
+  });
+  expect(picked(s)).toEqual({
+    selected: 'Projects',
+    paths: ['Projects', 'Projects/Neuron', 'Projects/Neuron/Spec.md', 'Projects/Plan.md'],
+    anchor: 'Projects/Plan.md',
+  });
+  // A second ⇧-click replaces the range, from the same anchor.
+  expect(click(openRows, s, 'Inbox.md', { shift: true }).paths).toEqual([
+    'Projects/Plan.md',
+    'Inbox.md',
+  ]);
+});
+
+test('⌘⇧-click adds the range to the rows already selected', () => {
+  const s = click(openRows, many('Projects/Plan.md', ['Areas', 'Projects/Plan.md']), 'Ideas.md', {
+    meta: true,
+    shift: true,
+  });
+  expect(s.paths).toEqual(['Areas', 'Projects/Plan.md', 'Inbox.md', 'Ideas.md']);
+});
+
+test('a ⇧ range takes the rows that show: a folded Folder counts as its one row', () => {
+  const rows = visibleRows(tree, new Set(['Projects']));
+  const s = click(rows, { selected: 'Areas', unfolded: new Set(['Projects']) }, 'Inbox.md', {
+    shift: true,
+  });
+  expect(s.paths).toEqual(['Areas', 'Projects', 'Projects/Neuron', 'Projects/Plan.md', 'Inbox.md']);
+});
+
+test('⇧ with Up or Down grows and shrinks the Selection from the anchor', () => {
+  const down = press(openRows, many('Projects/Plan.md', ['Projects/Plan.md']), 'ArrowDown', {
+    shift: true,
+  });
+  expect(picked(down)).toEqual({
+    selected: 'Inbox.md',
+    paths: ['Projects/Plan.md', 'Inbox.md'],
+    anchor: 'Projects/Plan.md',
+  });
+  const back = press(openRows, down, 'ArrowUp', { shift: true });
+  expect(picked(back).paths).toEqual(['Projects/Plan.md']);
+  const up = press(openRows, back, 'ArrowUp', { shift: true });
+  expect(picked(up)).toEqual({
+    selected: 'Projects/Neuron/Spec.md',
+    paths: ['Projects/Neuron/Spec.md', 'Projects/Plan.md'],
+    anchor: 'Projects/Plan.md',
+  });
+});
+
+test('a plain arrow key returns to a Selection of one', () => {
+  const s = press(openRows, many('Inbox.md', ['Areas', 'Inbox.md'], 'Areas'), 'ArrowDown');
+  expect(picked(s)).toEqual({ selected: 'Ideas.md', paths: ['Ideas.md'], anchor: 'Ideas.md' });
+  const left = press(
+    openRows,
+    many('Projects/Plan.md', ['Inbox.md', 'Projects/Plan.md']),
+    'ArrowLeft',
+  );
+  expect(picked(left)).toEqual({ selected: 'Projects', paths: ['Projects'], anchor: 'Projects' });
+});
+
+test('⌘A selects every visible row, keeping the current row', () => {
+  const s = press(openRows, many('Inbox.md', ['Inbox.md']), 'a', { meta: true });
+  expect(s.selected).toBe('Inbox.md');
+  expect(s.paths).toEqual(openRows.map((row) => row.item.path));
+});
+
+test('when selected rows leave, the rest stay selected; when the current row leaves, its neighbour is the Selection', () => {
+  const without = (...paths: string[]) => openRows.filter((row) => !paths.includes(row.item.path));
+  expect(afterLeaving(openRows, without('Areas'), 'Inbox.md', ['Areas', 'Inbox.md'])).toEqual({
+    selected: 'Inbox.md',
+    paths: ['Inbox.md'],
+  });
+  expect(
+    afterLeaving(openRows, without('Inbox.md', 'Projects/Plan.md'), 'Inbox.md', [
+      'Projects/Plan.md',
+      'Inbox.md',
+    ]),
+  ).toEqual({ selected: 'Ideas.md', paths: ['Ideas.md'] });
+  // Nothing selected left: nothing changes.
+  expect(afterLeaving(openRows, without('Areas'), 'Inbox.md', ['Inbox.md'])).toBeNull();
+});
+
+test('the Notes a Selection holds: selected Notes, and every Note under a selected Folder; Drawings are not Notes', () => {
+  const tree = folder('', folder('F', note('F/C'), folder('F/G', note('F/G/D'))), note('A'), {
+    kind: 'drawing',
+    name: 'Plan',
+    path: 'Plan.excalidraw',
+    modified: 0,
+  });
+  expect(selectionNotes(tree, ['F', 'A.md', 'F/C.md', 'Plan.excalidraw'])).toEqual([
+    'A.md',
+    'F/C.md',
+    'F/G/D.md',
+  ]);
+  expect(selectionNotes(tree, ['Plan.excalidraw'])).toEqual([]);
+  // A Note outside the tree, as in the Archive View, still counts.
+  expect(selectionNotes(tree, ['.archive/B.md'])).toEqual(['.archive/B.md']);
+});
+
+/** Whether each Command applies with `nav`, as the window asks the Command table. */
+const table = (nav: Navigation) => (name: string) => {
+  const c = commands.find((c) => c.name === name)!;
+  const notes = nav.paths.filter((p) => p.endsWith('.md'));
+  return !c.when || c.when(nav, { themes: [], note: null, split: false, putAway: false, notes });
+};
+const inView = (base: Navigation['base'], selected: string, paths: string[] = []): Navigation => ({
+  ...restore([], selected),
+  base,
+  selected,
+  favourite: selected,
+  paths,
+});
+const labels = (...args: Parameters<typeof rowMenu>) => rowMenu(...args).map((e) => e.label);
+
+test('the Row menu of a Note, a Drawing and a Folder in the Explorer', () => {
+  const drawing: Item = { kind: 'drawing', name: 'Plan', path: 'Plan.excalidraw', modified: 0 };
+  expect(labels(note('A'), 'explorer', table(inView('explorer', 'A.md')))).toEqual([
+    'Open',
+    'Open in other Pane',
+    'Rename',
+    'Move',
+    'Favourite',
+    'Archive',
+    'Trash',
+    'Reveal in Finder',
+  ]);
+  expect(labels(note('A'), 'explorer', table(inView('explorer', 'A.md')), true)).toContain(
+    'Unfavourite',
+  );
+  // Open in other Pane and Favourite are for Notes; the Command table leaves them out for a Drawing.
+  expect(labels(drawing, 'explorer', table(inView('explorer', drawing.path)))).toEqual([
+    'Open',
+    'Rename',
+    'Move',
+    'Archive',
+    'Trash',
+    'Reveal in Finder',
+  ]);
+  expect(labels(folder('F'), 'explorer', table(inView('explorer', 'F')))).toEqual([
+    'New Note',
+    'New Folder',
+    'Rename',
+    'Move',
+    'Archive',
+    'Trash',
+    'Reveal in Finder',
+  ]);
+});
+
+test('the Row menu of the empty space below the rows holds the list-wide Commands, in the Explorer only', () => {
+  expect(labels(null, 'explorer', table(inView('explorer', 'A.md')))).toEqual([
+    'New Note',
+    'New Folder',
+    'Expand all Folders',
+    'Collapse all Folders',
+  ]);
+  for (const view of ['favourites', 'archive', 'trash', 'attachments'] as const)
+    expect(labels(null, view, table(inView(view, 'A.md')))).toEqual([]);
+});
+
+test('the Row menu in the Archive, Trash, Attachments and Favourites Views', () => {
+  expect(labels(note('.archive/A'), 'archive', table(inView('archive', '.archive/A.md')))).toEqual([
+    'Open',
+    'Unarchive',
+    'Reveal in Finder',
+  ]);
+  expect(labels(note('.trash/A'), 'trash', table(inView('trash', '.trash/A.md')))).toEqual([
+    'Open',
+    'Restore',
+    'Reveal in Finder',
+  ]);
+  const image: Item = { kind: 'note', name: 'cat.png', path: 'attachments/cat.png', modified: 0 };
+  expect(labels(image, 'attachments', table(inView('attachments', image.path)))).toEqual([
+    'Open',
+    'Reveal in Finder',
+  ]);
+  expect(labels(note('A'), 'favourites', table(inView('favourites', 'A.md')), true)).toEqual([
+    'Open',
+    'Open in other Pane',
+    'Unfavourite',
+    'Reveal in Finder',
+  ]);
+  // A Folder is unfolded, not opened.
+  expect(labels(folder('.archive/F'), 'archive', table(inView('archive', '.archive/F')))).toEqual([
+    'Unarchive',
+    'Reveal in Finder',
+  ]);
+});
+
+test('with several rows selected the Row menu keeps the batch Commands and leaves out what acts on one row', () => {
+  const several = inView('explorer', 'A.md', ['A.md', 'B.md']);
+  expect(labels(note('A'), 'explorer', table(several))).toEqual([
+    'Move',
+    'Favourite',
+    'Archive',
+    'Trash',
+    'Reveal in Finder',
+  ]);
+  expect(
+    labels(folder('F'), 'explorer', table({ ...several, selected: 'F', paths: ['F', 'A.md'] })),
+  ).toEqual(['New Note', 'New Folder', 'Move', 'Archive', 'Trash', 'Reveal in Finder']);
+  const trash = inView('trash', '.trash/A.md', ['.trash/A.md', '.trash/B.md']);
+  expect(labels(note('.trash/A'), 'trash', table(trash))).toEqual(['Restore', 'Reveal in Finder']);
+  // Each entry runs the Command of that name from the table.
+  expect(rowMenu(note('.archive/A'), 'archive', () => true).map((e) => e.command)).toEqual([
+    'Open',
+    'Archive',
+    'Reveal in Finder',
+  ]);
+});
+
+test('a right-click outside the Selection selects that row; inside a Selection of several it keeps it, the clicked row current', () => {
+  const rows = visibleRows(folder('', folder('F', note('F/C')), note('A'), note('B')), new Set());
+  const s: Selection = {
+    selected: 'A.md',
+    unfolded: new Set(),
+    paths: ['A.md', 'B.md'],
+    anchor: 'A.md',
+  };
+  expect(rightClick(rows, s, 'B.md')).toMatchObject({
+    selected: 'B.md',
+    paths: ['A.md', 'B.md'],
+    anchor: 'A.md',
+  });
+  expect(rightClick(rows, s, 'F')).toMatchObject({ selected: 'F', paths: ['F'] });
+});
+
+test('a drop on a Folder moves into it; on a Note or Drawing into its Folder; on empty space to the Notebook root', () => {
+  const plan = note('Projects/Plan');
+  const sketch: Item = {
+    kind: 'drawing',
+    name: 'Sketch',
+    path: 'Projects/Sketch.excalidraw',
+    modified: 0,
+  };
+  expect(dropOn(['Inbox.md'], folder('Projects'))).toEqual({
+    folder: 'Projects',
+    paths: ['Inbox.md'],
+  });
+  expect(dropOn(['Inbox.md'], plan)).toEqual({ folder: 'Projects', paths: ['Inbox.md'] });
+  expect(dropOn(['Inbox.md'], sketch)).toEqual({ folder: 'Projects', paths: ['Inbox.md'] });
+  expect(dropOn(['Projects/Plan.md', 'Projects/Neuron'], null)).toEqual({
+    folder: '',
+    paths: ['Projects/Plan.md', 'Projects/Neuron'],
+  });
+});
+
+test('a drop into the dragged Folder itself or anything under it is refused', () => {
+  expect(dropOn(['Projects'], folder('Projects'))).toBeNull();
+  expect(dropOn(['Projects'], folder('Projects/Neuron'))).toBeNull();
+  expect(dropOn(['Inbox.md', 'Projects'], note('Projects/Neuron/Spec'))).toBeNull();
+  // A name that only starts the same is not under it.
+  expect(dropOn(['Pro'], folder('Projects'))).toEqual({ folder: 'Projects', paths: ['Pro'] });
+});
+
+test('a drop on the Folder the items are already in does nothing; only the items elsewhere move', () => {
+  expect(dropOn(['Projects/Plan.md'], folder('Projects'))).toBeNull();
+  expect(dropOn(['Projects/Plan.md'], note('Projects/Plan'))).toBeNull();
+  expect(dropOn(['Inbox.md', 'Areas'], null)).toBeNull();
+  expect(dropOn(['Projects/Plan.md', 'Inbox.md'], folder('Projects'))).toEqual({
+    folder: 'Projects',
+    paths: ['Inbox.md'],
+  });
+});
+
+test('a drop moves a selected Folder with what is in it: an item inside it does not move out', () => {
+  expect(dropOn(['A', 'A/x.md'], null)).toBeNull();
+  expect(dropOn(['A', 'A/x.md', 'Projects/Plan.md'], null)).toEqual({
+    folder: '',
+    paths: ['Projects/Plan.md'],
+  });
+  expect(dropOn(['A', 'A/x.md'], folder('Projects'))).toEqual({ folder: 'Projects', paths: ['A'] });
 });

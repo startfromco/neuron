@@ -99,6 +99,14 @@ _Avoid_: Sidebar, file tree, browser
 The thin vertical line in the Explorer that marks one level of nesting under an unfolded Folder.
 _Avoid_: Indent guide, tree line
 
+**Selection**:
+The rows of a list View that a Command acts on: one row, or several at once. Opening and Rename need a Selection of one.
+_Avoid_: Highlight, marked rows, checked rows
+
+**Row menu**:
+The menu a right-click opens on a row of a list View, or on the empty space below the rows. It lists only Commands that apply to what was clicked.
+_Avoid_: Context menu, popup menu, right-click menu
+
 **Favourites**:
 The View that lists the Notebook's Favourite Notes as a flat list, in place of the Explorer.
 _Avoid_: Starred, pinned

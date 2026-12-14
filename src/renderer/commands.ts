@@ -17,8 +17,8 @@ import type { EditorView } from '@codemirror/view';
 import * as format from './formatting';
 import { insertLink } from './links';
 import { bodyStart, readMode, toggleReadMode } from './livePreview';
-import { drawingOf, panesOf, type Navigation, type PaneAction } from './navigation';
-import { isDrawing } from '../shared/notebook';
+import { drawingOf, panesOf, type Navigation, type PaneAction, type View } from './navigation';
+import { isDrawing, kindOf } from '../shared/notebook';
 
 /** The Note showing in the Editor. */
 export type OpenNote = {
@@ -44,26 +44,30 @@ export type Context = {
   newDrawing: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;
+  /** Opens the selected row as Enter does: a Note or Drawing in the Pane, an Attachment in the Mac's own app. */
+  open: () => void;
   /** Unfolds every Folder in the focused Pane's Explorer (`true`), or folds them all (`false`). */
   foldAll: (open: boolean) => void;
   /** Rename the selected row in place, or the Title of the Note that shows. */
   rename: () => void;
-  /** Pick a Folder in the palette and move the selected row, or the Note that shows, into it. */
+  /** Pick a Folder in the palette and move the selected rows, or the Note that shows, into it. */
   move: () => void;
-  /** Archive the selected row or the Note that shows; in the Archive View, unarchive the selected row. */
+  /** Archive the selected rows or the Note that shows; in the Archive View, unarchive the selected rows. */
   archive: () => void;
-  /** Trash the selected row or the Note that shows. */
+  /** Trash the selected rows or the Note that shows. */
   trash: () => void;
-  /** Restore the Note that shows or the row selected in the Trash View. */
+  /** Restore the Note that shows or the rows selected in the Trash View. */
   restore: () => void;
   /** Asks once, then empties the Trash. */
   emptyTrash: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
-  /** Favourite or unfavourite the Note that shows, else the Note selected in the base View. */
+  /** Favourite or unfavourite the Note that shows, else the Notes selected in the base View. */
   toggleFavourite: () => void;
   /** Copies the absolute path of the Note that shows. */
   copyPath: () => void;
+  /** Shows the selected row's file or Folder in Finder. */
+  reveal: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
   choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
   /** Zooms the window one step in (`1`) or out (`-1`), or resets it (`0`). */
@@ -88,7 +92,12 @@ export type Notebook = {
   split: boolean;
   /** What shows sits in the Archive or the Trash. */
   putAway: boolean;
+  /** The Notes the Selection holds, a selected Folder counting by the Notes under it. */
+  notes: readonly string[];
 };
+
+/** What a right-click on a list lands on: a Note, Drawing or Attachment row, a Folder row, or the space below the rows. */
+export type Clicked = 'file' | 'folder' | 'space';
 
 export type Command = {
   /** Fixed: `.neuron/settings.json` maps these names to keys. */
@@ -103,6 +112,10 @@ export type Command = {
   leaveFields?: true;
   /** On the Drawing board (spec section 26) the Shortcut stays Neuron's, or does nothing; left out, Excalidraw has the key. */
   board?: 'neuron' | 'dead';
+  /** Where the Row menu (spec section 8) offers it, in table order: by View, on a right-clicked file row, Folder row, or the space below the rows. */
+  menu?: Partial<Record<View, readonly Clicked[]>>;
+  /** Its words in the Row menu when not its name, by View and whether every Note of the Selection is a Favourite. */
+  label?: (view: View, favourite: boolean) => string;
   run: (c: Context) => void;
 };
 
@@ -110,6 +123,9 @@ const showing = (nav: Navigation) => nav.active !== null;
 const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.settings;
 /** The row selected in the base View that shows. */
 const rowOf = (nav: Navigation) => (nav.base === 'favourites' ? nav.favourite : nav.selected);
+/** Several rows are selected in the list that shows: Commands that act on one row do not apply. */
+export const several = (nav: Navigation) =>
+  !showing(nav) && nav.base !== 'favourites' && nav.paths.length > 1;
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 /** A Drawing shows on the Drawing board (spec section 26). */
 const onBoard = (nav: Navigation) => drawingOf(panesOf(nav)) !== null;
@@ -182,41 +198,93 @@ export const commands: Command[] = [
     run: (c) => c.dispatch({ type: 'search' }),
   },
   { name: 'Save now', board: 'neuron', shortcut: 'Mod+S', run: (c) => c.save() },
-  { name: 'New Note', board: 'neuron', shortcut: 'Mod+N', run: (c) => c.newNote() },
-  { name: 'New Folder', board: 'neuron', shortcut: 'Mod+Shift+N', run: (c) => c.newFolder() },
+  {
+    name: 'New Note',
+    board: 'neuron',
+    shortcut: 'Mod+N',
+    menu: { explorer: ['folder', 'space'] },
+    run: (c) => c.newNote(),
+  },
+  {
+    name: 'New Folder',
+    board: 'neuron',
+    shortcut: 'Mod+Shift+N',
+    menu: { explorer: ['folder', 'space'] },
+    run: (c) => c.newFolder(),
+  },
   {
     name: 'Expand all Folders',
+    menu: { explorer: ['space'] },
     when: (nav) => onExplorer(nav) && nav.base === 'explorer',
     run: (c) => c.foldAll(true),
   },
   {
     name: 'Collapse all Folders',
+    menu: { explorer: ['space'] },
     when: (nav) => onExplorer(nav) && nav.base === 'explorer',
     run: (c) => c.foldAll(false),
   },
   { name: 'New Drawing', board: 'neuron', shortcut: 'Mod+Alt+N', run: (c) => c.newDrawing() },
   {
+    // Enter opens the row in the list itself; this row serves the palette and the Row menu.
+    name: 'Open',
+    menu: {
+      explorer: ['file'],
+      favourites: ['file'],
+      attachments: ['file'],
+      archive: ['file'],
+      trash: ['file'],
+    },
+    when: (nav) =>
+      onExplorer(nav) &&
+      !several(nav) &&
+      rowOf(nav) !== null &&
+      (nav.base === 'attachments' || kindOf(rowOf(nav)!) !== null),
+    run: (c) => c.open(),
+  },
+  {
+    // Search and the palette take Command+Enter on their own selection.
+    name: 'Open in other Pane',
+    menu: { explorer: ['file'], favourites: ['file'] },
+    shortcut: 'Mod+Enter',
+    when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md') && !several(nav),
+    run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
+  },
+  {
     name: 'Rename',
+    menu: { explorer: ['file', 'folder'] },
     board: 'neuron',
     shortcut: 'Mod+Shift+R',
     // Rows are renamed in place in the Explorer only.
-    when: (nav) => !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer'),
+    when: (nav) =>
+      !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer') && !several(nav),
     run: (c) => c.rename(),
   },
   {
-    name: 'Favourite / unfavourite',
-    shortcut: 'Mod+D',
-    when: (nav) =>
-      !nav.search && !nav.settings && !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav)),
-    run: (c) => c.toggleFavourite(),
-  },
-  {
     name: 'Move',
+    menu: { explorer: ['file', 'folder'] },
     when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
     run: (c) => c.move(),
   },
   {
+    name: 'Favourite / unfavourite',
+    menu: { explorer: ['file'], favourites: ['file'] },
+    label: (_view, favourite) => (favourite ? 'Unfavourite' : 'Favourite'),
+    shortcut: 'Mod+D',
+    when: (nav, { notes }) =>
+      !nav.search &&
+      !nav.settings &&
+      // A Selection of several skips its Drawings, so it needs a Note.
+      (several(nav)
+        ? notes.length > 0
+        : !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav))),
+    run: (c) => c.toggleFavourite(),
+  },
+  {
     name: 'Archive',
+    menu: { explorer: ['file', 'folder'], archive: ['file', 'folder'] },
+    // In the Archive View the same Command unarchives.
+    label: (view) => (view === 'archive' ? 'Unarchive' : 'Archive'),
     board: 'neuron',
     shortcut: 'Mod+Shift+A',
     when: (nav, notebook) =>
@@ -232,6 +300,7 @@ export const commands: Command[] = [
   { name: 'Show Archive', run: (c) => c.dispatch({ type: 'icon', view: 'archive' }) },
   {
     name: 'Trash',
+    menu: { explorer: ['file', 'folder'] },
     board: 'dead',
     shortcut: 'Mod+Backspace',
     // A single Note cannot be deleted from the Trash.
@@ -248,8 +317,21 @@ export const commands: Command[] = [
   },
   {
     name: 'Restore',
+    menu: { trash: ['file', 'folder'] },
     when: (nav) => nav.base === 'trash' && !nav.search && !nav.settings,
     run: (c) => c.restore(),
+  },
+  {
+    name: 'Reveal in Finder',
+    menu: {
+      explorer: ['file', 'folder'],
+      favourites: ['file'],
+      attachments: ['file'],
+      archive: ['file', 'folder'],
+      trash: ['file', 'folder'],
+    },
+    when: (nav) => onExplorer(nav) && rowOf(nav) !== null,
+    run: (c) => c.reveal(),
   },
   { name: 'Show Trash', run: (c) => c.dispatch({ type: 'icon', view: 'trash' }) },
   { name: 'Empty Trash', run: (c) => c.emptyTrash() },
@@ -273,13 +355,6 @@ export const commands: Command[] = [
     shortcut: 'Mod+Shift+\\' as RegisterableHotkeyChord,
     when: (_nav, { split }) => split,
     run: (c) => c.dispatch({ type: 'switchPane' }),
-  },
-  {
-    // Search and the palette take Command+Enter on their own selection.
-    name: 'Open in other Pane',
-    shortcut: 'Mod+Enter',
-    when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md'),
-    run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
   },
   {
     name: 'Close other Tabs',

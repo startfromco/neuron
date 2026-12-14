@@ -20,6 +20,9 @@ export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastInd
 /** Whether `path` is inside the Folder `folder`, as a Note in the Archive or the Trash. */
 export const isIn = (folder: string, path: string | null | undefined) =>
   !!path?.startsWith(`${folder}/`);
+/** A Selection without what is inside a selected Folder: the Folder covers it. */
+export const outermost = (paths: readonly string[]) =>
+  paths.filter((path) => !paths.some((p) => isIn(p, path)));
 
 export type Note = {
   kind: 'note';
@@ -215,26 +218,28 @@ export type NeuronApi = {
   createFolder: (parent: string, name: string) => Promise<string>;
   /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
   rename: (path: string, name: string) => Promise<Moved | { error: string }>;
-  /** Moves a Note or Folder into `folder` ('' is the Notebook root) and rewrites the Links it changes; a clash gets " 2" appended. */
-  move: (path: string, folder: string) => Promise<Moved | { error: string }>;
-  /** Moves a Note or Folder to the same place in the Archive; a clash gets " 2" appended, Links are left alone. */
-  archive: (path: string) => Promise<Moved | { error: string }>;
-  /** Moves a Note or Folder from the Archive back to its place, making its Folders again if they have gone. */
-  unarchive: (path: string) => Promise<Moved | { error: string }>;
+  /** Moves Notes and Folders into `folder` ('' is the Notebook root), all or none, and rewrites the Links they change; anything inside a moving Folder goes with it, and a clash gets " 2" appended. */
+  move: (paths: string[], folder: string) => Promise<Moved[] | { error: string }>;
+  /** Moves Notes and Folders to the same place in the Archive, all or none; a clash gets " 2" appended, Links are left alone. */
+  archive: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  /** Moves Notes and Folders from the Archive back to their place, all or none, making their Folders again if they have gone. */
+  unarchive: (paths: string[]) => Promise<Moved[] | { error: string }>;
   /** The Archive folder as read now, or null when it does not exist. */
   archiveTree: () => Promise<Folder | null>;
-  /** Moves a Note or Folder to the same place in the Trash, dating its Notes `trashed`. */
-  trash: (path: string) => Promise<Moved | { error: string }>;
-  /** Moves a Note or Folder from the Trash back to its place, without its `trashed` dates. */
-  restore: (path: string) => Promise<Moved | { error: string }>;
+  /** Moves Notes and Folders to the same place in the Trash, all or none, dating their Notes `trashed`. */
+  trash: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  /** Moves Notes and Folders from the Trash back to their place, all or none, without their `trashed` dates. */
+  restore: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  /** Favourites the Notes in a Selection of several (Folders cover theirs, Drawings are skipped), or unfavourites them when all are; each Note comes back as a move to itself with its new text. */
+  favourite: (paths: string[]) => Promise<Moved[] | { error: string }>;
   /** The trash folder as read after the launch review, or null when it does not exist. */
   trashTree: () => Promise<Folder | null>;
   /** The attachment folder's files as Note-shaped rows named with their extension, or null when there is none. */
   attachmentsTree: () => Promise<Folder | null>;
   /** Asks once, then sends the whole Trash to the macOS Trash; true when it did. */
   emptyTrash: () => Promise<boolean>;
-  /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
-  undo: () => Promise<Moved | { error: string } | null>;
+  /** Undoes the last rename, move, archive or trash, a whole batch at once; null when there is nothing to undo. */
+  undo: () => Promise<Moved[] | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */
@@ -253,6 +258,8 @@ export type NeuronApi = {
   saveAttachment: (from: string, name: string, bytes: Uint8Array) => Promise<string>;
   /** Opens a PDF in Preview, by its path inside the Notebook. */
   openAttachment: (path: string) => Promise<void>;
+  /** Shows a file or Folder in Finder, selected; a path outside the Notebook is refused. */
+  reveal: (path: string) => Promise<void>;
   /** Opens an http, https or mailto address in the Mac's default browser or mail app; main refuses any other. */
   openWebAddress: (url: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */

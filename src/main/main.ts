@@ -36,6 +36,7 @@ import {
   drawingProblem,
   freeDrawing,
   inNotebook,
+  itemFile,
   readAttachments,
   readFiles,
   readNote,
@@ -47,7 +48,16 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import { mirror, move, rename, why, type Renamed } from './rename';
+import {
+  batch,
+  favouriteAll,
+  mirror,
+  moveAll,
+  rename,
+  why,
+  type MovedAll,
+  type Renamed,
+} from './rename';
 import { notebookSettings } from './settings';
 import {
   accepts,
@@ -417,6 +427,9 @@ ipcMain.handle('attachment:open', (event, path: unknown) => {
   if (/\.pdf$/i.test(file)) execFile('open', ['-a', 'Preview', file]);
   else execFile('open', OPENABLE.test(file) ? [file] : ['-R', file]);
 });
+ipcMain.handle('item:reveal', (event, path: unknown) => {
+  if (typeof path === 'string') shell.showItemInFolder(itemFile(openNotebook(event), path));
+});
 // Note text is untrusted: checked here again, not trusted from the page.
 ipcMain.handle('web:open', (_event, url: unknown) => {
   const web = typeof url === 'string' && webAddress(url);
@@ -525,7 +538,7 @@ ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
   return createFolder(notebook, parent, name);
 });
 /** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
-const undos = new Map<string, () => Promise<Moved>>();
+const undos = new Map<string, () => Promise<Moved[]>>();
 /** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
 const reindexMoved = (notebook: string, done: Moved) =>
   Promise.all([
@@ -539,7 +552,7 @@ const reindexMoved = (notebook: string, done: Moved) =>
 async function moving(notebook: string, run: Promise<Renamed>) {
   try {
     const { undo, ...done } = await run;
-    undos.set(notebook, undo);
+    undos.set(notebook, async () => [await undo()]);
     await reindexMoved(notebook, done);
     return done;
   } catch (error) {
@@ -551,36 +564,66 @@ ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
   if (typeof path !== 'string' || typeof name !== 'string') throw badArguments();
   return moving(notebook, rename(notebook, path, name, linksOf(notebook)));
 });
-ipcMain.handle('item:move', (event, path: unknown, folder: unknown) => {
+/** The paths of a Selection, as the renderer sent them. */
+function pathsOf(paths: unknown) {
+  if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string')) throw badArguments();
+  return paths as string[];
+}
+/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line. */
+async function batching(notebook: string, run: () => Promise<MovedAll>) {
+  try {
+    const { moved, undo } = await run();
+    undos.set(notebook, undo);
+    for (const done of moved) await reindexMoved(notebook, done);
+    return moved;
+  } catch (error) {
+    return { error: why(error) };
+  }
+}
+ipcMain.handle('item:move', (event, paths: unknown, folder: unknown) => {
   const notebook = openNotebook(event);
-  if (typeof path !== 'string' || typeof folder !== 'string') throw badArguments();
-  return moving(notebook, move(notebook, path, folder, linksOf(notebook)));
+  const list = pathsOf(paths);
+  if (typeof folder !== 'string') throw badArguments();
+  return batching(notebook, () => moveAll(notebook, list, folder, linksOf(notebook)));
 });
 for (const [channel, archiving] of [
   ['item:archive', true],
   ['item:unarchive', false],
 ] as const)
-  ipcMain.handle(channel, async (event, path: unknown) => {
+  ipcMain.handle(channel, async (event, paths: unknown) => {
     const notebook = openNotebook(event);
-    if (typeof path !== 'string') throw badArguments();
+    const list = pathsOf(paths);
     const { archiveFolder } = (await notebookSettings(notebook).load()).settings;
     const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
-    if (!archiving && !isIn(archiveFolder, path)) throw new Error('Not in the Archive');
-    return moving(notebook, mirror(notebook, path, from, to, linksOf(notebook)));
+    if (!archiving && !list.every((p) => isIn(archiveFolder, p)))
+      throw new Error('Not in the Archive');
+    return batching(notebook, () =>
+      batch(list, (p) => mirror(notebook, p, from, to, linksOf(notebook))),
+    );
   });
-ipcMain.handle('item:trash', async (event, path: unknown) => {
+ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
-  if (typeof path !== 'string') throw badArguments();
+  const list = pathsOf(paths);
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  if (isIn(trashFolder, path)) throw new Error('Already in the Trash');
-  return moving(notebook, trash(notebook, path, trashFolder, linksOf(notebook), new Date()));
+  if (list.some((p) => isIn(trashFolder, p))) throw new Error('Already in the Trash');
+  const now = new Date();
+  return batching(notebook, () =>
+    batch(list, (p) => trash(notebook, p, trashFolder, linksOf(notebook), now)),
+  );
 });
-ipcMain.handle('item:restore', async (event, path: unknown) => {
+ipcMain.handle('item:restore', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
-  if (typeof path !== 'string') throw badArguments();
+  const list = pathsOf(paths);
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  if (!isIn(trashFolder, path)) throw new Error('Not in the Trash');
-  return moving(notebook, restore(notebook, path, trashFolder, linksOf(notebook)));
+  if (!list.every((p) => isIn(trashFolder, p))) throw new Error('Not in the Trash');
+  return batching(notebook, () =>
+    batch(list, (p) => restore(notebook, p, trashFolder, linksOf(notebook))),
+  );
+});
+ipcMain.handle('item:favourite', (event, paths: unknown) => {
+  const notebook = openNotebook(event);
+  const list = pathsOf(paths);
+  return batching(notebook, () => favouriteAll(notebook, list));
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);
@@ -589,7 +632,7 @@ ipcMain.handle('explorer:undo', async (event) => {
   undos.delete(notebook);
   try {
     const done = await undo();
-    await reindexMoved(notebook, done);
+    for (const back of done) await reindexMoved(notebook, back);
     return done;
   } catch (error) {
     return { error: why(error) };

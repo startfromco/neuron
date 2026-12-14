@@ -163,7 +163,7 @@ components:
 
 Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.
 
-The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar, no banner and no right-click menu but the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
+The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar and no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
 Colour is deliberately absent. The palette is warm-neutral greys, two lists (light and dark), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
 
@@ -182,7 +182,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 ### Neutral
 
 - **Paper** ({colors.paper}; night {colors.night-paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
-- **Sheet** ({colors.sheet}; night {colors.night-sheet}): whatever floats above the page: the Command palette, the Tab list, menus, Settings fields.
+- **Sheet** ({colors.sheet}; night {colors.night-sheet}): whatever floats above the page: the Command palette, the Tab list, the Row menu, Settings fields.
 - **Ink** ({colors.ink}; night {colors.night-ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in the stock Theme).
 - **Pencil** ({colors.pencil}; night {colors.night-pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
 - **Graphite** ({colors.graphite}; night {colors.night-graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
@@ -237,12 +237,12 @@ There are no breakpoints. A desktop window only changes width, and the column si
 
 ## Elevation & Depth
 
-Flat by default. The page and the top bar are one surface in one colour. Depth exists only for the three things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow. Onboarding dims the window behind it with black at 24%, the one scrim in Neuron; other sheets and the palette don't dim.
+Flat by default. The page and the top bar are one surface in one colour. Depth exists only for the things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow. Onboarding dims the window behind it with black at 24%, the one scrim in Neuron; other sheets and the palette don't dim.
 
 ### Shadow Vocabulary
 
 - **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette, the only modal surface.
-- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Tab list and the Shortcut hints.
+- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Tab list, the Row menu and the Shortcut hints.
 
 ### Named Rules
 
@@ -279,12 +279,19 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Lists (Explorer, palette, Search results)
 
-- **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2. The list leaves 96px below its last row.
+- **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2, and nothing else; Notes, Drawings and Attachments carry a 14px Lucide icon in the same slot, stroke 2, in pencil and never a hue: one for a Note, one for a Drawing, and for an Attachment one by kind (image, PDF, other). The icon replaces the word "drawing"; only "conflicted copy" stays as a word. The list leaves 96px below its last row.
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
+- **Drag:** the Folder a drop would land in takes the highlight fill while the pointer is over it or one of its rows; the Notebook root has no row and shows nothing. No ghost styling, no insertion line, no motion.
 - **Depth:** Sidelines, 1px rule-coloured verticals 24px apart, each straight down from the centre of its parent Folder's chevron; they give way before the Title does.
 - **Explorer header:** above the rows of the Explorer only (not Favourites or the Places): New Note, New Folder, Expand all Folders, Collapse all Folders as graphite 16px icons in 28px squares, 4px apart, the first on the rows' left edge. Hover fills code paper; each has a hover label of its name and Shortcut. Clicking one leaves focus in the list.
 - **Overflow:** names end in an ellipsis; nothing is cut mid-letter.
 - **Empty Notebook:** a 30px title "No Notes yet", one pencil sentence, then New Note (filled) and All Commands (bordered), each showing its Shortcut. Gone as soon as there is one Note.
+
+### Row menu
+
+- **Style:** sheet box at the pointer, 1px rule border, 8px corners, the Float shadow, 6px inside. Rows as the palette's: the Command's name in ink, its Shortcut as a key cap at the right edge, the row under the pointer or arrows on the highlight.
+- **Entries:** only the Commands that apply to what was right-clicked; none greyed. No icons, no separators, no submenus.
+- **Shown:** appears and goes instantly; focus returns to the list.
 
 ### Command palette
 
@@ -327,7 +334,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Don't:
 
 - **Don't** use hue anywhere in the stock Theme: no blue links, no red errors, no coloured badges.
-- **Don't** add a sidebar, toolbar, right-click menu or banner. The one right-click menu is the Mac's spelling suggestions on a misspelled word.
+- **Don't** add a sidebar, toolbar or banner, or a right-click menu beyond the two there are: the Row menu on a list row and the Mac's spelling suggestions on a misspelled word.
 - **Don't** put shadows or boxes on anything that is part of the page.
 - **Don't** use rule-coloured edges on fields; they are too faint to find.
 - **Don't** hand-roll a control or ship a bare native widget where a shadcn component exists or can be added.
