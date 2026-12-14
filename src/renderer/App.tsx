@@ -74,7 +74,7 @@ import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
-import { drawingOf, panesOf, reducePanes, restore, type Action } from './navigation';
+import { drawingOf, overCap, panesOf, reducePanes, restore, type Action } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftDrawingChanged } from './outside';
@@ -954,6 +954,14 @@ export function App({ saved }: { saved: Opened }) {
     for (const path of unwritten)
       if (!nav.tabs.includes(path) && !writing.has(path)) unwritten.delete(path);
   }, [nav.tabs, states, unwritten, writing]);
+
+  // Past the most Tabs kept open, the least recently shown close as by hand; a showing or unwritten Note stays.
+  const keptOpen = [...split.panes.map(showingIn), ...unwritten].filter((p) => p !== null);
+  useEffect(() => {
+    for (const path of overCap(nav.tabs, recent, keptOpen, settings.maxTabs))
+      dispatch({ type: 'closeTab', path });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keptOpen is new each render; the Tabs and the order it rides on are listed
+  }, [nav.tabs, recent, settings.maxTabs]);
 
   const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);

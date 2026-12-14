@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   drawingOf,
+  overCap,
   reduce,
   reducePanes,
   restore,
@@ -558,4 +559,59 @@ test('an Open drawing that is archived or trashed loses its Tab and the window l
   const gone = reducePanes(board, { type: 'gone', path: 'Plan.excalidraw' });
   expect(drawingOf(gone)).toBeNull();
   expect(gone.panes[0]).toMatchObject({ tabs: ['A.md', 'B.md'], active: null, base: 'explorer' });
+});
+
+const notes = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}.md`);
+// Shown in the order opened, so the last opened is the most recently shown.
+const newestFirst = (tabs: string[]) => [...tabs].reverse();
+
+test('opening a 21st Tab with the cap at 20 closes the least recently shown', () => {
+  const tabs = notes(21);
+  const closed = overCap(tabs, newestFirst(tabs), ['21.md'], 20);
+  expect(closed).toEqual(['1.md']);
+  expect(tabs.filter((t) => !closed.includes(t))).toHaveLength(20);
+});
+
+test('the cap passes over a Tab showing in the other Pane and closes the next one', () => {
+  const tabs = notes(21);
+  expect(overCap(tabs, newestFirst(tabs), ['21.md', '1.md'], 20)).toEqual(['2.md']);
+});
+
+test('the cap keeps a new Note not yet written', () => {
+  const tabs = notes(21);
+  expect(overCap(tabs, newestFirst(tabs), ['21.md', '1.md'], 20)).not.toContain('1.md');
+});
+
+test('the cap lowered from 20 to 5 with 12 Tabs closes 7, keeping the 5 most recently shown', () => {
+  const tabs = notes(12);
+  // Shown out of the order opened: 3 most recently, then 7, 1, 12, 5.
+  const recent = [
+    '3.md',
+    '7.md',
+    '1.md',
+    '12.md',
+    '5.md',
+    '2.md',
+    '4.md',
+    '6.md',
+    '8.md',
+    '9.md',
+    '10.md',
+    '11.md',
+  ];
+  const closed = overCap(tabs, recent, ['3.md'], 5);
+  expect(closed).toEqual(['11.md', '10.md', '9.md', '8.md', '6.md', '4.md', '2.md']);
+  expect(tabs.filter((t) => !closed.includes(t))).toEqual([
+    '1.md',
+    '3.md',
+    '5.md',
+    '7.md',
+    '12.md',
+  ]);
+});
+
+test('a Drawing counts as a Tab, and a Tab never shown counts as least recent', () => {
+  expect(overCap(['A.md', 'B.excalidraw', 'C.md'], ['C.md', 'A.md'], ['C.md'], 2)).toEqual([
+    'B.excalidraw',
+  ]);
 });
