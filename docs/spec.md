@@ -11,7 +11,7 @@ Sections 1 to 19 are the **v1 core**, and section 26 adds Drawings to it. Sectio
 Every build decision is judged against these.
 
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
-- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no right-click menu, no banners, no prompts except Empty Trash and quitting with a failed save.
+- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no banners, and only two right-click menus: the Row menu and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
 - **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split. The Drawing board is the one exception: it fills the window (section 26).
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
@@ -219,6 +219,7 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 - **Drawings** carry the Drawing icon in place of a label (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
 - **Selection**: as in Finder, in the Explorer, Archive, Trash and Attachments Views. A plain click or arrow key selects one row. ⌘-click adds or removes a row, ⇧-click and ⇧ with Up or Down select every visible row from the anchor, ⌘A selects every visible row. Enter and double-click open only the current row, the one last moved to. Rename, Open in other Pane, Move, Archive, Trash, Restore and Favourite need a Selection of one. Only the current row is saved.
+- **Row menu**: a right-click on a row, or on the space below the rows in the Explorer, opens a menu of the Commands that apply to what was clicked, each with its Shortcut as rebound. On a Note or Drawing: Open, Open in other Pane, Rename, Move, Favourite (Notes only), Archive, Trash, Reveal in Finder. On a Folder: New Note, New Folder (both inside that Folder), Rename, Move, Archive, Trash, Reveal in Finder. On the space below the rows: New Note, New Folder, Expand all Folders, Collapse all Folders. In the Archive and Trash: Open, Unarchive or Restore, Reveal in Finder. In Attachments: Open, Reveal in Finder. In Favourites: Open, Open in other Pane, Unfavourite, Reveal in Finder. A right-click outside the Selection selects that row; inside a Selection of several it keeps the Selection. Commands that do not apply to the Selection are left out, not greyed. Every entry is a Command in the palette. Arrows, Enter and Esc work it, and focus goes back to the list when it closes.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
 - **Conflicted copies** sit beside their original with a muted "conflicted copy" label.
@@ -641,7 +642,7 @@ Not in v1 and not promised for the later tier.
 
 - AI inside the app; a plugin system; accounts, a server or a sync engine; Windows, Linux, mobile and Intel Macs; the Mac App Store.
 - iCloud Drive support.
-- A right-click menu; drag and drop; duplicating a Note; revealing a Note in Finder.
+- Drag and drop; duplicating a Note.
 - A backlinks panel; block links (`[[Title#^id]]` opens the Note at the top).
 - A property editor; Tag hierarchy; a sort control in the Explorer.
 - Typo tolerance, stemming and mid-word matching in Search; Folder and date filters; search history.

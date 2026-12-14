@@ -62,7 +62,8 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, type Jump } from './Editor';
-import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
+import { favouriteRows, latestOnly, movedTree, placeOf, rowMenu, untitled } from './explorer';
+import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Favourites } from './FavouritesView';
@@ -74,7 +75,15 @@ import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
-import { drawingOf, overCap, panesOf, reducePanes, restore, type Action } from './navigation';
+import {
+  drawingOf,
+  overCap,
+  panesOf,
+  reducePanes,
+  restore,
+  type Action,
+  type View,
+} from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftDrawingChanged } from './outside';
@@ -792,6 +801,11 @@ export function App({ saved }: { saved: Opened }) {
     newNote,
     newDrawing: () => void newDrawing(),
     newFolder,
+    open: () => {
+      if (!picked) return;
+      if (nav.base === 'attachments') void window.neuron.openAttachment(picked);
+      else dispatch({ type: 'open', path: picked });
+    },
     foldAll: (open) => setFold({ pane: split.focus, open }),
     rename: () => {
       const title = document.querySelector<HTMLTextAreaElement>(
@@ -877,6 +891,24 @@ export function App({ saved }: { saved: Opened }) {
     const c = commands.find((c) => c.name === name);
     return c?.shortcut && works(c) ? c.shortcut : undefined;
   };
+  /** The Row menu of a list in `view`: the Commands the table says apply, each with its Shortcut. */
+  const menuOf = (view: View): Menu => ({
+    view,
+    entries: (clicked) =>
+      rowMenu(
+        clicked,
+        view,
+        (name) => applies(commands.find((c) => c.name === name)!),
+        !!clicked && favourites.has(clicked.path),
+      ).map(({ command, label }) => {
+        const shortcut = keyOf(command);
+        return {
+          label,
+          shortcut: shortcut && (format(shortcut, { separatorToken: '' }) as string),
+          run: () => run(commands.find((c) => c.name === command)!),
+        };
+      }),
+  });
   /** While ⌘ is held: a key-cap badge under a Launchbar button with the Shortcut of the Command `name`. */
   const hint = (name: string, align: 'centre' | 'right' = 'centre') => {
     const shortcut = held && keyOf(name);
@@ -1207,6 +1239,7 @@ export function App({ saved }: { saved: Opened }) {
                     moved={moved}
                     fold={fold?.pane === i ? fold : null}
                     header={explorerHeader}
+                    menu={menuOf('explorer')}
                   />
                   {tree?.children.length === 0 && !covered && !(focused && draft) && (
                     <div className="absolute inset-0">
@@ -1275,6 +1308,7 @@ export function App({ saved }: { saved: Opened }) {
                           onRename={ignore}
                           label={PLACE[p.base].label}
                           action={PLACE[p.base].action}
+                          menu={menuOf(p.base)}
                         />
                       ) : (
                         <div className={`${column} px-4 py-6`}>
@@ -1291,6 +1325,7 @@ export function App({ saved }: { saved: Opened }) {
                       onOpen={(path) => act({ type: 'open', path })}
                       covered={shows !== null || p.search || p.settings}
                       focused={focused}
+                      menu={menuOf('favourites')}
                     />
                   )}
                   {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
