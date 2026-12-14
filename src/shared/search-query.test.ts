@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findQuery, matchQuery, tagFilters, tagsIn } from './search-query';
+import { findQuery, matchQuery, tagFilters, tagsIn, tagSuggestions } from './search-query';
 
 test('every word must match, and the last matches as a beginning', () => {
   expect(matchQuery('garden proj')).toEqual(['"garden"', '"proj"*']);
@@ -42,4 +42,9 @@ test('what carries into Search in Note: the first word or phrase, without quotes
   expect(findQuery('#work "river window" plan')).toEqual('river window');
   expect(findQuery('proj garden')).toEqual('proj');
   expect(findQuery('#work')).toEqual('');
+});
+
+test('suggests the Notebook’s Tags that start with what was typed and are not on the Note', () => {
+  expect(tagSuggestions('ne', ['news'], ['neuron', 'news', 'idea'])).toEqual(['neuron']);
+  expect(tagSuggestions('#NE', ['News'], ['neuron', 'news'])).toEqual(['neuron']);
 });

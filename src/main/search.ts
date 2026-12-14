@@ -91,6 +91,7 @@ export function searchIndex(file: string, notebook: string) {
     'INSERT INTO files (path, modified, hash, favourite) VALUES (?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, favourite = excluded.favourite RETURNING id',
   );
   const selectFavourites = db.prepare('SELECT path FROM files WHERE favourite = 1');
+  const selectTags = db.prepare('SELECT DISTINCT tag FROM tags ORDER BY tag');
   const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
   // Every path that starts with `dir/`: those sort from `dir/` up to `dir0`, as `0` follows `/`.
   const selectUnder = db.prepare('SELECT path FROM files WHERE path > ? AND path < ?');
@@ -239,6 +240,9 @@ export function searchIndex(file: string, notebook: string) {
 
     /** The Favourite Notes, by path, as indexed so far. */
     favourites: () => (selectFavourites.all() as { path: string }[]).map((row) => row.path),
+
+    /** The Notebook's Tags, lower-cased, once each, as indexed so far. */
+    tags: () => (selectTags.all() as { tag: string }[]).map((row) => row.tag),
 
     /** The indexed Notes anywhere under the Folder `dir`. */
     under: (dir: string) =>
