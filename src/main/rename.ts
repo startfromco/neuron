@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import {
   drawingsIn,
   movedPath,
+  namesOf,
   notesIn,
   rewriteLinks,
+  through,
   undoRewrites,
   type Edit,
 } from '../shared/links';
@@ -17,18 +19,6 @@ type Links = ReturnType<typeof linkIndex>;
 
 /** One item of a move: the Note, Drawing or Folder at `path`, to go to `folder` as `name`. */
 type Item = { path: string; folder: string; name: string };
-
-/** Maps a path through `pairs` of [from, to] that do not nest: the one at it or above it moves it. */
-const through = (pairs: [string, string][]) => {
-  const tos = new Map(pairs);
-  return (p: string) => {
-    for (let at = p; at; at = parentOf(at)) {
-      const to = tos.get(at);
-      if (to !== undefined) return to + p.slice(at.length);
-    }
-    return p;
-  };
-};
 
 /**
  * Moves each of `items` in turn, then rewrites the Notes `sources` names (by their paths before) with
@@ -94,25 +84,29 @@ export type MovedAll = { moved: Moved[]; undo: () => Promise<Moved[]> };
  */
 async function moveItems(notebook: string, items: Item[], links: Links): Promise<MovedAll> {
   const before = links.linkables();
-  const notesOf = (path: string) => before.filter((n) => movedPath(n, path, '\0') !== n);
+  const names = namesOf(before);
   const edits = new Map<string, Edit[]>();
-  let after: string[] | undefined;
+  let after: ReturnType<typeof namesOf> | undefined;
   const { done, written } = await moveAndWrite(
     notebook,
     items,
     (move) => links.changedBy(move),
     (at, text, move) => {
-      after ??= before.map(move);
-      const result = rewriteLinks(text, at, move(at), move, before, after);
+      after ??= namesOf(before.map(move));
+      const result = rewriteLinks(text, at, move(at), move, names, after);
       edits.set(move(at), result.edits);
       return result.text;
     },
   );
   const follow = (pairs: [string, string][], texts: Record<string, string>) => {
-    for (const [from, to] of pairs) links.moved(from, to);
+    links.moved(pairs);
     for (const [p, text] of Object.entries(texts)) links.saved(p, text);
   };
   follow(done, written);
+  // The Notes each item held, by its path before: one pass over the Notebook, not one per item.
+  const held = new Map(done.map(([from]) => [from, [] as string[]]));
+  for (const n of before) for (let at = n; at; at = parentOf(at)) held.get(at)?.push(n);
+  const notesOf = (path: string) => held.get(path)!;
   return {
     moved: done.map(([from, to], i) => ({
       from,

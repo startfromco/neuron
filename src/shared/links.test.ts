@@ -6,6 +6,7 @@ import {
   linksChangedBy,
   linksTo,
   movedPath,
+  namesOf,
   parseLink,
   resolve,
   resolveFile,
@@ -42,6 +43,23 @@ test('a shared Title: the Note in the linking Note’s Folder wins, then the sho
   expect(resolve('Roadmap', 'Work/Projects/Other.md', notes)).toBe('Work/Projects/Roadmap.md');
   expect(resolve('Roadmap', 'Work/Plan.md', notes)).toBe('Roadmap.md');
   expect(resolve('Plan', 'Inbox.md', notes)).toBe('Work/Plan.md');
+});
+
+test('resolves the same from the paths by name as from the list, for a batch of thousands', () => {
+  const names = namesOf(notes);
+  const from = ['Inbox.md', 'Ideas/Other.md', 'Work/Projects/Other.md', 'Work/Plan.md'];
+  const targets = [
+    'inbox',
+    'Roadmap',
+    'Ideas/Roadmap',
+    'PLAN',
+    'Nowhere/Roadmap',
+    'Sync conflicts',
+  ];
+  for (const at of from)
+    for (const target of targets)
+      expect(resolve(target, at, names)).toBe(resolve(target, at, notes));
+  expect(resolveFile('Plan.md', 'Inbox.md', names)).toBe('Work/Plan.md');
 });
 
 test('a Link with no Note is broken; Links never resolve to a Conflicted copy', () => {
