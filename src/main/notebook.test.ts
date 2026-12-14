@@ -19,6 +19,7 @@ import {
   drawingProblem,
   freeDrawing,
   inNotebook,
+  itemFile,
   readFiles,
   readNote,
   readAttachments,
@@ -414,4 +415,10 @@ test('asks about thousands of long paths in several finds, each well under the a
   for (const [, args] of calls) expect(Buffer.byteLength(args!.join(' '))).toBeLessThan(300 * 1024);
   const asked = calls.flatMap(([, args]) => args!.filter((a) => a.startsWith('./')));
   expect(asked).toHaveLength(5001);
+});
+
+test('gives the file of a path inside the Notebook and refuses one outside it', () => {
+  expect(itemFile(notebook, 'Projects/Plan.md')).toBe(join(notebook, 'Projects/Plan.md'));
+  expect(() => itemFile(notebook, '../Elsewhere.md')).toThrow('Not in this Notebook');
+  expect(() => itemFile(notebook, '/etc/passwd')).toThrow('Not in this Notebook');
 });

@@ -36,6 +36,7 @@ import {
   drawingProblem,
   freeDrawing,
   inNotebook,
+  itemFile,
   readAttachments,
   readFiles,
   readNote,
@@ -416,6 +417,9 @@ ipcMain.handle('attachment:open', (event, path: unknown) => {
   if (!inNotebook(notebook, file)) return;
   if (/\.pdf$/i.test(file)) execFile('open', ['-a', 'Preview', file]);
   else execFile('open', OPENABLE.test(file) ? [file] : ['-R', file]);
+});
+ipcMain.handle('item:reveal', (event, path: unknown) => {
+  if (typeof path === 'string') shell.showItemInFolder(itemFile(openNotebook(event), path));
 });
 // Note text is untrusted: checked here again, not trusted from the page.
 ipcMain.handle('web:open', (_event, url: unknown) => {
