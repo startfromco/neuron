@@ -365,6 +365,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Search in Note | Command+F |
 | Copy Path (the Note's absolute path) | none |
 | Copy Markdown (the Note's body, without Frontmatter) | none |
+| Reveal in Finder (the selected row's file or Folder) | none |
 | Save now | Command+S |
 | Split (add or close a Pane) | Command+\ |
 | Switch Pane | Command+Shift+\ |
