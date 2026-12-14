@@ -279,7 +279,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Lists (Explorer, palette, Search results)
 
-- **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2. The list leaves 96px below its last row.
+- **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2, and nothing else; Notes, Drawings and Attachments carry a 14px Lucide icon in the same slot, stroke 2, in pencil and never a hue: one for a Note, one for a Drawing, and for an Attachment one by kind (image, PDF, other). The icon replaces the word "drawing"; only "conflicted copy" stays as a word. The list leaves 96px below its last row.
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
 - **Depth:** Sidelines, 1px rule-coloured verticals 24px apart, each straight down from the centre of its parent Folder's chevron; they give way before the Title does.
 - **Explorer header:** above the rows of the Explorer only (not Favourites or the Places): New Note, New Folder, Expand all Folders, Collapse all Folders as graphite 16px icons in 28px squares, 4px apart, the first on the rows' left edge. Hover fills code paper; each has a hover label of its name and Shortcut. Clicking one leaves focus in the list.
