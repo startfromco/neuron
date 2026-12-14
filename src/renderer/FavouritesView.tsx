@@ -48,7 +48,8 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused 
     } else if (e.key === 'Enter' && path) onOpen(path);
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown')
       onSelect(press(rows, { selected: path, unfolded: NONE }, e.key).selected);
-    else if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; // no Folders to fold
+    // No Folders to fold; a lone Space does nothing, but must not page-scroll the list.
+    else if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== ' ') return;
     e.preventDefault();
   }
 

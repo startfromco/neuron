@@ -224,7 +224,7 @@ export function Explorer({
       onOpen(rows[index].item.path);
     } else if (KEYS.has(e.key)) {
       update(press(rows, { ...s, selected: rows[index]?.item.path ?? '' }, e.key));
-    } else return;
+    } else if (e.key !== ' ') return; // a lone Space does nothing, but must not page-scroll the list
     e.preventDefault();
   }
 
