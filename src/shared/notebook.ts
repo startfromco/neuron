@@ -215,8 +215,8 @@ export type NeuronApi = {
   createFolder: (parent: string, name: string) => Promise<string>;
   /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
   rename: (path: string, name: string) => Promise<Moved | { error: string }>;
-  /** Moves a Note or Folder into `folder` ('' is the Notebook root) and rewrites the Links it changes; a clash gets " 2" appended. */
-  move: (path: string, folder: string) => Promise<Moved | { error: string }>;
+  /** Moves Notes and Folders into `folder` ('' is the Notebook root), all or none, and rewrites the Links they change; anything inside a moving Folder goes with it, and a clash gets " 2" appended. */
+  move: (paths: string[], folder: string) => Promise<Moved[] | { error: string }>;
   /** Moves a Note or Folder to the same place in the Archive; a clash gets " 2" appended, Links are left alone. */
   archive: (path: string) => Promise<Moved | { error: string }>;
   /** Moves a Note or Folder from the Archive back to its place, making its Folders again if they have gone. */
@@ -233,8 +233,8 @@ export type NeuronApi = {
   attachmentsTree: () => Promise<Folder | null>;
   /** Asks once, then sends the whole Trash to the macOS Trash; true when it did. */
   emptyTrash: () => Promise<boolean>;
-  /** Undoes the last rename, move, archive or trash; null when there is nothing to undo. */
-  undo: () => Promise<Moved | { error: string } | null>;
+  /** Undoes the last rename, move, archive or trash, a whole batch at once; null when there is nothing to undo. */
+  undo: () => Promise<Moved[] | { error: string } | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */

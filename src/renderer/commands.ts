@@ -48,7 +48,7 @@ export type Context = {
   foldAll: (open: boolean) => void;
   /** Rename the selected row in place, or the Title of the Note that shows. */
   rename: () => void;
-  /** Pick a Folder in the palette and move the selected row, or the Note that shows, into it. */
+  /** Pick a Folder in the palette and move the selected rows, or the Note that shows, into it. */
   move: () => void;
   /** Archive the selected row or the Note that shows; in the Archive View, unarchive the selected row. */
   archive: () => void;
@@ -221,8 +221,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Move',
-    when: (nav) =>
-      (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings && !several(nav),
+    when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
     run: (c) => c.move(),
   },
   {

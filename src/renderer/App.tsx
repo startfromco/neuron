@@ -62,7 +62,7 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, type Jump } from './Editor';
-import { favouriteRows, latestOnly, movedTree, placeOf, untitled } from './explorer';
+import { favouriteRows, itemCount, latestOnly, movedTree, placeOf, untitled } from './explorer';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Favourites } from './FavouritesView';
@@ -264,10 +264,10 @@ export function App({ saved }: { saved: Opened }) {
     latestPaths.current = paths;
   });
   /** Open, closed, listing one look Setting's choices, listing every Conflicted copy, or picking a Folder to move a Note or Folder into. */
-  const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string }>(false);
+  const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string[] }>(false);
   // Recently opened Notes, newest first; at launch, the Tabs from the last opened.
   const [recent, setRecent] = useState(() => [...saved.tabs].reverse());
-  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  const [moved, setMoved] = useState<{ from: string; to: string }[] | null>(null);
   // Expand or Collapse all Folders, for the Explorer of one Pane; a fresh object each time it runs.
   const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
@@ -448,11 +448,13 @@ export function App({ saved }: { saved: Opened }) {
     },
     [unwritten, write, saver],
   );
-  /** Main renamed `from` to `to`, or undid that: Tabs, editor states, autosave and the tree follow, and Open notes show their rewritten Links. */
+  /** Main renamed `from` to `to`, or undid that, for each item of a batch in order: Tabs, editor states, autosave and the tree follow, and Open notes show their rewritten Links. */
   const followMove = useCallback(
-    (m: Moved) => {
-      const back = (path: string) => movedPath(path, m.to, m.from);
-      for (const [now, text] of Object.entries(m.written)) {
+    (list: Moved[]) => {
+      // A rewritten Note is named by its path now; every item of the batch may have moved it.
+      const back = (path: string) =>
+        list.reduce((p, m) => (p === path ? movedPath(path, m.to, m.from) : p), path);
+      for (const [now, text] of list.flatMap((m) => Object.entries(m.written))) {
         const path = back(now);
         saver.opened(path, Text.of(text.split('\n')));
         const kept = states.get(path);
@@ -462,55 +464,59 @@ export function App({ saved }: { saved: Opened }) {
         else if (kept)
           states.set(path, kept.update({ changes: change(kept.doc, text), ...quietly }).state);
       }
-      for (const [path, state] of [...states]) {
-        const now = movedPath(path, m.from, m.to);
-        if (now === path) continue;
-        states.delete(path);
-        states.set(now, state);
+      for (const m of list) {
+        for (const [path, state] of [...states]) {
+          const now = movedPath(path, m.from, m.to);
+          if (now === path) continue;
+          states.delete(path);
+          states.set(now, state);
+        }
+        for (const path of [...unwritten]) {
+          const now = movedPath(path, m.from, m.to);
+          if (now === path) continue;
+          unwritten.delete(path);
+          unwritten.add(now);
+        }
+        saver.moved(m.from, m.to);
+        dispatch({ type: 'moved', from: m.from, to: m.to });
+        setTree((tree) => tree && movedTree(tree, m.from, m.to));
+        setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
       }
-      for (const path of [...unwritten]) {
-        const now = movedPath(path, m.from, m.to);
-        if (now === path) continue;
-        unwritten.delete(path);
-        unwritten.add(now);
-      }
-      saver.moved(m.from, m.to);
-      dispatch({ type: 'moved', from: m.from, to: m.to });
-      setTree((tree) => tree && movedTree(tree, m.from, m.to));
-      setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
-      setMoved({ from: m.from, to: m.to });
+      setMoved(list.map(({ from, to }) => ({ from, to })));
       void refresh();
     },
     [states, unwritten, saver, refresh, liveOf],
   );
 
   /**
-   * Rename and Move (spec section 13): the file, then every Link it changes, with an Undo on the
-   * quiet line. The item stays selected at its new place.
+   * Rename and Move (spec section 13): the files, then every Link they change, with an Undo on the
+   * quiet line. Move takes the whole Selection as one batch; an item moved alone stays selected at
+   * its new place, and a Selection of several follows its items.
    */
   const relocate = useCallback(
-    async (path: string, verb: 'rename' | 'move', folder: string, name?: string) => {
+    async (paths: string[], verb: 'rename' | 'move', folder: string, name?: string) => {
       if (moving.current) return;
       moving.current = true;
       try {
         const done = await saver.exclusive(async () => {
           const done =
             verb === 'rename'
-              ? await window.neuron.rename(path, name!)
-              : await window.neuron.move(path, folder);
+              ? await window.neuron.rename(paths[0]!, name!).then((d) => ('error' in d ? d : [d]))
+              : await window.neuron.move(paths, folder);
           if (!('error' in done)) {
             followMove(done);
-            dispatch({ type: 'select', path: done.to });
+            if (done.length === 1) dispatch({ type: 'select', path: done[0]!.to });
           }
           return done;
         });
-        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${titleOf(path)}: ${done.error}` });
+        const what = paths.length === 1 ? titleOf(paths[0]!) : itemCount(paths.length);
+        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${what}: ${done.error}` });
         else
           setQuiet({
             text:
               verb === 'rename'
-                ? `Renamed ${titleOf(done.to)}`
-                : `Moved ${titleOf(done.to)} to ${folder || 'Notebook root'}`,
+                ? `Renamed ${titleOf(done[0]!.to)}`
+                : `Moved ${done.length === 1 ? titleOf(done[0]!.to) : itemCount(done.length)} to ${folder || 'Notebook root'}`,
             undo: true,
           });
       } finally {
@@ -522,7 +528,7 @@ export function App({ saved }: { saved: Opened }) {
   const rename = useCallback(
     // A Drawing's row shows its Title; main keeps only `.md` on its own.
     (path: string, name: string) =>
-      relocate(path, 'rename', '', isDrawing(path) ? `${name}.excalidraw` : name),
+      relocate([path], 'rename', '', isDrawing(path) ? `${name}.excalidraw` : name),
     [relocate],
   );
 
@@ -841,8 +847,9 @@ export function App({ saved }: { saved: Opened }) {
       if (picked) void window.neuron.reveal(picked);
     },
     move: () => {
-      const path = showing ?? picked;
-      if (path) setPalette({ move: path });
+      const several = showing === null && nav.base !== 'favourites' && nav.paths.length > 1;
+      const paths = several ? nav.paths : [showing ?? picked];
+      if (paths[0] != null) setPalette({ move: paths as string[] });
     },
     zoom: (step) => saveSettings({ zoom: zoomed(settings.zoom, step) }),
     pinTabs: () => saveSettings({ pinTabs: !settings.pinTabs }),

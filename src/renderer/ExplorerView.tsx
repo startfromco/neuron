@@ -104,8 +104,8 @@ type Props = {
   action?: string;
   /** Keeps the unfolded Folders for the next launch. */
   onUnfolded?: (paths: string[]) => void;
-  /** The last rename or move, so an unfolded Folder stays unfolded at its new path. */
-  moved?: { from: string; to: string } | null;
+  /** The last rename or move, each item of a batch in order, so an unfolded Folder stays unfolded at its new path. */
+  moved?: { from: string; to: string }[] | null;
   /** Expand or Collapse all Folders: unfold every Folder, or fold them all. */
   fold?: { open: boolean } | null;
   /** Buttons above the list; only the main Explorer has them, not the Archive, Trash or Attachments. */
@@ -152,7 +152,8 @@ export function Explorer({
   }, [selected]);
 
   useLayoutEffect(() => {
-    if (moved) setUnfolded((prev) => movedFolds(prev, moved.from, moved.to));
+    if (moved)
+      setUnfolded((prev) => moved.reduce((folds, m) => movedFolds(folds, m.from, m.to), prev));
   }, [moved]);
 
   // The ref stops a Pane that mounts later (a new Split) from replaying an old signal.

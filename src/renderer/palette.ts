@@ -25,12 +25,12 @@ export const entriesOf = (tree: Folder): Entry[] =>
 /** A pick-one row: what it shows and what picking it gives. */
 export type Option = { label: string; value: string };
 
-/** Every Folder in the Notebook by path, in Explorer order, for the Move picker; `moving` and the Folders inside it are left out. */
-export function foldersOf(tree: Folder, moving?: string): Option[] {
+/** Every Folder in the Notebook by path, in Explorer order, for the Move picker; the Folders `moving` and those inside them are left out. */
+export function foldersOf(tree: Folder, moving: string[] = []): Option[] {
   const out: Option[] = [];
   const walk = (folder: Folder) => {
     for (const item of folder.children) {
-      if (item.kind !== 'folder' || item.path === moving) continue;
+      if (item.kind !== 'folder' || moving.includes(item.path)) continue;
       out.push({ label: item.path, value: item.path });
       walk(item);
     }
