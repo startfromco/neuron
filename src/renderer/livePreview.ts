@@ -7,6 +7,7 @@ import {
 } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import {
+  EditorSelection,
   EditorState,
   StateEffect,
   StateField,
@@ -129,7 +130,27 @@ export const bodyStart = StateField.define<number>({
       }),
       EditorState.changeFilter.of((tr) => {
         const range = hidden(tr.startState);
-        return range ? [range.from, range.to] : true;
+        if (!range) return true;
+        // An insert on the range's edge passes the filter: at 0 it would make the opening fence `-----`.
+        if (tr.changes.touchesRange(0)) return false;
+        // Through the newline after the closing fence, so typing there cannot lengthen the fence.
+        return [range.from, tr.startState.field(f)];
+      }),
+      EditorState.transactionFilter.of((tr) => {
+        const end = tr.startState.doc.length;
+        // A Note that ends at its closing fence: what is typed there starts on a new line.
+        if (hidden(tr.startState)?.to === end && tr.changes.touchesRange(end))
+          return [tr, { changes: { from: end, insert: '\n' }, sequential: true }];
+        const at = tr.selection ? tr.state.field(f) : 0;
+        if (!tr.selection || tr.selection.ranges.every((r) => r.from >= at)) return tr;
+        // Cmd+Up or a click above the first line would put the cursor at 0, in front of the block.
+        const ranges = tr.selection.ranges.map((r) =>
+          EditorSelection.range(Math.max(r.anchor, at), Math.max(r.head, at)),
+        );
+        return [
+          tr,
+          { selection: EditorSelection.create(ranges, tr.selection.mainIndex), sequential: true },
+        ];
       }),
     ];
   },

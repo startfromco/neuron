@@ -241,10 +241,9 @@ export function Editor({
   const editTags = (edit: (head: string) => string) => {
     const v = view.current!;
     const end = v.state.field(bodyStart);
-    v.dispatch({
-      changes: { from: 0, to: end, insert: edit(v.state.sliceDoc(0, end)) },
-      filter: false,
-    });
+    const changes = v.state.changes({ from: 0, to: end, insert: edit(v.state.sliceDoc(0, end)) });
+    // A cursor at the very start stays in the body, not in front of a Frontmatter that was just made.
+    v.dispatch({ changes, selection: v.state.selection.map(changes, 1), filter: false });
   };
 
   useEffect(() => {

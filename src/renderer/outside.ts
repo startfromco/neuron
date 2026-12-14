@@ -23,10 +23,17 @@ export function diskChanged(
     doc[doc.length - 1 - end] === disk[disk.length - 1 - end]
   )
     end++;
+  const changes = state.changes({
+    from: start,
+    to: doc.length - end,
+    insert: disk.slice(start, disk.length - end),
+  });
   return {
     conflict: saved && !state.doc.eq(saved) && doc !== disk ? doc : null,
     spec: {
-      changes: { from: start, to: doc.length - end, insert: disk.slice(start, disk.length - end) },
+      changes,
+      // A cursor at the very start stays in the body, not in front of Frontmatter the disk version gained.
+      selection: state.selection.map(changes, 1),
       annotations: Transaction.addToHistory.of(false),
       filter: false, // past the guard on the Frontmatter
     },
