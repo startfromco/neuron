@@ -57,6 +57,7 @@ import { autosave } from './autosave';
 import {
   commands as defaults,
   rebind,
+  several as severalIn,
   type Command,
   type Context,
   type OpenNote,
@@ -69,6 +70,7 @@ import {
   movedTree,
   placeOf,
   rowMenu,
+  selectionNotes,
   untitled,
 } from './explorer';
 import type { Menu } from './RowMenu';
@@ -774,7 +776,12 @@ export function App({ saved }: { saved: Opened }) {
       : nav.selected;
 
   /** Several rows are selected in the list that shows: the batch Commands take them all. */
-  const several = showing === null && nav.base !== 'favourites' && nav.paths.length > 1;
+  const several = severalIn(nav);
+  /** The Notes the Selection holds, a selected Folder counting by its Notes in the Explorer's tree. */
+  const notes = useMemo(
+    () => (tree ? selectionNotes(tree, several ? nav.paths : picked ? [picked] : []) : []),
+    [tree, several, nav.paths, picked],
+  );
 
   /** Favourite of a Selection of several: main writes every Note's Frontmatter as one batch, with an Undo on the quiet line. */
   const favouriteAll = async (paths: string[]) => {
@@ -931,6 +938,7 @@ export function App({ saved }: { saved: Opened }) {
       note: lives[split.focus]!.current,
       split: split.panes.length > 1,
       putAway: putAway(showing),
+      notes,
     });
   const run = (c: Command) => {
     if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
@@ -953,7 +961,8 @@ export function App({ saved }: { saved: Opened }) {
         clicked,
         view,
         (name) => applies(commands.find((c) => c.name === name)!),
-        !!clicked && favourites.has(clicked.path),
+        // The batch rule: Unfavourite only when every Note of the Selection is a Favourite.
+        notes.length > 0 && notes.every((n) => favourites.has(n)),
       ).map(({ command, label }) => {
         const shortcut = keyOf(command);
         return {

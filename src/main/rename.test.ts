@@ -349,6 +349,32 @@ test('a batch Archive mirrors every item, a Folder covering what is selected ins
   for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
 });
 
+test('a batch Unarchive puts every item back in its place, making its Folders again, and one undo archives them again', async () => {
+  const before = {
+    'Plan.md': 'See [[Daily]].',
+    'Work/Sub/Daily.md': 'Daily.',
+    'Work/Other.md': 'Other.',
+  };
+  await notebookOf(before);
+  await batch(['Plan.md', 'Work/Sub/Daily.md', 'Work/Other.md'], (p) =>
+    mirror(notebook, p, '', '.archive', links),
+  );
+  await rm(join(notebook, 'Work'), { recursive: true });
+
+  const back = await batch(
+    ['.archive/Plan.md', '.archive/Work/Sub/Daily.md', '.archive/Work/Other.md'],
+    (p) => mirror(notebook, p, '.archive', '', links),
+  );
+  expect(back.moved.map((m) => m.to)).toEqual(['Plan.md', 'Work/Sub/Daily.md', 'Work/Other.md']);
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
+  expect(links.linksTo(['Work/Sub/Daily.md'])).toEqual(['Plan.md']);
+
+  await back.undo();
+  expect(await readdir(join(notebook, '.archive/Work/Sub'))).toEqual(['Daily.md']);
+  expect(await read('.archive/Plan.md')).toBe(before['Plan.md']);
+  expect(links.linkables()).toEqual([]);
+});
+
 test('a batch Archive that fails part-way puts back every item it had archived', async () => {
   const before = { 'Plan.md': 'Plan.', 'Work/Daily.md': 'Daily.', 'Locked/Notes.md': 'Stuck.' };
   await notebookOf(before);
@@ -360,6 +386,34 @@ test('a batch Archive that fails part-way puts back every item it had archived',
   expect(why(error)).toBe('it is locked by another app');
   for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
   expect(links.linkables().sort()).toEqual(['Locked/Notes.md', 'Plan.md', 'Work/Daily.md']);
+});
+
+test('a batch rollback tries every undo, last first, even past one that fails, then reports the failure', async () => {
+  const undone: string[] = [];
+  const step = (fail: 'step' | 'undo' | null) => async (path: string) => {
+    if (fail === 'step') throw new Error(`cannot move ${path}`);
+    return {
+      from: path,
+      to: `.archive/${path}`,
+      notes: [],
+      written: {},
+      undo: async () => {
+        if (fail === 'undo') throw new Error(`cannot put back ${path}`);
+        undone.push(path);
+        return { from: `.archive/${path}`, to: path, notes: [], written: {} };
+      },
+    };
+  };
+  const fails = ['A.md', 'B.md', 'C.md', 'D.md'];
+  const steps: Record<string, Parameters<typeof step>[0]> = { 'B.md': 'undo', 'D.md': 'step' };
+  const error = await batch(fails, (p) => step(steps[p] ?? null)(p)).catch((e: unknown) => e);
+  expect((error as Error).message).toBe('cannot move D.md');
+  expect(undone).toEqual(['C.md', 'A.md']);
+
+  undone.length = 0;
+  const done = await batch(['A.md', 'B.md', 'C.md'], (p) => step(p === 'B.md' ? 'undo' : null)(p));
+  await expect(done.undo()).rejects.toThrow('cannot put back B.md');
+  expect(undone).toEqual(['C.md', 'A.md']);
 });
 
 test('a batch Favourite favourites every Note if any is not one, else unfavourites all; Drawings are skipped, Folders cover their Notes', async () => {

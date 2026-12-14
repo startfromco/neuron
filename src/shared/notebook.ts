@@ -20,6 +20,9 @@ export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastInd
 /** Whether `path` is inside the Folder `folder`, as a Note in the Archive or the Trash. */
 export const isIn = (folder: string, path: string | null | undefined) =>
   !!path?.startsWith(`${folder}/`);
+/** A Selection without what is inside a selected Folder: the Folder covers it. */
+export const outermost = (paths: readonly string[]) =>
+  paths.filter((path) => !paths.some((p) => isIn(p, path)));
 
 export type Note = {
   kind: 'note';
