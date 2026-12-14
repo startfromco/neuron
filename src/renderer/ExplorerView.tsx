@@ -317,12 +317,13 @@ export function Explorer({
                   aria-selected={i === index}
                   aria-expanded={item.kind === 'folder' ? open : undefined}
                   data-path={item.path}
-                  onClick={() => onSelect(item.path)}
-                  onDoubleClick={() =>
-                    item.kind !== 'folder'
-                      ? onOpen(item.path)
-                      : update(press(rows, { ...s, selected: item.path }, 'Enter'))
+                  // A click on a Folder unfolds or folds it, unless it lands in the Folder's rename field.
+                  onClick={() =>
+                    item.kind === 'folder' && item.path !== renaming
+                      ? update(press(rows, { ...s, selected: item.path }, 'Enter'))
+                      : onSelect(item.path)
                   }
+                  onDoubleClick={() => item.kind !== 'folder' && onOpen(item.path)}
                 >
                   {sidelines(depth)}
                   <ItemMedia aria-hidden="true">
