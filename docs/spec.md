@@ -214,9 +214,9 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 
 - One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
 - **Header**: four icons above the list run New Note, New Folder, Expand all Folders and Collapse all Folders. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Favourites and the Places have no header.
-- **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders. No other icons, no preview text, no Tags.
+- **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders; a small icon on each Note and Drawing (one for each), and on each Attachment by kind: image, PDF, other. No preview text, no Tags.
 - **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
-- **Drawings** show a quiet "drawing" label after the Title (section 26).
+- **Drawings** carry the Drawing icon in place of a label (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
@@ -802,7 +802,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
 - A fourth Launchbar icon after Search: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
-- A Drawing's row is its Title with a quiet "drawing" label where "conflicted copy" goes, and the modified date on the right. The same row in the Explorer, the Command palette, the Archive, the Trash and the Tab list. No row icon.
+- A Drawing's row in the Explorer, Favourites, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. In the Command palette and the Tab list, which have no icons, a quiet "drawing" label goes where "conflicted copy" goes.
 - Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Favourite for a Drawing.
 - Search does not look inside Drawings and lists none.
 - Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.
