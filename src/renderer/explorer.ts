@@ -1,4 +1,5 @@
 import { movedPath, notesIn } from '../shared/links';
+import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
 import {
   byName,
@@ -96,13 +97,14 @@ export function selectionNotes(tree: Folder, paths: readonly string[]): string[]
   return [...new Set([...notes, ...notesIn(tree).filter((n) => folders.some((p) => isIn(p, n)))])];
 }
 
-/** One Row menu entry:the Command it runs, by its name in the Command table, and the words it shows. */
+/** One Row menu entry: the Command it runs, by its name in the Command table, and the words it shows. */
 export type Entry = { command: string; label: string };
 
 /**
  * The Row menu (spec section 8) for a right-click on `clicked`, or on the empty space below the
- * rows (null), in `view`. Entries whose Command does not apply to the Selection are left out:
- * `applies` asks the Command table, which keeps those rules.
+ * rows (null), in `view`: the Commands whose `menu` offers them there, in table order. Entries whose
+ * Command does not apply to the Selection are left out: `applies` asks the Command table.
+ * `favourite` says every Note of the Selection is a Favourite.
  */
 export function rowMenu(
   clicked: Item | null,
@@ -110,51 +112,10 @@ export function rowMenu(
   applies: (command: string) => boolean,
   favourite = false,
 ): Entry[] {
-  const open = clicked?.kind === 'folder' ? [] : ['Open'];
-  const names: (string | Entry)[] =
-    clicked === null
-      ? view === 'explorer'
-        ? ['New Note', 'New Folder', 'Expand all Folders', 'Collapse all Folders']
-        : []
-      : view === 'archive'
-        ? [...open, { command: 'Archive', label: 'Unarchive' }, 'Reveal in Finder']
-        : view === 'trash'
-          ? [...open, 'Restore', 'Reveal in Finder']
-          : view === 'attachments'
-            ? [...open, 'Reveal in Finder']
-            : view === 'favourites'
-              ? [
-                  ...open,
-                  'Open in other Pane',
-                  { command: 'Favourite / unfavourite', label: 'Unfavourite' },
-                  'Reveal in Finder',
-                ]
-              : clicked.kind === 'folder'
-                ? [
-                    'New Note',
-                    'New Folder',
-                    'Rename',
-                    'Move',
-                    'Archive',
-                    'Trash',
-                    'Reveal in Finder',
-                  ]
-                : [
-                    ...open,
-                    'Open in other Pane',
-                    'Rename',
-                    'Move',
-                    {
-                      command: 'Favourite / unfavourite',
-                      label: favourite ? 'Unfavourite' : 'Favourite',
-                    },
-                    'Archive',
-                    'Trash',
-                    'Reveal in Finder',
-                  ];
-  return names
-    .map((e) => (typeof e === 'string' ? { command: e, label: e } : e))
-    .filter((e) => applies(e.command));
+  const at: Clicked = !clicked ? 'space' : clicked.kind === 'folder' ? 'folder' : 'file';
+  return commands
+    .filter((c) => c.menu?.[view]?.includes(at) && applies(c.name))
+    .map((c) => ({ command: c.name, label: c.label?.(view, favourite) ?? c.name }));
 }
 
 /** After rows left, the Selection that stays: the selected rows still there, or the current row's neighbour alone once it left; null when nothing selected left. */
