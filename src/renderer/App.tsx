@@ -1255,6 +1255,7 @@ export function App({ saved }: { saved: Opened }) {
                     fold={fold?.pane === i ? fold : null}
                     header={explorerHeader}
                     menu={menuOf('explorer')}
+                    onDrop={(paths, folder) => void relocate(paths, 'move', folder)}
                   />
                   {tree?.children.length === 0 && !covered && !(focused && draft) && (
                     <div className="absolute inset-0">

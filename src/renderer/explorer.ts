@@ -63,7 +63,22 @@ export function rightClick(rows: Row[], s: Selection, path: string): Selection {
   return (s.paths ?? [s.selected]).includes(path) ? { ...s, selected: path } : click(rows, s, path);
 }
 
-/** One Row menu entry: the Command it runs, by its name in the Command table, and the words it shows. */
+/**
+ * Where a drag of `dragged` lands when dropped on `target` (spec section 13): a Folder, a Note's or
+ * Drawing's Folder, or the Notebook root ('') for the empty space (null). The paths that move leave
+ * out those already there; null refuses the drop: into a dragged Folder or under it, or nothing to move.
+ */
+export function dropOn(
+  dragged: readonly string[],
+  target: Item | null,
+): { folder: string; paths: string[] } | null {
+  const folder = !target ? '' : target.kind === 'folder' ? target.path : parentOf(target.path);
+  if (dragged.some((p) => folder === p || folder.startsWith(`${p}/`))) return null;
+  const paths = dragged.filter((p) => parentOf(p) !== folder);
+  return paths.length ? { folder, paths } : null;
+}
+
+/** One Row menu entry:the Command it runs, by its name in the Command table, and the words it shows. */
 export type Entry = { command: string; label: string };
 
 /**

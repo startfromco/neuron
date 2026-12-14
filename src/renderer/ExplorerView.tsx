@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -20,6 +21,7 @@ import {
   afterLeaving,
   allFolders,
   click,
+  dropOn,
   typeName,
   draftPath,
   itemCount,
@@ -38,6 +40,13 @@ const ROW = 30;
 const NONE: readonly string[] = [];
 const TYPING_PAUSE = 1000;
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
+// How long a drag rests on a folded Folder before it unfolds.
+const SPRING = 600;
+// The paths being dragged, shared by both Panes' Explorers; null when no row is dragged, so a drag from Finder is never taken.
+let dragging: readonly string[] | null = null;
+// The drag's own type: `dragging` alone could outlast a drag whose row scrolled away before it ended.
+const ROWS = 'application/x-neuron-rows';
+const ours = (e: DragEvent) => (e.dataTransfer.types.includes(ROWS) ? dragging : null);
 
 // The Explorer: one centred column, rows a fixed 30px so the list can be virtualised.
 // `.explorer` is a hook for bench; `group/list` steps a selected Item back when keys go elsewhere.
@@ -115,6 +124,8 @@ type Props = {
   header?: ReactNode;
   /** The Row menu on a right-click. */
   menu: Menu;
+  /** A drop of dragged rows: the paths that move and their Folder. Left out, rows neither drag nor take drops. */
+  onDrop?: (paths: string[], folder: string) => void;
 };
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
@@ -139,6 +150,7 @@ export function Explorer({
   fold,
   header,
   menu,
+  onDrop,
 }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(saved.unfolded));
   const s: Selection = {
@@ -256,6 +268,68 @@ export function Explorer({
     return row?.item ?? null;
   }
 
+  // The Folder a drag would land in, highlighted; '' is the Notebook root, which has no row.
+  const [over, setOver] = useState<string | null>(null);
+  const spring = useRef<{ path: string; timer: number } | null>(null);
+  const unspring = () => {
+    if (spring.current) clearTimeout(spring.current.timer);
+    spring.current = null;
+  };
+  useEffect(() => unspring, []);
+  const rowOf = (e: DragEvent) => {
+    const path = (e.target as Element).closest('[data-row]')?.getAttribute('data-row');
+    return rows.find((row) => row.item.path === path)?.item ?? null;
+  };
+
+  /** Dragging a row carries the Selection when the row is in it; a row outside it is selected first. */
+  function onDragStart(e: DragEvent) {
+    const item = rowOf(e);
+    if (!item) return;
+    const all = paths.length > 1 ? paths : [s.selected];
+    if (!all.includes(item.path)) onSelect(item.path);
+    dragging = all.includes(item.path) ? all : [item.path];
+    e.dataTransfer.effectAllowed = 'move';
+    // Not text/plain, so the Editor does not take the row as text.
+    e.dataTransfer.setData(ROWS, '');
+  }
+
+  function onDragOver(e: DragEvent) {
+    const dragged = ours(e);
+    if (!dragged) return;
+    const item = rowOf(e);
+    if (item?.kind === 'folder' && !s.unfolded.has(item.path)) {
+      if (spring.current?.path !== item.path) {
+        unspring();
+        const path = item.path;
+        spring.current = {
+          path,
+          timer: window.setTimeout(() => setUnfolded((prev) => new Set(prev).add(path)), SPRING),
+        };
+      }
+    } else unspring();
+    const to = dropOn(dragged, item);
+    setOver(to && to.folder);
+    if (!to) return; // refused: the pointer shows it cannot drop
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  }
+
+  function onDragLeave(e: DragEvent) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    unspring();
+    setOver(null);
+  }
+
+  function onDropRows(e: DragEvent) {
+    unspring();
+    setOver(null);
+    const dragged = ours(e);
+    const to = dragged && dropOn(dragged, rowOf(e));
+    if (!to) return;
+    e.preventDefault();
+    onDrop?.(to.paths, to.folder);
+  }
+
   function onKeyDown(e: KeyboardEvent) {
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
       update(press(rows, here, 'a', { meta: true }));
@@ -285,6 +359,14 @@ export function Explorer({
       tabIndex={0}
       aria-activedescendant={rows.length ? `row-${index}` : undefined}
       onKeyDown={onKeyDown}
+      {...(onDrop && {
+        onDragStart,
+        onDragOver,
+        onDragLeave,
+        onDrop: onDropRows,
+        // Esc or a drop anywhere ends the drag.
+        onDragEnd: () => (dragging = null),
+      })}
     >
       <div className={column} style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map(({ index: i, key, start, size }) => {
@@ -341,6 +423,8 @@ export function Explorer({
               key={key}
               className="absolute top-0 inset-x-4"
               style={{ height: size, transform: `translateY(${start}px)` }}
+              // A drop on the row, or on its "Empty folder" line, lands by this row.
+              data-row={item.path}
             >
               {/* Keys are handled once, on the tree, which points at this row with aria-activedescendant. */}
               {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
@@ -355,6 +439,8 @@ export function Explorer({
                 aria-selected={chosen ? chosen.has(item.path) : i === index}
                 aria-expanded={item.kind === 'folder' ? open : undefined}
                 data-path={item.path}
+                draggable={!!onDrop && item.path !== renaming}
+                className={over === item.path ? 'bg-highlight!' : undefined}
                 // ⌘ and ⇧ change the Selection. A plain click on a Folder unfolds or folds it, unless it lands in the Folder's rename field.
                 onClick={(e) =>
                   e.metaKey || e.shiftKey
