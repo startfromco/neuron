@@ -866,7 +866,7 @@ export const checks: Check[] = [
   },
   {
     name: 'Memory with the test Notebook, 10 Open notes and one Drawing showing, every process of the app',
-    budgetMs: 400,
+    budgetMs: 300,
     unit: 'MB',
     async measure(run) {
       const { mb, processes } = await memoryWithTenOpen(run);

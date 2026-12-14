@@ -68,7 +68,7 @@ Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and
 
 ## Memory with 10 Open notes
 
-Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) and the test Drawing as Tabs, shows each with Control+Tab, the Drawing last, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 400 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
+Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) and the test Drawing as Tabs, shows each with Control+Tab, the Drawing last, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 300 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
 
 The unfold check first saves the Notebook with nothing unfolded and no Tabs, since earlier checks reveal Notes deep in the tree.
 
