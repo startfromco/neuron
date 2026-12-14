@@ -1,3 +1,4 @@
+import { history, redo, undo } from '@codemirror/commands';
 import { ensureSyntaxTree, LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { highlightTree } from '@lezer/highlight';
@@ -14,6 +15,7 @@ import {
   suggestTitles,
 } from './links';
 import {
+  bodyStart,
   codeHighlighter,
   embedState,
   embedsIn,
@@ -315,6 +317,62 @@ test('typing cannot change Frontmatter; the tag row can', () => {
   expect(s.update({ changes: { from: 4, insert: 'x' }, filter: false }).state.sliceDoc(0, 5)).toBe(
     '---\nx',
   );
+});
+
+/** Types `text` at the cursor as a keystroke would. */
+const type = (s: EditorState, text: string) =>
+  s.update(s.replaceSelection(text), { userEvent: 'input.type' }).state;
+
+test('typing -- at the very start of a Note leaves its Frontmatter whole', () => {
+  for (const text of ['---\ntags:\n  - a\n---\n', '---\ntags:\n  - a\n---\nBody']) {
+    const s = note(text).update({ selection: { anchor: 0 } }).state;
+    const t = type(s, '--');
+    expect(t.doc.toString().startsWith('---\ntags:\n  - a\n---\n')).toBe(true);
+    expect(t.field(bodyStart)).toBe(s.field(bodyStart));
+  }
+});
+
+test('typing after a closing fence with no newline puts the text on its own line', () => {
+  const s = note('---\ntags:\n  - a\n---|');
+  const t = type(s, '--');
+  expect(t.field(bodyStart)).toBeGreaterThan(0);
+  expect(t.doc.toString()).toBe('---\ntags:\n  - a\n---\n--');
+  expect(t.selection.main.head).toBe(t.doc.length);
+});
+
+test('undo and redo of text typed after a bare closing fence keep the fence whole', () => {
+  let s = EditorState.create({
+    doc: '---\na: 1\n---',
+    selection: { anchor: 12 },
+    extensions: [livePreview, history()],
+  });
+  const run = (cmd: typeof undo) =>
+    expect(cmd({ state: s, dispatch: (tr) => void (s = tr.state) })).toBe(true);
+  s = type(s, '--');
+  run(undo);
+  expect(s.doc.toString().startsWith('---\na: 1\n---')).toBe(true);
+  expect(s.field(bodyStart)).toBeGreaterThan(0);
+  run(redo);
+  expect(s.doc.toString()).toBe('---\na: 1\n---\n--');
+});
+
+test('the tag row can still write at the very start of the Note', () => {
+  const s = note('---\na: 1\n---\n|Body');
+  expect(s.update({ changes: { from: 0, insert: 'x' }, filter: false }).state.sliceDoc(0, 1)).toBe(
+    'x',
+  );
+});
+
+test('the newline after the closing fence cannot be deleted', () => {
+  const s = note('---\na: 1\n---\n|');
+  const t = s.update({ changes: { from: 12, to: 13 }, userEvent: 'delete.backward' }).state;
+  expect(t.doc.toString()).toBe('---\na: 1\n---\n');
+});
+
+test('the cursor stays out of hidden Frontmatter; a Note without one is typable at 0', () => {
+  const s = note('---\na: 1\n---\n|Body').update({ selection: { anchor: 0 } }).state;
+  expect(s.selection.main.head).toBe(s.field(bodyStart));
+  expect(type(note('|Body'), '--').doc.toString()).toBe('--Body');
 });
 
 const TABLE = '| Item | Cost |\n| --- | ---: |\n| **Cabinets** | [[Roadmap]] |\n| Sink |  |';
