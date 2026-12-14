@@ -1,6 +1,7 @@
 import { EditorSelection, EditorState, Text } from '@codemirror/state';
 import { expect, test } from 'vitest';
 import { diskChanged } from './outside';
+import { livePreview } from './livePreview';
 
 const text = (s: string) => Text.of(s.split('\n'));
 const at = (doc: string, cursor: number) =>
@@ -34,4 +35,11 @@ test('with unsaved typing the disk version takes the Tab and the typing comes ba
   const { conflict, spec } = diskChanged(state, text('one'), 'one theirs')!;
   expect(conflict).toBe('one mine');
   expect(state.update(spec).state.doc.toString()).toBe('one theirs');
+});
+
+test('a Note that gains Frontmatter on disk keeps the cursor in the body, so the next key is not lost', () => {
+  const state = EditorState.create({ doc: 'Body', extensions: [livePreview] });
+  const next = state.update(diskChanged(state, text('Body'), '---\na: 1\n---\nBody')!.spec).state;
+  const typed = next.update(next.replaceSelection('hi'), { userEvent: 'input.type' }).state;
+  expect(typed.doc.toString()).toBe('---\na: 1\n---\nhiBody');
 });

@@ -756,7 +756,9 @@ export function App({ saved }: { saved: Opened }) {
       // As the tag row edits it: the Frontmatter only, past the filter that guards it.
       const end = kept.field(bodyStart);
       const head = toggleFavourite(kept.sliceDoc(0, end));
-      const spec = { changes: { from: 0, to: end, insert: head }, filter: false };
+      const changes = kept.changes({ from: 0, to: end, insert: head });
+      // A cursor at the very start stays in the body, not in front of a Frontmatter that was just made.
+      const spec = { changes, selection: kept.selection.map(changes, 1), filter: false };
       if (shown) shown.view.dispatch(spec);
       else {
         const state = kept.update(spec).state;
