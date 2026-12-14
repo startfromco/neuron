@@ -62,6 +62,10 @@ Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab
 
 Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each link to it as `[[Plan#Steps|the plan]]`. With `Plan.md` selected, each of 11 runs presses Command+Shift+R on the Explorer, sets the name field (Goals, then Plan, and so on) and is timed from Enter until the quiet line says "Renamed", which shows once main has renamed the file and rewritten every Link. The check fails if any Note does not end up linking to `Goals`. The Notebook and what the app kept for it are removed afterwards.
 
+## Batch Move
+
+Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and the test Notebook never moves) and adds an empty `Moved` Folder. It launches once to build Search, then 3 times calls `window.neuron.move` in the window with the first 1,000 Notes by path and `Moved`, timed to main's answer, which comes once the files are moved, Links rewritten, and the Link index and Search follow; then `window.neuron.undo`, recorded. Each launch first waits 5 s for the Link index, which is built in the background after launch with no signal. The check fails if fewer than 1,000 Notes moved or undo left them moved. It does not time the renderer redrawing the Explorer.
+
 ## Memory with 10 Open notes
 
 Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) and the test Drawing as Tabs, shows each with Control+Tab, the Drawing last, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 400 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.

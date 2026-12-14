@@ -1,6 +1,16 @@
 /** The budget checks of docs/spec.md section 3. See bench/README.md to add one. */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  constants,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -528,6 +538,54 @@ async function timeRename(run: Run) {
   }
 }
 
+/**
+ * Runs in the window: moves `paths` into `Moved` as one batch Move, then undoes it, each timed to
+ * main's answer, which comes once the files, the Link index and Search have followed.
+ */
+const BATCH_MOVE = (paths: string[]) => `(async () => {
+  // shortcut: nothing signals that the Link index built after launch is done; 5 s is ample on the reference Mac.
+  await new Promise((r) => setTimeout(r, 5000));
+  let start = performance.now();
+  const moved = await window.neuron.move(${JSON.stringify(paths)}, 'Moved');
+  const move = performance.now() - start;
+  if (moved.error) throw new Error(moved.error);
+  start = performance.now();
+  const back = await window.neuron.undo();
+  if (!back || back.error) throw new Error(back?.error ?? 'nothing to undo');
+  return { move, undo: performance.now() - start, count: moved.length };
+})()`;
+
+/** Moves 1,000 Notes of a copy of the test Notebook into one Folder as one batch, and undoes it. */
+async function timeBatchMove(run: Run) {
+  const notebook = mkdtempSync(join(tmpdir(), 'neuron-move-'));
+  // A clone on APFS: instant, and the test Notebook itself is never moved about.
+  cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
+  mkdirSync(join(notebook, 'Moved'));
+  const paths = notesBySize(notebook)
+    .map((note) => note.path)
+    .sort()
+    .slice(0, 1000);
+  try {
+    await launch({ ...run, notebook }, 'indexed'); // Search is built, so the timed launch only syncs it
+    const runs = [];
+    for (let i = 0; i < 3; i++) {
+      const result = (await inPage({ ...run, notebook }, BATCH_MOVE(paths))) as {
+        move: number;
+        undo: number;
+        count: number;
+      };
+      if (result.count !== paths.length) throw new Error(`moved ${result.count} Notes`);
+      if (!existsSync(join(notebook, paths[0]!))) throw new Error('undo left the Notes moved');
+      runs.push(result);
+    }
+    const { ms, runs: all } = summary(runs.map((r) => r.move));
+    return { ms, recorded: `runs ${all} ms; undo ${summary(runs.map((r) => r.undo)).runs} ms` };
+  } finally {
+    forget(notebook);
+    rmSync(notebook, { recursive: true, force: true });
+  }
+}
+
 /** The test Notebook's Drawing of 1,000 elements with an image, at its root. */
 const TEST_DRAWING = 'Test drawing.excalidraw';
 
@@ -800,6 +858,11 @@ export const checks: Check[] = [
     name: 'Rename a Note 100 others link to: Enter to every Link rewritten',
     budgetMs: 200,
     measure: timeRename,
+  },
+  {
+    name: 'Move 1,000 Notes as one batch: Move to every file, Link and Search result following',
+    budgetMs: 1000,
+    measure: timeBatchMove,
   },
   {
     name: 'Memory with the test Notebook, 10 Open notes and one Drawing showing, every process of the app',
