@@ -837,6 +837,9 @@ export function App({ saved }: { saved: Opened }) {
     copyPath: () => {
       if (files && showing !== null) void navigator.clipboard.writeText(`${files.root}/${showing}`);
     },
+    reveal: () => {
+      if (picked) void window.neuron.reveal(picked);
+    },
     move: () => {
       const path = showing ?? picked;
       if (path) setPalette({ move: path });

@@ -64,6 +64,8 @@ export type Context = {
   toggleFavourite: () => void;
   /** Copies the absolute path of the Note that shows. */
   copyPath: () => void;
+  /** Shows the selected row's file or Folder in Finder. */
+  reveal: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
   choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
   /** Zooms the window one step in (`1`) or out (`-1`), or resets it (`0`). */
@@ -280,6 +282,11 @@ export const commands: Command[] = [
     shortcut: 'Mod+Enter',
     when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md'),
     run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
+  },
+  {
+    name: 'Reveal in Finder',
+    when: (nav) => onExplorer(nav) && rowOf(nav) !== null,
+    run: (c) => c.reveal(),
   },
   {
     name: 'Close other Tabs',
