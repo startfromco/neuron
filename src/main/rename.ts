@@ -169,9 +169,16 @@ export async function batch(
 ): Promise<MovedAll> {
   const moved: Moved[] = [];
   const undos: (() => Promise<Moved>)[] = [];
+  /** Every undo, last first, past any that fails, as `moveAndWrite` moves back; then the first failure. */
   const back = async () => {
     const list: Moved[] = [];
-    for (const undo of undos.toReversed()) list.push(await undo());
+    const failed: unknown[] = [];
+    for (const undo of undos.toReversed())
+      await undo().then(
+        (m) => void list.push(m),
+        (e: unknown) => void failed.push(e),
+      );
+    if (failed.length) throw failed[0];
     return list;
   };
   try {
