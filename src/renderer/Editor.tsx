@@ -16,6 +16,7 @@ import {
   followLink,
   headingLine,
   openAttachment,
+  openWebAddress,
   linkContext,
   links,
   setLinkContext,
@@ -292,6 +293,7 @@ export function Editor({
         effects: listen.reconfigure([
           followLink.of((link) => latest.current.onFollow(link, path)),
           openAttachment.of((file) => void window.neuron.openAttachment(file)),
+          openWebAddress.of((url) => void window.neuron.openWebAddress(url)),
           attachments(path, () => latest.current.onAttached()),
           EditorView.updateListener.of((u) => {
             readEmbeds(embedsIn(u.state, true));

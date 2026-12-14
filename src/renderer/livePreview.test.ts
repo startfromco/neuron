@@ -12,6 +12,7 @@ import {
   linkContext,
   setLinkContext,
   suggestTitles,
+  webAddressAt,
 } from './links';
 import {
   codeHighlighter,
@@ -238,10 +239,29 @@ test('[[Title|shown text]] shows only the text after the bar; the cursor line sh
   expect(shown(note('|[[Roadmap|r]]'), 1)).toBe('[[Roadmap|r]]');
 });
 
-test('[text](note.md) renders as a Link; a web address is left alone; an Embed is not a Link', () => {
-  const s = note('|\n[the plan](Plan.md) [web](https://x.org) ![[Roadmap]]');
-  expect(shown(s, 2)).toBe('the plan [web](https://x.org) ![[Roadmap]]');
+test('[text](note.md) renders as a Link; an Embed is not a Link', () => {
+  const s = note('|\n[the plan](Plan.md) ![[Roadmap]]');
+  expect(shown(s, 2)).toBe('the plan ![[Roadmap]]');
   expect(classesAt(s, textAt(s, 'the plan'), textAt(s, 'the plan') + 8)).toEqual(['md-link']);
+  expect(linkAt(s, textAt(s, 'the plan'))).toEqual({ target: 'Work/Plan', heading: null });
+});
+
+test('[text](web address) shows its text, underlined; the cursor line shows it raw', () => {
+  const s = note('|\n[Site](https://example.com/a?b=1) and [mail](mailto:me@example.com)');
+  expect(shown(s, 2)).toBe('Site and mail');
+  expect(classesAt(s, textAt(s, 'Site'), textAt(s, 'Site') + 4)).toEqual(['md-link']);
+  expect(webAddressAt(s, textAt(s, 'Site'))).toBe('https://example.com/a?b=1');
+  expect(linkAt(s, textAt(s, 'Site'))).toBeNull();
+  expect(shown(note('|[Site](https://example.com/a?b=1)'), 1)).toBe(
+    '[Site](https://example.com/a?b=1)',
+  );
+});
+
+test('a web address that is not http, https or mailto is left as text', () => {
+  const s = note('|\n[x](javascript:alert(1)) [y](file:///etc/passwd)');
+  expect(shown(s, 2)).toBe('[x](javascript:alert(1)) [y](file:///etc/passwd)');
+  expect(webAddressAt(s, textAt(s, 'x]'))).toBeNull();
+  expect(webAddressAt(s, textAt(s, 'y]'))).toBeNull();
 });
 
 test('linkAt finds the Link at a position, with its heading', () => {
