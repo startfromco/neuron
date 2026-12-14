@@ -217,16 +217,18 @@ export type NeuronApi = {
   rename: (path: string, name: string) => Promise<Moved | { error: string }>;
   /** Moves Notes and Folders into `folder` ('' is the Notebook root), all or none, and rewrites the Links they change; anything inside a moving Folder goes with it, and a clash gets " 2" appended. */
   move: (paths: string[], folder: string) => Promise<Moved[] | { error: string }>;
-  /** Moves a Note or Folder to the same place in the Archive; a clash gets " 2" appended, Links are left alone. */
-  archive: (path: string) => Promise<Moved | { error: string }>;
-  /** Moves a Note or Folder from the Archive back to its place, making its Folders again if they have gone. */
-  unarchive: (path: string) => Promise<Moved | { error: string }>;
+  /** Moves Notes and Folders to the same place in the Archive, all or none; a clash gets " 2" appended, Links are left alone. */
+  archive: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  /** Moves Notes and Folders from the Archive back to their place, all or none, making their Folders again if they have gone. */
+  unarchive: (paths: string[]) => Promise<Moved[] | { error: string }>;
   /** The Archive folder as read now, or null when it does not exist. */
   archiveTree: () => Promise<Folder | null>;
-  /** Moves a Note or Folder to the same place in the Trash, dating its Notes `trashed`. */
-  trash: (path: string) => Promise<Moved | { error: string }>;
-  /** Moves a Note or Folder from the Trash back to its place, without its `trashed` dates. */
-  restore: (path: string) => Promise<Moved | { error: string }>;
+  /** Moves Notes and Folders to the same place in the Trash, all or none, dating their Notes `trashed`. */
+  trash: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  /** Moves Notes and Folders from the Trash back to their place, all or none, without their `trashed` dates. */
+  restore: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  /** Favourites the Notes in a Selection of several (Folders cover theirs, Drawings are skipped), or unfavourites them when all are; each Note comes back as a move to itself with its new text. */
+  favourite: (paths: string[]) => Promise<Moved[] | { error: string }>;
   /** The trash folder as read after the launch review, or null when it does not exist. */
   trashTree: () => Promise<Folder | null>;
   /** The attachment folder's files as Note-shaped rows named with their extension, or null when there is none. */

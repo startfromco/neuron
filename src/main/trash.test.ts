@@ -10,6 +10,7 @@ vi.mock('./notebook', async (actual) => ({
   ...(await actual<typeof import('./notebook')>()),
   dataless: vi.fn<typeof import('./notebook').dataless>(async () => new Set()),
 }));
+import { batch } from './rename';
 import { restore, review, trash } from './trash';
 
 let notebook: string;
@@ -63,6 +64,31 @@ test('trashing mirrors into the trash folder and writes `trashed`; undo moves it
   await done.undo();
   expect(await read('Projects/Plan.md')).toBe('---\ncreated: x\n---\nThe plan.');
   expect(await readdir(join(notebook, '.trash'))).toEqual([]); // no empty mirror Folder left
+});
+
+test('a batch Trash dates every Note, a batch Restore takes the dates off, and one undo each puts it all back', async () => {
+  await notebookOf({ 'Plan.md': 'Plan.', 'Work/Daily.md': 'Daily.', 'Sketch.excalidraw': '{}' });
+  const trashed = await batch(['Plan.md', 'Work', 'Work/Daily.md', 'Sketch.excalidraw'], (p) =>
+    trash(notebook, p, '.trash', links, day(6)),
+  );
+  expect(trashed.moved.map((m) => m.to)).toEqual([
+    '.trash/Plan.md',
+    '.trash/Work',
+    '.trash/Sketch.excalidraw',
+  ]);
+  expect(await read('.trash/Work/Daily.md')).toBe(`---\ntrashed: ${stamp(6)}\n---\nDaily.`);
+
+  const restored = await batch(['.trash/Plan.md', '.trash/Work'], (p) =>
+    restore(notebook, p, '.trash', links),
+  );
+  expect(await read('Work/Daily.md')).toBe('Daily.');
+  expect(await read('Plan.md')).toBe('Plan.');
+  await restored.undo();
+  expect(await read('.trash/Plan.md')).toBe(`---\ntrashed: ${stamp(6)}\n---\nPlan.`);
+  await trashed.undo();
+  expect(await read('Plan.md')).toBe('Plan.');
+  expect(await read('Work/Daily.md')).toBe('Daily.');
+  expect(await read('Sketch.excalidraw')).toBe('{}');
 });
 
 test('undo leaves a mirror Folder that still holds another trashed Note', async () => {

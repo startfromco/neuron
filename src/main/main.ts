@@ -48,7 +48,16 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import { mirror, moveAll, rename, why, type Renamed } from './rename';
+import {
+  batch,
+  favouriteAll,
+  mirror,
+  moveAll,
+  rename,
+  why,
+  type MovedAll,
+  type Renamed,
+} from './rename';
 import { notebookSettings } from './settings';
 import {
   accepts,
@@ -555,48 +564,66 @@ ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
   if (typeof path !== 'string' || typeof name !== 'string') throw badArguments();
   return moving(notebook, rename(notebook, path, name, linksOf(notebook)));
 });
-ipcMain.handle('item:move', async (event, paths: unknown, folder: unknown) => {
-  const notebook = openNotebook(event);
-  if (
-    !Array.isArray(paths) ||
-    !paths.every((p) => typeof p === 'string') ||
-    typeof folder !== 'string'
-  )
-    throw badArguments();
+/** The paths of a Selection, as the renderer sent them. */
+function pathsOf(paths: unknown) {
+  if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string')) throw badArguments();
+  return paths as string[];
+}
+/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line. */
+async function batching(notebook: string, run: () => Promise<MovedAll>) {
   try {
-    const { moved, undo } = await moveAll(notebook, paths as string[], folder, linksOf(notebook));
+    const { moved, undo } = await run();
     undos.set(notebook, undo);
     for (const done of moved) await reindexMoved(notebook, done);
     return moved;
   } catch (error) {
     return { error: why(error) };
   }
+}
+ipcMain.handle('item:move', (event, paths: unknown, folder: unknown) => {
+  const notebook = openNotebook(event);
+  const list = pathsOf(paths);
+  if (typeof folder !== 'string') throw badArguments();
+  return batching(notebook, () => moveAll(notebook, list, folder, linksOf(notebook)));
 });
 for (const [channel, archiving] of [
   ['item:archive', true],
   ['item:unarchive', false],
 ] as const)
-  ipcMain.handle(channel, async (event, path: unknown) => {
+  ipcMain.handle(channel, async (event, paths: unknown) => {
     const notebook = openNotebook(event);
-    if (typeof path !== 'string') throw badArguments();
+    const list = pathsOf(paths);
     const { archiveFolder } = (await notebookSettings(notebook).load()).settings;
     const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
-    if (!archiving && !isIn(archiveFolder, path)) throw new Error('Not in the Archive');
-    return moving(notebook, mirror(notebook, path, from, to, linksOf(notebook)));
+    if (!archiving && !list.every((p) => isIn(archiveFolder, p)))
+      throw new Error('Not in the Archive');
+    return batching(notebook, () =>
+      batch(list, (p) => mirror(notebook, p, from, to, linksOf(notebook))),
+    );
   });
-ipcMain.handle('item:trash', async (event, path: unknown) => {
+ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
-  if (typeof path !== 'string') throw badArguments();
+  const list = pathsOf(paths);
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  if (isIn(trashFolder, path)) throw new Error('Already in the Trash');
-  return moving(notebook, trash(notebook, path, trashFolder, linksOf(notebook), new Date()));
+  if (list.some((p) => isIn(trashFolder, p))) throw new Error('Already in the Trash');
+  const now = new Date();
+  return batching(notebook, () =>
+    batch(list, (p) => trash(notebook, p, trashFolder, linksOf(notebook), now)),
+  );
 });
-ipcMain.handle('item:restore', async (event, path: unknown) => {
+ipcMain.handle('item:restore', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
-  if (typeof path !== 'string') throw badArguments();
+  const list = pathsOf(paths);
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  if (!isIn(trashFolder, path)) throw new Error('Not in the Trash');
-  return moving(notebook, restore(notebook, path, trashFolder, linksOf(notebook)));
+  if (!list.every((p) => isIn(trashFolder, p))) throw new Error('Not in the Trash');
+  return batching(notebook, () =>
+    batch(list, (p) => restore(notebook, p, trashFolder, linksOf(notebook))),
+  );
+});
+ipcMain.handle('item:favourite', (event, paths: unknown) => {
+  const notebook = openNotebook(event);
+  const list = pathsOf(paths);
+  return batching(notebook, () => favouriteAll(notebook, list));
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);

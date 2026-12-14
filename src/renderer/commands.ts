@@ -52,17 +52,17 @@ export type Context = {
   rename: () => void;
   /** Pick a Folder in the palette and move the selected rows, or the Note that shows, into it. */
   move: () => void;
-  /** Archive the selected row or the Note that shows; in the Archive View, unarchive the selected row. */
+  /** Archive the selected rows or the Note that shows; in the Archive View, unarchive the selected rows. */
   archive: () => void;
-  /** Trash the selected row or the Note that shows. */
+  /** Trash the selected rows or the Note that shows. */
   trash: () => void;
-  /** Restore the Note that shows or the row selected in the Trash View. */
+  /** Restore the Note that shows or the rows selected in the Trash View. */
   restore: () => void;
   /** Asks once, then empties the Trash. */
   emptyTrash: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
-  /** Favourite or unfavourite the Note that shows, else the Note selected in the base View. */
+  /** Favourite or unfavourite the Note that shows, else the Notes selected in the base View. */
   toggleFavourite: () => void;
   /** Copies the absolute path of the Note that shows. */
   copyPath: () => void;
@@ -217,8 +217,8 @@ export const commands: Command[] = [
     when: (nav) =>
       !nav.search &&
       !nav.settings &&
-      !several(nav) &&
-      !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav)),
+      // A Selection of several skips its Drawings.
+      (several(nav) || !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav))),
     run: (c) => c.toggleFavourite(),
   },
   {
@@ -235,7 +235,6 @@ export const commands: Command[] = [
       nav.base !== 'trash' &&
       !nav.search &&
       !nav.settings &&
-      !several(nav) &&
       canPutAway(nav, notebook),
     keyWhen: (nav) => !onBoard(nav),
     run: (c) => c.archive(),
@@ -252,7 +251,6 @@ export const commands: Command[] = [
       nav.base !== 'trash' &&
       !nav.search &&
       !nav.settings &&
-      !several(nav) &&
       canPutAway(nav, notebook),
     // Command+Backspace in the Editor deletes to the start of the line.
     keyWhen: (nav) => !showing(nav),
@@ -261,7 +259,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Restore',
-    when: (nav) => nav.base === 'trash' && !nav.search && !nav.settings && !several(nav),
+    when: (nav) => nav.base === 'trash' && !nav.search && !nav.settings,
     run: (c) => c.restore(),
   },
   { name: 'Show Trash', run: (c) => c.dispatch({ type: 'icon', view: 'trash' }) },

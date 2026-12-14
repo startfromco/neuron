@@ -568,32 +568,37 @@ export function App({ saved }: { saved: Opened }) {
   }, [saver, followMove]);
 
   /**
-   * Archive and Trash (spec section 14): the row or Note mirrors into the Archive or trash folder, or
-   * back out of it, with an Undo on the quiet line. Its Tabs close and the selection passes to the next row.
+   * Archive and Trash (spec section 14): the rows or Note mirror into the Archive or trash folder, or
+   * back out of it, as one batch with an Undo on the quiet line. Their Tabs close and the selection
+   * passes to the next row.
    */
   const mirror = useCallback(
-    async (path: string, op: 'archive' | 'unarchive' | 'trash' | 'restore') => {
+    async (paths: string[], op: 'archive' | 'unarchive' | 'trash' | 'restore') => {
       if (moving.current) return;
       moving.current = true;
       try {
         const done = await saver.exclusive(async () => {
-          const done = await window.neuron[op](path);
-          if (!('error' in done)) {
-            dispatch({ type: 'gone', path });
-            saver.moved(done.from, done.to);
-          }
+          const done = await window.neuron[op](paths);
+          if (!('error' in done))
+            for (const d of done) {
+              dispatch({ type: 'gone', path: d.from });
+              saver.moved(d.from, d.to);
+            }
           return done;
         });
-        if ('error' in done)
-          return setQuiet({ text: `Couldn’t ${op} ${titleOf(path)}: ${done.error}` });
-        const folder = parentOf(done.to) || 'Notebook root';
-        const said = {
-          archive: `Archived ${titleOf(path)}`,
-          unarchive: `Unarchived ${titleOf(done.to)} to ${folder}`,
-          trash: `Trashed ${titleOf(path)}`,
-          restore: `Restored to ${folder}`,
-        };
-        setQuiet({ text: said[op], undo: true });
+        const what = paths.length === 1 ? titleOf(paths[0]!) : itemCount(paths.length);
+        if ('error' in done) return setQuiet({ text: `Couldn’t ${op} ${what}: ${done.error}` });
+        const folder = parentOf(done[0]!.to) || 'Notebook root';
+        const said =
+          done.length > 1
+            ? `${{ archive: 'Archived', unarchive: 'Unarchived', trash: 'Trashed', restore: 'Restored' }[op]} ${itemCount(done.length)}`
+            : {
+                archive: `Archived ${what}`,
+                unarchive: `Unarchived ${titleOf(done[0]!.to)} to ${folder}`,
+                trash: `Trashed ${what}`,
+                restore: `Restored to ${folder}`,
+              }[op];
+        setQuiet({ text: said, undo: true });
         await refresh();
       } finally {
         moving.current = false;
@@ -768,8 +773,40 @@ export function App({ saved }: { saved: Opened }) {
           .path
       : nav.selected;
 
+  /** Several rows are selected in the list that shows: the batch Commands take them all. */
+  const several = showing === null && nav.base !== 'favourites' && nav.paths.length > 1;
+
+  /** Favourite of a Selection of several: main writes every Note's Frontmatter as one batch, with an Undo on the quiet line. */
+  const favouriteAll = async (paths: string[]) => {
+    if (moving.current) return;
+    moving.current = true;
+    try {
+      const done = await saver.exclusive(async () => {
+        const done = await window.neuron.favourite(paths);
+        if (!('error' in done)) followMove(done);
+        return done;
+      });
+      if ('error' in done)
+        return setQuiet({ text: `Couldn’t favourite ${itemCount(paths.length)}: ${done.error}` });
+      if (!done.length) return;
+      const on = isFavourite(Object.values(done[0]!.written)[0]!);
+      setFavourites((was) => {
+        const next = new Set(was);
+        for (const { from } of done)
+          if (on) next.add(from);
+          else next.delete(from);
+        return next;
+      });
+      const noun = done.length === 1 ? titleOf(done[0]!.from) : itemCount(done.length);
+      setQuiet({ text: `${on ? 'Favourited' : 'Unfavourited'} ${noun}`, undo: true });
+    } finally {
+      moving.current = false;
+    }
+  };
+
   /** Command+D (spec section 13): the Note that shows, else the selected Note in the base View. The list follows at once. */
   const favourite = async () => {
+    if (several) return favouriteAll(nav.paths);
     const path = showing ?? picked;
     if (!path?.endsWith('.md') || unwritten.has(path)) return; // a new Note gets Frontmatter once written
     const shown = liveOf(path);
@@ -838,21 +875,24 @@ export function App({ saved }: { saved: Opened }) {
     archive: () => {
       const archived = (path: string | null) => isIn(settings.archiveFolder, path);
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
-      if (showing !== null) return void (archived(showing) || mirror(showing, 'archive'));
+      if (showing !== null) return void (archived(showing) || mirror([showing], 'archive'));
       // The two lists share the selection: one from the other list stands for the first row, as it shows.
       const back = nav.base === 'archive';
+      if (several) return void mirror(nav.paths, back ? 'unarchive' : 'archive');
       const row =
         (archived(picked) === back ? picked : null) ?? (back ? archive : tree)?.children[0]?.path;
-      if (row) void mirror(row, back ? 'unarchive' : 'archive');
+      if (row) void mirror([row], back ? 'unarchive' : 'archive');
     },
     trash: () => {
+      if (several) return void mirror(nav.paths, 'trash');
       const path = showing ?? picked;
-      if (path && !putAway(path)) void mirror(path, 'trash');
+      if (path && !putAway(path)) void mirror([path], 'trash');
     },
     restore: () => {
+      if (several) return void mirror(nav.paths, 'restore');
       const inTrash = (path: string | null) => isIn(settings.trashFolder, path);
       const path = [showing, picked].find(inTrash) ?? trashed?.children[0]?.path;
-      if (path) void mirror(path, 'restore');
+      if (path) void mirror([path], 'restore');
     },
     emptyTrash: () =>
       void window.neuron.emptyTrash().then((emptied) => {
@@ -869,7 +909,6 @@ export function App({ saved }: { saved: Opened }) {
       if (picked) void window.neuron.reveal(picked);
     },
     move: () => {
-      const several = showing === null && nav.base !== 'favourites' && nav.paths.length > 1;
       const paths = several ? nav.paths : [showing ?? picked];
       if (paths[0] != null) setPalette({ move: paths as string[] });
     },

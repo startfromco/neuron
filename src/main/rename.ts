@@ -8,6 +8,7 @@ import {
   undoRewrites,
   type Edit,
 } from '../shared/links';
+import { isFavourite, removeProperty, setProperty } from '../shared/frontmatter';
 import { isIn, kindOf, nameOf, parentOf, type Moved } from '../shared/notebook';
 import type { linkIndex } from './links';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
@@ -150,15 +151,88 @@ export async function move(
   return { ...moved[0]!, undo: async () => (await undo())[0]! };
 }
 
+/** A Selection without what is inside a selected Folder: the Folder covers it. */
+const outermost = (paths: string[]) => paths.filter((path) => !paths.some((p) => isIn(p, path)));
+
 /** Move of a Selection: each of `paths` into `folder` as one batch, leaving out anything inside a Folder that moves too. */
 export const moveAll = (notebook: string, paths: string[], folder: string, links: Links) =>
   moveItems(
     notebook,
-    paths
-      .filter((path) => !paths.some((p) => isIn(p, path)))
-      .map((path) => ({ path, folder, name: nameOf(path) })),
+    outermost(paths).map((path) => ({ path, folder, name: nameOf(path) })),
     links,
   );
+
+/**
+ * Archive, Unarchive, Trash or Restore of a Selection: `step` on each of `paths` in turn, all or
+ * none. A failure undoes the steps done, last first; the one undo undoes them all the same way.
+ */
+export async function batch(
+  paths: string[],
+  step: (path: string) => Promise<Renamed>,
+): Promise<MovedAll> {
+  const moved: Moved[] = [];
+  const undos: (() => Promise<Moved>)[] = [];
+  const back = async () => {
+    const list: Moved[] = [];
+    for (const undo of undos.toReversed()) list.push(await undo());
+    return list;
+  };
+  try {
+    for (const path of outermost(paths)) {
+      const { undo, ...done } = await step(path);
+      moved.push(done);
+      undos.push(undo);
+    }
+  } catch (error) {
+    await back().catch(() => {});
+    throw error;
+  }
+  return { moved, undo: back };
+}
+
+/**
+ * Favourite of a Selection: the Notes in `paths`, a Folder covering its own, Drawings skipped, all
+ * favourited if any is not a Favourite yet, else all unfavourited. All or none; undo puts back only
+ * each Note's `favourite` line. Each Note comes back as a move to itself with its new text written.
+ */
+export async function favouriteAll(notebook: string, paths: string[]): Promise<MovedAll> {
+  const notes = new Set<string>();
+  for (const path of outermost(paths))
+    if (!kindOf(path)) for (const n of notesIn(await readTree(notebook, [], path))) notes.add(n);
+    else if (kindOf(path) === 'note') notes.add(path);
+  const list = [...notes];
+  const texts = await Promise.all(list.map((p) => readNote(notebook, p)));
+  const on = !texts.every(isFavourite);
+  const set = (text: string, favourite: boolean) =>
+    favourite ? setProperty(text, 'favourite', 'true') : removeProperty(text, 'favourite');
+  /** Writes `next` of each Note whose text it changes; a failure writes back those done before it throws. */
+  const write = async (at: string[], now: string[], next: (text: string, i: number) => string) => {
+    const done: Moved[] = [];
+    try {
+      for (const [i, path] of at.entries()) {
+        const text = next(now[i]!, i);
+        if (text === now[i]) continue;
+        if (!(await writeNote(notebook, path, text, now[i])))
+          throw Object.assign(new Error('changed on disk'), { code: 'EBUSY' });
+        done.push({ from: path, to: path, notes: [], written: { [path]: text } });
+      }
+    } catch (error) {
+      for (const d of done)
+        await writeNote(notebook, d.from, now[at.indexOf(d.from)]!).catch(() => {});
+      throw error;
+    }
+    return done;
+  };
+  const moved = await write(list, texts, (text) => set(text, on));
+  return {
+    moved,
+    async undo() {
+      const at = moved.map((m) => m.from);
+      const now = await Promise.all(at.map((p) => readNote(notebook, p)));
+      return write(at, now, (text) => set(text, !on));
+    },
+  };
+}
 
 /** Rename (spec sections 6 and 13): a move that keeps the Folder. */
 export const rename = (notebook: string, path: string, name: string, links: Links) =>
