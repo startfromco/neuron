@@ -8,6 +8,7 @@ import {
   panesOf,
   type Action,
   type Navigation,
+  type PaneAction,
   type Panes,
 } from './navigation';
 
@@ -441,14 +442,56 @@ test('Search splits the window for the Peek, and Esc takes that Split away', () 
   expect(toggled.panes).toHaveLength(1);
 });
 
-test('Search in a Split replaces it with Search and its Peek; Esc ends that too', () => {
+test('Search in a Split replaces it with Search and its Peek; Esc puts the Split back', () => {
   const searched = reducePanes(split, { type: 'search' });
   expect(searched).toMatchObject({ focus: 0, panes: [{ search: true }, { search: false }] });
   // The focused Pane, on the Explorer, is the one that stayed.
   expect(searched.panes[0]).toMatchObject({ base: 'explorer', active: null });
   const closed = reducePanes(searched, { type: 'esc' });
-  expect(closed.panes).toHaveLength(1);
-  expect(closed.panes[0]).toMatchObject({ base: 'explorer', active: null, search: false });
+  expect(closed.panes).toHaveLength(2);
+  expect(closed.focus).toBe(1);
+  expect(shown(closed, 0)).toBe('A.md');
+  expect(closed.panes[1]).toMatchObject({ base: 'explorer', active: null, search: false });
+});
+
+// A on the left, B on the right and focused.
+const aB = reducePanes(split, open('B.md'));
+const esc: PaneAction = { type: 'esc' };
+
+test('Esc from Search over a Split puts back the Split that was showing', () => {
+  const back = [search, esc].reduce(reducePanes, aB);
+  expect(back.panes).toHaveLength(2);
+  expect([shown(back, 0), shown(back, 1), back.focus]).toEqual(['A.md', 'B.md', 1]);
+  expect(back.panes.some((p) => p.search)).toBe(false);
+});
+
+test('a result opened from Search over a Split shows in the focused Pane when Search closes', () => {
+  const opened = reducePanes(reducePanes(aB, search), { type: 'beside', action: open('C.md') });
+  const back = reducePanes(opened, esc);
+  expect([shown(back, 0), shown(back, 1), back.focus]).toEqual(['A.md', 'C.md', 1]);
+});
+
+test('a Tab closed while Search is open does not come back with the Split', () => {
+  const left = reducePanes(aB, { type: 'switchPane' });
+  const closed = [search, { type: 'closeTab', path: 'B.md' } as PaneAction, esc].reduce(
+    reducePanes,
+    left,
+  );
+  expect(closed.panes).toHaveLength(2);
+  expect(closed.panes.map(showing)).toEqual(['A.md', null]);
+  expect(closed.panes[1]!.tabs).toEqual(['A.md']);
+});
+
+test('a Note renamed while Search is open comes back in its Pane under its new name', () => {
+  const moved: PaneAction = { type: 'moved', from: 'A.md', to: 'A2.md' };
+  const back = [search, moved, esc].reduce(reducePanes, aB);
+  expect([shown(back, 0), shown(back, 1), back.focus]).toEqual(['A2.md', 'B.md', 1]);
+});
+
+test('a Drawing shown as Search closes still ends the Split it puts back', () => {
+  const drawn = [search, open('Plan.excalidraw')].reduce(reducePanes, aB);
+  expect(drawn.panes).toHaveLength(1);
+  expect(shown(drawn, 0)).toBe('Plan.excalidraw');
 });
 
 test('a result opened beside Search keeps Search; Esc there closes Search on that Note', () => {
