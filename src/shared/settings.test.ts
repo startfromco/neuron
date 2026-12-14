@@ -18,6 +18,7 @@ const defaults = {
   archiveFolder: '.archive',
   trashFolder: '.trash',
   trashRetentionDays: 30,
+  maxTabs: 20,
   shortcuts: {},
 };
 
@@ -135,4 +136,14 @@ test('a single value is checked as the file is read', () => {
   expect(accepts('editorWidth', '800')).toBe(false);
   expect(accepts('avatar', 'abc')).toBe(false);
   expect(accepts('trashFolder', '.trash')).toBe(true);
+});
+
+test('the most Tabs kept open is 20 unless the file gives a whole number from 1', () => {
+  expect(readSettings(JSON.stringify({ maxTabs: 5 })).settings.maxTabs).toBe(5);
+  for (const maxTabs of [0, -3, '5', 2.5])
+    expect(readSettings(JSON.stringify({ maxTabs }))).toEqual({
+      settings: defaults,
+      problem: null,
+      ignored: ['maxTabs'],
+    });
 });

@@ -198,6 +198,18 @@ function step(s: Navigation, a: Action): Navigation {
   }
 }
 
+/**
+ * The Tabs to close to bring `tabs` down to `cap`, least recently shown first: `recent` is newest
+ * first, a Tab missing from it counts as least recent, and a Tab in `keep` is never closed.
+ */
+export function overCap(tabs: string[], recent: string[], keep: string[], cap: number): string[] {
+  const age = (path: string) => (recent.includes(path) ? recent.indexOf(path) : recent.length);
+  return tabs
+    .filter((t) => !keep.includes(t))
+    .sort((a, b) => age(b) - age(a))
+    .slice(0, Math.max(0, tabs.length - cap));
+}
+
 /** A Note's Title: its filename without the extension. */
 
 /**

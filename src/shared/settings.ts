@@ -34,6 +34,8 @@ export type Settings = {
   trashFolder: string;
   /** Days a Note stays in the Trash; 0 means never deleted. */
   trashRetentionDays: number;
+  /** The most Tabs kept open; past it the least recently shown close. */
+  maxTabs: number;
   /** Command names mapped to keys, in TanStack Hotkeys form (`Mod+Shift+K`). */
   shortcuts: Record<string, string>;
 };
@@ -61,6 +63,7 @@ export const DEFAULTS: Settings = {
   archiveFolder: '.archive',
   trashFolder: '.trash',
   trashRetentionDays: 30,
+  maxTabs: 20,
   shortcuts: {},
 };
 
@@ -127,6 +130,7 @@ const checks: { [K in keyof Settings]: Check } = {
   archiveFolder: folder,
   trashFolder: folder,
   trashRetentionDays: whole,
+  maxTabs: (v) => whole(v) && (v as number) >= 1,
   shortcuts: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
 };
 
@@ -151,6 +155,7 @@ export const TAKES: { [K in keyof Settings]: string } = {
   archiveFolder: FOLDER,
   trashFolder: FOLDER,
   trashRetentionDays: 'A whole number of days, 0 or more',
+  maxTabs: 'A whole number, 1 or more',
   shortcuts: 'Command names, each with its keys',
 };
 

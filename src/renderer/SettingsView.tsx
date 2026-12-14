@@ -523,6 +523,13 @@ export function SettingsView({
                 />
               </div>
               <Problem id="quickFontSize-problem" message={problemOf('quickFontSize')} />
+              <Field
+                id="maxTabs"
+                label="Most Tabs open"
+                value={s.maxTabs}
+                problem={problemOf('maxTabs')}
+                onCommit={number('maxTabs')}
+              />
             </>,
           )}
           {section(
