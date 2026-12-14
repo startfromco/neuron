@@ -349,6 +349,32 @@ test('a batch Archive mirrors every item, a Folder covering what is selected ins
   for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
 });
 
+test('a batch Unarchive puts every item back in its place, making its Folders again, and one undo archives them again', async () => {
+  const before = {
+    'Plan.md': 'See [[Daily]].',
+    'Work/Sub/Daily.md': 'Daily.',
+    'Work/Other.md': 'Other.',
+  };
+  await notebookOf(before);
+  await batch(['Plan.md', 'Work/Sub/Daily.md', 'Work/Other.md'], (p) =>
+    mirror(notebook, p, '', '.archive', links),
+  );
+  await rm(join(notebook, 'Work'), { recursive: true });
+
+  const back = await batch(
+    ['.archive/Plan.md', '.archive/Work/Sub/Daily.md', '.archive/Work/Other.md'],
+    (p) => mirror(notebook, p, '.archive', '', links),
+  );
+  expect(back.moved.map((m) => m.to)).toEqual(['Plan.md', 'Work/Sub/Daily.md', 'Work/Other.md']);
+  for (const [path, text] of Object.entries(before)) expect(await read(path)).toBe(text);
+  expect(links.linksTo(['Work/Sub/Daily.md'])).toEqual(['Plan.md']);
+
+  await back.undo();
+  expect(await readdir(join(notebook, '.archive/Work/Sub'))).toEqual(['Daily.md']);
+  expect(await read('.archive/Plan.md')).toBe(before['Plan.md']);
+  expect(links.linkables()).toEqual([]);
+});
+
 test('a batch Archive that fails part-way puts back every item it had archived', async () => {
   const before = { 'Plan.md': 'Plan.', 'Work/Daily.md': 'Daily.', 'Locked/Notes.md': 'Stuck.' };
   await notebookOf(before);
