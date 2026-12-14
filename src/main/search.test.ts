@@ -291,3 +291,12 @@ test('lists the Favourite Notes, and follows a Note favourited or unfavourited s
   await index.update('Projects/Liked.md');
   expect(index.favourites()).toEqual(['Plain.md']);
 });
+
+test('lists the Notebook’s Tags once each, lower-cased, from Frontmatter and the body', async () => {
+  await put('A.md', '---\ntags: [neuron]\n---\nText.');
+  await put('B.md', '---\ntags: [Neuron]\n---\nText.');
+  await put('C.md', 'A thought. #idea');
+  await indexed();
+
+  expect(index.tags()).toEqual(['idea', 'neuron']);
+});

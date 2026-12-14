@@ -17,6 +17,7 @@ const api: NeuronApi = {
   createDrawing: (path) => ipcRenderer.invoke('drawing:create', path),
   writeDrawing: (path, text, expected) => ipcRenderer.invoke('drawing:write', path, text, expected),
   search: (query, offset, archived) => ipcRenderer.invoke('search:query', query, offset, archived),
+  tags: () => ipcRenderer.invoke('search:tags'),
   favourites: () => ipcRenderer.invoke('favourites:list'),
   onSearchChanged: (listener) => {
     const handler = () => listener();

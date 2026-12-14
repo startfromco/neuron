@@ -438,6 +438,10 @@ ipcMain.handle(
     );
   },
 );
+ipcMain.handle('search:tags', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? indexOf(notebook).tags() : [];
+});
 ipcMain.handle('archive:read', (event) => {
   const notebook = notebookOf(event);
   return notebook ? archiveTree(notebook) : null;

@@ -1,6 +1,13 @@
 /** A Tag's name after `#` (spec section 6): letters, digits, `_`, `/` and `-`, not only digits. */
 export const TAG = /^[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/u;
 
+/** The Notebook's Tags (lower-cased) that start with what was typed and are not on the Note yet. */
+export function tagSuggestions(typed: string, onNote: string[], notebook: string[]): string[] {
+  const start = typed.trim().replace(/^#/, '').toLowerCase();
+  const has = new Set(onNote.map((t) => t.toLowerCase()));
+  return notebook.filter((t) => t.startsWith(start) && !has.has(t));
+}
+
 const isTag = (word: string) =>
   word.startsWith('#') && TAG.exec(word.slice(1))?.[0] === word.slice(1);
 

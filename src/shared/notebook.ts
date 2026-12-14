@@ -197,6 +197,8 @@ export type NeuronApi = {
   writeDrawing: (path: string, text: string, expected?: string) => Promise<boolean>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
+  /** The Notebook's Tags, lower-cased and once each, as the Search index knows them. */
+  tags: () => Promise<string[]>;
   /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
   favourites: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
