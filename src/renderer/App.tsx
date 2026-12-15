@@ -1585,7 +1585,7 @@ export function App({ saved }: { saved: Opened }) {
                   {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
                   {held && keyOf(`Go to Tab ${i + 1}`) ? (
                     <span className="w-6 shrink-0 flex" aria-hidden>
-                      <Kbd className="-my-px px-px py-0 leading-[inherit]">
+                      <Kbd className="-my-px h-auto px-px leading-[inherit]">
                         {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
                       </Kbd>
                     </span>

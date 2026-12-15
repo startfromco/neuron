@@ -205,6 +205,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 **Display Font:** system-ui (San Francisco on the Mac), with -apple-system and sans-serif
 **Body Font:** the `font` Setting, system-ui by default
 **Mono Font:** ui-monospace (SF Mono), with SFMono-Regular, Menlo and monospace
+**Key cap Font:** system-ui always, whatever the Interface font, so every key glyph (⇧ ⌘ ⌥ ⌃ ⌫ ⏎ ⎋, arrows) comes from one font; caps are 20px high, glyphs centred
 
 **Character:** One family, the Mac's own, so the app reads as part of the system rather than as a brand. Hierarchy comes from weight and a short size scale, not from a second face.
 

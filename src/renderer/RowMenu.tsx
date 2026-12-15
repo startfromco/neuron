@@ -20,7 +20,7 @@ function Entries({ entries }: { entries: () => MenuEntry[] }) {
   return entries().map((e) => (
     <ContextMenuItem key={e.label} onSelect={e.run}>
       <span className="truncate">{e.label}</span>
-      {e.shortcut && <Kbd className="ml-auto self-center py-0">{e.shortcut}</Kbd>}
+      {e.shortcut && <Kbd className="ml-auto self-center">{e.shortcut}</Kbd>}
     </ContextMenuItem>
   ));
 }
