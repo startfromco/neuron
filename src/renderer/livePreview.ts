@@ -533,6 +533,23 @@ function rawTables(state: EditorState) {
   return out;
 }
 
+/** The setext headings whose underline the selection touches, in Edit mode: they show as text. */
+function rawSetext(state: EditorState) {
+  const tree = syntaxTree(state);
+  let out = '';
+  for (const [a, b] of activeLines(state))
+    tree.iterate({
+      from: state.doc.line(a).from,
+      to: state.doc.line(b).to,
+      enter: (n) => {
+        const under = state.doc.lineAt(n.to).number;
+        if (n.name.startsWith('SetextHeading') && under >= a && under <= b) out += `${n.from},`;
+        if (n.type.is('LeafBlock')) return false;
+      },
+    });
+  return out;
+}
+
 /**
  * Where the cursor lands when a vertical move from `head` to `target` would pass
  * over a grid or a Note Embed: its first line going down, its last line going up. Null otherwise.
@@ -608,8 +625,9 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   ATXHeading4: (n, r) => r.lines(n.from, n.from, 'md-h3'),
   ATXHeading5: (n, r) => r.lines(n.from, n.from, 'md-h3'),
   ATXHeading6: (n, r) => r.lines(n.from, n.from, 'md-h3'),
-  SetextHeading1: (n, r) => r.lines(n.from, n.from, 'md-h1'),
-  SetextHeading2: (n, r) => r.lines(n.from, n.from, 'md-h2'),
+  // Not while the cursor is on the underline: a `-` typed to start a list would make the line above a heading.
+  SetextHeading1: (n, r) => r.active(n.to) || r.lines(n.from, n.from, 'md-h1'),
+  SetextHeading2: (n, r) => r.active(n.to) || r.lines(n.from, n.from, 'md-h2'),
   EmphasisMark: (n, r) => r.mark(n.from, n.to),
   StrikethroughMark: (n, r) => r.mark(n.from, n.to),
   HighlightMark: (n, r) => r.mark(n.from, n.to),
@@ -829,7 +847,8 @@ export const preview = StateField.define<DecorationSet>({
     tr.state.field(linkContext, false) !== tr.startState.field(linkContext, false) ||
     tr.state.field(embeds, false) !== tr.startState.field(embeds, false) ||
     activePictures(tr.state) !== activePictures(tr.startState) ||
-    rawTables(tr.state) !== rawTables(tr.startState)
+    rawTables(tr.state) !== rawTables(tr.startState) ||
+    rawSetext(tr.state) !== rawSetext(tr.startState)
       ? blocks(tr.state)
       : decos,
   provide: (f) => EditorView.decorations.from(f),
