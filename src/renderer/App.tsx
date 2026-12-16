@@ -78,7 +78,7 @@ import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Bookmarks } from './BookmarksView';
-import { commandHold, dragged, HOLD } from './tabList';
+import { commandHold, HOLD, PANES_MIN, TAB_LIST_CHROME, widthAfterDrag } from './tabList';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import { DEFAULTS, family, FONT_SIZE, zoomed, type Settings } from '../shared/settings';
@@ -167,6 +167,25 @@ const rescan = latestOnly((pushed?: Folder) =>
   pushed ? Promise.resolve(pushed) : window.neuron.rescan(),
 );
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
+/** Follows a drag begun on `e`'s element, the pointer held to it: `move` hears each move, `end` the release. */
+function trackDrag(
+  e: PointerEvent<HTMLElement>,
+  move: (ev: globalThis.PointerEvent) => void,
+  end: () => void,
+) {
+  e.preventDefault();
+  const strip = e.currentTarget;
+  strip.setPointerCapture(e.pointerId);
+  strip.addEventListener('pointermove', move);
+  strip.addEventListener(
+    'lostpointercapture',
+    () => {
+      strip.removeEventListener('pointermove', move);
+      end();
+    },
+    { once: true },
+  );
+}
 
 /** The window: Launchbar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 export function App({ saved }: { saved: Opened }) {
@@ -190,7 +209,7 @@ export function App({ saved }: { saved: Opened }) {
   }, []);
   const [hover, setHover] = useState(false);
   /** The Tab list's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
-  const [tabsDrag, setTabsDrag] = useState<number | null>(null);
+  const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const hold = commandHold(setHeld);
@@ -1152,57 +1171,41 @@ export function App({ saved }: { saved: Opened }) {
 
   /** Drag the line between Panes: each keeps at least a quarter of the window. */
   const resize = (e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const line = e.currentTarget;
-    const box = line.parentElement!.getBoundingClientRect();
+    const box = e.currentTarget.parentElement!.getBoundingClientRect();
     let last = width;
-    const drag = (ev: globalThis.PointerEvent) =>
-      setWidth((last = clampWidth((ev.clientX - box.left) / box.width)));
-    line.setPointerCapture(e.pointerId);
-    line.addEventListener('pointermove', drag);
-    line.addEventListener(
-      'lostpointercapture',
-      () => {
-        line.removeEventListener('pointermove', drag);
-        void window.neuron.saveWidth(last);
-      },
-      { once: true },
+    trackDrag(
+      e,
+      (ev) => setWidth((last = clampWidth((ev.clientX - box.left) / box.width))),
+      () => void window.neuron.saveWidth(last),
     );
   };
 
   /** Drag the Tab list's right edge to set its width; the Setting is saved when the drag ends. */
   const resizeTabs = (e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const strip = e.currentTarget;
     // From the width it shows, which pinned in a narrow window is less than the Setting.
-    const from = parseFloat(getComputedStyle(strip.parentElement!).width);
+    const from = parseFloat(getComputedStyle(e.currentTarget.parentElement!).width);
     let last = from;
-    setTabsDrag(from);
-    const drag = (ev: globalThis.PointerEvent) =>
-      setTabsDrag((last = dragged(from, ev.clientX - e.clientX)));
-    strip.setPointerCapture(e.pointerId);
-    strip.addEventListener('pointermove', drag);
-    strip.addEventListener(
-      'lostpointercapture',
+    setDraggingWidth(from);
+    trackDrag(
+      e,
+      (ev) => setDraggingWidth((last = widthAfterDrag(from, ev.clientX - e.clientX))),
       () => {
-        strip.removeEventListener('pointermove', drag);
         // A press without a drag, as each half of a double-click is, saves nothing.
-        if (last === from) return setTabsDrag(null);
+        if (last === from) return setDraggingWidth(null);
         // Held until the save lands, so the list does not flick back to the old width.
         void window.neuron
           .saveSettings({ tabListWidth: last })
           .then(setLoaded, () => {})
-          .finally(() => setTabsDrag(null));
+          .finally(() => setDraggingWidth(null));
       },
-      { once: true },
     );
   };
-  const tabListWidth = tabsDrag ?? settings.tabListWidth;
-  // A pinned Tab list takes its own column: what sits beside it starts right of it, 34px past its width
-  // (its 8px inset, 8px padding and 1px border each side, and an 8px gap). In a narrow window it shows
-  // narrower so the Panes keep 360px; floating, it always shows at its width.
+  const tabListWidth = draggingWidth ?? settings.tabListWidth;
+  // A pinned Tab list takes its own column: what sits beside it starts TAB_LIST_CHROME past its width.
+  // In a narrow window, or at a high Zoom, it shows narrower so the Panes keep PANES_MIN; floating, it
+  // always shows at its width.
   const tabListShown = settings.pinTabs
-    ? `min(${tabListWidth}px, 100vw - 394px)`
+    ? `max(0px, min(${tabListWidth}px, 100vw - ${TAB_LIST_CHROME + PANES_MIN}px))`
     : `${tabListWidth}px`;
   const panesLeft = settings.pinTabs ? 'left-(--panes-left)' : 'left-0';
 
@@ -1214,7 +1217,7 @@ export function App({ saved }: { saved: Opened }) {
           '--text-size': `${settings.textSize}px`,
           '--editor-width': `${settings.editorWidth}px`,
           '--tab-list-width': tabListShown,
-          '--panes-left': 'calc(var(--tab-list-width) + 34px)',
+          '--panes-left': `calc(var(--tab-list-width) + ${TAB_LIST_CHROME}px)`,
         } as CSSProperties
       }
     >
@@ -1615,7 +1618,7 @@ export function App({ saved }: { saved: Opened }) {
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // The whole window height, 8px in at top and bottom, over the Launchbar: the traffic lights sit inside it and the Tabs start below them.
           className={`fixed top-2 bottom-2 left-2 z-30 w-(--tab-list-width) px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
-            hinting || hover || tabsDrag !== null || settings.pinTabs
+            hinting || hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
           }`}
