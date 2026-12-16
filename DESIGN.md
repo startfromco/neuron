@@ -276,7 +276,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Settings fields:** 200px wide, 28px tall, select and text inputs identical.
 - **Search field:** full column width, 15px text, 8px by 10px padding; the native clear button is replaced by a grey cross.
 - **Focus:** the edge turns ink. Fields with a caret keep their caret as the focus cue and skip the ring.
-- **Inline name fields** (Note Title, a row being renamed) have no box at all: the text is edited where it sits.
+- **Inline name fields** are edited where the text sits. The Note Title has no box at all. A row being named or renamed shows its name in a sheet box with a 1px ink edge and 4px corners, so the row reads as being edited. Rename puts the caret after the name, nothing selected.
 
 ### Lists (Explorer, palette, Search results)
 

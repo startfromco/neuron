@@ -56,10 +56,10 @@ export const explorerList =
 export const column = 'column relative box-border max-w-[calc(var(--editor-width)+2rem)] mx-auto';
 // The empty list's one quiet line.
 export const empty = 'text-pencil text-label';
-// The name of a new or renamed row, typed where the text will sit.
-// A name typed in place in its row: no Settings box, the row is its edge.
+// The name of a new or renamed row, typed where the text will sit, in a sheet box with an
+// ink edge so the row reads as being edited.
 const field =
-  'flex-[1_0_8em] truncate w-full h-auto p-0 border-none rounded-none bg-transparent text-inherit';
+  'flex-[1_0_8em] truncate w-full h-auto -mx-1 px-1 py-0 border border-ink focus:border-ink rounded-field bg-sheet text-inherit';
 
 // One 24px step per level, each line under the centre of its parent Folder's chevron (ItemMedia is 14px).
 // Deeper than the column allows, the Sidelines give way before the Title does.
@@ -162,7 +162,11 @@ export function Explorer({
   const typed = useRef({ text: '', at: 0 });
   const scroller = useRef<HTMLDivElement>(null);
   // Stable, so a re-render while typing does not select the name again.
-  const selectAll = useCallback((input: HTMLInputElement | null) => input?.select(), []);
+  // Rename puts the caret after the name, ready to add to it.
+  const caretAtEnd = useCallback((input: HTMLInputElement | null) => {
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }, []);
 
   // A row selected from outside (put away, launch) shows with its Folders unfolded.
   useLayoutEffect(() => {
@@ -477,8 +481,7 @@ export function Explorer({
                     className={field}
                     aria-label={`Rename ${item.name}`}
                     defaultValue={item.name}
-                    // Rename puts the cursor in the name with all of it selected.
-                    ref={selectAll}
+                    ref={caretAtEnd}
                     onChange={(e) => typeName(e.currentTarget)}
                     onKeyDown={(e) => {
                       e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
