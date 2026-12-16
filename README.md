@@ -70,7 +70,7 @@ Open it and pick a folder: one that already has Notes, or an empty one to start 
 
 ## Upgrading
 
-**To 0.154.2: Favourites are now Bookmarks.** In your Notebook, change `favourite: true` to `bookmark: true` in each Note by hand (a find and replace across the folder does it). Until you do, those Notes are not listed in Bookmarks; the old line is kept as written.
+**To 0.154.4: Favourites are now Bookmarks.** In your Notebook, change `favourite: true` to `bookmark: true` in each Note by hand (a find and replace across the folder does it). Until you do, those Notes are not listed in Bookmarks; the old line is kept as written.
 
 ## Shortcuts to start with
 
