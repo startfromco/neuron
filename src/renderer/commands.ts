@@ -112,6 +112,8 @@ export type Command = {
   leaveFields?: true;
   /** On the Drawing board (spec section 26) the Shortcut stays Neuron's, or does nothing; left out, Excalidraw has the key. */
   board?: 'neuron' | 'dead';
+  /** Picked in the palette, it runs with the palette still open: it turns the palette into a choice list. */
+  inPalette?: true;
   /** Where the Row menu (spec section 8) offers it, in table order: by View, on a right-clicked file row, Folder row, or the space below the rows. */
   menu?: Partial<Record<View, readonly Clicked[]>>;
   /** Its words in the Row menu when not its name, by View and whether every Note of the Selection is a Favourite. */
@@ -262,6 +264,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Move',
+    inPalette: true,
     menu: { explorer: ['file', 'folder'] },
     when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
     run: (c) => c.move(),
@@ -457,13 +460,14 @@ export const commands: Command[] = [
   { name: 'Zoom out', shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
   { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
   { name: 'Pin / unpin Tab list', run: (c) => c.pinTabs() },
-  { name: 'Switch appearance', run: (c) => c.choose('appearance') },
+  { name: 'Switch appearance', inPalette: true, run: (c) => c.choose('appearance') },
   {
     name: 'Switch theme',
+    inPalette: true,
     when: (_nav, notebook) => notebook.themes.length > 0,
     run: (c) => c.choose('theme'),
   },
-  { name: 'Show conflicted copies', run: (c) => c.choose('conflicted') },
+  { name: 'Show conflicted copies', inPalette: true, run: (c) => c.choose('conflicted') },
   {
     name: 'Switch Notebook',
     board: 'neuron',
