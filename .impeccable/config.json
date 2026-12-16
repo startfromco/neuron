@@ -32,6 +32,15 @@
         "value": "inherit] [font-style:inherit] [font-weight:inherit] text-[length:inherit] leading-[inherit] outline-none placeholder:text-graphite disabled:cursor-not-allowed disabled:opacity-50',",
         "createdAt": "2026-12-12T01:07:44.306Z",
         "reason": "agent: the shared Input's [font-family:inherit] inherits the system font from body; the hook misreads the class list as a font name, as with the palette field in 6ff9f86"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "packaging/Credits.html"
+        ],
+        "createdAt": "2026-12-16T14:49:01.381Z",
+        "reason": "agent decided: this file is the macOS About panel credits line, not a web page; 11px matches the panel's native version line, as specified in issue #155"
       }
     ]
   }
