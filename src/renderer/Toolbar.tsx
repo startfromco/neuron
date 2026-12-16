@@ -54,7 +54,12 @@ export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: P
     return more?.pressed === undefined ? (
       <Button type="button" {...shared} />
     ) : (
-      <Toggle pressed={more.pressed} {...shared} />
+      // The filled icon marks a pressed Toolbar toggle, so it is not lit; hovering still lights it.
+      <Toggle
+        pressed={more.pressed}
+        {...shared}
+        className={`${HOVER} aria-pressed:bg-transparent aria-pressed:enabled:hover:bg-code-paper`}
+      />
     );
   };
 
