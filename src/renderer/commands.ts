@@ -124,7 +124,7 @@ export type Command = {
 const showing = (nav: Navigation) => nav.active !== null;
 const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.settings;
 /** The row selected in the base View that shows. */
-const rowOf = (nav: Navigation) => (nav.base === 'bookmarks' ? nav.bookmark : nav.selected);
+const rowOf = (nav: Navigation) => (nav.base === 'bookmarks' ? nav.selectedBookmark : nav.selected);
 /** Several rows are selected in the list that shows: Commands that act on one row do not apply. */
 export const several = (nav: Navigation) =>
   !showing(nav) && nav.base !== 'bookmarks' && nav.paths.length > 1;
@@ -487,7 +487,7 @@ export const commands: Command[] = [
 export const isFixed = (hotkey: string) =>
   /^(Escape|Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(hotkey);
 
-/** Names the build used before they matched spec section 12; a `shortcuts` entry written under one still applies. */
+/** Names Commands had in earlier builds, by their name now; a `shortcuts` entry written under one still applies. */
 const renamed: Record<string, string> = {
   Save: 'Save now',
   'Put away Note': 'Put away',
@@ -499,8 +499,21 @@ const renamed: Record<string, string> = {
 /**
  * The Commands with a Notebook's `shortcuts` overrides applied. An override onto a fixed key, an
  * unknown Command or a malformed key is ignored. If two Commands land on one key, the override
- * wins and the other loses its key.
+ * wins and the other loses its key. An entry under a Command's old name applies unless the file
+ * also has one under its name now, which wins.
  */
+/**
+ * The `shortcuts` overrides with Command `name` given `key`, or its override removed when `key` is
+ * empty. Entries under the Command's old names go too, so they cannot bring back a cleared Shortcut.
+ */
+export function withShortcut(overrides: Record<string, string>, name: string, key: string) {
+  const next = Object.fromEntries(
+    Object.entries(overrides).filter(([written]) => (renamed[written] ?? written) !== name),
+  );
+  if (key) next[name] = key;
+  return next;
+}
+
 export function rebind(list: Command[], overrides: Record<string, string>): Command[] {
   const names = new Set(list.map((c) => c.name));
   const taken = new Map<string, string>(); // key → the Command whose override took it

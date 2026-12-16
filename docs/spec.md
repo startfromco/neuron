@@ -404,7 +404,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
 - Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
 - Esc, arrows and Enter are fixed. If two Commands land on one key, the override wins and the other loses its key.
-- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived; a `shortcuts` entry under an old name still applies.
+- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived, and "Favourites" and "Favourite / unfavourite" became "Bookmarks" and "Toggle Bookmark"; a `shortcuts` entry under an old name still applies. An entry under the name now wins over one under the old name. Changing or clearing that Shortcut in Settings drops the old-name entry; nothing else rewrites it.
 - On the Drawing board, which keys are Neuron's and which Excalidraw's, and which Commands apply, are in section 26.
 
 ## 13. Everyday flows
