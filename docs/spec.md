@@ -231,14 +231,14 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 
 ## 9. Editor
 
-From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [Tables and note embeds in live preview](https://github.com/startfromco/neuron/issues/24) and [Formatting Commands](https://github.com/startfromco/neuron/issues/30).
+From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [Tables and note embeds in live preview](https://github.com/startfromco/neuron/issues/24), [Formatting Commands](https://github.com/startfromco/neuron/issues/30) and [Toolbar: keep the mode and Bookmark icons, remove the copy icons](https://github.com/startfromco/neuron/issues/138).
 
 **Layout (the Page variant).**
 
 - A 680 px column, 15 px body text at 1.65 line height, in the system font. Width, Font size and Text font are Settings; these are the defaults.
 - The Title sits on its own line at 30 px, bold.
 - The tag row is directly under it: each Tag as a plain `#tag` word in muted grey, then a faint "+ tag".
-- The Toolbar is a column of four icons at the top right, just outside the text column: the mode (a pencil in Edit mode, an open book in Read mode), Bookmark (a bookmark, filled when the Note is one), Copy Markdown and Copy Path. Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. A copy icon shows a tick for a second. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
+- The Toolbar is a column of two icons at the top right, just outside the text column: the mode (a pencil in Edit mode, an open book in Read mode) and Bookmark (a bookmark, filled when the Note is one). Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. Copy Markdown and Copy Path have no icon: they are reached by their Shortcuts and the palette, and say "Copied Markdown" or "Copied path" on the quiet line. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
 - Headings are sized by level (1.5, 1.22 and 1 times body size), all at the same weight.
 
 **Rendering.**
@@ -330,7 +330,7 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 
 ## 12. Command palette and Shortcuts
 
-From [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20), with the Commands added by later tickets folded in.
+From [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20), with the Commands and Shortcuts added by later tickets folded in ([Toolbar: keep the mode and Bookmark icons, remove the copy icons](https://github.com/startfromco/neuron/issues/138) gave the copy Commands theirs).
 
 **Palette.**
 
@@ -367,8 +367,8 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Trash | Command+Backspace (Explorer only) |
 | Undo the last rename, move, archive or trash | Command+Z (Explorer only) |
 | Search in Note | Command+F |
-| Copy Path (the Note's absolute path) | none |
-| Copy Markdown (the Note's body, without Frontmatter) | none |
+| Copy Path (the absolute path of the Note or Drawing) | Option+Command+C |
+| Copy Markdown (the Note's body, without Frontmatter) | Option+Shift+Command+C |
 | Reveal in Finder (the selected row's file or Folder) | none |
 | Save now | Command+S |
 | Split (add or close a Pane) | Command+\ |
@@ -841,9 +841,9 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - A Drawing that cannot be read shows "This Drawing can't be read" in place of the canvas. Neuron never writes to it; a good version arriving later loads by the reload rule.
 - The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing shows "Fetching your drawing from your cloud sync…".
 
-**Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
+**Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84), [Toolbar: keep the mode and Bookmark icons](https://github.com/startfromco/neuron/issues/138)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
 
-- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Command+Shift+R, Command+Shift+A, Command+1 to 9, Control+Tab and Control+Shift+Tab.
+- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Command+1 to 9, Control+Tab and Control+Shift+Tab.
 - Excalidraw's: Command+Z and Command+Shift+Z, Command+F (find in the Drawing), Command+K (a web link on a shape), Command+D, Command+A, the clipboard keys, Command+Shift+V, Command+G, arrows, zoom keys, Command+Enter, its single-key tools, and `?` for its help.
 - Dead: Command+Shift+S, Command+Backspace, Command+\, Command+Shift+\ and Command+E.
 - Esc goes to Excalidraw while it has something to cancel (a selection, a shape or text in progress, a tool other than selection, a menu or dialog); otherwise it puts the Drawing away.
