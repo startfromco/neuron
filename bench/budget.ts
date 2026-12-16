@@ -446,7 +446,8 @@ async function timeOpen(run: Run, maxBytes: number) {
 async function switchAndPutAway(run: Run) {
   const notes = notesUpTo(run.notebook, 100 * 1024).map((note) => note.path);
   await restoreAtLaunch(run.notebook, notes, notes[0]!);
-  return (await inPage(run, SWITCH_AND_PUT_AWAY(notes))) as {
+  // The Tab list is numbered from the newest opened: Tab 1 is the last restored.
+  return (await inPage(run, SWITCH_AND_PUT_AWAY(notes.toReversed()))) as {
     switches: number[];
     putAways: number[];
   };
@@ -637,7 +638,7 @@ async function openDrawing(run: Run) {
   return (await inPage(run, OPEN_DRAWING(path))) as { opens: number[]; putAways: number[] };
 }
 
-/** Runs in the window: shows each restored Tab in turn with Control+Tab, so every Open note has been in the Editor. */
+/** Runs in the window: shows each Tab in turn with Control+Tab, top of the list first, so every Open note has been in the Editor. */
 const SHOW_EVERY_TAB = (paths: string[]) => `(async () => {
   ${HELPERS}
   for (const path of ${JSON.stringify(paths)}) {
@@ -677,9 +678,10 @@ async function memoryWithTenOpen(run: Run) {
   const notes = notesBySize(run.notebook)
     .slice(-10)
     .map((note) => note.path);
-  const tabs = [...notes, testDrawing(run.notebook)];
+  // Restored oldest first, the Tab list shows them the other way: Control+Tab walks it from the top.
+  const tabs = [testDrawing(run.notebook), ...notes];
   await restoreAtLaunch(run.notebook, tabs, notes[0]!);
-  return (await inPage(run, SHOW_EVERY_TAB(tabs), (_, pid) => {
+  return (await inPage(run, SHOW_EVERY_TAB(tabs.toReversed()), (_, pid) => {
     const pids = processTree(pid);
     return { mb: Math.round(footprintMB(pids)), processes: pids.length };
   })) as { mb: number; processes: number };

@@ -29,7 +29,7 @@ A true cold start needs the disk cache purged with `sudo purge`. The harness tri
 These checks first write the Tabs and selected row the app restores at launch (`tabs.json` in the run's own support folder, through `explorerState`), then drive the window with `inPage()`. The Editor sets `data-note` on its host once a Note's text is in CodeMirror; a check times from the keydown until that holds and layout is done.
 
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
-- **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
+- **Switch Tab** and **Put away**: two Tabs restored; Command+1 (the last restored, at the top of the Tab list) and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
 
 ## Switch between Explorer, Bookmarks and Search
 
@@ -68,7 +68,7 @@ Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and
 
 ## Memory with 10 Open notes
 
-Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) and the test Drawing as Tabs, shows each with Control+Tab, the Drawing last, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 300 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
+Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) and the test Drawing as Tabs, the Drawing restored first so it is the oldest, shows each with Control+Tab from the top of the Tab list, the Drawing last, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 300 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
 
 The unfold check first saves the Notebook with nothing unfolded and no Tabs, since earlier checks reveal Notes deep in the tree.
 
