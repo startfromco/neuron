@@ -53,27 +53,30 @@ test('Esc on the Explorer does nothing', () => {
 });
 
 test('a Note shown from the Tab list is put away to the Explorer', () => {
-  const s = run(restore(['A.md', 'B.md'], 'A.md'), { type: 'switchTo', n: 2 }, { type: 'esc' });
+  const s = run(restore(['A.md', 'B.md'], 'A.md'), { type: 'switchTo', n: 1 }, { type: 'esc' });
   expect(showing(s)).toBe(null);
   expect(s.base).toBe('explorer');
   expect(s.selected).toBe('B.md');
 });
 
-test('Command+number shows that Tab, the ninth for 9, and ignores numbers past the last Tab', () => {
-  const nine = run(start, ...Array.from({ length: 10 }, (_, i) => open(`${i + 1}.md`)));
-  expect(showing(reduce(nine, { type: 'switchTo', n: 9 }))).toBe('9.md');
-  expect(showing(reduce(nine, { type: 'switchTo', n: 1 }))).toBe('1.md');
+test('Command+number counts from the newest Tab at the top, and ignores numbers past the last Tab', () => {
+  const ten = run(start, ...Array.from({ length: 10 }, (_, i) => open(`${i + 1}.md`)));
+  expect(showing(reduce(ten, { type: 'switchTo', n: 1 }))).toBe('10.md');
+  expect(showing(reduce(ten, { type: 'switchTo', n: 9 }))).toBe('2.md');
   const two = run(start, open('A.md'), open('B.md'));
   expect(reduce(two, { type: 'switchTo', n: 3 })).toBe(two);
 });
 
-test('Control+Tab and Control+Shift+Tab step through the Tabs, wrapping round', () => {
+test('Control+Tab steps down the list to older Tabs, Control+Shift+Tab up, wrapping round', () => {
+  // Listed C, B, A from the top; C, the newest, shows.
   const s = run(start, open('A.md'), open('B.md'), open('C.md'));
-  expect(showing(reduce(s, { type: 'step', by: 1 }))).toBe('A.md');
-  expect(showing(reduce(s, { type: 'step', by: -1 }))).toBe('B.md');
+  expect(showing(reduce(s, { type: 'step', by: 1 }))).toBe('B.md');
+  expect(showing(reduce(s, { type: 'step', by: -1 }))).toBe('A.md');
+  expect(showing(run(s, { type: 'switchTo', n: 3 }, { type: 'step', by: 1 }))).toBe('C.md');
+  // From the Explorer, Control+Tab starts at the top and Control+Shift+Tab at the bottom.
   const away = reduce(s, { type: 'esc' });
-  expect(showing(reduce(away, { type: 'step', by: 1 }))).toBe('A.md');
-  expect(showing(reduce(away, { type: 'step', by: -1 }))).toBe('C.md');
+  expect(showing(reduce(away, { type: 'step', by: 1 }))).toBe('C.md');
+  expect(showing(reduce(away, { type: 'step', by: -1 }))).toBe('A.md');
   expect(reduce(start, { type: 'step', by: 1 })).toBe(start);
 });
 
@@ -138,7 +141,7 @@ test('a new Note opens in a Tab; leaving it untyped makes it vanish with its Tab
   const s = run(start, open('A.md'), { type: 'new', path: 'Untitled.md' });
   expect(showing(s)).toBe('Untitled.md');
   expect(s.fresh).toBe('Untitled.md');
-  for (const leave of [{ type: 'esc' }, { type: 'switchTo', n: 1 }, open('A.md')] as Action[]) {
+  for (const leave of [{ type: 'esc' }, { type: 'switchTo', n: 2 }, open('A.md')] as Action[]) {
     const left = reduce(s, leave);
     expect(left.tabs).toEqual(['A.md']);
     expect(left.fresh).toBeNull();
@@ -300,7 +303,7 @@ test('a Note opened from the Archive View is put away to it', () => {
 
 // Split view (spec section 15): two Panes, each its own Navigation, one Tab list.
 const shown = (w: Panes, pane: number) => showing(w.panes[pane]!);
-const twoTabs = reduce(restore(['A.md', 'B.md'], 'A.md'), { type: 'switchTo', n: 1 });
+const twoTabs = reduce(restore(['A.md', 'B.md'], 'A.md'), { type: 'switchTo', n: 2 });
 const one = panesOf(twoTabs);
 const split = reducePanes(one, { type: 'split' });
 
@@ -340,7 +343,7 @@ test('both Panes share one Tab list: opening, closing and renaming reach the oth
 });
 
 test('the same Note can show in both Panes, as one Tab', () => {
-  const both = reducePanes(split, { type: 'switchTo', n: 1 });
+  const both = reducePanes(split, { type: 'switchTo', n: 2 });
   expect([shown(both, 0), shown(both, 1)]).toEqual(['A.md', 'A.md']);
   expect(both.panes[0]!.tabs).toEqual(['A.md', 'B.md']);
 });
@@ -532,7 +535,7 @@ test('a Drawing opens as a Tab in the one Tab list, numbered with the Open notes
   const s = run(start, open('A.md'), open('Plan.excalidraw'));
   expect(s.tabs).toEqual(['A.md', 'Plan.excalidraw']);
   expect(showing(s)).toBe('Plan.excalidraw');
-  expect(showing(reduce(s, { type: 'switchTo', n: 1 }))).toBe('A.md');
+  expect(showing(reduce(s, { type: 'switchTo', n: 2 }))).toBe('A.md');
   expect(showing(reduce(s, { type: 'step', by: 1 }))).toBe('A.md');
 });
 
@@ -565,40 +568,40 @@ test('opening a Drawing in a Split ends the Split; putting it away leaves a sing
 
 test('Control+Tab and Control+Shift+Tab step through Notes and Drawings alike', () => {
   const s = run(start, open('A.md'), open('Plan.excalidraw'), open('B.md'));
-  expect(showing(reduce(s, { type: 'step', by: -1 }))).toBe('Plan.excalidraw');
+  expect(showing(reduce(s, { type: 'step', by: 1 }))).toBe('Plan.excalidraw');
   const wrapped = run(s, { type: 'step', by: 1 }, { type: 'step', by: -1 });
   expect(showing(wrapped)).toBe('B.md');
-  // From the Explorer, Control+Shift+Tab starts at the last Tab.
+  // From the Explorer, Control+Tab starts at the top Tab.
   expect(
     showing(
-      run(start, open('A.md'), open('Plan.excalidraw'), { type: 'esc' }, { type: 'step', by: -1 }),
+      run(start, open('A.md'), open('Plan.excalidraw'), { type: 'esc' }, { type: 'step', by: 1 }),
     ),
   ).toBe('Plan.excalidraw');
 });
 
 test('switching from one Drawing to another shows the other; leaving to a Note shows no Drawing', () => {
   const s = run(start, open('Plan.excalidraw'), open('Map.excalidraw'));
-  const w = panesOf(reduce(s, { type: 'switchTo', n: 1 }));
+  const w = panesOf(reduce(s, { type: 'switchTo', n: 2 }));
   expect(drawingOf(w)).toBe('Plan.excalidraw');
   const note = reducePanes(panesOf(run(s, open('A.md'))), { type: 'switchTo', n: 2 });
   expect(drawingOf(note)).toBe('Map.excalidraw');
-  expect(drawingOf(reducePanes(note, { type: 'switchTo', n: 3 }))).toBe(null);
+  expect(drawingOf(reducePanes(note, { type: 'switchTo', n: 1 }))).toBe(null);
 });
 
 test('launch restores Drawing Tabs without showing one: a Drawing is read only once it shows', () => {
   const w = panesOf(restore(['A.md', 'Plan.excalidraw'], null));
   expect(w.panes[0]!.tabs).toEqual(['A.md', 'Plan.excalidraw']);
   expect(drawingOf(w)).toBe(null);
-  expect(drawingOf(reducePanes(w, { type: 'switchTo', n: 2 }))).toBe('Plan.excalidraw');
+  expect(drawingOf(reducePanes(w, { type: 'switchTo', n: 1 }))).toBe('Plan.excalidraw');
 });
 
 test('Command+number to a Drawing Tab in a Split ends the Split', () => {
   const w = reducePanes(reducePanes(split, open('Plan.excalidraw')), { type: 'esc' });
   const both = reducePanes(w, { type: 'split' });
-  const drawn = reducePanes(both, { type: 'switchTo', n: 3 });
+  const drawn = reducePanes(both, { type: 'switchTo', n: 1 });
   expect(drawn.panes).toHaveLength(1);
   expect(drawingOf(drawn)).toBe('Plan.excalidraw');
-  expect(drawingOf(reducePanes(both, { type: 'step', by: -1 }))).toBe('Plan.excalidraw');
+  expect(drawingOf(reducePanes(both, { type: 'step', by: 1 }))).toBe('Plan.excalidraw');
 });
 
 test('an Open drawing that is archived or trashed loses its Tab and the window lands on the Explorer', () => {
@@ -609,58 +612,57 @@ test('an Open drawing that is archived or trashed loses its Tab and the window l
 });
 
 const notes = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}.md`);
-// Shown in the order opened, so the last opened is the most recently shown.
-const newestFirst = (tabs: string[]) => [...tabs].reverse();
 
-test('opening a 21st Tab with the cap at 20 closes the least recently shown', () => {
+test('opening a 21st Tab with the cap at 20 closes the bottom Tab, the oldest opened', () => {
   const tabs = notes(21);
-  const closed = overCap(tabs, newestFirst(tabs), ['21.md'], 20);
+  const closed = overCap(tabs, ['21.md'], 20);
   expect(closed).toEqual(['1.md']);
   expect(tabs.filter((t) => !closed.includes(t))).toHaveLength(20);
 });
 
-test('the cap passes over a Tab showing in the other Pane and closes the next one', () => {
-  const tabs = notes(21);
-  expect(overCap(tabs, newestFirst(tabs), ['21.md', '1.md'], 20)).toEqual(['2.md']);
+test('the oldest opened closes however recently it was shown', () => {
+  // 1.md was shown just before 21.md opened, and shows nowhere now.
+  const s = run(start, ...notes(20).map(open), { type: 'switchTo', n: 20 }, open('21.md'));
+  expect(overCap(s.tabs, [showing(s)!], 20)).toEqual(['1.md']);
 });
 
-test('the cap keeps a new Note not yet written', () => {
-  const tabs = notes(21);
-  expect(overCap(tabs, newestFirst(tabs), ['21.md', '1.md'], 20)).not.toContain('1.md');
+test('the cap passes over a bottom Tab showing in the other Pane and closes the next one up', () => {
+  expect(overCap(notes(21), ['21.md', '1.md'], 20)).toEqual(['2.md']);
 });
 
-test('the cap lowered from 20 to 5 with 12 Tabs closes 7, keeping the 5 most recently shown', () => {
+test('the cap passes over a new Note not yet written', () => {
+  expect(overCap(notes(21), ['21.md', '1.md', '2.md'], 20)).toEqual(['3.md']);
+});
+
+test('the cap lowered from 20 to 5 with 12 Tabs closes the bottom 7, passing over a kept one', () => {
   const tabs = notes(12);
-  // Shown out of the order opened: 3 most recently, then 7, 1, 12, 5.
-  const recent = [
+  expect(overCap(tabs, [], 5)).toEqual(['1.md', '2.md', '3.md', '4.md', '5.md', '6.md', '7.md']);
+  const closed = overCap(tabs, ['3.md'], 5);
+  expect(closed).toEqual(['1.md', '2.md', '4.md', '5.md', '6.md', '7.md', '8.md']);
+  expect(tabs.filter((t) => !closed.includes(t))).toEqual([
     '3.md',
-    '7.md',
-    '1.md',
-    '12.md',
-    '5.md',
-    '2.md',
-    '4.md',
-    '6.md',
-    '8.md',
     '9.md',
     '10.md',
     '11.md',
-  ];
-  const closed = overCap(tabs, recent, ['3.md'], 5);
-  expect(closed).toEqual(['11.md', '10.md', '9.md', '8.md', '6.md', '4.md', '2.md']);
-  expect(tabs.filter((t) => !closed.includes(t))).toEqual([
-    '1.md',
-    '3.md',
-    '5.md',
-    '7.md',
     '12.md',
   ]);
 });
 
-test('a Drawing counts as a Tab, and a Tab never shown counts as least recent', () => {
-  expect(overCap(['A.md', 'B.excalidraw', 'C.md'], ['C.md', 'A.md'], ['C.md'], 2)).toEqual([
-    'B.excalidraw',
-  ]);
+test('a Drawing counts as a Tab, and nothing closes at or under the cap', () => {
+  expect(overCap(['A.md', 'B.excalidraw', 'C.md'], ['A.md'], 2)).toEqual(['B.excalidraw']);
+  expect(overCap(notes(5), [], 5)).toEqual([]);
+});
+
+test('showing a Tab already in the list leaves the order unchanged', () => {
+  const s = run(start, open('A.md'), open('B.md'), open('C.md'));
+  expect(run(s, open('A.md'), { type: 'switchTo', n: 2 }).tabs).toEqual(['A.md', 'B.md', 'C.md']);
+});
+
+test('Tabs saved in opening order come back newest at the top, none closed', () => {
+  const s = restore(notes(3), null);
+  expect(s.tabs).toEqual(notes(3));
+  expect(showing(reduce(s, { type: 'switchTo', n: 1 }))).toBe('3.md');
+  expect(showing(reduce(s, { type: 'switchTo', n: 3 }))).toBe('1.md');
 });
 
 test('a Selection of several follows a move, and leaves with a plain select or another View', () => {

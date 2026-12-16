@@ -1095,7 +1095,7 @@ export function App({ saved }: { saved: Opened }) {
       if (!nav.tabs.includes(path) && !writing.has(path)) unwritten.delete(path);
   }, [nav.tabs, states, unwritten, writing]);
 
-  // Past the most Tabs kept open, the least recently shown close as by hand; a showing or unwritten Note stays.
+  // Past the most Tabs kept open, the oldest opened close as by hand; a showing or unwritten Note stays.
   // The Split kept under Search comes back when Search closes, so its Notes count as showing.
   const keptOpen = [...split.panes, ...(split.under?.panes ?? [])]
     .map(showingIn)
@@ -1104,10 +1104,10 @@ export function App({ saved }: { saved: Opened }) {
   // Rerun when what must stay changes: a Note put away may now be the one to close.
   const kept = keptOpen.join('\n');
   useEffect(() => {
-    for (const path of overCap(nav.tabs, recent, keptOpen, settings.maxTabs))
+    for (const path of overCap(nav.tabs, keptOpen, settings.maxTabs))
       dispatch({ type: 'closeTab', path });
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- keptOpen is new each render; `kept` stands in for it
-  }, [nav.tabs, recent, kept, settings.maxTabs]);
+  }, [nav.tabs, kept, settings.maxTabs]);
 
   const closeSettings = useCallback(() => dispatch({ type: 'esc' }), []);
   const onUnreadable = useCallback((path: string) => dispatch({ type: 'closeTab', path }), []);
@@ -1598,56 +1598,61 @@ export function App({ saved }: { saved: Opened }) {
           </Toggle>
           {/* The Tabs scroll; the places below stay put. */}
           <div className="flex-1 min-h-0 overflow-y-auto">
-            {nav.tabs.map((path, i) => (
-              <div
-                key={path}
-                // Split: both visible Notes in full ink, the focused one in bold.
-                className={
-                  i === nav.active
-                    ? split.panes.length > 1
-                      ? 'group flex items-center rounded-row bg-highlight text-ink font-[600]'
-                      : 'group flex items-center rounded-row bg-highlight text-ink'
-                    : visible.includes(path)
-                      ? 'group flex items-center rounded-row text-ink'
-                      : 'group flex items-center rounded-row text-pencil'
-                }
-              >
-                <Button
-                  className="flex-1 min-w-0 justify-start gap-2 px-1 py-[3px] text-left"
-                  tabIndex={-1}
-                  aria-current={i === nav.active ? 'page' : undefined}
-                  aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${i + 1}`))}
-                  onMouseDown={keepFocus}
-                  onClick={() => {
-                    dispatch({ type: 'switchTo', n: i + 1 });
-                    setHover(false);
-                  }}
+            {/* Newest opened at the top, as Tab 1; `tabs` keeps the order they were opened. */}
+            {nav.tabs.toReversed().map((path, j) => {
+              const i = nav.tabs.length - 1 - j;
+              const n = j + 1;
+              return (
+                <div
+                  key={path}
+                  // Split: both visible Notes in full ink, the focused one in bold.
+                  className={
+                    i === nav.active
+                      ? split.panes.length > 1
+                        ? 'group flex items-center rounded-row bg-highlight text-ink font-[600]'
+                        : 'group flex items-center rounded-row bg-highlight text-ink'
+                      : visible.includes(path)
+                        ? 'group flex items-center rounded-row text-ink'
+                        : 'group flex items-center rounded-row text-pencil'
+                  }
                 >
-                  {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
-                  {hinting && keyOf(`Go to Tab ${i + 1}`) ? (
-                    <span className="w-6 shrink-0 flex" aria-hidden>
-                      <Kbd className="-my-px h-auto px-px leading-[inherit]">
-                        {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
-                      </Kbd>
-                    </span>
-                  ) : (
-                    <span className="w-6 shrink-0 text-graphite tabular-nums">{i + 1}</span>
-                  )}
-                  <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
-                  {detailOf(path) && <ItemDescription>{detailOf(path)}</ItemDescription>}
-                </Button>
-                <Button
-                  // Hidden by opacity, not visibility, so VoiceOver can still reach it.
-                  className="px-1 py-[3px] opacity-0 group-hover:opacity-100"
-                  aria-label={`Close ${titleOf(path)}`}
-                  tabIndex={-1}
-                  onMouseDown={keepFocus}
-                  onClick={() => dispatch({ type: 'closeTab', path })}
-                >
-                  <X size={12} strokeWidth={1.5} aria-hidden />
-                </Button>
-              </div>
-            ))}
+                  <Button
+                    className="flex-1 min-w-0 justify-start gap-2 px-1 py-[3px] text-left"
+                    tabIndex={-1}
+                    aria-current={i === nav.active ? 'page' : undefined}
+                    aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${n}`))}
+                    onMouseDown={keepFocus}
+                    onClick={() => {
+                      dispatch({ type: 'switchTo', n });
+                      setHover(false);
+                    }}
+                  >
+                    {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
+                    {hinting && keyOf(`Go to Tab ${n}`) ? (
+                      <span className="w-6 shrink-0 flex" aria-hidden>
+                        <Kbd className="-my-px h-auto px-px leading-[inherit]">
+                          {format(keyOf(`Go to Tab ${n}`)!, { separatorToken: '' }) as string}
+                        </Kbd>
+                      </span>
+                    ) : (
+                      <span className="w-6 shrink-0 text-graphite tabular-nums">{n}</span>
+                    )}
+                    <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
+                    {detailOf(path) && <ItemDescription>{detailOf(path)}</ItemDescription>}
+                  </Button>
+                  <Button
+                    // Hidden by opacity, not visibility, so VoiceOver can still reach it.
+                    className="px-1 py-[3px] opacity-0 group-hover:opacity-100"
+                    aria-label={`Close ${titleOf(path)}`}
+                    tabIndex={-1}
+                    onMouseDown={keepFocus}
+                    onClick={() => dispatch({ type: 'closeTab', path })}
+                  >
+                    <X size={12} strokeWidth={1.5} aria-hidden />
+                  </Button>
+                </div>
+              );
+            })}
           </div>
           <Separator className="my-2" />
           {PLACES.map(([view, name, Icon]) => (
