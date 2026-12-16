@@ -39,7 +39,7 @@ export type Menu = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** The open menu's entries, read once it opens, and its keys: an entry's Shortcut picks it as a click would. */
+/** The open menu's entries, read once it opens. */
 function Entries({
   entries: read,
   held,
@@ -49,40 +49,25 @@ function Entries({
   held: boolean;
   pick: (run: () => void) => void;
 }) {
-  const entries = read();
   const format = useFormatForDisplay();
-  // Capture, before the highlighted entry takes Enter: ⌘Enter is a Shortcut, never a pick. Other
-  // keys with a modifier stop here too, still free for the app menu (⌘Q, ⌘H).
-  const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
-    const hit = menuKey(e.nativeEvent, entries);
-    if (hit === undefined) return;
-    e.stopPropagation();
-    if (!hit) return;
-    e.preventDefault();
-    e.currentTarget.querySelector<HTMLElement>(`[data-entry="${entries.indexOf(hit)}"]`)?.click();
-  };
-  return (
-    <div role="none" className="contents" onKeyDownCapture={onKeyDownCapture}>
-      {entries.map((e, i) => (
-        <ContextMenuItem
-          key={e.label}
-          data-entry={i}
-          // Not the hook's formatter: it drops a Shortcut whose global binding is off while the menu
-          // is open, but the menu runs its entries' Shortcuts itself. Neuron runs on a Mac only.
-          aria-keyshortcuts={formatForAria(e.hotkey, { platform: 'mac' })}
-          onSelect={() => pick(e.run)}
-        >
-          <span className="truncate">{e.label}</span>
-          {/* Drawn only while ⌘ is held, but its room is kept so the menu never changes width. */}
-          {e.hotkey && (
-            <Kbd aria-hidden className={cn('ml-auto self-center', !held && 'invisible')}>
-              {format(e.hotkey, { separatorToken: '' }) as string}
-            </Kbd>
-          )}
-        </ContextMenuItem>
-      ))}
-    </div>
-  );
+  return read().map((e, i) => (
+    <ContextMenuItem
+      key={e.label}
+      data-entry={i}
+      // Not the hook's formatter: it drops a Shortcut whose global binding is off while the menu
+      // is open, but the menu runs its entries' Shortcuts itself. Neuron runs on a Mac only.
+      aria-keyshortcuts={formatForAria(e.hotkey, { platform: 'mac' })}
+      onSelect={() => pick(e.run)}
+    >
+      <span className="truncate">{e.label}</span>
+      {/* Drawn only while ⌘ is held, but its room is kept so the menu never changes width. */}
+      {e.hotkey && (
+        <Kbd aria-hidden className={cn('ml-auto self-center', !held && 'invisible')}>
+          {format(e.hotkey, { separatorToken: '' }) as string}
+        </Kbd>
+      )}
+    </ContextMenuItem>
+  ));
 }
 
 /**
@@ -132,6 +117,20 @@ export function RowMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent
+        // On the content, which has focus straight after the right-click, not only once an entry
+        // does. Capture, before the highlighted entry takes Enter: ⌘Enter is a Shortcut, never a
+        // pick. An entry's Shortcut picks it as a click would; other keys with a modifier stop here,
+        // still free for the app menu (⌘Q, ⌘H).
+        onKeyDownCapture={(e: KeyboardEvent<HTMLDivElement>) => {
+          const entries = menu.entries(clicked);
+          const hit = menuKey(e.nativeEvent, entries);
+          if (hit === undefined) return;
+          e.stopPropagation();
+          if (!hit) return;
+          e.preventDefault();
+          const i = entries.indexOf(hit);
+          e.currentTarget.querySelector<HTMLElement>(`[data-entry="${i}"]`)?.click();
+        }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           picked.current?.();
