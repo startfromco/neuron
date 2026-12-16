@@ -527,7 +527,7 @@ export function Editor({
             </div>
           )}
           {online && shown !== path && (
-            <p className="downloading flex-none text-label text-pencil tabular-nums">
+            <p className="downloading flex-none text-center text-label text-pencil tabular-nums">
               Fetching your note from your cloud sync…
             </p>
           )}
