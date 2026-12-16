@@ -59,6 +59,7 @@ import {
   rebind,
   several as severalIn,
   type Command,
+  type Copied,
   type Context,
   type OpenNote,
 } from './commands';
@@ -279,10 +280,13 @@ export function App({ saved }: { saved: Opened }) {
     return () => clearTimeout(timer);
   }, [quiet]);
   /** Puts `text` on the clipboard and says so on the quiet line, or says it could not. */
-  const copy = (text: string, what: string) =>
+  const copy = (text: string, what: Copied) =>
     void navigator.clipboard.writeText(text).then(
       () => setQuiet({ text: `Copied ${what}` }),
-      () => setQuiet({ text: `Couldn’t copy the ${what}` }),
+      (error: unknown) =>
+        setQuiet({
+          text: `Couldn’t copy the ${what}: ${error instanceof Error ? error.message : error}`,
+        }),
     );
   // One rename or undo at a time: Enter then blur would otherwise send the same rename twice.
   const moving = useRef(false);

@@ -29,6 +29,9 @@ export type OpenNote = {
   readOnly?: boolean;
 };
 
+/** What a copy Command puts on the clipboard, as the quiet line names it. */
+export type Copied = 'path' | 'Markdown';
+
 /** What a Command can read and do. */
 export type Context = {
   /** The focused Pane's navigation. */
@@ -67,7 +70,7 @@ export type Context = {
   /** Copies the absolute path of the Note or Drawing that shows, and says so on the quiet line. */
   copyPath: () => void;
   /** Puts `text` on the clipboard and says "Copied <what>" on the quiet line. */
-  copy: (text: string, what: string) => void;
+  copy: (text: string, what: Copied) => void;
   /** Shows the selected row's file or Folder in Finder. */
   reveal: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
@@ -401,8 +404,8 @@ export const commands: Command[] = [
   {
     name: 'Copy Path',
     // ⌥⌘C, Finder's Copy as Pathname. On the Drawing board it takes the key from Excalidraw's Copy styles.
-    shortcut: 'Mod+Alt+C',
     board: 'neuron',
+    shortcut: 'Mod+Alt+C',
     when: (nav, notebook) => inEditor(nav, notebook) || onBoard(nav),
     run: (c) => c.copyPath(),
   },

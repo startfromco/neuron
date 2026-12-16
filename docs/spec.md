@@ -231,7 +231,7 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 
 ## 9. Editor
 
-From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [Tables and note embeds in live preview](https://github.com/startfromco/neuron/issues/24) and [Formatting Commands](https://github.com/startfromco/neuron/issues/30).
+From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [Tables and note embeds in live preview](https://github.com/startfromco/neuron/issues/24), [Formatting Commands](https://github.com/startfromco/neuron/issues/30) and [Toolbar: keep the mode and Bookmark icons, remove the copy icons](https://github.com/startfromco/neuron/issues/138).
 
 **Layout (the Page variant).**
 
@@ -330,7 +330,7 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 
 ## 12. Command palette and Shortcuts
 
-From [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20), with the Commands added by later tickets folded in.
+From [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20), with the Commands and Shortcuts added by later tickets folded in ([Toolbar: keep the mode and Bookmark icons, remove the copy icons](https://github.com/startfromco/neuron/issues/138) gave the copy Commands theirs).
 
 **Palette.**
 
@@ -367,7 +367,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Trash | Command+Backspace (Explorer only) |
 | Undo the last rename, move, archive or trash | Command+Z (Explorer only) |
 | Search in Note | Command+F |
-| Copy Path (the Note's absolute path) | Option+Command+C |
+| Copy Path (the absolute path of the Note or Drawing) | Option+Command+C |
 | Copy Markdown (the Note's body, without Frontmatter) | Option+Shift+Command+C |
 | Reveal in Finder (the selected row's file or Folder) | none |
 | Save now | Command+S |
@@ -841,7 +841,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - A Drawing that cannot be read shows "This Drawing can't be read" in place of the canvas. Neuron never writes to it; a good version arriving later loads by the reload rule.
 - The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing shows "Fetching your drawing from your cloud sync…".
 
-**Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
+**Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84), [Toolbar: keep the mode and Bookmark icons](https://github.com/startfromco/neuron/issues/138)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
 
 - Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Command+1 to 9, Control+Tab and Control+Shift+Tab.
 - Excalidraw's: Command+Z and Command+Shift+Z, Command+F (find in the Drawing), Command+K (a web link on a shape), Command+D, Command+A, the clipboard keys, Command+Shift+V, Command+G, arrows, zoom keys, Command+Enter, its single-key tools, and `?` for its help.
