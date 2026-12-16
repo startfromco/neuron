@@ -218,6 +218,7 @@ export function App({ saved }: { saved: Opened }) {
   const [hover, setHover] = useState(false);
   /** The Tab list's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
   const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
+  const latestDrag = useRef(0);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const hold = commandHold(setHeld);
@@ -1190,8 +1191,11 @@ export function App({ saved }: { saved: Opened }) {
 
   /** Drag the Tab list's right edge to set its width; the Setting is saved when the drag ends. */
   const resizeTabs = (e: PointerEvent<HTMLDivElement>) => {
-    // From the width it shows, which pinned in a narrow window is less than the Setting.
-    const from = parseFloat(getComputedStyle(e.currentTarget.parentElement!).width);
+    // From the width it shows, which pinned in a narrow window is less than the Setting. Whole
+    // pixels, as a drag ends on, so one that comes back to where it started saves nothing.
+    const from = Math.round(parseFloat(getComputedStyle(e.currentTarget.parentElement!).width));
+    const drag = ++latestDrag.current;
+    const done = () => drag === latestDrag.current && setDraggingWidth(null);
     let last = from;
     let dragged = false;
     setDraggingWidth(from);
@@ -1203,12 +1207,13 @@ export function App({ saved }: { saved: Opened }) {
         if (dragged) setDraggingWidth((last = widthAfterDrag(from, ev.clientX - e.clientX)));
       },
       () => {
-        if (!dragged || last === from) return setDraggingWidth(null);
-        // Held until the save lands, so the list does not flick back to the old width.
+        if (!dragged || last === from) return done();
+        // Held until the save lands, so the list does not flick back to the old width; a newer
+        // drag's width is its own to let go.
         void window.neuron
           .saveSettings({ tabListWidth: widthToSave(settings.tabListWidth, from, last) })
           .then(setLoaded, () => {})
-          .finally(() => setDraggingWidth(null));
+          .finally(done);
       },
     );
   };
