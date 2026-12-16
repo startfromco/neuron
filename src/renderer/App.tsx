@@ -78,7 +78,15 @@ import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Bookmarks } from './BookmarksView';
-import { commandHold, HOLD, PANES_MIN, TAB_LIST_CHROME, widthAfterDrag } from './tabList';
+import {
+  commandHold,
+  HOLD,
+  isDrag,
+  PANES_MIN,
+  TAB_LIST_CHROME,
+  widthAfterDrag,
+  widthToSave,
+} from './tabList';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import { DEFAULTS, family, FONT_SIZE, zoomed, type Settings } from '../shared/settings';
@@ -1185,16 +1193,20 @@ export function App({ saved }: { saved: Opened }) {
     // From the width it shows, which pinned in a narrow window is less than the Setting.
     const from = parseFloat(getComputedStyle(e.currentTarget.parentElement!).width);
     let last = from;
+    let dragged = false;
     setDraggingWidth(from);
     trackDrag(
       e,
-      (ev) => setDraggingWidth((last = widthAfterDrag(from, ev.clientX - e.clientX))),
+      (ev) => {
+        // A click, as each half of a double-click is, may jitter a pixel or two: that is no drag.
+        dragged ||= isDrag(ev.clientX - e.clientX);
+        if (dragged) setDraggingWidth((last = widthAfterDrag(from, ev.clientX - e.clientX)));
+      },
       () => {
-        // A press without a drag, as each half of a double-click is, saves nothing.
-        if (last === from) return setDraggingWidth(null);
+        if (!dragged || last === from) return setDraggingWidth(null);
         // Held until the save lands, so the list does not flick back to the old width.
         void window.neuron
-          .saveSettings({ tabListWidth: last })
+          .saveSettings({ tabListWidth: widthToSave(settings.tabListWidth, from, last) })
           .then(setLoaded, () => {})
           .finally(() => setDraggingWidth(null));
       },

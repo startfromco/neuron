@@ -40,3 +40,15 @@ export const PANES_MIN = 360;
 /** The Tab list's width after its right edge is dragged `by` pixels from `from`: whole pixels, within its limits. */
 export const widthAfterDrag = (from: number, by: number) =>
   Math.min(TAB_LIST_WIDTH.max, Math.max(TAB_LIST_WIDTH.min, Math.round(from + by)));
+
+/** A press on the edge that moves the pointer less than this many pixels is a click, and changes nothing. */
+const DRAG_THRESHOLD = 3;
+export const isDrag = (by: number) => Math.abs(by) >= DRAG_THRESHOLD;
+
+/**
+ * The width a drag of the edge from `from` to `to` saves, with `saved` the Setting. Pinned in a
+ * narrow window the list shows narrower than its Setting: there a drag to the left saves what shows,
+ * and one to the right never saves less than the Setting, since the list showed no narrower for it.
+ */
+export const widthToSave = (saved: number, from: number, to: number) =>
+  to > from ? Math.max(to, saved) : to;
