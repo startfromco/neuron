@@ -869,7 +869,10 @@ export function App({ saved }: { saved: Opened }) {
       const title = document.querySelector<HTMLTextAreaElement>(
         `[data-pane="${split.focus}"] textarea.note-title`,
       );
-      if (showing !== null && title) return title.select(); // select() also focuses it
+      if (showing !== null && title) {
+        title.focus();
+        return title.setSelectionRange(title.value.length, title.value.length); // caret after the Title
+      }
       // From the Drawing board: put it away to the Explorer, its row ready to rename.
       if (drawing !== null) {
         dispatch({ type: 'icon', view: 'explorer' });
