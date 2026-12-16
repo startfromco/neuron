@@ -942,11 +942,14 @@ export function App({ saved }: { saved: Opened }) {
     });
   // A Command picked in the palette runs once the palette has closed and given focus back, or
   // its focus trap would pull focus away from what the Command focuses (a name field, a Title).
+  // One that turns the palette into a choice list runs now, so the palette stays open.
   const chosen = useRef<Command | null>(null);
   const run = (c: Command) => {
     if (palette && c.name !== 'Command palette') {
+      setPalette(false);
+      if (c.inPalette) return c.run(context);
       chosen.current = c;
-      return setPalette(false);
+      return;
     }
     c.run(context);
   };

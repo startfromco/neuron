@@ -607,3 +607,19 @@ test('Open opens the selected Note, Drawing or Attachment from the palette or th
   expect(perform('Open', { ...showingB, selected: 'A.md' })).toBeNull();
   expect(named('Open').shortcut).toBeUndefined();
 });
+
+test('a Command that turns the palette into a choice list is marked to run with it open', () => {
+  for (const command of commands) {
+    let chooses = false;
+    const context = new Proxy({} as Context, {
+      get: (_, key) =>
+        key === 'note' ? null : () => void (chooses ||= key === 'choose' || key === 'move'),
+    });
+    try {
+      command.run(context);
+    } catch {
+      // Commands on the Note's Editor need a real one; none of them opens a choice list.
+    }
+    expect([command.name, !!command.inPalette]).toEqual([command.name, chooses]);
+  }
+});
