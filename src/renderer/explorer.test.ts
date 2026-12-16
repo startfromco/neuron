@@ -1,3 +1,4 @@
+import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import {
@@ -10,6 +11,7 @@ import {
   itemCount,
   jump,
   latestOnly,
+  menuKey,
   movedTree,
   neighbour,
   placeOf,
@@ -635,4 +637,55 @@ test('a drop moves a selected Folder with what is in it: an item inside it does 
     paths: ['Projects/Plan.md'],
   });
   expect(dropOn(['A', 'A/x.md'], folder('Projects'))).toEqual({ folder: 'Projects', paths: ['A'] });
+});
+
+/** A keydown as macOS reports it. */
+const keydown = (key: string, mods: { meta?: true; ctrl?: true; shift?: true; alt?: true } = {}) =>
+  ({
+    type: 'keydown',
+    key,
+    code: '',
+    metaKey: !!mods.meta,
+    ctrlKey: !!mods.ctrl,
+    shiftKey: !!mods.shift,
+    altKey: !!mods.alt,
+  }) as KeyboardEvent;
+
+/** A Row menu entry as menuKey sees it. */
+type Entry = { label: string; hotkey?: RegisterableHotkeyChord };
+
+test("in the Row menu an entry's Shortcut picks it, as rebound", () => {
+  const entries: Entry[] = [
+    { label: 'Open in other Pane', hotkey: 'Mod+Enter' },
+    { label: 'Rename', hotkey: 'Mod+E' },
+    { label: 'Reveal in Finder' },
+  ];
+  expect(menuKey(keydown('Enter', { meta: true }), entries)).toBe(entries[0]);
+  expect(menuKey(keydown('e', { meta: true }), entries)).toBe(entries[1]);
+});
+
+test('in the Row menu any other key with a modifier does nothing, so ⌘Enter never picks the highlighted entry', () => {
+  const entries: Entry[] = [
+    { label: 'Trash', hotkey: 'Mod+Backspace' },
+    { label: 'Reveal in Finder' },
+  ];
+  for (const e of [
+    keydown('Enter', { meta: true }),
+    keydown('p', { meta: true }),
+    keydown('Tab', { ctrl: true }),
+    keydown('Enter', { alt: true }),
+  ])
+    expect(menuKey(e, entries)).toBeNull();
+});
+
+test("in the Row menu plain keys are the menu's own", () => {
+  const entries: Entry[] = [{ label: 'Open' }, { label: 'Rename', hotkey: 'Mod+Shift+R' }];
+  for (const e of [
+    keydown('ArrowDown'),
+    keydown('Enter'),
+    keydown('Escape'),
+    keydown('r'),
+    keydown('R', { shift: true }),
+  ])
+    expect(menuKey(e, entries)).toBeUndefined();
 });

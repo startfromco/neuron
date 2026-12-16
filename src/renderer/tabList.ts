@@ -21,6 +21,11 @@ export function commandHold(show: (on: boolean) => void) {
       if (e.key === 'Meta') hide();
     },
     mousedown: cancel,
-    blur: hide,
+    // The capture listener on the window also hears every element losing focus: only the window's own counts.
+    blur: (e: Event) => {
+      if (e.target === e.currentTarget) hide();
+    },
+    /** Calls the hold off, as when a Row menu closes: nothing shows again until ⌘ is let go and held anew. */
+    off: hide,
   };
 }

@@ -177,15 +177,26 @@ export function App({ saved }: { saved: Opened }) {
   const [states] = useState(() => new Map<string, EditorState>());
   // The Tab list floats in while ⌘ is held alone, or while the pointer is at the left edge or over it.
   const [held, setHeld] = useState(false);
+  // While a Row menu is open the hold shows that menu's Shortcuts only, and other Shortcuts do nothing.
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** The hold shows the Tab list and the Launchbar's hints: ⌘ held, with no Row menu open. */
+  const hinting = held && !menuOpen;
+  const holdRef = useRef<ReturnType<typeof commandHold>>(undefined);
+  const onMenuOpenChange = useCallback((open: boolean) => {
+    setMenuOpen(open);
+    // Closing calls the hold off, so the Tab list does not slide in under a ⌘ still down.
+    if (!open) holdRef.current?.off();
+  }, []);
   const [hover, setHover] = useState(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const hold = commandHold(setHeld);
+    holdRef.current = hold;
     const events = ['keydown', 'keyup', 'mousedown', 'blur'] as const;
     // Capture, so a key the Editor handles still counts.
     for (const e of events) window.addEventListener(e, hold[e] as EventListener, true);
     return () => {
-      hold.blur();
+      hold.off();
       for (const e of events) window.removeEventListener(e, hold[e] as EventListener, true);
     };
   }, []);
@@ -973,6 +984,8 @@ export function App({ saved }: { saved: Opened }) {
   /** The Row menu of a list in `view`: the Commands the table says apply, each with its Shortcut. */
   const menuOf = (view: View): Menu => ({
     view,
+    held,
+    onOpenChange: onMenuOpenChange,
     entries: (clicked) =>
       rowMenu(
         clicked,
@@ -980,18 +993,15 @@ export function App({ saved }: { saved: Opened }) {
         (name) => applies(commands.find((c) => c.name === name)!),
         // The batch rule: Unfavourite only when every Note of the Selection is a Favourite.
         notes.length > 0 && notes.every((n) => favourites.has(n)),
-      ).map(({ command, label }) => {
-        const shortcut = keyOf(command);
-        return {
-          label,
-          shortcut: shortcut && (format(shortcut, { separatorToken: '' }) as string),
-          run: () => run(commands.find((c) => c.name === command)!),
-        };
-      }),
+      ).map(({ command, label }) => ({
+        label,
+        hotkey: keyOf(command),
+        run: () => run(commands.find((c) => c.name === command)!),
+      })),
   });
   /** While ⌘ is held: a key-cap badge under a Launchbar button with the Shortcut of the Command `name`. */
   const hint = (name: string, align: 'centre' | 'right' = 'centre') => {
-    const shortcut = held && keyOf(name);
+    const shortcut = hinting && keyOf(name);
     return (
       shortcut && (
         <Kbd
@@ -1043,7 +1053,8 @@ export function App({ saved }: { saved: Opened }) {
               options: {
                 // On the Drawing board only Neuron's own keys stay Neuron's, for the palette over it;
                 // DrawingBoard runs them, and Esc, from the board itself.
-                enabled: () => works(c) && (drawing === null || c.board === 'neuron'),
+                // An open Row menu takes the keys: it runs its own entries' Shortcuts.
+                enabled: () => works(c) && !menuOpen && (drawing === null || c.board === 'neuron'),
                 ignoreInputs: c.leaveFields,
               },
             },
@@ -1556,7 +1567,7 @@ export function App({ saved }: { saved: Opened }) {
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // The whole window height, 8px in at top and bottom, over the Launchbar: the traffic lights sit inside it and the Tabs start below them.
           className={`fixed top-2 bottom-2 left-2 z-30 w-[240px] px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
-            held || hover || settings.pinTabs ? '' : 'opacity-0 pointer-events-none'
+            hinting || hover || settings.pinTabs ? '' : 'opacity-0 pointer-events-none'
           }`}
           aria-label="Tabs"
           {...overTabs}
@@ -1601,7 +1612,7 @@ export function App({ saved }: { saved: Opened }) {
                   }}
                 >
                   {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
-                  {held && keyOf(`Go to Tab ${i + 1}`) ? (
+                  {hinting && keyOf(`Go to Tab ${i + 1}`) ? (
                     <span className="w-6 shrink-0 flex" aria-hidden>
                       <Kbd className="-my-px h-auto px-px leading-[inherit]">
                         {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
