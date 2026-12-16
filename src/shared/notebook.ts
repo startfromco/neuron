@@ -43,7 +43,7 @@ export type Drawing = {
   name: string;
   path: string;
   modified: number;
-  /** Online-only, as for a Note: "Downloading…" shows until it has been read. */
+  /** Online-only, as for a Note: "Fetching your drawing from your cloud sync…" shows until it has been read. */
   online?: true;
 };
 
