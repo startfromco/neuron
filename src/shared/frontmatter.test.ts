@@ -129,3 +129,9 @@ test('the old favourite: true line is not a Bookmark, and bookmarking keeps it a
   expect(isBookmarked(old)).toBe(false);
   expect(toggleBookmark(old)).toBe('---\nfavourite: true\nbookmark: true\n---\nBody');
 });
+
+test('removing a Bookmark written twice removes both lines', () => {
+  // A Note bookmarked before its favourite: true line was changed by hand to bookmark: true.
+  const twice = '---\nbookmark: true\ntitle: A\nbookmark: true\n---\nBody';
+  expect(toggleBookmark(twice)).toBe('---\ntitle: A\n---\nBody');
+});

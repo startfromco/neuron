@@ -65,12 +65,14 @@ export function setProperty(text: string, key: string, value: string): string {
   return b.join(lines);
 }
 
-/** Removes a Property's lines. */
+/** Removes a Property's lines, every time the key is written, so none is left to read. */
 export function removeProperty(text: string, key: string): string {
   const b = block(text);
-  const s = b && span(b.lines, key);
-  if (!b || !s) return text;
-  return b.join(b.lines.toSpliced(s.at, s.end - s.at));
+  if (!b) return text;
+  let lines = b.lines;
+  for (let s = span(lines, key); s; s = span(lines, key))
+    lines = lines.toSpliced(s.at, s.end - s.at);
+  return lines === b.lines ? text : b.join(lines);
 }
 
 const item = /^([ \t]*-[ \t]*)(.*)$/;
