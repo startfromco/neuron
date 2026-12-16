@@ -284,7 +284,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
 - **Drag:** the Folder a drop would land in takes the highlight fill while the pointer is over it or one of its rows; the Notebook root has no row and shows nothing. No ghost styling, no insertion line, no motion.
 - **Depth:** Sidelines, 1px rule-coloured verticals 24px apart, each straight down from the centre of its parent Folder's chevron; they give way before the Title does.
-- **Explorer header:** above the rows of the Explorer only (not Favourites or the Places): New Note, New Folder, Expand all Folders, Collapse all Folders as graphite 16px icons in 28px squares, 4px apart, the first on the rows' left edge. Hover fills code paper; each has a hover label of its name and Shortcut. Clicking one leaves focus in the list.
+- **Explorer header:** above the rows of the Explorer only (not Favourites or the Places): New Note, New Folder, Expand all Folders, Collapse all Folders as graphite 16px icons in 28px squares, 4px apart, the first on the rows' left edge. Hover fills code paper; each has a hover label of its name and Shortcut. Clicking one leaves focus in the list. Hidden on an empty Notebook, where the empty state stands alone.
 - **Overflow:** names end in an ellipsis; nothing is cut mid-letter.
 - **Empty Notebook:** a 30px title "No Notes yet", one pencil sentence, then New Note (filled) and All Commands (bordered), each showing its Shortcut. Gone as soon as there is one Note.
 

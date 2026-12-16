@@ -1315,7 +1315,8 @@ export function App({ saved }: { saved: Opened }) {
                     onUnfolded={window.neuron.saveUnfolded}
                     moved={moved}
                     fold={fold?.pane === i ? fold : null}
-                    header={explorerHeader}
+                    // An empty Notebook has only its empty state, even while a first draft is typed.
+                    header={tree?.children.length ? explorerHeader : undefined}
                     menu={menuOf('explorer')}
                     onDrop={(paths, folder) => void relocate(paths, 'move', folder)}
                   />
