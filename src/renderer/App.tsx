@@ -278,6 +278,12 @@ export function App({ saved }: { saved: Opened }) {
     const timer = setTimeout(() => setQuiet(null), QUIET);
     return () => clearTimeout(timer);
   }, [quiet]);
+  /** Puts `text` on the clipboard and says so on the quiet line, or says it could not. */
+  const copy = (text: string, what: string) =>
+    void navigator.clipboard.writeText(text).then(
+      () => setQuiet({ text: `Copied ${what}` }),
+      () => setQuiet({ text: `Couldn’t copy the ${what}` }),
+    );
   // One rename or undo at a time: Enter then blur would otherwise send the same rename twice.
   const moving = useRef(false);
   const [files, setFiles] = useState<Files | null>(null);
@@ -925,8 +931,9 @@ export function App({ saved }: { saved: Opened }) {
     choose: setPalette,
     toggleBookmark: () => void bookmark(),
     copyPath: () => {
-      if (files && showing !== null) void navigator.clipboard.writeText(`${files.root}/${showing}`);
+      if (files && showing !== null) copy(`${files.root}/${showing}`, 'path');
     },
+    copy,
     reveal: () => {
       if (picked) void window.neuron.reveal(picked);
     },

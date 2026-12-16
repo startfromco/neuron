@@ -38,6 +38,10 @@ test("Neuron's keys run Neuron's Command", () => {
   ])
     expect(boardKey(e, all, nothing)).toHaveProperty('run');
   expect(boardKey(key('3', { meta: true }), all, nothing)).toHaveProperty('name', 'Go to Tab 3');
+  // Copy Path takes ⌥⌘C from Excalidraw's Copy styles, which stays in its right-click menu.
+  expect(
+    boardKey({ ...key('ç', { meta: true, alt: true }), code: 'KeyC' }, all, nothing),
+  ).toHaveProperty('name', 'Copy Path');
 });
 
 test("Excalidraw's keys reach it", () => {

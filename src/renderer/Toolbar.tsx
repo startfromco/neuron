@@ -1,5 +1,5 @@
-import { BookOpen, Bookmark, Check, Copy, Link, Pencil } from 'lucide-react';
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { BookOpen, Bookmark, Pencil } from 'lucide-react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 
@@ -19,18 +19,9 @@ type Props = {
 // Pointer events stay on when disabled, so its title still shows.
 export const HOVER =
   'text-graphite enabled:hover:bg-code-paper enabled:hover:text-ink disabled:pointer-events-auto';
-const TICK = 1000;
 
 /** The Toolbar: a column of icons at the Pane's top right, clear of the text, each running a Command. */
 export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: Props) {
-  /** The copy Command just run, whose icon shows a tick for a second. */
-  const [copied, setCopied] = useState<string | null>(null);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(null), TICK);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
   const button = (
     command: string,
     label: string,
@@ -45,11 +36,8 @@ export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: P
       title: key ? `${label} ${key}` : label,
       disabled: more?.disabled,
       onMouseDown: (e: MouseEvent) => e.preventDefault(), // focus stays in the Note
-      onClick: () => {
-        onCommand(command);
-        if (command.startsWith('Copy')) setCopied(command);
-      },
-      children: copied === command ? <Check {...ICON} /> : icon,
+      onClick: () => onCommand(command),
+      children: icon,
     } as const;
     return more?.pressed === undefined ? (
       <Button type="button" {...shared} />
@@ -84,8 +72,6 @@ export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: P
         <Bookmark {...ICON} fill={bookmarked ? 'currentColor' : 'none'} />,
         { pressed: bookmarked },
       )}
-      {button('Copy Markdown', 'Copy Markdown', <Copy {...ICON} />)}
-      {button('Copy Path', 'Copy Path', <Link {...ICON} />)}
     </div>
   );
 }

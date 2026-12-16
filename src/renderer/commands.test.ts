@@ -1,5 +1,5 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { history } from '@codemirror/commands';
 import { EditorState, Transaction, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
@@ -52,6 +52,7 @@ function perform(
   let renamed = false;
   let undone = false;
   let bookmarked = false;
+  const copied: [string, string][] = [];
   let moving = false;
   let choosing: string | undefined;
   let adding = false;
@@ -77,6 +78,7 @@ function perform(
     undo: () => (undone = true),
     toggleBookmark: () => (bookmarked = true),
     copyPath: () => {},
+    copy: (text, what) => void copied.push([text, what]),
     reveal: () => (revealing = true),
     choose: (what) => (choosing = what),
     move: () => (moving = true),
@@ -113,6 +115,7 @@ function perform(
     adding,
     moving,
     bookmarked,
+    copied,
     checking,
     revealing,
     opening,
@@ -152,6 +155,8 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['Previous Tab', key('Tab', { ctrl: true, shift: true })],
     ['Switch Read mode and Edit mode', key('e', { meta: true })],
     ['Search in Note', key('f', { meta: true })],
+    ['Copy Path', key('ç', { meta: true, alt: true }, 'KeyC')],
+    ['Copy Markdown', key('Ç', { meta: true, alt: true, shift: true }, 'KeyC')],
     ['Format: Bold', key('b', { meta: true })],
     ['Format: Italic', key('i', { meta: true })],
     ['Format: Strikethrough', key('x', { meta: true, shift: true })],
@@ -254,13 +259,13 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   expect(perform('Switch Read mode and Edit mode', showingB, [], note)).not.toBeNull();
 });
 
-test('Copy Markdown copies the body without the Frontmatter', () => {
-  const writeText = vi.fn<(text: string) => void>();
-  vi.stubGlobal('navigator', { clipboard: { writeText } });
-  perform('Copy Markdown', showingB, [], open('---\ntags: [a]\n---\n\n# Body\n'));
-  perform('Copy Markdown', showingB, [], open('No frontmatter'));
-  vi.unstubAllGlobals();
-  expect(writeText.mock.calls).toEqual([['# Body\n'], ['No frontmatter']]);
+test('Copy Markdown copies the body without the Frontmatter, and names what it copied', () => {
+  expect(
+    perform('Copy Markdown', showingB, [], open('---\ntags: [a]\n---\n\n# Body\n'))?.copied,
+  ).toEqual([['# Body\n', 'Markdown']]);
+  expect(perform('Copy Markdown', showingB, [], open('No frontmatter'))?.copied).toEqual([
+    ['No frontmatter', 'Markdown'],
+  ]);
   expect(perform('Copy Markdown', showingB)).toBeNull();
 });
 

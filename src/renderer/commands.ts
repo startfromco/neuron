@@ -64,8 +64,10 @@ export type Context = {
   undo: () => void;
   /** Bookmarks the Note that shows or removes its Bookmark, else the Notes selected in the base View. */
   toggleBookmark: () => void;
-  /** Copies the absolute path of the Note that shows. */
+  /** Copies the absolute path of the Note or Drawing that shows, and says so on the quiet line. */
   copyPath: () => void;
+  /** Puts `text` on the clipboard and says "Copied <what>" on the quiet line. */
+  copy: (text: string, what: string) => void;
   /** Shows the selected row's file or Folder in Finder. */
   reveal: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
@@ -398,18 +400,20 @@ export const commands: Command[] = [
   { name: 'Search in Note', shortcut: 'Mod+F', when: inEditor, run: (c) => c.note!.find() },
   {
     name: 'Copy Path',
+    // ⌥⌘C, Finder's Copy as Pathname. On the Drawing board it takes the key from Excalidraw's Copy styles.
+    shortcut: 'Mod+Alt+C',
+    board: 'neuron',
     when: (nav, notebook) => inEditor(nav, notebook) || onBoard(nav),
     run: (c) => c.copyPath(),
   },
   {
     name: 'Copy Markdown',
+    shortcut: 'Mod+Alt+Shift+C',
     when: inEditor,
     // The body as written, without the Frontmatter or the blank lines under it.
-    run: ({ note }) => {
+    run: ({ note, copy }) => {
       const { state } = note!.view;
-      void navigator.clipboard.writeText(
-        state.sliceDoc(state.field(bodyStart)).replace(/^\n+/, ''),
-      );
+      copy(state.sliceDoc(state.field(bodyStart)).replace(/^\n+/, ''), 'Markdown');
     },
   },
   edit('Format: Bold', format.bold, 'Mod+B'),
