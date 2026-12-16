@@ -443,6 +443,16 @@ test('an entry under the new name wins over one under the old, in either order',
   }
 });
 
+test('an old-name entry applies when the entry under the new name cannot be used', () => {
+  for (const unusable of ['Mod+', 'Escape', 'Mod+Shift']) {
+    const list = rebind(commands, {
+      'Toggle Bookmark': unusable,
+      'Favourite / unfavourite': 'Mod+J',
+    });
+    expect(shortcutOf(list, 'Toggle Bookmark')).toBe('Mod+J');
+  }
+});
+
 test('Split adds and closes a Pane; Switch Pane applies only to a split window', () => {
   const split = perform('Split', showingB)!.panes;
   expect([split.panes.length, split.focus]).toEqual([2, 1]);

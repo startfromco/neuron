@@ -497,12 +497,6 @@ const renamed: Record<string, string> = {
 };
 
 /**
- * The Commands with a Notebook's `shortcuts` overrides applied. An override onto a fixed key, an
- * unknown Command or a malformed key is ignored. If two Commands land on one key, the override
- * wins and the other loses its key. An entry under a Command's old name applies unless the file
- * also has one under its name now, which wins.
- */
-/**
  * The `shortcuts` overrides with Command `name` given `key`, or its override removed when `key` is
  * empty. Entries under the Command's old names go too, so they cannot bring back a cleared Shortcut.
  */
@@ -514,16 +508,28 @@ export function withShortcut(overrides: Record<string, string>, name: string, ke
   return next;
 }
 
+/** An override's key as the Mac writes it, or undefined when it is fixed, malformed or only modifiers. */
+function usable(key: string) {
+  if (isFixed(key) || !validateHotkey(key).valid) return undefined;
+  const hotkey = normalizeHotkey(key as RegisterableHotkeyChord, 'mac');
+  return hasNonModifierKey(hotkey, 'mac') ? hotkey : undefined;
+}
+
+/**
+ * The Commands with a Notebook's `shortcuts` overrides applied. An override onto a fixed key, an
+ * unknown Command or a malformed key is ignored. If two Commands land on one key, the override
+ * wins and the other loses its key. An entry under a Command's old name applies unless the file
+ * also has a usable one under its name now, which wins.
+ */
 export function rebind(list: Command[], overrides: Record<string, string>): Command[] {
   const names = new Set(list.map((c) => c.name));
   const taken = new Map<string, string>(); // key → the Command whose override took it
   for (const [written, key] of Object.entries(overrides)) {
     const name = renamed[written] ?? written;
-    // An entry under the new name wins over one under the old, whichever the file lists first.
-    if (name !== written && Object.hasOwn(overrides, name)) continue;
-    if (!names.has(name) || isFixed(key) || !validateHotkey(key).valid) continue;
-    const hotkey = normalizeHotkey(key as RegisterableHotkeyChord, 'mac');
-    if (hasNonModifierKey(hotkey, 'mac')) taken.set(hotkey, name);
+    // A usable entry under the new name wins over one under the old, whichever the file lists first.
+    if (name !== written && Object.hasOwn(overrides, name) && usable(overrides[name]!)) continue;
+    const hotkey = names.has(name) ? usable(key) : undefined;
+    if (hotkey) taken.set(hotkey, name);
   }
   const owner = new Map([...taken].map(([key, name]) => [name, key]));
   return list.map((c) => {
