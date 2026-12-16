@@ -51,6 +51,22 @@ test('saving keeps unknown keys and the hand-written values it does not change',
   });
 });
 
+test('saves made at once land in the order made, each keeping the others', async () => {
+  await put(JSON.stringify({ textSize: 18 }));
+  const saves = [
+    notebookSettings(notebook).save({ tabListWidth: 300 }),
+    notebookSettings(notebook).save({ editorWidth: 800 }),
+    notebookSettings(notebook).save({ tabListWidth: 240 }),
+  ];
+  const settled = await Promise.all(saves);
+  expect(settled.map((loaded) => loaded.settings.tabListWidth)).toEqual([300, 300, 240]);
+  expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({
+    textSize: 18,
+    tabListWidth: 240,
+    editorWidth: 800,
+  });
+});
+
 test('saving with no file writes one holding the change and the version', async () => {
   await notebookSettings(notebook).save({ avatar: 'N' });
   expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ version: 1, avatar: 'N' });
