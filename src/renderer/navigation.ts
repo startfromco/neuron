@@ -11,7 +11,7 @@ export type View = 'explorer' | 'bookmarks' | 'attachments' | 'archive' | 'trash
 
 export type Navigation = {
   base: View;
-  /** Open notes by path, in the order they were opened: the Tab list. */
+  /** Open notes by path, in the order they were opened: the Tab list, drawn and numbered the other way, newest at the top. */
   tabs: string[];
   /** Index into `tabs` of the Note showing in the Editor, or null when `base` shows. */
   active: number | null;
@@ -41,9 +41,9 @@ export type Action =
   | { type: 'openResult'; path: string }
   /** `paths` and `anchor` come with a Selection of several; left out, `path` is selected alone. */
   | { type: 'select'; path: string | null; paths?: string[]; anchor?: string }
-  /** Command+1 to 9 and clicking a Tab: `n` counts from 1. */
+  /** Command+1 to 9 and clicking a Tab: `n` counts from 1, the newest Tab at the top of the list. */
   | { type: 'switchTo'; n: number }
-  /** Control+Tab is 1, Control+Shift+Tab is -1. */
+  /** Control+Tab is 1, down the list to older Tabs; Control+Shift+Tab is -1, up it. */
   | { type: 'step'; by: 1 | -1 }
   | { type: 'esc' }
   /** Command+W: close the Note that shows. */
@@ -179,13 +179,14 @@ function step(s: Navigation, a: Action): Navigation {
       return { ...s, ...pick(s.base, a.path, a.paths, a.anchor ?? null) };
     case 'switchTo':
       return a.n >= 1 && a.n <= s.tabs.length
-        ? { ...s, active: a.n - 1, search: false, fromSearch: false }
+        ? { ...s, active: s.tabs.length - a.n, search: false, fromSearch: false }
         : s;
     case 'step': {
+      // Down the list is back through `tabs`; from no Tab, down starts at the top and up at the bottom.
       const n = s.tabs.length;
       if (!n) return s;
-      const from = s.active ?? (a.by === 1 ? -1 : n);
-      return { ...s, active: (from + a.by + n) % n, search: false, fromSearch: false };
+      const from = s.active ?? (a.by === 1 ? n : -1);
+      return { ...s, active: (from - a.by + n) % n, search: false, fromSearch: false };
     }
     case 'esc':
       // The query is gone, so a Note opened from it is put away to the Explorer.
@@ -223,15 +224,11 @@ function step(s: Navigation, a: Action): Navigation {
 }
 
 /**
- * The Tabs to close to bring `tabs` down to `cap`, least recently shown first: `recent` is newest
- * first, a Tab missing from it counts as least recent, and a Tab in `keep` is never closed.
+ * The Tabs to close to bring `tabs` down to `cap`: first in, first out, so the oldest opened (the
+ * bottom of the list) first, however recently shown. A Tab in `keep` is never closed; the next one up closes instead.
  */
-export function overCap(tabs: string[], recent: string[], keep: string[], cap: number): string[] {
-  const age = (path: string) => (recent.includes(path) ? recent.indexOf(path) : recent.length);
-  return tabs
-    .filter((t) => !keep.includes(t))
-    .sort((a, b) => age(b) - age(a))
-    .slice(0, Math.max(0, tabs.length - cap));
+export function overCap(tabs: string[], keep: string[], cap: number): string[] {
+  return tabs.filter((t) => !keep.includes(t)).slice(0, Math.max(0, tabs.length - cap));
 }
 
 /** A Note's Title: its filename without the extension. */

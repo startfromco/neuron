@@ -191,9 +191,11 @@ test('names are unique and no two Commands share a Shortcut', () => {
 });
 
 test('Commands drive the navigation model', () => {
-  expect(perform('Go to Tab 3', threeTabs)?.nav.active).toBe(2);
-  expect(perform('Next Tab', showingB)?.nav.active).toBe(2);
-  expect(perform('Previous Tab', showingB)?.nav.active).toBe(0);
+  // Listed C, B, A from the top: Tab 3 is A, the oldest; Next Tab goes down, Previous Tab up.
+  const shown = (r: ReturnType<typeof perform>) => r && r.nav.tabs[r.nav.active!];
+  expect(shown(perform('Go to Tab 3', threeTabs))).toBe('A.md');
+  expect(shown(perform('Next Tab', showingB))).toBe('A.md');
+  expect(shown(perform('Previous Tab', showingB))).toBe('C.md');
   expect(perform('Close', showingB)?.nav.tabs).toEqual(['A.md', 'C.md']);
   expect(perform('Close other Tabs', showingB)?.nav.tabs).toEqual(['B.md']);
   expect(perform('Put away', showingB)?.nav).toMatchObject({ active: null, selected: 'B.md' });
