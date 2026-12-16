@@ -5,7 +5,8 @@ import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 
 const config: ForgeConfig = {
-  packagerConfig: { asar: true, icon: 'packaging/icon' },
+  // macOS shows Credits.html from the bundle's Resources under the version in the About panel.
+  packagerConfig: { asar: true, icon: 'packaging/icon', extraResource: ['packaging/Credits.html'] },
   makers: [new MakerZIP({}, ['darwin'])],
   plugins: [
     new VitePlugin({
