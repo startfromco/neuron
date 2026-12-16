@@ -406,6 +406,22 @@ const grid = (state: EditorState, n: number) => {
 };
 const move = (s: EditorState, at: number) => s.update({ selection: { anchor: at } }).state;
 
+test('starting a list under a line leaves that line alone; a setext heading shows once the cursor leaves its underline', () => {
+  let s = note('-> this is one\n|');
+  for (const key of ['-', ' ', 'item']) {
+    s = type(s, key);
+    expect(lineClasses(s, 1)).toEqual([]);
+  }
+  for (const [mark, cls] of [
+    ['---', 'md-h2'],
+    ['===', 'md-h1'],
+  ]) {
+    const t = note(`Title\n${mark}|\nnext`);
+    expect(lineClasses(t, 1)).toEqual([]);
+    expect(lineClasses(move(t, t.doc.length), 1)).toEqual([cls]);
+  }
+});
+
 test('a table off the cursor shows as a grid; the cursor inside shows its raw pipe text', () => {
   let s = note(`Above|\n${TABLE}\n\nBelow`);
   expect(shown(s, 2)).toBe('[table]');

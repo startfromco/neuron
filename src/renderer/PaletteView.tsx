@@ -190,7 +190,7 @@ export function Palette({
                       <span className={dim}>&gt;</span>
                       <span className="truncate">{row.command.name}</span>
                       {row.command.shortcut && (
-                        <Kbd className="ml-auto self-center py-0">
+                        <Kbd className="ml-auto self-center">
                           {format(row.command.shortcut, { separatorToken: '' }) as string}
                         </Kbd>
                       )}

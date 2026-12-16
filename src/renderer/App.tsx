@@ -940,10 +940,21 @@ export function App({ saved }: { saved: Opened }) {
       putAway: putAway(showing),
       notes,
     });
+  // A Command picked in the palette runs once the palette has closed and given focus back, or
+  // its focus trap would pull focus away from what the Command focuses (a name field, a Title).
+  const chosen = useRef<Command | null>(null);
   const run = (c: Command) => {
-    if (c.name !== 'Command palette') setPalette(false); // running a Command closes the palette
+    if (palette && c.name !== 'Command palette') {
+      chosen.current = c;
+      return setPalette(false);
+    }
     c.run(context);
   };
+  useEffect(() => {
+    if (palette || !chosen.current) return;
+    chosen.current.run(context);
+    chosen.current = null;
+  });
   /** Whether a Command's Shortcut works right now. */
   const works = (c: Command) => applies(c) && (!c.keyWhen || c.keyWhen(nav)) && !onboarding;
   const format = useFormatForDisplay();
@@ -1585,7 +1596,7 @@ export function App({ saved }: { saved: Opened }) {
                   {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
                   {held && keyOf(`Go to Tab ${i + 1}`) ? (
                     <span className="w-6 shrink-0 flex" aria-hidden>
-                      <Kbd className="-my-px px-px py-0 leading-[inherit]">
+                      <Kbd className="-my-px h-auto px-px leading-[inherit]">
                         {format(keyOf(`Go to Tab ${i + 1}`)!, { separatorToken: '' }) as string}
                       </Kbd>
                     </span>

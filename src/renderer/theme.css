@@ -56,6 +56,8 @@
   --font-ui: var(--interface-font, system-ui), -apple-system, sans-serif;
   --font-note: var(--font, var(--interface-font, system-ui)), system-ui, sans-serif;
   --font-mono: var(--monospace-font, ui-monospace), SFMono-Regular, Menlo, monospace;
+  /* Shortcut caps ignore the Interface font: SF has every key glyph (⇧ ⌘ ⌥ ⌃ ⌫ ⏎ ⎋ arrows), as in macOS menus. */
+  --font-keys: system-ui, -apple-system, sans-serif;
 }
 
 @theme {
