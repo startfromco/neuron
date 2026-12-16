@@ -1,3 +1,4 @@
+import { matchesKeyboardEvent, type RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import { movedPath, notesIn } from '../shared/links';
 import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
@@ -116,6 +117,20 @@ export function rowMenu(
   return commands
     .filter((c) => c.menu?.[view]?.includes(at) && applies(c.name))
     .map((c) => ({ command: c.name, label: c.label?.(view, favourite) ?? c.name }));
+}
+
+/**
+ * A key pressed in an open Row menu: the entry whose Shortcut it is, to pick; null when it has
+ * ⌘, Control or Option and is no entry's Shortcut, so it does nothing (⌘Enter never picks the
+ * highlighted entry); undefined for the menu's own keys (arrows, Enter, Esc, typing).
+ */
+export function menuKey<T extends { hotkey?: RegisterableHotkeyChord }>(
+  e: KeyboardEvent,
+  entries: T[],
+) {
+  const entry = entries.find((x) => x.hotkey && matchesKeyboardEvent(e, x.hotkey, 'mac'));
+  if (entry) return entry;
+  return e.metaKey || e.ctrlKey || e.altKey ? null : undefined;
 }
 
 /** After rows left, the Selection that stays: the selected rows still there, or the current row's neighbour alone once it left; null when nothing selected left. */

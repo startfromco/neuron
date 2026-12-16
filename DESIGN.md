@@ -266,7 +266,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
 - **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. Views first (Favourites, Explorer, Search), then a 16px rule divider, then New Drawing, the top bar's one make-new button (New Note and New Folder are in the Explorer header, not the top bar). Every icon has a hover label: its name and Shortcut.
 - **Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.
-- **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them: the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
+- **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them (with a Row menu open, only the menu's rows show caps): the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
 - **Text buttons:** "Undo" in a notice and similar inline actions are plain words, underlined, in the surrounding colour. Never use one for the main action of a dialog.
 - **Focus:** a 2px ink ring, 1px out, on every control reached by keyboard.
 
@@ -290,7 +290,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Row menu
 
-- **Style:** sheet box at the pointer, 1px rule border, 8px corners, the Float shadow, 6px inside. Rows as the palette's: the Command's name in ink, its Shortcut as a key cap at the right edge, the row under the pointer or arrows on the highlight.
+- **Style:** sheet box at the pointer, 1px rule border, 8px corners, the Float shadow, 6px inside. Rows as the palette's: the Command's name in ink, its Shortcut as a key cap at the right edge, the row under the pointer or arrows on the highlight. The caps show only while ⌘ is held (Shortcut hints), and their room is kept when hidden so the box never changes width. VoiceOver reads each Shortcut from its row at any time.
 - **Entries:** only the Commands that apply to what was right-clicked; none greyed. No icons, no separators, no submenus.
 - **Shown:** appears and goes instantly; focus returns to the list.
 

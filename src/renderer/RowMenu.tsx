@@ -1,4 +1,17 @@
-import { useRef, useState, type MouseEvent, type ReactElement, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type RefObject,
+} from 'react';
+import {
+  formatForAria,
+  useFormatForDisplay,
+  type RegisterableHotkeyChord,
+} from '@tanstack/react-hotkeys';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -6,29 +19,70 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { Kbd } from '@/components/ui/kbd';
+import { cn } from '@/lib/utils';
 import type { Item } from '../shared/notebook';
-import { rowMenu } from './explorer';
+import { menuKey, rowMenu } from './explorer';
 import type { View } from './navigation';
 
-/** A Row menu entry as shown: its words, its Shortcut as the palette writes it, and its Command. */
-export type MenuEntry = { label: string; shortcut?: string; run: () => void };
+/** A Row menu entry: its words, its Shortcut as bound when it works right now, and its Command. */
+export type MenuEntry = { label: string; hotkey?: RegisterableHotkeyChord; run: () => void };
 
-/** What a list needs for its Row menu: its View, and the entries for what was right-clicked, read once the Selection follows. */
-export type Menu = { view: View; entries: (clicked: Item | null) => MenuEntry[] };
+/**
+ * What a list needs for its Row menu: its View, the entries for what was right-clicked, read once
+ * the Selection follows, whether ⌘ is held (the entries show their Shortcuts), and word of the
+ * menu opening and closing.
+ */
+export type Menu = {
+  view: View;
+  entries: (clicked: Item | null) => MenuEntry[];
+  held: boolean;
+  onOpenChange: (open: boolean) => void;
+};
 
+/** The open menu's entries, read once it opens, and its keys: an entry's Shortcut picks it as a click would. */
 function Entries({
-  entries,
+  entries: read,
+  held,
   pick,
 }: {
   entries: () => MenuEntry[];
+  held: boolean;
   pick: (run: () => void) => void;
 }) {
-  return entries().map((e) => (
-    <ContextMenuItem key={e.label} onSelect={() => pick(e.run)}>
-      <span className="truncate">{e.label}</span>
-      {e.shortcut && <Kbd className="ml-auto self-center">{e.shortcut}</Kbd>}
-    </ContextMenuItem>
-  ));
+  const entries = read();
+  const format = useFormatForDisplay();
+  // Capture, before the highlighted entry takes Enter: ⌘Enter is a Shortcut, never a pick. Other
+  // keys with a modifier stop here too, still free for the app menu (⌘Q, ⌘H).
+  const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
+    const hit = menuKey(e.nativeEvent, entries);
+    if (hit === undefined) return;
+    e.stopPropagation();
+    if (!hit) return;
+    e.preventDefault();
+    e.currentTarget.querySelector<HTMLElement>(`[data-entry="${entries.indexOf(hit)}"]`)?.click();
+  };
+  return (
+    <div role="none" className="contents" onKeyDownCapture={onKeyDownCapture}>
+      {entries.map((e, i) => (
+        <ContextMenuItem
+          key={e.label}
+          data-entry={i}
+          // Not the hook's formatter: it drops a Shortcut whose global binding is off while the menu
+          // is open, but the menu runs its entries' Shortcuts itself. Neuron runs on a Mac only.
+          aria-keyshortcuts={formatForAria(e.hotkey, { platform: 'mac' })}
+          onSelect={() => pick(e.run)}
+        >
+          <span className="truncate">{e.label}</span>
+          {/* Drawn only while ⌘ is held, but its room is kept so the menu never changes width. */}
+          {e.hotkey && (
+            <Kbd aria-hidden className={cn('ml-auto self-center', !held && 'invisible')}>
+              {format(e.hotkey, { separatorToken: '' }) as string}
+            </Kbd>
+          )}
+        </ContextMenuItem>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -49,8 +103,23 @@ export function RowMenu({
   const [clicked, setClicked] = useState<Item | null>(null);
   // The picked entry runs once the menu has closed: its focus trap would pull focus back from a name field.
   const picked = useRef<(() => void) | null>(null);
+  // A list that goes while its menu is open (the Trash emptied on disk) still reports it closed,
+  // or the app's Shortcuts would stay off.
+  const open = useRef(false);
+  const { onOpenChange } = menu;
+  useEffect(
+    () => () => {
+      if (open.current) onOpenChange(false);
+    },
+    [onOpenChange],
+  );
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(o) => {
+        open.current = o;
+        onOpenChange(o);
+      }}
+    >
       <ContextMenuTrigger
         asChild
         onContextMenu={(e) => {
@@ -71,7 +140,11 @@ export function RowMenu({
           if (document.activeElement === document.body) list.current?.focus();
         }}
       >
-        <Entries entries={() => menu.entries(clicked)} pick={(run) => (picked.current = run)} />
+        <Entries
+          entries={() => menu.entries(clicked)}
+          held={menu.held}
+          pick={(run) => (picked.current = run)}
+        />
       </ContextMenuContent>
     </ContextMenu>
   );

@@ -28,8 +28,45 @@ test('a Shortcut, a ⌘-click or leaving the window calls it off', () => {
     hold.keydown(meta);
     if (stop === 'key') hold.keydown({ key: 's', repeat: false });
     else if (stop === 'mouse') hold.mousedown();
-    else hold.blur();
+    else hold.blur(windowBlur);
     vi.advanceTimersByTime(HOLD * 2);
     expect(show).not.toHaveBeenCalledWith(true);
   }
+});
+
+test('calling the hold off hides it, and it stays off while ⌘ stays down', () => {
+  // Showing: a Row menu closes after its caps were read.
+  const show = vi.fn<(on: boolean) => void>();
+  const hold = commandHold(show);
+  hold.keydown(meta);
+  vi.advanceTimersByTime(HOLD);
+  hold.off();
+  expect(show).toHaveBeenLastCalledWith(false);
+  vi.advanceTimersByTime(HOLD * 2);
+  expect(show).toHaveBeenLastCalledWith(false);
+  // Not yet showing: it never shows.
+  const early = vi.fn<(on: boolean) => void>();
+  const pending = commandHold(early);
+  pending.keydown(meta);
+  pending.off();
+  vi.advanceTimersByTime(HOLD * 2);
+  expect(early).not.toHaveBeenCalledWith(true);
+});
+
+/** A blur as the window's capture listener sees it: the window's own, or an element's inside it. */
+const windowBlur = { target: 'window', currentTarget: 'window' } as unknown as Event;
+const elementBlur = { target: 'row', currentTarget: 'window' } as unknown as Event;
+
+test('focus moving inside the window keeps the hold; the window losing focus ends it', () => {
+  const show = vi.fn<(on: boolean) => void>();
+  const hold = commandHold(show);
+  hold.keydown(meta);
+  hold.blur(elementBlur);
+  vi.advanceTimersByTime(HOLD);
+  expect(show).toHaveBeenLastCalledWith(true);
+  // A Row menu opening, or the pointer moving over its entries, moves focus.
+  hold.blur(elementBlur);
+  expect(show).toHaveBeenLastCalledWith(true);
+  hold.blur(windowBlur);
+  expect(show).toHaveBeenLastCalledWith(false);
 });
