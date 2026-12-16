@@ -1,6 +1,6 @@
 /**
  * Frontmatter (spec section 5): reads Properties and edits the lines Neuron owns (`created`, `tags`,
- * `favourite`, `trashed`) one line at a time. Every other byte of the block is kept as written.
+ * `bookmark`, `trashed`) one line at a time. Every other byte of the block is kept as written.
  * shortcut: assumes `\n` line ends, as CodeMirror hands them over; main-process callers (Trash) with CRLF files need them kept.
  */
 
@@ -182,9 +182,9 @@ export function removeTag(text: string, tag: string): string {
   return b.join(b.lines.toSpliced(at, 1));
 }
 
-/** Whether the Note is a Favourite: `favourite: true`. */
-export const isFavourite = (text: string) => property(text, 'favourite') === 'true';
+/** Whether the Note is a Bookmark: `bookmark: true`. An old `favourite: true` line is not one. */
+export const isBookmarked = (text: string) => property(text, 'bookmark') === 'true';
 
-/** Favourites or unfavourites: writes `favourite: true`, or removes the line. */
-export const toggleFavourite = (text: string) =>
-  isFavourite(text) ? removeProperty(text, 'favourite') : setProperty(text, 'favourite', 'true');
+/** Bookmarks the Note or removes its Bookmark: writes `bookmark: true`, or removes the line. */
+export const toggleBookmark = (text: string) =>
+  isBookmarked(text) ? removeProperty(text, 'bookmark') : setProperty(text, 'bookmark', 'true');

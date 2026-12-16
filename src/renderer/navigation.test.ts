@@ -25,7 +25,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     selected: 'B.md',
     paths: [],
     anchor: null,
-    favourite: null,
+    bookmark: null,
     settings: false,
     fresh: null,
     search: false,
@@ -378,56 +378,56 @@ test('a written new Note keeps its Tab in both Panes', () => {
   expect(written.panes[0]!.selected).toBe('A.md');
 });
 
-test('the Favourites icon shows Favourites in place of the Explorer, each with its own selected row', () => {
+test('the Bookmarks icon shows Bookmarks in place of the Explorer, each with its own selected row', () => {
   const s = run(
     start,
     { type: 'select', path: 'Work/Plan.md' },
-    { type: 'icon', view: 'favourites' },
+    { type: 'icon', view: 'bookmarks' },
     { type: 'select', path: 'Ideas.md' },
   );
-  expect(s.base).toBe('favourites');
-  expect(s.favourite).toBe('Ideas.md');
+  expect(s.base).toBe('bookmarks');
+  expect(s.bookmark).toBe('Ideas.md');
   expect(s.selected).toBe('Work/Plan.md');
   const back = reduce(s, { type: 'icon', view: 'explorer' });
   expect(back.base).toBe('explorer');
   expect(back.selected).toBe('Work/Plan.md');
-  expect(reduce(back, { type: 'icon', view: 'favourites' }).favourite).toBe('Ideas.md');
+  expect(reduce(back, { type: 'icon', view: 'bookmarks' }).bookmark).toBe('Ideas.md');
 });
 
-test('Esc from a Note opened from Favourites returns there with its row selected', () => {
-  const s = run(start, { type: 'icon', view: 'favourites' }, open('Work/Plan.md'), { type: 'esc' });
+test('Esc from a Note opened from Bookmarks returns there with its row selected', () => {
+  const s = run(start, { type: 'icon', view: 'bookmarks' }, open('Work/Plan.md'), { type: 'esc' });
   expect(showing(s)).toBe(null);
-  expect(s.base).toBe('favourites');
-  expect(s.favourite).toBe('Work/Plan.md');
+  expect(s.base).toBe('bookmarks');
+  expect(s.bookmark).toBe('Work/Plan.md');
   expect(s.selected).toBe(null);
 });
 
-test('a Note shown from the Tab list returns to whichever of Explorer and Favourites was last on', () => {
-  const s = run(start, open('A.md'), { type: 'esc' }, { type: 'icon', view: 'favourites' });
+test('a Note shown from the Tab list returns to whichever of Explorer and Bookmarks was last on', () => {
+  const s = run(start, open('A.md'), { type: 'esc' }, { type: 'icon', view: 'bookmarks' });
   const back = run(s, { type: 'switchTo', n: 1 }, { type: 'close' });
-  expect(back.base).toBe('favourites');
+  expect(back.base).toBe('bookmarks');
   expect(back.tabs).toEqual([]);
 });
 
 test('a Launchbar icon with a Note showing puts it away to that View, with its row selected', () => {
-  const s = run(start, { type: 'icon', view: 'favourites' }, open('Work/Plan.md'));
+  const s = run(start, { type: 'icon', view: 'bookmarks' }, open('Work/Plan.md'));
   const explorer = reduce(s, { type: 'icon', view: 'explorer' });
   expect([explorer.base, explorer.selected, showing(explorer)]).toEqual([
     'explorer',
     'Work/Plan.md',
     null,
   ]);
-  const favourites = run(start, open('Ideas.md'), { type: 'icon', view: 'favourites' });
-  expect([favourites.base, favourites.favourite]).toEqual(['favourites', 'Ideas.md']);
+  const bookmarks = run(start, open('Ideas.md'), { type: 'icon', view: 'bookmarks' });
+  expect([bookmarks.base, bookmarks.bookmark]).toEqual(['bookmarks', 'Ideas.md']);
 });
 
-test('a move carries the Favourites selection to the new path', () => {
+test('a move carries the Bookmarks selection to the new path', () => {
   const s = run(
     start,
-    { type: 'icon', view: 'favourites' },
+    { type: 'icon', view: 'bookmarks' },
     { type: 'select', path: 'Work/Plan.md' },
   );
-  expect(reduce(s, { type: 'moved', from: 'Work', to: 'Job' }).favourite).toBe('Job/Plan.md');
+  expect(reduce(s, { type: 'moved', from: 'Work', to: 'Job' }).bookmark).toBe('Job/Plan.md');
 });
 
 test('Search splits the window for the Peek, and Esc takes that Split away', () => {
@@ -510,19 +510,19 @@ test('a result opened beside Search keeps Search; Esc there closes Search on tha
 });
 
 test('Esc in Search with no Note open lands on the Explorer', () => {
-  const favourites = panesOf(reduce(restore([], null), { type: 'icon', view: 'favourites' }));
-  const searched = reducePanes(favourites, { type: 'search' });
+  const bookmarks = panesOf(reduce(restore([], null), { type: 'icon', view: 'bookmarks' }));
+  const searched = reducePanes(bookmarks, { type: 'search' });
   const back = reducePanes(searched, { type: 'esc' });
   expect(back.panes).toHaveLength(1);
   expect(back.panes[0]).toMatchObject({ base: 'explorer', active: null, search: false });
 });
 
-test('Favourites ends the Split on the focused Pane', () => {
+test('Bookmarks ends the Split on the focused Pane', () => {
   const left = reducePanes(split, { type: 'switchPane' });
-  const favourites = reducePanes(left, { type: 'icon', view: 'favourites' });
-  expect(favourites).toMatchObject({ focus: 0, panes: [{ base: 'favourites', active: null }] });
-  expect(favourites.panes).toHaveLength(1);
-  expect(favourites.panes[0]!.tabs).toEqual(['A.md', 'B.md']);
+  const bookmarks = reducePanes(left, { type: 'icon', view: 'bookmarks' });
+  expect(bookmarks).toMatchObject({ focus: 0, panes: [{ base: 'bookmarks', active: null }] });
+  expect(bookmarks.panes).toHaveLength(1);
+  expect(bookmarks.panes[0]!.tabs).toEqual(['A.md', 'B.md']);
 });
 
 // The Drawing board (spec section 26): a Drawing is a Tab like a Note, but fills the window.
@@ -535,8 +535,8 @@ test('a Drawing opens as a Tab in the one Tab list, numbered with the Open notes
 });
 
 test('Esc and Close put a Drawing away to the View it was opened from', () => {
-  const fav = run(start, { type: 'icon', view: 'favourites' }, open('Plan.excalidraw'));
-  expect(reduce(fav, { type: 'esc' })).toMatchObject({ base: 'favourites', active: null });
+  const shown = run(start, { type: 'icon', view: 'bookmarks' }, open('Plan.excalidraw'));
+  expect(reduce(shown, { type: 'esc' })).toMatchObject({ base: 'bookmarks', active: null });
   const closed = run(start, open('Work/Plan.excalidraw'), { type: 'close' });
   expect(closed).toMatchObject({ base: 'explorer', active: null, tabs: [] });
   expect(closed.selected).toBe('Work/Plan.excalidraw');

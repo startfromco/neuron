@@ -11,7 +11,7 @@ const TYPING_PAUSE = 1000;
 const NONE: ReadonlySet<string> = new Set();
 
 type Props = {
-  /** The Favourite Notes, flat and A to Z (`favouriteRows`). */
+  /** The bookmarked Notes, flat and A to Z (`bookmarkRows`). */
   rows: Row[];
   /** The selected row's path; the first row when it is not in the list. */
   selected: string | null;
@@ -25,8 +25,8 @@ type Props = {
   menu: Menu;
 };
 
-/** The Favourites View (spec section 8): the Explorer's column and keys over a flat list, no Folders. */
-export function Favourites({ rows, selected, onSelect, onOpen, covered, focused, menu }: Props) {
+/** The Bookmarks View (spec section 8): the Explorer's column and keys over a flat list, no Folders. */
+export function Bookmarks({ rows, selected, onSelect, onOpen, covered, focused, menu }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: '', at: 0 });
   const index = Math.max(
@@ -70,22 +70,22 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused,
       <div
         ref={list}
         // The Explorer's column over the Explorer, its rows in flow rather than virtualised.
-        className={`${explorerList} favourites absolute inset-0 bg-paper`}
+        className={`${explorerList} bookmarks absolute inset-0 bg-paper`}
         role="listbox"
-        aria-label="Favourites"
+        aria-label="Bookmarks"
         tabIndex={0}
         inert={covered}
-        aria-activedescendant={rows.length ? `favourite-${index}` : undefined}
+        aria-activedescendant={rows.length ? `bookmark-${index}` : undefined}
         onKeyDown={onKeyDown}
       >
-        {/* shortcut: not virtualised like the Explorer; fine for hundreds of Favourites, virtualise if Notebooks favourite thousands. */}
+        {/* shortcut: not virtualised like the Explorer; fine for hundreds of Bookmarks, virtualise if Notebooks bookmark thousands. */}
         <div className={`${column} px-4 pt-6 pb-24`}>
           {rows.map(({ item }, i) => (
             // Keys are handled once, on the list, which points at this row with aria-activedescendant.
             // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
             <Item
               key={item.path}
-              id={`favourite-${i}`}
+              id={`bookmark-${i}`}
               role="option"
               aria-selected={i === index}
               tabIndex={-1}
@@ -102,7 +102,7 @@ export function Favourites({ rows, selected, onSelect, onOpen, covered, focused,
           ))}
           {!rows.length && (
             <Item className={`${empty} justify-center`}>
-              No Favourites. Star a Note to list it here.
+              No Bookmarks. Bookmark a Note to list it here.
             </Item>
           )}
         </div>

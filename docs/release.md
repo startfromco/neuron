@@ -19,6 +19,7 @@ Neuron ships unsigned through a personal Homebrew tap (spec section 19). Each re
    - zips it with `ditto -c -k --keepParent` (no DMG);
    - creates the GitHub Release `<version>` with the zip, tagging `main`'s head (`gh release create`);
    - writes the version and sha256 into the tap's `Casks/neuron.rb`, commits and pushes it.
+5. If the README's "Upgrading" section names this version, paste that note into the GitHub Release's description (`gh release edit <version> --notes-file <file>`).
 
 Users then install or update with:
 

@@ -105,18 +105,18 @@ export type Entry = { command: string; label: string };
  * The Row menu (spec section 8) for a right-click on `clicked`, or on the empty space below the
  * rows (null), in `view`: the Commands whose `menu` offers them there, in table order. Entries whose
  * Command does not apply to the Selection are left out: `applies` asks the Command table.
- * `favourite` says every Note of the Selection is a Favourite.
+ * `bookmarked` says every Note of the Selection is a Bookmark.
  */
 export function rowMenu(
   clicked: Item | null,
   view: View,
   applies: (command: string) => boolean,
-  favourite = false,
+  bookmarked = false,
 ): Entry[] {
   const at: Clicked = !clicked ? 'space' : clicked.kind === 'folder' ? 'folder' : 'file';
   return commands
     .filter((c) => c.menu?.[view]?.includes(at) && applies(c.name))
-    .map((c) => ({ command: c.name, label: c.label?.(view, favourite) ?? c.name }));
+    .map((c) => ({ command: c.name, label: c.label?.(view, bookmarked) ?? c.name }));
 }
 
 /**
@@ -174,15 +174,15 @@ export function neighbour(before: Row[], after: Row[], path: string): string | n
 
 /** The Folder an item sits in, by path; `''` for the Notebook root. */
 
-/** Favourites (spec section 8): the Favourite Notes in `tree`, flat and A to Z. */
-export function favouriteRows(tree: Folder, favourites: ReadonlySet<string>): Row[] {
+/** Bookmarks (spec section 8): the bookmarked Notes in `tree`, flat and A to Z. */
+export function bookmarkRows(tree: Folder, bookmarks: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   const walk = (folder: Folder) => {
     for (const item of folder.children)
       if (item.kind === 'folder') walk(item);
-      else if (favourites.has(item.path)) rows.push({ item, depth: 0 });
+      else if (bookmarks.has(item.path)) rows.push({ item, depth: 0 });
   };
-  if (favourites.size) walk(tree);
+  if (bookmarks.size) walk(tree);
   return rows.sort((a, b) => a.item.name.localeCompare(b.item.name));
 }
 

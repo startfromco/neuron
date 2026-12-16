@@ -11,12 +11,12 @@ import {
   type SearchHit,
   type SearchResults,
 } from '../shared/notebook';
-import { frontmatterEnd, isFavourite, tags } from '../shared/frontmatter';
+import { frontmatterEnd, isBookmarked, tags } from '../shared/frontmatter';
 import { matchQuery, tagFilters, tagsIn } from '../shared/search-query';
 import { contentHash } from './watch';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
-const SCHEMA = 4;
+const SCHEMA = 5;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
@@ -24,7 +24,7 @@ const PAGE = 50;
 const LONG = 32 * 1024;
 
 const CREATE = `
-  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, favourite INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, bookmark INTEGER NOT NULL DEFAULT 0);
   CREATE VIRTUAL TABLE notes USING fts5(title, body, tags, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
   CREATE TABLE tags (tag TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (tag, id)) WITHOUT ROWID;
   CREATE INDEX tags_id ON tags (id);
@@ -88,9 +88,9 @@ function notesIn(folder: Folder): Note[] {
 export function searchIndex(file: string, notebook: string) {
   const db = open(file);
   const upsert = db.prepare(
-    'INSERT INTO files (path, modified, hash, favourite) VALUES (?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, favourite = excluded.favourite RETURNING id',
+    'INSERT INTO files (path, modified, hash, bookmark) VALUES (?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, bookmark = excluded.bookmark RETURNING id',
   );
-  const selectFavourites = db.prepare('SELECT path FROM files WHERE favourite = 1');
+  const selectBookmarks = db.prepare('SELECT path FROM files WHERE bookmark = 1');
   const selectTags = db.prepare('SELECT DISTINCT tag FROM tags ORDER BY tag');
   const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
   // Every path that starts with `dir/`: those sort from `dir/` up to `dir0`, as `0` follows `/`.
@@ -162,7 +162,7 @@ export function searchIndex(file: string, notebook: string) {
 
   function put(path: string, modified: number, text: string) {
     const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
-    const { id } = upsert.get(path, modified, contentHash(text), isFavourite(lf) ? 1 : 0) as {
+    const { id } = upsert.get(path, modified, contentHash(text), isBookmarked(lf) ? 1 : 0) as {
       id: number;
     };
     const body = lf.slice(Math.max(frontmatterEnd(lf), 0));
@@ -278,8 +278,8 @@ export function searchIndex(file: string, notebook: string) {
     /** The hash of a Note's contents as last indexed (`contentHash`), or undefined when it is not in the index. */
     hashOf: (path: string) => (selectHash.get(path) as { hash: string } | undefined)?.hash,
 
-    /** The Favourite Notes, by path, as indexed so far. */
-    favourites: () => (selectFavourites.all() as { path: string }[]).map((row) => row.path),
+    /** The bookmarked Notes, by path, as indexed so far. */
+    bookmarks: () => (selectBookmarks.all() as { path: string }[]).map((row) => row.path),
 
     /** The Notebook's Tags, lower-cased, once each, as indexed so far. */
     tags: () => (selectTags.all() as { tag: string }[]).map((row) => row.tag),

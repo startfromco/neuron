@@ -58,5 +58,5 @@ Three things together, with equal weight:
 ## Accessibility & Inclusion
 
 - WCAG 2.2 AA is the floor, including text and focus contrast within the greys-only palette, in both light and dark appearance and in every Theme Neuron ships.
-- Every View (Explorer, Favourites, Search, Editor, Command palette, Settings, Onboarding) must work with VoiceOver.
+- Every View (Explorer, Bookmarks, Search, Editor, Command palette, Settings, Onboarding) must work with VoiceOver.
 - Full keyboard access follows from the Command model. Respect macOS Reduce Motion and Increase Contrast.

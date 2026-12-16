@@ -62,8 +62,8 @@ export type Context = {
   emptyTrash: () => void;
   /** Undo the last rename, one step only. */
   undo: () => void;
-  /** Favourite or unfavourite the Note that shows, else the Notes selected in the base View. */
-  toggleFavourite: () => void;
+  /** Bookmarks the Note that shows or removes its Bookmark, else the Notes selected in the base View. */
+  toggleBookmark: () => void;
   /** Copies the absolute path of the Note that shows. */
   copyPath: () => void;
   /** Shows the selected row's file or Folder in Finder. */
@@ -116,18 +116,18 @@ export type Command = {
   inPalette?: true;
   /** Where the Row menu (spec section 8) offers it, in table order: by View, on a right-clicked file row, Folder row, or the space below the rows. */
   menu?: Partial<Record<View, readonly Clicked[]>>;
-  /** Its words in the Row menu when not its name, by View and whether every Note of the Selection is a Favourite. */
-  label?: (view: View, favourite: boolean) => string;
+  /** Its words in the Row menu when not its name, by View and whether every Note of the Selection is a Bookmark. */
+  label?: (view: View, bookmarked: boolean) => string;
   run: (c: Context) => void;
 };
 
 const showing = (nav: Navigation) => nav.active !== null;
 const onExplorer = (nav: Navigation) => !showing(nav) && !nav.search && !nav.settings;
 /** The row selected in the base View that shows. */
-const rowOf = (nav: Navigation) => (nav.base === 'favourites' ? nav.favourite : nav.selected);
+const rowOf = (nav: Navigation) => (nav.base === 'bookmarks' ? nav.bookmark : nav.selected);
 /** Several rows are selected in the list that shows: Commands that act on one row do not apply. */
 export const several = (nav: Navigation) =>
-  !showing(nav) && nav.base !== 'favourites' && nav.paths.length > 1;
+  !showing(nav) && nav.base !== 'bookmarks' && nav.paths.length > 1;
 const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 /** A Drawing shows on the Drawing board (spec section 26). */
 const onBoard = (nav: Navigation) => drawingOf(panesOf(nav)) !== null;
@@ -168,10 +168,10 @@ export const commands: Command[] = [
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
   },
   {
-    name: 'Favourites',
+    name: 'Bookmarks',
     board: 'neuron',
     shortcut: 'Mod+Shift+D',
-    run: (c) => c.dispatch({ type: 'icon', view: 'favourites' }),
+    run: (c) => c.dispatch({ type: 'icon', view: 'bookmarks' }),
   },
   {
     name: 'Settings',
@@ -232,7 +232,7 @@ export const commands: Command[] = [
     name: 'Open',
     menu: {
       explorer: ['file'],
-      favourites: ['file'],
+      bookmarks: ['file'],
       attachments: ['file'],
       archive: ['file'],
       trash: ['file'],
@@ -247,7 +247,7 @@ export const commands: Command[] = [
   {
     // Search and the palette take Command+Enter on their own selection.
     name: 'Open in other Pane',
-    menu: { explorer: ['file'], favourites: ['file'] },
+    menu: { explorer: ['file'], bookmarks: ['file'] },
     shortcut: 'Mod+Enter',
     when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md') && !several(nav),
     run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
@@ -270,9 +270,9 @@ export const commands: Command[] = [
     run: (c) => c.move(),
   },
   {
-    name: 'Favourite / unfavourite',
-    menu: { explorer: ['file'], favourites: ['file'] },
-    label: (_view, favourite) => (favourite ? 'Unfavourite' : 'Favourite'),
+    name: 'Toggle Bookmark',
+    menu: { explorer: ['file'], bookmarks: ['file'] },
+    label: (_view, bookmarked) => (bookmarked ? 'Remove Bookmark' : 'Bookmark'),
     shortcut: 'Mod+D',
     when: (nav, { notes }) =>
       !nav.search &&
@@ -281,7 +281,7 @@ export const commands: Command[] = [
       (several(nav)
         ? notes.length > 0
         : !isDrawing(showing(nav) ? nav.tabs[nav.active!] : rowOf(nav))),
-    run: (c) => c.toggleFavourite(),
+    run: (c) => c.toggleBookmark(),
   },
   {
     name: 'Archive',
@@ -328,7 +328,7 @@ export const commands: Command[] = [
     name: 'Reveal in Finder',
     menu: {
       explorer: ['file', 'folder'],
-      favourites: ['file'],
+      bookmarks: ['file'],
       attachments: ['file'],
       archive: ['file', 'folder'],
       trash: ['file', 'folder'],
@@ -492,6 +492,8 @@ const renamed: Record<string, string> = {
   Save: 'Save now',
   'Put away Note': 'Put away',
   'Close Note': 'Close',
+  Favourites: 'Bookmarks',
+  'Favourite / unfavourite': 'Toggle Bookmark',
 };
 
 /**
@@ -504,6 +506,8 @@ export function rebind(list: Command[], overrides: Record<string, string>): Comm
   const taken = new Map<string, string>(); // key → the Command whose override took it
   for (const [written, key] of Object.entries(overrides)) {
     const name = renamed[written] ?? written;
+    // An entry under the new name wins over one under the old, whichever the file lists first.
+    if (name !== written && Object.hasOwn(overrides, name)) continue;
     if (!names.has(name) || isFixed(key) || !validateHotkey(key).valid) continue;
     const hotkey = normalizeHotkey(key as RegisterableHotkeyChord, 'mac');
     if (hasNonModifierKey(hotkey, 'mac')) taken.set(hotkey, name);

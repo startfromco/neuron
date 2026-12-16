@@ -11,7 +11,7 @@ import {
   Shapes,
   SquarePen,
   SquareText,
-  Star,
+  Bookmark,
   Trash,
   X,
 } from 'lucide-react';
@@ -64,7 +64,7 @@ import {
 } from './commands';
 import { Editor, type Jump } from './Editor';
 import {
-  favouriteRows,
+  bookmarkRows,
   itemCount,
   latestOnly,
   movedTree,
@@ -76,9 +76,9 @@ import {
 import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
-import { Favourites } from './FavouritesView';
+import { Bookmarks } from './BookmarksView';
 import { commandHold, HOLD } from './tabList';
-import { isFavourite, toggleFavourite } from '../shared/frontmatter';
+import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import { DEFAULTS, family, FONT_SIZE, zoomed, type Settings } from '../shared/settings';
 import { DEFAULT, STOCK, themeOf } from '../shared/theme';
@@ -249,17 +249,16 @@ export function App({ saved }: { saved: Opened }) {
     latest.current = { nav, tree, split };
   });
   const entries = useMemo(() => (tree ? entriesOf(tree) : []), [tree]);
-  /** The Favourite Notes by path, from the Search index, which reads every Note's Frontmatter. */
-  const [favourites, setFavourites] = useState<ReadonlySet<string>>(() => new Set());
+  /** The bookmarked Notes by path, from the Search index, which reads every Note's Frontmatter. */
+  const [bookmarks, setBookmarks] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
-    const load = () =>
-      void window.neuron.favourites().then((paths) => setFavourites(new Set(paths)));
+    const load = () => void window.neuron.bookmarks().then((paths) => setBookmarks(new Set(paths)));
     load();
     return window.neuron.onSearchChanged(load);
   }, []);
-  const favouriteList = useMemo(
-    () => (tree ? favouriteRows(tree, favourites) : []),
-    [tree, favourites],
+  const bookmarkList = useMemo(
+    () => (tree ? bookmarkRows(tree, bookmarks) : []),
+    [tree, bookmarks],
   );
   /** What Links resolve against: every Note and Drawing. */
   const paths = useMemo(() => (tree ? linkablesIn(tree) : []), [tree]);
@@ -779,11 +778,10 @@ export function App({ saved }: { saved: Opened }) {
   if (showing && recent[0] !== showing)
     setRecent([showing, ...recent.filter((path) => path !== showing)]);
 
-  /** The row selected in the base View; Favourites shows its first row when none is. */
+  /** The row selected in the base View; Bookmarks shows its first row when none is. */
   const picked =
-    nav.base === 'favourites'
-      ? (favouriteList.find((row) => row.item.path === nav.favourite) ?? favouriteList[0])?.item
-          .path
+    nav.base === 'bookmarks'
+      ? (bookmarkList.find((row) => row.item.path === nav.bookmark) ?? bookmarkList[0])?.item.path
       : nav.selected;
 
   /** Several rows are selected in the list that shows: the batch Commands take them all. */
@@ -794,21 +792,21 @@ export function App({ saved }: { saved: Opened }) {
     [tree, several, nav.paths, picked],
   );
 
-  /** Favourite of a Selection of several: main writes every Note's Frontmatter as one batch, with an Undo on the quiet line. */
-  const favouriteAll = async (paths: string[]) => {
+  /** Bookmark of a Selection of several: main writes every Note's Frontmatter as one batch, with an Undo on the quiet line. */
+  const bookmarkAll = async (paths: string[]) => {
     if (moving.current) return;
     moving.current = true;
     try {
       const done = await saver.exclusive(async () => {
-        const done = await window.neuron.favourite(paths);
+        const done = await window.neuron.bookmark(paths);
         if (!('error' in done)) followMove(done);
         return done;
       });
       if ('error' in done)
-        return setQuiet({ text: `Couldn’t favourite ${itemCount(paths.length)}: ${done.error}` });
+        return setQuiet({ text: `Couldn’t bookmark ${itemCount(paths.length)}: ${done.error}` });
       if (!done.length) return;
-      const on = isFavourite(Object.values(done[0]!.written)[0]!);
-      setFavourites((was) => {
+      const on = isBookmarked(Object.values(done[0]!.written)[0]!);
+      setBookmarks((was) => {
         const next = new Set(was);
         for (const { from } of done)
           if (on) next.add(from);
@@ -816,15 +814,15 @@ export function App({ saved }: { saved: Opened }) {
         return next;
       });
       const noun = done.length === 1 ? titleOf(done[0]!.from) : itemCount(done.length);
-      setQuiet({ text: `${on ? 'Favourited' : 'Unfavourited'} ${noun}`, undo: true });
+      setQuiet({ text: on ? `Bookmarked ${noun}` : `Removed Bookmark from ${noun}`, undo: true });
     } finally {
       moving.current = false;
     }
   };
 
   /** Command+D (spec section 13): the Note that shows, else the selected Note in the base View. The list follows at once. */
-  const favourite = async () => {
-    if (several) return favouriteAll(nav.paths);
+  const bookmark = async () => {
+    if (several) return bookmarkAll(nav.paths);
     const path = showing ?? picked;
     if (!path?.endsWith('.md') || unwritten.has(path)) return; // a new Note gets Frontmatter once written
     const shown = liveOf(path);
@@ -833,7 +831,7 @@ export function App({ saved }: { saved: Opened }) {
     if (kept) {
       // As the tag row edits it: the Frontmatter only, past the filter that guards it.
       const end = kept.field(bodyStart);
-      const head = toggleFavourite(kept.sliceDoc(0, end));
+      const head = toggleBookmark(kept.sliceDoc(0, end));
       const changes = kept.changes({ from: 0, to: end, insert: head });
       // A cursor at the very start stays in the body, not in front of a Frontmatter that was just made.
       const spec = { changes, selection: kept.selection.map(changes, 1), filter: false };
@@ -843,18 +841,18 @@ export function App({ saved }: { saved: Opened }) {
         states.set(path, state);
         saver.edited(path, state.doc);
       }
-      on = isFavourite(head);
+      on = isBookmarked(head);
     } else {
       try {
         const read = await window.neuron.readNote(path);
-        const text = toggleFavourite(read);
+        const text = toggleBookmark(read);
         if (!(await window.neuron.writeNote(path, text, read))) throw new Error('changed on disk');
-        on = isFavourite(text);
+        on = isBookmarked(text);
       } catch {
-        return setQuiet({ text: `Couldn’t favourite ${titleOf(path)}` });
+        return setQuiet({ text: `Couldn’t bookmark ${titleOf(path)}` });
       }
     }
-    setFavourites((was) => {
+    setBookmarks((was) => {
       const next = new Set(was);
       if (on) next.add(path);
       else next.delete(path);
@@ -922,7 +920,7 @@ export function App({ saved }: { saved: Opened }) {
         void refresh();
       }),
     choose: setPalette,
-    toggleFavourite: () => void favourite(),
+    toggleBookmark: () => void bookmark(),
     copyPath: () => {
       if (files && showing !== null) void navigator.clipboard.writeText(`${files.root}/${showing}`);
     },
@@ -991,8 +989,8 @@ export function App({ saved }: { saved: Opened }) {
         clicked,
         view,
         (name) => applies(commands.find((c) => c.name === name)!),
-        // The batch rule: Unfavourite only when every Note of the Selection is a Favourite.
-        notes.length > 0 && notes.every((n) => favourites.has(n)),
+        // The batch rule: Remove Bookmark only when every Note of the Selection is a Bookmark.
+        notes.length > 0 && notes.every((n) => bookmarks.has(n)),
       ).map(({ command, label }) => ({
         label,
         hotkey: keyOf(command),
@@ -1177,18 +1175,18 @@ export function App({ saved }: { saved: Opened }) {
         inert={!!palette}
       >
         <Toggle
-          aria-label="Favourites"
-          title={tip('Favourites')}
-          aria-keyshortcuts={formatAria(keyOf('Favourites'))}
+          aria-label="Bookmarks"
+          title={tip('Bookmarks')}
+          aria-keyshortcuts={formatAria(keyOf('Bookmarks'))}
           size="bar"
           className={BAR}
-          pressed={showing === null && !nav.search && !nav.settings && nav.base === 'favourites'}
+          pressed={showing === null && !nav.search && !nav.settings && nav.base === 'bookmarks'}
           tabIndex={-1}
           onMouseDown={keepFocus}
-          onClick={() => dispatch({ type: 'icon', view: 'favourites' })}
+          onClick={() => dispatch({ type: 'icon', view: 'bookmarks' })}
         >
-          <Star {...ICON} />
-          {hint('Favourites')}
+          <Bookmark {...ICON} />
+          {hint('Bookmarks')}
         </Toggle>
         <Toggle
           aria-label="Explorer"
@@ -1410,15 +1408,15 @@ export function App({ saved }: { saved: Opened }) {
                       )}
                     </div>
                   )}
-                  {p.base === 'favourites' && (
-                    <Favourites
-                      rows={favouriteList}
-                      selected={p.favourite}
+                  {p.base === 'bookmarks' && (
+                    <Bookmarks
+                      rows={bookmarkList}
+                      selected={p.bookmark}
                       onSelect={(path) => act({ type: 'select', path })}
                       onOpen={(path) => act({ type: 'open', path })}
                       covered={shows !== null || p.search || p.settings}
                       focused={focused}
-                      menu={menuOf('favourites')}
+                      menu={menuOf('bookmarks')}
                     />
                   )}
                   {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}

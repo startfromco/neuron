@@ -46,8 +46,8 @@ test('Notes Link to other Notes by Title and carry Tags', () => {
   expect(tagged.length / notes.length).toBeGreaterThan(0.3);
 });
 
-test('one Note in 50 is a Favourite', () => {
-  expect(notes.filter((n) => n.content.includes('\nfavourite: true\n'))).toHaveLength(200);
+test('one Note in 50 is a Bookmark', () => {
+  expect(notes.filter((n) => n.content.includes('\nbookmark: true\n'))).toHaveLength(200);
 });
 
 test('one test Drawing of 1,000 elements: shapes, arrows, text in every font and one image', () => {

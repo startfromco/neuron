@@ -4,7 +4,7 @@
 <title>PROTOTYPE: Neuron Explorer layout</title>
 <!-- PROTOTYPE, throwaway. Answers the ticket "Explorer layout".
      Three variants of the Explorer on one page, switched with ?variant=list|columns|outline
-     (or the bar at the bottom, or the [ and ] keys). The star in the top bar shows Favourites. -->
+     (or the bar at the bottom, or the [ and ] keys). The ☆ in the top bar shows Bookmarks. -->
 <style>
   :root { --bg:#fff; --ink:#1c1c1c; --dim:#66665f; --line:#e2e2de; --hi:#ecece8; }
   * { box-sizing:border-box; }
@@ -57,7 +57,7 @@
 
 <div class="bar">
   <div class="lights"><i></i><i></i><i></i></div>
-  <button id="ifav" title="Favourites">☆</button><button id="iexp" title="Explorer">▤</button><button title="Search">⌕</button>
+  <button id="ifav" title="Bookmarks">☆</button><button id="iexp" title="Explorer">▤</button><button title="Search">⌕</button>
   <div class="avatar"></div>
 </div>
 <div class="body">
@@ -121,7 +121,7 @@ const row = (k, cls, i, extra = '') =>
 function render() {
   const v = document.getElementById('view');
   if (s.fav) {
-    v.innerHTML = `<div class="col"><div class="crumb"><span>Favourites</span></div>` + FAVS.map((p, i) => {
+    v.innerHTML = `<div class="col"><div class="crumb"><span>Bookmarks</span></div>` + FAVS.map((p, i) => {
       const k = at(p);
       return `<button class="row ${i === s.favSel ? 'sel' : ''}" data-i="${i}" tabindex="-1"><span class="g">★</span><span class="t">${esc(k.name)} <span class="p">${esc(p.slice(0, -1).join(' / '))}</span></span><span class="m">${k.mod}</span></button>`;
     }).join('') + `</div>`;

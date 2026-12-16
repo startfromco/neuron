@@ -43,7 +43,7 @@ function perform(
   let saved = false;
   let renamed = false;
   let undone = false;
-  let favourited = false;
+  let bookmarked = false;
   let moving = false;
   let choosing: string | undefined;
   let adding = false;
@@ -67,7 +67,7 @@ function perform(
     foldAll: (open) => (folding = open),
     rename: () => (renamed = true),
     undo: () => (undone = true),
-    toggleFavourite: () => (favourited = true),
+    toggleBookmark: () => (bookmarked = true),
     copyPath: () => {},
     reveal: () => (revealing = true),
     choose: (what) => (choosing = what),
@@ -104,7 +104,7 @@ function perform(
     choosing,
     adding,
     moving,
-    favourited,
+    bookmarked,
     checking,
     revealing,
     opening,
@@ -123,8 +123,8 @@ test('each existing Command has its section 12 Shortcut', () => {
   const expected: [string, KeyboardEvent][] = [
     ['Command palette', key('p', { meta: true })],
     ['Explorer', key('E', { meta: true, shift: true })],
-    ['Favourites', key('D', { meta: true, shift: true })],
-    ['Favourite / unfavourite', key('d', { meta: true })],
+    ['Bookmarks', key('D', { meta: true, shift: true })],
+    ['Toggle Bookmark', key('d', { meta: true })],
     ['Settings', key(',', { meta: true })],
     ['Put away', key('Escape')],
     ['Close', key('w', { meta: true })],
@@ -261,7 +261,7 @@ test('Expand and Collapse all Folders act on the Explorer only, with no Shortcut
   expect(perform('Collapse all Folders', threeTabs)?.folding).toBe(false);
   expect(perform('Expand all Folders', showingB)).toBeNull();
   expect(perform('Collapse all Folders', { ...threeTabs, search: true })).toBeNull();
-  expect(perform('Collapse all Folders', { ...threeTabs, base: 'favourites' as const })).toBeNull();
+  expect(perform('Collapse all Folders', { ...threeTabs, base: 'bookmarks' as const })).toBeNull();
   expect(named('Expand all Folders').shortcut).toBeUndefined();
   expect(named('Collapse all Folders').shortcut).toBeUndefined();
 });
@@ -288,7 +288,7 @@ test('Reveal in Finder is palette-only, acts on the selected row in every list V
       true,
     );
   expect(
-    perform('Reveal in Finder', { ...threeTabs, base: 'favourites', favourite: 'B.md' })?.revealing,
+    perform('Reveal in Finder', { ...threeTabs, base: 'bookmarks', bookmark: 'B.md' })?.revealing,
   ).toBe(true);
   // Nothing selected, or the row covered by a Note, Search or Settings.
   expect(perform('Reveal in Finder', threeTabs)).toBeNull();
@@ -353,7 +353,7 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Command palette',
     'Search',
     'Explorer',
-    'Favourites',
+    'Bookmarks',
     'Settings',
     'Switch Notebook',
     'New Note',
@@ -365,7 +365,7 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Next Tab',
     'Previous Tab',
     'Switch Read mode and Edit mode',
-    'Favourite / unfavourite',
+    'Toggle Bookmark',
     'Rename',
     'Archive',
     'Trash',
@@ -400,6 +400,24 @@ test('a shortcuts entry under a name the build used before still applies', () =>
   expect(shortcutOf(list, 'Close')).toBe('Mod+Q');
 });
 
+test('a shortcuts entry saved before Favourites became Bookmarks still applies', () => {
+  const list = rebind(commands, { Favourites: 'Mod+Shift+J', 'Favourite / unfavourite': 'Mod+J' });
+  expect(shortcutOf(list, 'Bookmarks')).toBe('Mod+Shift+J');
+  expect(shortcutOf(list, 'Toggle Bookmark')).toBe('Mod+J');
+});
+
+test('an entry under the new name wins over one under the old, in either order', () => {
+  for (const overrides of [
+    { 'Favourite / unfavourite': 'Mod+J', 'Toggle Bookmark': 'Mod+K' },
+    { 'Toggle Bookmark': 'Mod+K', 'Favourite / unfavourite': 'Mod+J' },
+  ]) {
+    const list = rebind(commands, overrides);
+    expect(shortcutOf(list, 'Toggle Bookmark')).toBe('Mod+K');
+    // The old entry's key is not taken from whatever Command holds it by default.
+    expect(list.filter((c) => c.shortcut === 'Mod+J')).toEqual([]);
+  }
+});
+
 test('Split adds and closes a Pane; Switch Pane applies only to a split window', () => {
   const split = perform('Split', showingB)!.panes;
   expect([split.panes.length, split.focus]).toEqual([2, 1]);
@@ -418,27 +436,27 @@ test('Open in other Pane opens the Note selected in the Explorer beside it', () 
   ]);
   expect(perform('Open in other Pane', restore([], 'Projects'))).toBeNull();
   expect(perform('Open in other Pane', showingB)).toBeNull();
-  const onFavourite = {
+  const onBookmark = {
     ...restore(['A.md'], 'A.md'),
-    base: 'favourites' as const,
-    favourite: 'C.md',
+    base: 'bookmarks' as const,
+    bookmark: 'C.md',
   };
-  expect(perform('Open in other Pane', onFavourite)?.panes.panes[1]?.tabs).toContain('C.md');
+  expect(perform('Open in other Pane', onBookmark)?.panes.panes[1]?.tabs).toContain('C.md');
 });
 
-test('Command+Shift+D shows Favourites; Command+D favourites the Note that shows or the selected row', () => {
-  expect(perform('Favourites', threeTabs)?.nav.base).toBe('favourites');
-  expect(perform('Favourites', showingB)?.nav).toMatchObject({ active: null, favourite: 'B.md' });
-  expect(perform('Favourite / unfavourite', showingB)?.favourited).toBe(true);
-  expect(perform('Favourite / unfavourite', threeTabs)?.favourited).toBe(true);
-  expect(perform('Favourite / unfavourite', { ...threeTabs, search: true })).toBeNull();
-  expect(perform('Favourite / unfavourite', { ...threeTabs, settings: true })).toBeNull();
+test('Command+Shift+D shows Bookmarks; Command+D bookmarks the Note that shows or the selected row', () => {
+  expect(perform('Bookmarks', threeTabs)?.nav.base).toBe('bookmarks');
+  expect(perform('Bookmarks', showingB)?.nav).toMatchObject({ active: null, bookmark: 'B.md' });
+  expect(perform('Toggle Bookmark', showingB)?.bookmarked).toBe(true);
+  expect(perform('Toggle Bookmark', threeTabs)?.bookmarked).toBe(true);
+  expect(perform('Toggle Bookmark', { ...threeTabs, search: true })).toBeNull();
+  expect(perform('Toggle Bookmark', { ...threeTabs, settings: true })).toBeNull();
 });
 
-test('Rename on Favourites waits for a Note to show: its rows cannot be renamed in place', () => {
-  const favourites = { ...threeTabs, base: 'favourites' as const };
-  expect(perform('Rename', favourites)).toBeNull();
-  expect(perform('Rename', { ...favourites, active: 1 })?.renamed).toBe(true);
+test('Rename on Bookmarks waits for a Note to show: its rows cannot be renamed in place', () => {
+  const bookmarks = { ...threeTabs, base: 'bookmarks' as const };
+  expect(perform('Rename', bookmarks)).toBeNull();
+  expect(perform('Rename', { ...bookmarks, active: 1 })?.renamed).toBe(true);
 });
 
 test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
@@ -534,7 +552,7 @@ test('while a Drawing shows, Note-only Commands are hidden', () => {
     (c) =>
       /^(Format|Paragraph|Insert|Editing): /.test(c.name) ||
       [
-        'Favourite / unfavourite',
+        'Toggle Bookmark',
         'Split',
         'Switch Pane',
         'Open in other Pane',
@@ -556,9 +574,9 @@ test('Archive and Trash are palette rows on the Drawing board, left out for an a
   expect(perform('Rename', onBoard, [], null, true)?.renamed).toBe(true);
 });
 
-test('a Drawing is never favourited', () => {
-  expect(perform('Favourite / unfavourite', { ...board, selected: 'Plan.excalidraw' })).toBeNull();
-  expect(perform('Favourite / unfavourite', { ...board, selected: 'A.md' })?.favourited).toBe(true);
+test('a Drawing is never bookmarked', () => {
+  expect(perform('Toggle Bookmark', { ...board, selected: 'Plan.excalidraw' })).toBeNull();
+  expect(perform('Toggle Bookmark', { ...board, selected: 'A.md' })?.bookmarked).toBe(true);
 });
 
 test('a Selection of several rows leaves out every Command that acts on one row; the batch Commands stay', () => {
@@ -569,18 +587,16 @@ test('a Selection of several rows leaves out every Command that acts on one row;
     expect(perform(name, one)).not.toBeNull();
     expect(perform(name, several)).toBeNull();
   }
-  // Move, Archive, Trash, Restore and Favourite take the whole Selection.
-  for (const name of ['Move', 'Archive', 'Trash', 'Favourite / unfavourite'])
+  // Move, Archive, Trash, Restore and Bookmark take the whole Selection.
+  for (const name of ['Move', 'Archive', 'Trash', 'Toggle Bookmark'])
     expect([name, perform(name, several)]).not.toEqual([name, null]);
   expect(perform('Restore', { ...one, ...inTrash, paths: ['.trash/A.md'] })).not.toBeNull();
   expect(perform('Restore', { ...several, ...inTrash })).not.toBeNull();
-  // A Selection of several is not stopped by a Drawing among it: Favourite skips it.
+  // A Selection of several is not stopped by a Drawing among it: Bookmark skips it.
+  expect(perform('Toggle Bookmark', { ...several, selected: 'Plan.excalidraw' })).not.toBeNull();
+  // With no Note in the Selection there is nothing to bookmark.
   expect(
-    perform('Favourite / unfavourite', { ...several, selected: 'Plan.excalidraw' }),
-  ).not.toBeNull();
-  // With no Note in the Selection there is nothing to favourite.
-  expect(
-    perform('Favourite / unfavourite', {
+    perform('Toggle Bookmark', {
       ...several,
       selected: 'Plan.excalidraw',
       paths: ['Plan.excalidraw', 'Sketch.excalidraw'],
@@ -601,7 +617,7 @@ test('Open opens the selected Note, Drawing or Attachment from the palette or th
   ).toBe(true);
   expect(perform('Open', { ...threeTabs, selected: 'Folder' })).toBeNull();
   expect(perform('Open', { ...threeTabs, selected: null })).toBeNull();
-  expect(perform('Open', { ...threeTabs, base: 'favourites', favourite: 'A.md' })?.opening).toBe(
+  expect(perform('Open', { ...threeTabs, base: 'bookmarks', bookmark: 'A.md' })?.opening).toBe(
     true,
   );
   expect(perform('Open', { ...showingB, selected: 'A.md' })).toBeNull();

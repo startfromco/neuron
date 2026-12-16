@@ -6,8 +6,8 @@
 import { movedPath } from '../shared/links';
 import { isDrawing } from '../shared/notebook';
 
-/** The bottom View of the Pane: the Explorer, or Favourites, the Archive or the Trash in its place. */
-export type View = 'explorer' | 'favourites' | 'attachments' | 'archive' | 'trash';
+/** The bottom View of the Pane: the Explorer, or Bookmarks, the Archive or the Trash in its place. */
+export type View = 'explorer' | 'bookmarks' | 'attachments' | 'archive' | 'trash';
 
 export type Navigation = {
   base: View;
@@ -21,8 +21,8 @@ export type Navigation = {
   paths: string[];
   /** Where a ⇧ range starts in the Explorer; null is the current row. */
   anchor: string | null;
-  /** The row selected in Favourites, by path. */
-  favourite: string | null;
+  /** The row selected in Bookmarks, by path. */
+  bookmark: string | null;
   /** The Settings View shows over the rest of the Pane. */
   settings: boolean;
   /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
@@ -78,7 +78,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   selected,
   paths: [],
   anchor: null,
-  favourite: null,
+  bookmark: null,
   settings: false,
   fresh: null,
   search: false,
@@ -98,7 +98,7 @@ const pick = (
   path: string | null,
   paths: string[] = [],
   anchor: string | null = null,
-) => (base === 'favourites' ? { favourite: path } : { selected: path, paths, anchor });
+) => (base === 'bookmarks' ? { bookmark: path } : { selected: path, paths, anchor });
 
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
@@ -116,7 +116,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
     tabs: tabs.filter((t) => t !== fresh),
     active: active !== null && active > i ? active - 1 : active,
     selected: next.selected === fresh ? s.selected : next.selected,
-    favourite: next.favourite === fresh ? s.favourite : next.favourite,
+    bookmark: next.bookmark === fresh ? s.bookmark : next.bookmark,
     fresh: null,
   };
 }
@@ -147,7 +147,7 @@ function step(s: Navigation, a: Action): Navigation {
         selected: s.selected === null ? null : move(s.selected),
         paths: s.paths.map(move),
         anchor: s.anchor === null ? null : move(s.anchor),
-        favourite: s.favourite === null ? null : move(s.favourite),
+        bookmark: s.bookmark === null ? null : move(s.bookmark),
         fresh: s.fresh === null ? null : move(s.fresh),
       };
     }
@@ -316,16 +316,16 @@ function reduceWindow(w: Panes, a: PaneAction): Panes {
   // Esc in the Note opened beside Search closes Search, as Esc in Search does.
   if (a.type === 'esc' && at !== -1 && at !== w.focus)
     return reducePanes(w, { type: 'in', pane: at, action: a });
-  // Going to Search or Favourites ends the Split: the focused Pane fills the window first.
+  // Going to Search or Bookmarks ends the Split: the focused Pane fills the window first.
   const leaves =
     a.type === 'icon'
-      ? a.view === 'favourites' || (a.view === 'search' && at === -1)
+      ? a.view === 'bookmarks' || (a.view === 'search' && at === -1)
       : a.type === 'search' && at === -1;
   if (leaves && w.panes.length === 2) {
     // The Pane left behind puts its Note away first, so an untyped new Note vanishes.
     const left = reduce(w.panes[1 - w.focus]!, { type: 'icon', view: 'explorer' });
     const next = reducePanes({ panes: [follow(w.panes[w.focus]!, left.tabs)], focus: 0 }, a);
-    return a.type === 'icon' && a.view === 'favourites'
+    return a.type === 'icon' && a.view === 'bookmarks'
       ? next
       : { ...next, under: { panes: w.panes, focus: w.focus } };
   }

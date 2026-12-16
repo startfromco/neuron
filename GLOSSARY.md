@@ -48,7 +48,7 @@ The metadata block at the top of a Note's file, hidden when the Note is shown.
 _Avoid_: Metadata, header, YAML
 
 **Property**:
-One named entry in a Note's Frontmatter, such as created, tags, favourite or trashed. Neuron keeps Properties it does not know exactly as written.
+One named entry in a Note's Frontmatter, such as created, tags, bookmark or trashed. Neuron keeps Properties it does not know exactly as written.
 _Avoid_: Field, attribute, key
 
 **Tag**:
@@ -69,9 +69,9 @@ _Avoid_: Transclusion, include
 
 ### States of a note
 
-**Favourite**:
-A Note the user has marked to keep within reach. The verbs are favourite and unfavourite; only Notes can be Favourites.
-_Avoid_: Star, starred, pin, bookmark
+**Bookmark**:
+A Note the user has marked to keep within reach. The verbs are bookmark and remove the Bookmark; only Notes can be Bookmarks.
+_Avoid_: Favourite, Star, starred, pin
 
 **Archive**:
 Where Notes and Drawings go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes and Drawings can be read but not edited. An archived Note or Drawing remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
@@ -88,7 +88,7 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
+What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
 _Avoid_: Screen, page, layer
 
 **Explorer**:
@@ -107,9 +107,9 @@ _Avoid_: Highlight, marked rows, checked rows
 The menu a right-click opens on a row of a list View, or on the empty space below the rows. It lists only Commands that apply to what was clicked.
 _Avoid_: Context menu, popup menu, right-click menu
 
-**Favourites**:
-The View that lists the Notebook's Favourite Notes as a flat list, in place of the Explorer.
-_Avoid_: Starred, pinned
+**Bookmarks**:
+The View that lists the Notebook's bookmarked Notes as a flat list, in place of the Explorer.
+_Avoid_: Favourites, Starred, pinned
 
 **Editor**:
 The View that shows an Open note, on top of the Explorer, in either mode.
@@ -179,7 +179,7 @@ To remove an Open note or Open drawing from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Launchbar**:
-The bar across the top of the window, with the icons that switch between Favourites, the Explorer and Search, the icon that starts a new Drawing, and the Notebook's Avatar.
+The bar across the top of the window, with the icons that switch between Bookmarks, the Explorer and Search, the icon that starts a new Drawing, and the Notebook's Avatar.
 _Avoid_: Top bar, toolbar, title bar, header (and "launcher" for one of its icons)
 
 **Toolbar**:

@@ -10,7 +10,7 @@ import {
   undoRewrites,
   type Edit,
 } from '../shared/links';
-import { isFavourite, removeProperty, setProperty } from '../shared/frontmatter';
+import { isBookmarked, removeProperty, setProperty } from '../shared/frontmatter';
 import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared/notebook';
 import type { linkIndex } from './links';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
@@ -189,20 +189,20 @@ export async function batch(
 }
 
 /**
- * Favourite of a Selection: the Notes in `paths`, a Folder covering its own, Drawings skipped, all
- * favourited if any is not a Favourite yet, else all unfavourited. All or none; undo puts back only
- * each Note's `favourite` line. Each Note comes back as a move to itself with its new text written.
+ * Bookmark of a Selection: the Notes in `paths`, a Folder covering its own, Drawings skipped, all
+ * bookmarked if any is not a Bookmark yet, else every Bookmark removed. All or none; undo puts back only
+ * each Note's `bookmark` line. Each Note comes back as a move to itself with its new text written.
  */
-export async function favouriteAll(notebook: string, paths: string[]): Promise<MovedAll> {
+export async function bookmarkAll(notebook: string, paths: string[]): Promise<MovedAll> {
   const notes = new Set<string>();
   for (const path of outermost(paths))
     if (!kindOf(path)) for (const n of notesIn(await readTree(notebook, [], path))) notes.add(n);
     else if (kindOf(path) === 'note') notes.add(path);
   const list = [...notes];
   const texts = await Promise.all(list.map((p) => readNote(notebook, p)));
-  const on = !texts.every(isFavourite);
-  const set = (text: string, favourite: boolean) =>
-    favourite ? setProperty(text, 'favourite', 'true') : removeProperty(text, 'favourite');
+  const on = !texts.every(isBookmarked);
+  const set = (text: string, bookmark: boolean) =>
+    bookmark ? setProperty(text, 'bookmark', 'true') : removeProperty(text, 'bookmark');
   /** Writes `next` of each Note whose text it changes; a failure writes back those done before it throws. */
   const write = async (at: string[], now: string[], next: (text: string, i: number) => string) => {
     const done: Moved[] = [];

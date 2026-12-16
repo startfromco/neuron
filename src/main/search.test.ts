@@ -313,18 +313,19 @@ test('leaves online-only Notes out until they are downloaded, and never reads th
   expect(paths('harbour').sort()).toEqual(['Cloud.md', 'Local.md']);
 });
 
-test('lists the Favourite Notes, and follows a Note favourited or unfavourited since', async () => {
+test('lists the bookmarked Notes, and follows a Bookmark added or removed since; an old favourite line is not one', async () => {
   await put('Plain.md', 'Text.');
-  await put('Projects/Liked.md', '---\nfavourite: true\n---\nText.');
-  await put('Odd.md', '---\nfavourite: false\n---\nText.');
+  await put('Projects/Liked.md', '---\nbookmark: true\n---\nText.');
+  await put('Odd.md', '---\nbookmark: false\n---\nText.');
+  await put('Old.md', '---\nfavourite: true\n---\nText.');
   await indexed();
-  expect(index.favourites()).toEqual(['Projects/Liked.md']);
+  expect(index.bookmarks()).toEqual(['Projects/Liked.md']);
 
-  await put('Plain.md', '---\nfavourite: true\n---\nText.');
+  await put('Plain.md', '---\nbookmark: true\n---\nText.');
   await put('Projects/Liked.md', 'Text.');
   await index.update('Plain.md');
   await index.update('Projects/Liked.md');
-  expect(index.favourites()).toEqual(['Plain.md']);
+  expect(index.bookmarks()).toEqual(['Plain.md']);
 });
 
 test('lists the Notebook’s Tags once each, lower-cased, from Frontmatter and the body', async () => {

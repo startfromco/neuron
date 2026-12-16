@@ -7,7 +7,7 @@ import {
   cleanName,
   click,
   dropOn,
-  favouriteRows,
+  bookmarkRows,
   itemCount,
   jump,
   latestOnly,
@@ -236,8 +236,8 @@ test('a renamed Folder moves everything under it', () => {
   );
 });
 
-test('Favourites lists the Favourite Notes flat and A to Z, with no Folders', () => {
-  const rows = favouriteRows(
+test('Bookmarks lists the bookmarked Notes flat and A to Z, with no Folders', () => {
+  const rows = bookmarkRows(
     tree,
     new Set(['Projects/Neuron/Spec.md', 'Inbox.md', 'Projects/Plan.md', 'Gone.md']),
   );
@@ -246,7 +246,7 @@ test('Favourites lists the Favourite Notes flat and A to Z, with no Folders', ()
     { item: note('Projects/Plan'), depth: 0 },
     { item: note('Projects/Neuron/Spec'), depth: 0 },
   ]);
-  expect(favouriteRows(tree, new Set())).toEqual([]);
+  expect(bookmarkRows(tree, new Set())).toEqual([]);
 });
 
 test('a moved Note or Folder leaves its Folder and takes its place in the new one', () => {
@@ -474,7 +474,7 @@ const inView = (base: Navigation['base'], selected: string, paths: string[] = []
   ...restore([], selected),
   base,
   selected,
-  favourite: selected,
+  bookmark: selected,
   paths,
 });
 const labels = (...args: Parameters<typeof rowMenu>) => rowMenu(...args).map((e) => e.label);
@@ -486,15 +486,15 @@ test('the Row menu of a Note, a Drawing and a Folder in the Explorer', () => {
     'Open in other Pane',
     'Rename',
     'Move',
-    'Favourite',
+    'Bookmark',
     'Archive',
     'Trash',
     'Reveal in Finder',
   ]);
   expect(labels(note('A'), 'explorer', table(inView('explorer', 'A.md')), true)).toContain(
-    'Unfavourite',
+    'Remove Bookmark',
   );
-  // Open in other Pane and Favourite are for Notes; the Command table leaves them out for a Drawing.
+  // Open in other Pane and Bookmark are for Notes; the Command table leaves them out for a Drawing.
   expect(labels(drawing, 'explorer', table(inView('explorer', drawing.path)))).toEqual([
     'Open',
     'Rename',
@@ -521,11 +521,11 @@ test('the Row menu of the empty space below the rows holds the list-wide Command
     'Expand all Folders',
     'Collapse all Folders',
   ]);
-  for (const view of ['favourites', 'archive', 'trash', 'attachments'] as const)
+  for (const view of ['bookmarks', 'archive', 'trash', 'attachments'] as const)
     expect(labels(null, view, table(inView(view, 'A.md')))).toEqual([]);
 });
 
-test('the Row menu in the Archive, Trash, Attachments and Favourites Views', () => {
+test('the Row menu in the Archive, Trash, Attachments and Bookmarks Views', () => {
   expect(labels(note('.archive/A'), 'archive', table(inView('archive', '.archive/A.md')))).toEqual([
     'Open',
     'Unarchive',
@@ -541,10 +541,10 @@ test('the Row menu in the Archive, Trash, Attachments and Favourites Views', () 
     'Open',
     'Reveal in Finder',
   ]);
-  expect(labels(note('A'), 'favourites', table(inView('favourites', 'A.md')), true)).toEqual([
+  expect(labels(note('A'), 'bookmarks', table(inView('bookmarks', 'A.md')), true)).toEqual([
     'Open',
     'Open in other Pane',
-    'Unfavourite',
+    'Remove Bookmark',
     'Reveal in Finder',
   ]);
   // A Folder is unfolded, not opened.
@@ -558,7 +558,7 @@ test('with several rows selected the Row menu keeps the batch Commands and leave
   const several = inView('explorer', 'A.md', ['A.md', 'B.md']);
   expect(labels(note('A'), 'explorer', table(several))).toEqual([
     'Move',
-    'Favourite',
+    'Bookmark',
     'Archive',
     'Trash',
     'Reveal in Finder',
