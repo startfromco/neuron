@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactElement, type RefObject } from 'react';
+import { useRef, useState, type MouseEvent, type ReactElement, type RefObject } from 'react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -16,9 +16,15 @@ export type MenuEntry = { label: string; shortcut?: string; run: () => void };
 /** What a list needs for its Row menu: its View, and the entries for what was right-clicked, read once the Selection follows. */
 export type Menu = { view: View; entries: (clicked: Item | null) => MenuEntry[] };
 
-function Entries({ entries }: { entries: () => MenuEntry[] }) {
+function Entries({
+  entries,
+  pick,
+}: {
+  entries: () => MenuEntry[];
+  pick: (run: () => void) => void;
+}) {
   return entries().map((e) => (
-    <ContextMenuItem key={e.label} onSelect={e.run}>
+    <ContextMenuItem key={e.label} onSelect={() => pick(e.run)}>
       <span className="truncate">{e.label}</span>
       {e.shortcut && <Kbd className="ml-auto self-center">{e.shortcut}</Kbd>}
     </ContextMenuItem>
@@ -41,6 +47,8 @@ export function RowMenu({
   children: ReactElement;
 }) {
   const [clicked, setClicked] = useState<Item | null>(null);
+  // The picked entry runs once the menu has closed: its focus trap would pull focus back from a name field.
+  const picked = useRef<(() => void) | null>(null);
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -57,11 +65,13 @@ export function RowMenu({
       <ContextMenuContent
         onCloseAutoFocus={(e) => {
           e.preventDefault();
+          picked.current?.();
+          picked.current = null;
           // Back to the list, unless the Command put focus somewhere (a name field, the Editor).
           if (document.activeElement === document.body) list.current?.focus();
         }}
       >
-        <Entries entries={() => menu.entries(clicked)} />
+        <Entries entries={() => menu.entries(clicked)} pick={(run) => (picked.current = run)} />
       </ContextMenuContent>
     </ContextMenu>
   );

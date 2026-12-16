@@ -188,6 +188,11 @@ export function Explorer({
     if (draft !== null) setUnfolded((prev) => reveal(prev, draftPath(draft)));
   }, [draft]);
 
+  // A row to rename shows, even inside a folded Folder (a Drawing put away from the board).
+  useLayoutEffect(() => {
+    if (renaming !== null) setUnfolded((prev) => reveal(prev, renaming));
+  }, [renaming]);
+
   useEffect(() => {
     onUnfolded?.([...unfolded]);
   }, [unfolded, onUnfolded]);
@@ -219,7 +224,9 @@ export function Explorer({
   const chosen = useMemo(() => (paths.length > 1 ? new Set(paths) : null), [paths]);
   const index = Math.max(
     0,
-    rows.findIndex((row) => row.item.path === (draft === null ? s.selected : draftPath(draft))),
+    rows.findIndex(
+      (row) => row.item.path === (draft === null ? (renaming ?? s.selected) : draftPath(draft)),
+    ),
   );
   const emptyOpen = (i: number) => {
     const item = rows[i]?.item;
@@ -244,8 +251,9 @@ export function Explorer({
   });
 
   useEffect(() => {
-    if (rows.length) virtualizer.scrollToIndex(index); // also after an unfold, so "Empty folder" shows
-  }, [virtualizer, index, rows]);
+    // Also after an unfold, so "Empty folder" shows, and on Rename, so a row scrolled away comes back.
+    if (rows.length) virtualizer.scrollToIndex(index);
+  }, [virtualizer, index, rows, renaming]);
 
   function update(next: Selection) {
     setUnfolded(next.unfolded);
