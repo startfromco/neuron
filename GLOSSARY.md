@@ -163,7 +163,7 @@ _Avoid_: Buffer, document
 A Drawing that has been opened in the window and not yet closed. It stays open while another View is showing.
 
 **Tab**:
-An Open note's or Open drawing's entry in the Tab list, numbered by the order it was opened.
+An Open note's or Open drawing's entry in the Tab list. Tabs are listed and numbered from the newest opened, Tab 1 at the top, to the oldest at the bottom.
 _Avoid_: Buffer, item
 
 **Tab list**:
