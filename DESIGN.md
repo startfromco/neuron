@@ -230,7 +230,7 @@ Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrore
 
 The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. The unfocused Pane in a Split sits at 50% opacity; nothing else marks focus.
 
-Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge the whole window height, 8px in from the top, left and bottom, 240px wide, and never pushes the column. Pinned, it takes its own column: the Panes and the Drawing board start 8px right of it and share the width that remains. It covers the top bar's left end, so the traffic lights sit inside it and the Tabs start 40px down.
+Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge the whole window height, 8px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Pinned, it takes its own column at that width: the Panes and the Drawing board start 8px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and the Tabs start 40px down.
 
 Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and about 26px in the palette. The window keeps a minimum of 720 by 400.
 
@@ -305,6 +305,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Style:** sheet box, 1px rule border, 8px corners, the Float shadow. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
 - **Shown:** while ⌘ is held alone or the pointer is at the left edge or over it, or always when pinned. It appears and goes instantly.
 - **Pin:** a graphite 16px pin icon at its top right, lit while pinned; pinned, it takes its own column beside the Panes.
+- **Width:** its right edge is a 9px drag strip with the resize cursor and no line of its own, dragged like the line between Panes; a double-click resets it to 240px.
 - **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
 - **Places:** Attachments, Archive and Trash pinned at the bottom under a 1px rule, each a graphite 16px icon and a 13px name in pencil; the one showing is on the highlight in ink. Under the pointer a row goes to the code paper fill, name and icon in ink. The Tabs scroll above them.

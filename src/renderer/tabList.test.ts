@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { commandHold, HOLD } from './tabList';
+import { commandHold, dragged, HOLD } from './tabList';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -69,4 +69,11 @@ test('focus moving inside the window keeps the hold; the window losing focus end
   expect(show).toHaveBeenLastCalledWith(true);
   hold.blur(windowBlur);
   expect(show).toHaveBeenLastCalledWith(false);
+});
+
+test('dragging the edge moves the width with the pointer, in whole pixels, held to 180 to 400', () => {
+  expect(dragged(240, 60.4)).toBe(300);
+  expect(dragged(240, -100)).toBe(180);
+  expect(dragged(240, 500)).toBe(400);
+  expect(dragged(400, -0.6)).toBe(399);
 });

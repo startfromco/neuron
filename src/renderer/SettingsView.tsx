@@ -530,6 +530,13 @@ export function SettingsView({
                 problem={problemOf('maxTabs')}
                 onCommit={number('maxTabs')}
               />
+              <Field
+                id="tabListWidth"
+                label="Tab list width (px)"
+                value={s.tabListWidth}
+                problem={problemOf('tabListWidth')}
+                onCommit={number('tabListWidth')}
+              />
             </>,
           )}
           {section(

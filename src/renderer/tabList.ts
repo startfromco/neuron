@@ -1,3 +1,5 @@
+import { TAB_LIST_WIDTH } from '../shared/settings';
+
 /** How long ⌘ is held alone before the Tab list shows, and how long it stays once the pointer leaves. */
 export const HOLD = 300;
 
@@ -29,3 +31,7 @@ export function commandHold(show: (on: boolean) => void) {
     off: hide,
   };
 }
+
+/** The Tab list's width after its right edge is dragged `by` pixels from `from`: whole pixels, within its limits. */
+export const dragged = (from: number, by: number) =>
+  Math.min(TAB_LIST_WIDTH.max, Math.max(TAB_LIST_WIDTH.min, Math.round(from + by)));
