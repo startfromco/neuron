@@ -781,7 +781,8 @@ export function App({ saved }: { saved: Opened }) {
   /** The row selected in the base View; Bookmarks shows its first row when none is. */
   const picked =
     nav.base === 'bookmarks'
-      ? (bookmarkList.find((row) => row.item.path === nav.bookmark) ?? bookmarkList[0])?.item.path
+      ? (bookmarkList.find((row) => row.item.path === nav.selectedBookmark) ?? bookmarkList[0])
+          ?.item.path
       : nav.selected;
 
   /** Several rows are selected in the list that shows: the batch Commands take them all. */
@@ -792,7 +793,7 @@ export function App({ saved }: { saved: Opened }) {
     [tree, several, nav.paths, picked],
   );
 
-  /** Bookmark of a Selection of several: main writes every Note's Frontmatter as one batch, with an Undo on the quiet line. */
+  /** Bookmarking a Selection of several: main writes every Note's Frontmatter as one batch, with an Undo on the quiet line. */
   const bookmarkAll = async (paths: string[]) => {
     if (moving.current) return;
     moving.current = true;
@@ -803,7 +804,9 @@ export function App({ saved }: { saved: Opened }) {
         return done;
       });
       if ('error' in done)
-        return setQuiet({ text: `Couldn’t bookmark ${itemCount(paths.length)}: ${done.error}` });
+        return setQuiet({
+          text: `Couldn’t change the Bookmarks on ${itemCount(paths.length)}: ${done.error}`,
+        });
       if (!done.length) return;
       const on = isBookmarked(Object.values(done[0]!.written)[0]!);
       setBookmarks((was) => {
@@ -849,7 +852,7 @@ export function App({ saved }: { saved: Opened }) {
         if (!(await window.neuron.writeNote(path, text, read))) throw new Error('changed on disk');
         on = isBookmarked(text);
       } catch {
-        return setQuiet({ text: `Couldn’t bookmark ${titleOf(path)}` });
+        return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
       }
     }
     setBookmarks((was) => {
@@ -1411,7 +1414,7 @@ export function App({ saved }: { saved: Opened }) {
                   {p.base === 'bookmarks' && (
                     <Bookmarks
                       rows={bookmarkList}
-                      selected={p.bookmark}
+                      selected={p.selectedBookmark}
                       onSelect={(path) => act({ type: 'select', path })}
                       onOpen={(path) => act({ type: 'open', path })}
                       covered={shows !== null || p.search || p.settings}

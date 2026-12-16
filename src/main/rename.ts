@@ -189,7 +189,7 @@ export async function batch(
 }
 
 /**
- * Bookmark of a Selection: the Notes in `paths`, a Folder covering its own, Drawings skipped, all
+ * Bookmarking a Selection: the Notes in `paths`, a Folder covering its own, Drawings skipped, all
  * bookmarked if any is not a Bookmark yet, else every Bookmark removed. All or none; undo puts back only
  * each Note's `bookmark` line. Each Note comes back as a move to itself with its new text written.
  */
@@ -201,8 +201,8 @@ export async function bookmarkAll(notebook: string, paths: string[]): Promise<Mo
   const list = [...notes];
   const texts = await Promise.all(list.map((p) => readNote(notebook, p)));
   const on = !texts.every(isBookmarked);
-  const set = (text: string, bookmark: boolean) =>
-    bookmark ? setProperty(text, 'bookmark', 'true') : removeProperty(text, 'bookmark');
+  const set = (text: string, bookmarked: boolean) =>
+    bookmarked ? setProperty(text, 'bookmark', 'true') : removeProperty(text, 'bookmark');
   /** Writes `next` of each Note whose text it changes; a failure writes back those done before it throws. */
   const write = async (at: string[], now: string[], next: (text: string, i: number) => string) => {
     const done: Moved[] = [];

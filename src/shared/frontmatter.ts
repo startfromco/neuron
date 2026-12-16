@@ -182,7 +182,7 @@ export function removeTag(text: string, tag: string): string {
   return b.join(b.lines.toSpliced(at, 1));
 }
 
-/** Whether the Note is a Bookmark: `bookmark: true`. An old `favourite: true` line is not one. */
+/** Whether the Note is a Bookmark: `bookmark: true`, and no other line (docs/adr/0006). */
 export const isBookmarked = (text: string) => property(text, 'bookmark') === 'true';
 
 /** Bookmarks the Note or removes its Bookmark: writes `bookmark: true`, or removes the line. */

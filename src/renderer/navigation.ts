@@ -22,7 +22,7 @@ export type Navigation = {
   /** Where a ⇧ range starts in the Explorer; null is the current row. */
   anchor: string | null;
   /** The row selected in Bookmarks, by path. */
-  bookmark: string | null;
+  selectedBookmark: string | null;
   /** The Settings View shows over the rest of the Pane. */
   settings: boolean;
   /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
@@ -78,7 +78,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   selected,
   paths: [],
   anchor: null,
-  bookmark: null,
+  selectedBookmark: null,
   settings: false,
   fresh: null,
   search: false,
@@ -98,7 +98,7 @@ const pick = (
   path: string | null,
   paths: string[] = [],
   anchor: string | null = null,
-) => (base === 'bookmarks' ? { bookmark: path } : { selected: path, paths, anchor });
+) => (base === 'bookmarks' ? { selectedBookmark: path } : { selected: path, paths, anchor });
 
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
@@ -116,7 +116,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
     tabs: tabs.filter((t) => t !== fresh),
     active: active !== null && active > i ? active - 1 : active,
     selected: next.selected === fresh ? s.selected : next.selected,
-    bookmark: next.bookmark === fresh ? s.bookmark : next.bookmark,
+    selectedBookmark: next.selectedBookmark === fresh ? s.selectedBookmark : next.selectedBookmark,
     fresh: null,
   };
 }
@@ -147,7 +147,7 @@ function step(s: Navigation, a: Action): Navigation {
         selected: s.selected === null ? null : move(s.selected),
         paths: s.paths.map(move),
         anchor: s.anchor === null ? null : move(s.anchor),
-        bookmark: s.bookmark === null ? null : move(s.bookmark),
+        selectedBookmark: s.selectedBookmark === null ? null : move(s.selectedBookmark),
         fresh: s.fresh === null ? null : move(s.fresh),
       };
     }

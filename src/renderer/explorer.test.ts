@@ -474,7 +474,7 @@ const inView = (base: Navigation['base'], selected: string, paths: string[] = []
   ...restore([], selected),
   base,
   selected,
-  bookmark: selected,
+  selectedBookmark: selected,
   paths,
 });
 const labels = (...args: Parameters<typeof rowMenu>) => rowMenu(...args).map((e) => e.label);

@@ -25,7 +25,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     selected: 'B.md',
     paths: [],
     anchor: null,
-    bookmark: null,
+    selectedBookmark: null,
     settings: false,
     fresh: null,
     search: false,
@@ -386,19 +386,19 @@ test('the Bookmarks icon shows Bookmarks in place of the Explorer, each with its
     { type: 'select', path: 'Ideas.md' },
   );
   expect(s.base).toBe('bookmarks');
-  expect(s.bookmark).toBe('Ideas.md');
+  expect(s.selectedBookmark).toBe('Ideas.md');
   expect(s.selected).toBe('Work/Plan.md');
   const back = reduce(s, { type: 'icon', view: 'explorer' });
   expect(back.base).toBe('explorer');
   expect(back.selected).toBe('Work/Plan.md');
-  expect(reduce(back, { type: 'icon', view: 'bookmarks' }).bookmark).toBe('Ideas.md');
+  expect(reduce(back, { type: 'icon', view: 'bookmarks' }).selectedBookmark).toBe('Ideas.md');
 });
 
 test('Esc from a Note opened from Bookmarks returns there with its row selected', () => {
   const s = run(start, { type: 'icon', view: 'bookmarks' }, open('Work/Plan.md'), { type: 'esc' });
   expect(showing(s)).toBe(null);
   expect(s.base).toBe('bookmarks');
-  expect(s.bookmark).toBe('Work/Plan.md');
+  expect(s.selectedBookmark).toBe('Work/Plan.md');
   expect(s.selected).toBe(null);
 });
 
@@ -418,7 +418,7 @@ test('a Launchbar icon with a Note showing puts it away to that View, with its r
     null,
   ]);
   const bookmarks = run(start, open('Ideas.md'), { type: 'icon', view: 'bookmarks' });
-  expect([bookmarks.base, bookmarks.bookmark]).toEqual(['bookmarks', 'Ideas.md']);
+  expect([bookmarks.base, bookmarks.selectedBookmark]).toEqual(['bookmarks', 'Ideas.md']);
 });
 
 test('a move carries the Bookmarks selection to the new path', () => {
@@ -427,7 +427,9 @@ test('a move carries the Bookmarks selection to the new path', () => {
     { type: 'icon', view: 'bookmarks' },
     { type: 'select', path: 'Work/Plan.md' },
   );
-  expect(reduce(s, { type: 'moved', from: 'Work', to: 'Job' }).bookmark).toBe('Job/Plan.md');
+  expect(reduce(s, { type: 'moved', from: 'Work', to: 'Job' }).selectedBookmark).toBe(
+    'Job/Plan.md',
+  );
 });
 
 test('Search splits the window for the Peek, and Esc takes that Split away', () => {
