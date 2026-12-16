@@ -108,7 +108,7 @@ export default function DrawingBoard({
   /** Puts the Drawing away: Esc when Excalidraw has nothing to cancel. */
   onAway: () => void;
   readOnly: boolean;
-  /** Online-only: "Fetching your Drawing from your cloud sync…" shows until it has been read. */
+  /** Online-only: "Fetching your drawing from your cloud sync…" shows until it has been read. */
   online: boolean;
   changedOnDisk: Set<(path: string) => void>;
   onConflicted: (copy: string) => void;
@@ -221,7 +221,7 @@ export default function DrawingBoard({
   if (scene === undefined)
     return online ? (
       <p className="downloading p-6 text-center text-label text-pencil tabular-nums">
-        Fetching your Drawing from your cloud sync…
+        Fetching your drawing from your cloud sync…
       </p>
     ) : null;
   if (scene === null)
