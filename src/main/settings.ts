@@ -70,10 +70,18 @@ export function notebookSettings(notebook: string) {
       // Watch the folder, not the file: editors and sync replace the file, which ends a file watch.
       // A save may arrive as several events, the first on a half-written file: read once they settle.
       let timer: ReturnType<typeof setTimeout> | undefined;
+      // Reads can finish out of order: only the latest is passed on, so an older one never lands last.
+      let reads = 0;
       const watcher = watch(dir, (_event, name) => {
         if (name !== 'settings.json') return;
         clearTimeout(timer);
-        timer = setTimeout(() => void load().then(changed, () => {}), 50);
+        timer = setTimeout(() => {
+          const read = ++reads;
+          void load().then(
+            (loaded) => read === reads && changed(loaded),
+            () => {},
+          );
+        }, 50);
       });
       return () => {
         clearTimeout(timer);
