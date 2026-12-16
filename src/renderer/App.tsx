@@ -78,7 +78,15 @@ import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Bookmarks } from './BookmarksView';
-import { commandHold, HOLD } from './tabList';
+import {
+  commandHold,
+  HOLD,
+  isDrag,
+  PANES_MIN,
+  TAB_LIST_CHROME,
+  widthAfterDrag,
+  widthToSave,
+} from './tabList';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
 import { DEFAULTS, family, FONT_SIZE, zoomed, type Settings } from '../shared/settings';
@@ -167,6 +175,25 @@ const rescan = latestOnly((pushed?: Folder) =>
   pushed ? Promise.resolve(pushed) : window.neuron.rescan(),
 );
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
+/** Follows a drag begun on `e`'s element, the pointer held to it: `move` hears each move, `end` the release. */
+function trackDrag(
+  e: PointerEvent<HTMLElement>,
+  move: (ev: globalThis.PointerEvent) => void,
+  end: () => void,
+) {
+  e.preventDefault();
+  const strip = e.currentTarget;
+  strip.setPointerCapture(e.pointerId);
+  strip.addEventListener('pointermove', move);
+  strip.addEventListener(
+    'lostpointercapture',
+    () => {
+      strip.removeEventListener('pointermove', move);
+      end();
+    },
+    { once: true },
+  );
+}
 
 /** The window: Launchbar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 export function App({ saved }: { saved: Opened }) {
@@ -189,6 +216,9 @@ export function App({ saved }: { saved: Opened }) {
     if (!open) holdRef.current?.off();
   }, []);
   const [hover, setHover] = useState(false);
+  /** The Tab list's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
+  const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
+  const latestDrag = useRef(0);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const hold = commandHold(setHeld);
@@ -1150,27 +1180,51 @@ export function App({ saved }: { saved: Opened }) {
 
   /** Drag the line between Panes: each keeps at least a quarter of the window. */
   const resize = (e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const line = e.currentTarget;
-    const box = line.parentElement!.getBoundingClientRect();
+    const box = e.currentTarget.parentElement!.getBoundingClientRect();
     let last = width;
-    const drag = (ev: globalThis.PointerEvent) =>
-      setWidth((last = clampWidth((ev.clientX - box.left) / box.width)));
-    line.setPointerCapture(e.pointerId);
-    line.addEventListener('pointermove', drag);
-    line.addEventListener(
-      'lostpointercapture',
-      () => {
-        line.removeEventListener('pointermove', drag);
-        void window.neuron.saveWidth(last);
-      },
-      { once: true },
+    trackDrag(
+      e,
+      (ev) => setWidth((last = clampWidth((ev.clientX - box.left) / box.width))),
+      () => void window.neuron.saveWidth(last),
     );
   };
 
-  // A pinned Tab list takes its own column: what sits beside it starts right of it.
-  // 274px: the Tab list's 8px inset, its 258px box (240px plus padding and border) and an 8px gap.
-  const panesLeft = settings.pinTabs ? 'left-[274px]' : 'left-0';
+  /** Drag the Tab list's right edge to set its width; the Setting is saved when the drag ends. */
+  const resizeTabs = (e: PointerEvent<HTMLDivElement>) => {
+    // From the width it shows, which pinned in a narrow window is less than the Setting. Whole
+    // pixels, as a drag ends on, so one that comes back to where it started saves nothing.
+    const from = Math.round(parseFloat(getComputedStyle(e.currentTarget.parentElement!).width));
+    const drag = ++latestDrag.current;
+    const done = () => drag === latestDrag.current && setDraggingWidth(null);
+    let last = from;
+    let dragged = false;
+    setDraggingWidth(from);
+    trackDrag(
+      e,
+      (ev) => {
+        // A click, as each half of a double-click is, may jitter a pixel or two: that is no drag.
+        dragged ||= isDrag(ev.clientX - e.clientX);
+        if (dragged) setDraggingWidth((last = widthAfterDrag(from, ev.clientX - e.clientX)));
+      },
+      () => {
+        if (!dragged || last === from) return done();
+        // Held until the save lands, so the list does not flick back to the old width; a newer
+        // drag's width is its own to let go.
+        void window.neuron
+          .saveSettings({ tabListWidth: widthToSave(settings.tabListWidth, from, last) })
+          .then(setLoaded, () => {})
+          .finally(done);
+      },
+    );
+  };
+  const tabListWidth = draggingWidth ?? settings.tabListWidth;
+  // A pinned Tab list takes its own column: what sits beside it starts TAB_LIST_CHROME past its width.
+  // In a narrow window, or at a high Zoom, it shows narrower so the Panes keep PANES_MIN; floating, it
+  // always shows at its width.
+  const tabListShown = settings.pinTabs
+    ? `max(0px, min(${tabListWidth}px, 100vw - ${TAB_LIST_CHROME + PANES_MIN}px))`
+    : `${tabListWidth}px`;
+  const panesLeft = settings.pinTabs ? 'left-(--panes-left)' : 'left-0';
 
   return (
     <div
@@ -1179,6 +1233,8 @@ export function App({ saved }: { saved: Opened }) {
         {
           '--text-size': `${settings.textSize}px`,
           '--editor-width': `${settings.editorWidth}px`,
+          '--tab-list-width': tabListShown,
+          '--panes-left': `calc(var(--tab-list-width) + ${TAB_LIST_CHROME}px)`,
         } as CSSProperties
       }
     >
@@ -1270,7 +1326,7 @@ export function App({ saved }: { saved: Opened }) {
       </header>
       {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up, or beside them when pinned. */}
       <div className="relative flex min-h-0" inert={!!palette}>
-        <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-[274px]' : ''}`}>
+        <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-(--panes-left)' : ''}`}>
           {split.panes.map((p, i) => {
             const focused = i === split.focus;
             const shows = showingIn(p);
@@ -1578,12 +1634,20 @@ export function App({ saved }: { saved: Opened }) {
         <nav
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // The whole window height, 8px in at top and bottom, over the Launchbar: the traffic lights sit inside it and the Tabs start below them.
-          className={`fixed top-2 bottom-2 left-2 z-30 w-[240px] px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
-            hinting || hover || settings.pinTabs ? '' : 'opacity-0 pointer-events-none'
+          className={`fixed top-2 bottom-2 left-2 z-30 w-(--tab-list-width) px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
+            hinting || hover || draggingWidth !== null || settings.pinTabs
+              ? ''
+              : 'opacity-0 pointer-events-none'
           }`}
           aria-label="Tabs"
           {...overTabs}
         >
+          {/* The right edge, dragged to set the width as the line between Panes is; a double-click resets it. */}
+          <div
+            className="absolute inset-y-0 -right-[5px] z-10 w-[9px] cursor-col-resize touch-none"
+            onPointerDown={resizeTabs}
+            onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
+          />
           <Toggle
             size="icon"
             className={`absolute top-2 right-2 ${HOVER}`}
