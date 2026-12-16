@@ -109,7 +109,7 @@ type Props = {
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
-  /** Online-only: "Downloading…" shows until its text has been read. */
+  /** Online-only: "Fetching your Note from your cloud sync…" shows until its text has been read. */
   online: boolean;
   /** Runs the Command `name`, for the Toolbar. */
   onCommand: (name: string) => void;
@@ -528,7 +528,7 @@ export function Editor({
           )}
           {online && shown !== path && (
             <p className="downloading flex-none text-label text-pencil tabular-nums">
-              Downloading…
+              Fetching your Note from your cloud sync…
             </p>
           )}
           <div ref={host} />

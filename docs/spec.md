@@ -515,7 +515,7 @@ From [External changes, autosave and sync conflicts](https://github.com/startfro
 
 **Notes that are not downloaded.**
 
-- An online-only Note is listed by filename, shows "Downloading…" when opened, and is left out of Search until downloaded. Dropbox marks such a file with the macOS `dataless` flag, which can be read without triggering a download.
+- An online-only Note is listed by filename, shows "Fetching your Note from your cloud sync…" when opened, and is left out of Search until downloaded. Dropbox marks such a file with the macOS `dataless` flag, which can be read without triggering a download.
 - Neuron never forces the whole Notebook to download. Onboarding suggests marking the folder "available offline" in Dropbox when it sees online-only files.
 
 **Drawings** follow this section too, with the differences in section 26.
@@ -730,7 +730,7 @@ Each ticket's unverified points, as things to test once the app exists.
 - Whether undoing a rename or move puts every rewritten Link back exactly.
 - Whether Dropbox handles a move into a dot folder cleanly when the other device is offline.
 - Trashing rewrites Frontmatter, so a restored Note sorts as recently changed.
-- Opening an online-only Note: the wait behind "Downloading…".
+- Opening an online-only Note: the wait behind "Fetching your Note from your cloud sync…".
 - Whether an outside rename or delete can always be told apart from Dropbox's file swaps.
 - Two real Macs both offline; deletes and renames arriving from the other device; a conflict on a Note open in the Editor.
 - Attachments in `.attachment` do not show when the same Notebook is opened in Obsidian; the folder name Setting is the way out.
@@ -837,7 +837,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - With unsaved changes (a stroke in progress counts), the disk version keeps the name and the unsaved drawing is saved beside it as `Plan (conflicted copy 2026-12-11).excalidraw`, with the quiet notice. Nothing is merged.
 - A Conflicted copy of a Drawing is labelled "conflicted copy" in place of "drawing", is never a Link target, is listed by the Conflicted copy Command, and expires in the Trash with its original.
 - A Drawing that cannot be read shows "This Drawing can't be read" in place of the canvas. Neuron never writes to it; a good version arriving later loads by the reload rule.
-- The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing shows "Downloading…".
+- The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing shows "Fetching your Drawing from your cloud sync…".
 
 **Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
 
