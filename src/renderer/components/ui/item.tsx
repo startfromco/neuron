@@ -2,7 +2,7 @@ import type * as React from 'react';
 import { cn } from '@/lib/utils';
 
 /*
- * The one list row (DESIGN.md "Row"): the Explorer, Favourites, Archive, Trash and Attachments.
+ * The one list row (DESIGN.md "Row"): the Explorer, Bookmarks, Archive, Trash and Attachments.
  * Its list carries `group/list`, so a selected row steps back to code paper when the list loses focus.
  */
 function Item({ className, ...props }: React.ComponentProps<'div'>) {

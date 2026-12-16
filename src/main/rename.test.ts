@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { linkIndex } from './links';
 import { readNote } from './notebook';
-import { batch, favouriteAll, mirror, move, moveAll, rename, why } from './rename';
+import { batch, bookmarkAll, mirror, move, moveAll, rename, why } from './rename';
 
 let notebook: string;
 let links: ReturnType<typeof linkIndex>;
@@ -416,36 +416,36 @@ test('a batch rollback tries every undo, last first, even past one that fails, t
   expect(undone).toEqual(['C.md', 'A.md']);
 });
 
-test('a batch Favourite favourites every Note if any is not one, else unfavourites all; Drawings are skipped, Folders cover their Notes', async () => {
+test('a batch Bookmark bookmarks every Note if any is not one, else removes every Bookmark; Drawings are skipped, Folders cover their Notes', async () => {
   await notebookOf({
-    'A.md': '---\nfavourite: true\n---\nA.',
+    'A.md': '---\nbookmark: true\n---\nA.',
     'B.md': 'B.',
     'Work/C.md': 'C.',
     'Plan.excalidraw': '{}',
   });
-  const on = await favouriteAll(notebook, ['A.md', 'B.md', 'Work', 'Plan.excalidraw']);
+  const on = await bookmarkAll(notebook, ['A.md', 'B.md', 'Work', 'Plan.excalidraw']);
   expect(on.moved.flatMap((m) => Object.keys(m.written)).sort()).toEqual(['B.md', 'Work/C.md']);
-  expect(await read('A.md')).toBe('---\nfavourite: true\n---\nA.');
-  expect(await read('B.md')).toBe('---\nfavourite: true\n---\nB.');
-  expect(await read('Work/C.md')).toBe('---\nfavourite: true\n---\nC.');
+  expect(await read('A.md')).toBe('---\nbookmark: true\n---\nA.');
+  expect(await read('B.md')).toBe('---\nbookmark: true\n---\nB.');
+  expect(await read('Work/C.md')).toBe('---\nbookmark: true\n---\nC.');
   expect(await read('Plan.excalidraw')).toBe('{}');
 
-  const off = await favouriteAll(notebook, ['A.md', 'B.md', 'Work']);
-  for (const p of ['A.md', 'B.md', 'Work/C.md']) expect(await read(p)).not.toContain('favourite');
-  // Undo puts back only the Favourite line, keeping what was typed since.
+  const off = await bookmarkAll(notebook, ['A.md', 'B.md', 'Work']);
+  for (const p of ['A.md', 'B.md', 'Work/C.md']) expect(await read(p)).not.toContain('bookmark');
+  // Undo puts back only the Bookmark line, keeping what was typed since.
   await writeFile(join(notebook, 'B.md'), 'B, typed since.');
   await off.undo();
-  expect(await read('B.md')).toBe('---\nfavourite: true\n---\nB, typed since.');
+  expect(await read('B.md')).toBe('---\nbookmark: true\n---\nB, typed since.');
   await on.undo();
-  expect(await read('A.md')).toBe('---\nfavourite: true\n---\nA.');
+  expect(await read('A.md')).toBe('---\nbookmark: true\n---\nA.');
   expect(await read('B.md')).toBe('B, typed since.');
 });
 
-test('a batch Favourite that fails part-way leaves every Note as it was', async () => {
+test('a batch Bookmark that fails part-way leaves every Note as it was', async () => {
   const before = { 'A.md': 'A.', 'B.md': 'B.', 'Locked/C.md': 'C.' };
   await notebookOf(before);
   await chmod(join(notebook, 'Locked'), 0o555); // C reads, but its atomic save cannot write
-  const error = await favouriteAll(notebook, ['A.md', 'B.md', 'Locked/C.md']).catch(
+  const error = await bookmarkAll(notebook, ['A.md', 'B.md', 'Locked/C.md']).catch(
     (e: unknown) => e,
   );
   await chmod(join(notebook, 'Locked'), 0o755);

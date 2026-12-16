@@ -45,7 +45,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | Open a 1 MB Note | 200 ms |
 | Keystroke to screen in a 100 KB Note; no dropped frames typing or scrolling | 16 ms |
 | Search and Command palette results per keystroke, across all 10,000 Notes | 50 ms |
-| Switch Tab, put away with Esc, switch between Explorer, Favourites and Search | 50 ms |
+| Switch Tab, put away with Esc, switch between Explorer, Bookmarks and Search | 50 ms |
 | Unfold a Folder | 16 ms |
 | First open of a Notebook: Explorer usable | 2 s |
 | First open of a Notebook: Search complete | 10 s |
@@ -107,15 +107,15 @@ From [Note file format](https://github.com/startfromco/neuron/issues/14), amende
 - `/ : # ^ [ ] |` cannot be typed in a Title. Existing files that contain them still open. A pasted line break becomes a space; a long Title wraps on screen.
 - The same Title may exist in different Folders. A clash inside one Folder gets " 2" appended. New Notes are named "Untitled", then "Untitled 2".
 
-**Properties Neuron owns**: `created`, `tags`, `favourite`, `trashed`. It writes nothing else.
+**Properties Neuron owns**: `created`, `tags`, `bookmark`, `trashed`. It writes nothing else.
 
 - `created`: written when Neuron creates a Note, as date, time and timezone offset (ISO 8601). Existing date-only values are read as they are and never rewritten. A Note with no `created` shows the file's creation date.
 - Modified is not stored; it is the file's date on disk.
-- `favourite: true` marks a Favourite; the line is removed on unfavourite.
+- `bookmark: true` marks a Bookmark; the line is removed when the Bookmark is. A `favourite: true` line from before Bookmarks is an unknown Property: kept as written and not read ([ADR 0006](adr/0006-bookmark-property-hard-break.md)).
 - `trashed`: written only while a Note is in the Trash (section 14).
 - `author` is never written; if present it is kept and shown.
 
-**Frontmatter is added lazily.** Opening a Note or editing its body never adds Frontmatter. It is added only when the user adds a Tag or favourites the Note, or when the Note is trashed.
+**Frontmatter is added lazily.** Opening a Note or editing its body never adds Frontmatter. It is added only when the user adds a Tag or bookmarks the Note, or when the Note is trashed.
 
 **Unknown Properties** are kept exactly as written. Neuron changes only the lines it owns and never reorders or reformats the block. Unknown Properties are hidden; there is no property editor.
 
@@ -170,11 +170,11 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Four centred icons: Favourites, Explorer, Search, and the Drawing board's "shapes" icon (section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Four centred icons: Bookmarks, Explorer, Search, and the Drawing board's "shapes" icon (section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
 
-**Views.** Each Pane shows one View at a time in one centred column: the Explorer, Favourites, the Editor, Search, Settings, the Archive or the Trash. The Drawing board is a View too, but fills the window below the Launchbar instead of a Pane (section 26).
+**Views.** Each Pane shows one View at a time in one centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Archive or the Trash. The Drawing board is a View too, but fills the window below the Launchbar instead of a Pane (section 26).
 
-- The Explorer is the base and the default. Favourites takes its place when chosen.
+- The Explorer is the base and the default. Bookmarks takes its place when chosen.
 - The Editor opens on top of it. Search opens on top of either.
 - With a Note showing, no Launchbar icon is lit; the active Tab shows where you are.
 
@@ -192,7 +192,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 **Shortcut hints.** The same ⌘ hold shows the Shortcut of everything on screen that has one.
 
-- Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Favourites, Explorer and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
+- Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Bookmarks, Explorer and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
 - With a Row menu open, the hold shows the Shortcuts of that menu's entries only: the Tab list does not slide in, and the Launchbar icons and the Avatar show no caps. A Tab list pinned or shown by the pointer stays, without hints. A hold already showing when the menu opens shows its caps at once. Closing the menu calls the hold off until ⌘ is let go and held again.
 - A hint shows the Shortcut as bound in the Notebook's Settings, and only when it works right now.
 - The pointer at the left edge shows the Tab list without hints. The crosses on Tabs get none.
@@ -201,8 +201,8 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 **Esc.**
 
 - Esc peels one layer per press: the Command palette, then Search (back to what was under it), then the Editor. On the Explorer it does nothing.
-- Esc from the Editor puts the Note away and returns to the View it was opened from, with that Note's row selected and focused. From the Explorer, its Folders are unfolded as needed. From Favourites, the Archive or the Trash, that list shows. From Search, the results show as they were left. The Tab stays. Focus is never lost.
-- A Note opened from the Command palette, the Tab list or a Link returns to the Explorer or Favourites, whichever the Pane was last on.
+- Esc from the Editor puts the Note away and returns to the View it was opened from, with that Note's row selected and focused. From the Explorer, its Folders are unfolded as needed. From Bookmarks, the Archive or the Trash, that list shows. From Search, the results show as they were left. The Tab stays. Focus is never lost.
+- A Note opened from the Command palette, the Tab list or a Link returns to the Explorer or Bookmarks, whichever the Pane was last on.
 - Close is separate: Command+W, or the control on the Tab. Closing the Note that is showing lands where Esc would, minus the Tab.
 
 **Icons.**
@@ -210,24 +210,24 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - Explorer icon with a Note showing: puts the Note away to the Explorer, with its row selected. On the Explorer: back to the Notebook root.
 - Search icon: opens Search, and closes it if it is open.
 
-## 8. Explorer and Favourites
+## 8. Explorer and Bookmarks
 
 From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20).
 
 - One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
-- **Header**: four icons above the list run New Note, New Folder, Expand all Folders and Collapse all Folders. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Favourites and the Places have no header.
+- **Header**: four icons above the list run New Note, New Folder, Expand all Folders and Collapse all Folders. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Bookmarks and the Places have no header.
 - **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders; a small icon on each Note and Drawing (one for each), and on each Attachment by kind: image, PDF, other. No preview text, no Tags.
 - **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
 - **Drawings** carry the Drawing icon in place of a label (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
-- **Selection**: as in Finder, in the Explorer, Archive, Trash and Attachments Views. A plain click or arrow key selects one row. ⌘-click adds or removes a row, ⇧-click and ⇧ with Up or Down select every visible row from the anchor, ⌘A selects every visible row. Enter and double-click open only the current row, the one last moved to. Move sends the whole Selection to the Folder picked as one batch: a selected Folder covers what is inside it, a failure puts everything back, one line such as "Moved 5 items" reports it, and one Undo or ⌘Z undoes it all, rewritten Links included. Archive, Unarchive, Trash, Restore and Favourite act on the whole Selection the same way; Trash asks nothing. Favourite takes the Notes in the Selection, skipping Drawings: it favourites all of them if any is not yet a Favourite, else unfavourites all. It is offered only when the Selection holds a Note, a Folder counting by the Notes in it, and the Row menu names it Favourite or Unfavourite by the same rule. Rename and Open in other Pane need a Selection of one. Only the current row is saved.
-- **Row menu**: a right-click on a row, or on the space below the rows in the Explorer, opens a menu of the Commands that apply to what was clicked. Each entry shows its Shortcut as rebound only on the ⌘ hold (section 7), in room kept for it so the menu never changes width; VoiceOver reads it at any time. While the menu is open an entry's Shortcut picks that entry, any other Shortcut does nothing, and ⌘Enter never picks the highlighted entry. On a Note or Drawing: Open, Open in other Pane, Rename, Move, Favourite (Notes only), Archive, Trash, Reveal in Finder. On a Folder: New Note, New Folder (both inside that Folder), Rename, Move, Archive, Trash, Reveal in Finder. On the space below the rows: New Note, New Folder, Expand all Folders, Collapse all Folders. In the Archive and Trash: Open, Unarchive or Restore, Reveal in Finder. In Attachments: Open, Reveal in Finder. In Favourites: Open, Open in other Pane, Unfavourite, Reveal in Finder. A right-click outside the Selection selects that row; inside a Selection of several it keeps the Selection. Commands that do not apply to the Selection are left out, not greyed. Every entry is a Command in the palette. Arrows, Enter and Esc work it, and focus goes back to the list when it closes.
+- **Selection**: as in Finder, in the Explorer, Archive, Trash and Attachments Views. A plain click or arrow key selects one row. ⌘-click adds or removes a row, ⇧-click and ⇧ with Up or Down select every visible row from the anchor, ⌘A selects every visible row. Enter and double-click open only the current row, the one last moved to. Move sends the whole Selection to the Folder picked as one batch: a selected Folder covers what is inside it, a failure puts everything back, one line such as "Moved 5 items" reports it, and one Undo or ⌘Z undoes it all, rewritten Links included. Archive, Unarchive, Trash, Restore and Bookmark act on the whole Selection the same way; Trash asks nothing. Bookmark takes the Notes in the Selection, skipping Drawings: it bookmarks all of them if any is not yet a Bookmark, else removes every Bookmark. It is offered only when the Selection holds a Note, a Folder counting by the Notes in it, and the Row menu names it Bookmark or Remove Bookmark by the same rule. Rename and Open in other Pane need a Selection of one. Only the current row is saved.
+- **Row menu**: a right-click on a row, or on the space below the rows in the Explorer, opens a menu of the Commands that apply to what was clicked. Each entry shows its Shortcut as rebound only on the ⌘ hold (section 7), in room kept for it so the menu never changes width; VoiceOver reads it at any time. While the menu is open an entry's Shortcut picks that entry, any other Shortcut does nothing, and ⌘Enter never picks the highlighted entry. On a Note or Drawing: Open, Open in other Pane, Rename, Move, Bookmark (Notes only), Archive, Trash, Reveal in Finder. On a Folder: New Note, New Folder (both inside that Folder), Rename, Move, Archive, Trash, Reveal in Finder. On the space below the rows: New Note, New Folder, Expand all Folders, Collapse all Folders. In the Archive and Trash: Open, Unarchive or Restore, Reveal in Finder. In Attachments: Open, Reveal in Finder. In Bookmarks: Open, Open in other Pane, Remove Bookmark, Reveal in Finder. A right-click outside the Selection selects that row; inside a Selection of several it keeps the Selection. Commands that do not apply to the Selection are left out, not greyed. Every entry is a Command in the palette. Arrows, Enter and Esc work it, and focus goes back to the list when it closes.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
 - **Conflicted copies** sit beside their original with a muted "conflicted copy" label.
 - **Online-only Notes** are listed by filename.
 - Unfolded Folders are remembered between launches, on each Mac.
-- **Favourites**: a flat list of Favourite Notes, A to Z, each with its Folder path in dim text. Same column, same keys, no Folders. An unfavourited Note leaves the list at once.
+- **Bookmarks**: a flat list of bookmarked Notes, A to Z, each with its Folder path in dim text. Same column, same keys, no Folders. A Note whose Bookmark is removed leaves the list at once.
 
 ## 9. Editor
 
@@ -238,7 +238,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 - A 680 px column, 15 px body text at 1.65 line height, in the system font. Width, Font size and Text font are Settings; these are the defaults.
 - The Title sits on its own line at 30 px, bold.
 - The tag row is directly under it: each Tag as a plain `#tag` word in muted grey, then a faint "+ tag".
-- The Toolbar is a column of four icons at the top right, just outside the text column: the mode (a pencil in Edit mode, an open book in Read mode), Favourite (a star, filled when it is one), Copy Markdown and Copy Path. Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. A copy icon shows a tick for a second. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
+- The Toolbar is a column of four icons at the top right, just outside the text column: the mode (a pencil in Edit mode, an open book in Read mode), Bookmark (a bookmark, filled when the Note is one), Copy Markdown and Copy Path. Each runs its Command and names it in a tooltip with its Shortcut. It stays put while the Note scrolls, and a Pane narrower than the column pads its sides so the text never runs under it. A copy icon shows a tick for a second. The mode icon is dimmed on a Note that opens in Read mode only. A new Note has no Toolbar until it is written.
 - Headings are sized by level (1.5, 1.22 and 1 times body size), all at the same weight.
 
 **Rendering.**
@@ -348,7 +348,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Command palette | Command+P |
 | Search | Command+Shift+P |
 | Explorer | Command+Shift+E |
-| Favourites | Command+Shift+D |
+| Bookmarks | Command+Shift+D |
 | Settings | Command+, |
 | Switch Notebook | Command+O |
 | New Note | Command+N |
@@ -361,7 +361,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Go to Tab 1 to 9 | Command+1 to 9 |
 | Next / previous Tab | Control+Tab / Control+Shift+Tab |
 | Switch Read mode and Edit mode | Command+E |
-| Favourite / unfavourite | Command+D |
+| Toggle Bookmark | Command+D |
 | Rename | Command+Shift+R |
 | Archive; Unarchive in the Archive View | Command+Shift+A |
 | Trash | Command+Backspace (Explorer only) |
@@ -404,7 +404,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
 - Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
 - Esc, arrows and Enter are fixed. If two Commands land on one key, the override wins and the other loses its key.
-- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived; a `shortcuts` entry under an old name still applies.
+- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived, and "Favourites" and "Favourite / unfavourite" became "Bookmarks" and "Toggle Bookmark"; a `shortcuts` entry under an old name still applies. An entry under the name now wins over one under the old name, unless it is one the Shortcut rules ignore. Changing or clearing that Shortcut in Settings drops the old-name entry; nothing else rewrites it.
 - On the Drawing board, which keys are Neuron's and which Excalidraw's, and which Commands apply, are in section 26.
 
 ## 13. Everyday flows
@@ -425,9 +425,9 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **Move.** A Folder picker that looks like the Command palette: type to narrow, Enter moves. "Notebook root" is always the first row; "Create Folder '…'" appears when nothing matches. It moves a Folder as well as a Note.
 
-**Drag to move.** In the Explorer, selected rows can be dragged; dragging one of several selected rows carries the whole Selection, and a row outside it is selected first. A drop on a Folder moves into it, on a Note or Drawing into that row's Folder, and on the empty space below the rows to the Notebook root. The Folder that would take the drop is highlighted; a folded Folder unfolds after the pointer rests on it for about 600 ms and stays unfolded. A Folder cannot be dropped into itself or anything under it, and a drop onto the Folder an item is already in does nothing. Esc cancels. With two Panes, a drag from one Pane's Explorer can drop on the other's. A drop is a Move: Links are rewritten, and the quiet line and Command+Z behave the same. Only the Explorer starts or takes drags, not the Archive, Trash, Attachments or Favourites; rows are never reordered, and files dropped in from Finder and rows dragged into the Editor are not handled.
+**Drag to move.** In the Explorer, selected rows can be dragged; dragging one of several selected rows carries the whole Selection, and a row outside it is selected first. A drop on a Folder moves into it, on a Note or Drawing into that row's Folder, and on the empty space below the rows to the Notebook root. The Folder that would take the drop is highlighted; a folded Folder unfolds after the pointer rests on it for about 600 ms and stays unfolded. A Folder cannot be dropped into itself or anything under it, and a drop onto the Folder an item is already in does nothing. Esc cancels. With two Panes, a drag from one Pane's Explorer can drop on the other's. A drop is a Move: Links are rewritten, and the quiet line and Command+Z behave the same. Only the Explorer starts or takes drags, not the Archive, Trash, Attachments or Bookmarks; rows are never reordered, and files dropped in from Finder and rows dragged into the Editor are not handled.
 
-**Favourite.** Command+D toggles. Explorer rows show no mark.
+**Bookmark.** Command+D toggles. Explorer rows show no mark.
 
 **Feedback and undo.**
 
@@ -469,7 +469,7 @@ From [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15) 
 - Two more Views in the centred column, reached from the Command palette, with the Explorer's list layout and no icon in the Launchbar.
 - Notes there open in Read mode only.
 - The selected row shows a quiet "Unarchive" or "Restore" label on the right. After the action the row leaves, the next is selected, and the quiet line says where it went ("Restored to Projects").
-- Archived and trashed Notes do not appear in the Explorer, Favourites, the tag lists or the Command palette's Note results.
+- Archived and trashed Notes do not appear in the Explorer, Bookmarks, the tag lists or the Command palette's Note results.
 
 ## 15. Split view
 
@@ -477,7 +477,7 @@ From [Split view](https://github.com/startfromco/neuron/issues/11).
 
 - A split is two Panes side by side, at most. Each Pane runs the whole navigation model by itself: its own Explorer, Editor and Search.
 - **Opening**: Split adds a second Pane, which starts on the Explorer and takes focus.
-- **Closing**: Split closes the focused Pane; the other fills the window. Going to Search or Favourites also ends the split: the focused Pane fills the window and shows that View, and the other Pane's Note stays in the Tab list.
+- **Closing**: Split closes the focused Pane; the other fills the window. Going to Search or Bookmarks also ends the split: the focused Pane fills the window and shows that View, and the other Pane's Note stays in the Tab list.
 - **Focus**: keys act on the focused Pane only. Esc puts away the focused Pane's Note to the View it was opened from in that Pane. A short bar, centred at the top of the focused Pane, marks it; neither Pane is dimmed, and neither has a border or header. Switch Pane or a click moves focus.
 - **Tab list**: one list for the window. Both visible Notes are in full ink, the focused one in bold.
 - **Widths**: drag the line between Panes. Each keeps at least a quarter of the window. Double-click resets to half. The width is remembered per Notebook, on each Mac.
@@ -654,7 +654,7 @@ Not in v1 and not promised for the later tier.
 - A merge tool for Conflicted copies; a recovery file; cleaning up unused Attachments.
 - Image avatars; app-wide Settings; custom CSS in Themes.
 - Bundling one Folder or one Note; exporting a Folder or Notebook to PDF.
-- For Drawings: Search inside them; Embeds of them; Favourites and Tags; Excalidraw's export, libraries and collaboration; Links from a Drawing; the markdown link form to one ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76)).
+- For Drawings: Search inside them; Embeds of them; Bookmarks and Tags; Excalidraw's export, libraries and collaboration; Links from a Drawing; the markdown link form to one ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76)).
 
 ## 22. Where tickets disagreed
 
@@ -666,6 +666,7 @@ The later ticket wins in each case; the sections above already say the later thi
 | "Open note (not tab)" ([Vocabulary](https://github.com/startfromco/neuron/issues/8)) | Tab and Tab list are terms ([Navigation model](https://github.com/startfromco/neuron/issues/9)) |
 | Launch in 500 ms from a cold start ([Performance budgets](https://github.com/startfromco/neuron/issues/17)) | 800 ms, warm start ([Confirm the stack](https://github.com/startfromco/neuron/issues/13)) |
 | Neuron writes only `created`, `tags`, `favourite` ([Note file format](https://github.com/startfromco/neuron/issues/14)) | Also `trashed`, while in the Trash ([Notebook layout on disk](https://github.com/startfromco/neuron/issues/15)) |
+| `favourite: true` marks a Favourite ([Note file format](https://github.com/startfromco/neuron/issues/14)) | `bookmark: true` marks a Bookmark; an old `favourite` line is not read ([Rename Favourites to Bookmarks](https://github.com/startfromco/neuron/issues/144)) |
 | Broken links are "dimmed" ([Links](https://github.com/startfromco/neuron/issues/16)) | Dashed and muted ([Editor look and feel](https://github.com/startfromco/neuron/issues/12)) |
 | Closing Search clears its query ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | Opening a result keeps it; only Esc inside Search clears ([Search experience](https://github.com/startfromco/neuron/issues/26)) |
 | Esc from a Note always lands on the Explorer ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | Esc returns to the View the Note was opened from (the user, reviewing this spec) |
@@ -680,7 +681,7 @@ The later ticket wins in each case; the sections above already say the later thi
 
 These began as the agent's own readings, recorded in the tickets as unconfirmed. The user read them in this spec and confirmed them, changing one: Esc returns to the View a Note was opened from (section 7), not always to the Explorer.
 
-- Favourites is a View that takes the Explorer's place at the base.
+- Bookmarks is a View that takes the Explorer's place at the base.
 - With a Note showing, no Launchbar icon is lit. In a split, the lit icon follows the focused Pane.
 - A Note with no `tags` gets a block list when its first Tag is added.
 - `trashed` uses the same date form as `created`.
@@ -693,7 +694,7 @@ These began as the agent's own readings, recorded in the tickets as unconfirmed.
 Still the agent's reading of "Esc takes you back to your launch point", not confirmed:
 
 - From Search, Esc returns to the results rather than to what was under Search.
-- A Note opened from the Command palette, the Tab list or a Link returns to the Explorer or Favourites, whichever the Pane was last on.
+- A Note opened from the Command palette, the Tab list or a Link returns to the Explorer or Bookmarks, whichever the Pane was last on.
 - The Explorer icon still goes to the Explorer, so it no longer always matches Esc.
 - Closing a Note lands where Esc would.
 
@@ -793,7 +794,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **The Drawing board in the window** ([An open Drawing in the window](https://github.com/startfromco/neuron/issues/80)).
 
-- It fills the whole window below the Launchbar, edge to edge, outside the Pane layout. A Drawing never shows in a Pane, beside a Note or beside another Drawing. Opening one in a Split ends the Split, as Search or Favourites do; putting it away returns to a single Pane.
+- It fills the whole window below the Launchbar, edge to edge, outside the Pane layout. A Drawing never shows in a Pane, beside a Note or beside another Drawing. Opening one in a Split ends the Split, as Search or Bookmarks do; putting it away returns to a single Pane.
 - An Open drawing is a Tab in the one Tab list, numbered with the Open notes. Command+1 to 9, Control+Tab, the ⌘ hold and the left edge reach it. It is restored at launch, but read only when it shows.
 - Only the Drawing on screen is in memory. Returning to its Tab re-reads the file, fits the drawing to the window and starts undo afresh: zoom, scroll and undo do not survive leaving.
 - Esc (when Excalidraw has nothing to cancel), Close, or a Launchbar icon puts it away to the View it was opened from, as for a Note.
@@ -810,8 +811,8 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
 - A fourth Launchbar icon after Search: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
-- A Drawing's row in the Explorer, Favourites, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. In the Command palette and the Tab list, which have no icons, a quiet "drawing" label goes where "conflicted copy" goes.
-- Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Favourite for a Drawing.
+- A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. In the Command palette and the Tab list, which have no icons, a quiet "drawing" label goes where "conflicted copy" goes.
+- Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Bookmark for a Drawing.
 - Search does not look inside Drawings and lists none.
 - Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.
 
@@ -851,7 +852,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Commands while a Drawing shows** ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 
 - Apply as for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Close other Tabs, Go to Tab 1 to 9, Next and Previous Tab. Archive and Trash are palette rows only here, and are left out for an archived or trashed Drawing.
-- Hidden: Favourite / unfavourite, Split, Switch Pane, Open in other Pane, Switch Read mode and Edit mode, Search in Note, Copy Markdown, and every Format, Paragraph, Insert and Editing Command.
+- Hidden: Toggle Bookmark, Split, Switch Pane, Open in other Pane, Switch Read mode and Edit mode, Search in Note, Copy Markdown, and every Format, Paragraph, Insert and Editing Command.
 - Everything that does not depend on what shows is unchanged.
 - No Excalidraw actions in the palette.
 

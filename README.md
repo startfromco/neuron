@@ -34,7 +34,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Search as you type** across every Note, with phrases and `#tag` filters, and a live preview of the selected result.
 - **Explorer.** The whole Notebook in one list: multi-select, drag and drop, right-click menu, file icons, one Undo for any batch.
 - **Drawings.** Excalidraw boards that live next to your Notes and link like them.
-- **Split view, Tabs, Favourites, Archive and Trash**, all from the keyboard.
+- **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard.
 - **Themes.** Twelve colours in a JSON file, light and dark.
 
 ## Fast, and measured
@@ -67,6 +67,10 @@ brew install --cask startfromco/neuron/neuron
 ```
 
 Open it and pick a folder: one that already has Notes, or an empty one to start fresh. Neuron writes nothing until you choose **Add Notebook**. To update, run `brew upgrade --cask neuron`; Neuron tells you in Settings when a new version is out.
+
+## Upgrading
+
+**To 0.154.4: Favourites are now Bookmarks.** In your Notebook, change `favourite: true` to `bookmark: true` in each Note by hand (a find and replace across the folder does it). Until you do, those Notes are not listed in Bookmarks; the old line is kept as written.
 
 ## Shortcuts to start with
 

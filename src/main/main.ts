@@ -50,7 +50,7 @@ import {
 import { labels, registry } from './registry';
 import {
   batch,
-  favouriteAll,
+  bookmarkAll,
   mirror,
   moveAll,
   rename,
@@ -487,9 +487,9 @@ ipcMain.handle('trash:empty', async (event) => {
   undos.delete(notebook); // a trash it would undo is gone
   return true;
 });
-ipcMain.handle('favourites:list', (event) => {
+ipcMain.handle('bookmarks:list', (event) => {
   const notebook = notebookOf(event);
-  return notebook ? indexOf(notebook).favourites() : [];
+  return notebook ? indexOf(notebook).bookmarks() : [];
 });
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = openNotebook(event);
@@ -629,10 +629,10 @@ ipcMain.handle('item:restore', async (event, paths: unknown) => {
     batch(list, (p) => restore(notebook, p, trashFolder, linksOf(notebook))),
   );
 });
-ipcMain.handle('item:favourite', (event, paths: unknown) => {
+ipcMain.handle('item:bookmark', (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
-  return batching(notebook, () => favouriteAll(notebook, list));
+  return batching(notebook, () => bookmarkAll(notebook, list));
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);

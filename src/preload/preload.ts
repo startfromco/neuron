@@ -18,7 +18,7 @@ const api: NeuronApi = {
   writeDrawing: (path, text, expected) => ipcRenderer.invoke('drawing:write', path, text, expected),
   search: (query, offset, archived) => ipcRenderer.invoke('search:query', query, offset, archived),
   tags: () => ipcRenderer.invoke('search:tags'),
-  favourites: () => ipcRenderer.invoke('favourites:list'),
+  bookmarks: () => ipcRenderer.invoke('bookmarks:list'),
   onSearchChanged: (listener) => {
     const handler = () => listener();
     ipcRenderer.on('search:changed', handler);
@@ -40,7 +40,7 @@ const api: NeuronApi = {
   archiveTree: () => ipcRenderer.invoke('archive:read'),
   trash: (paths) => ipcRenderer.invoke('item:trash', paths),
   restore: (paths) => ipcRenderer.invoke('item:restore', paths),
-  favourite: (paths) => ipcRenderer.invoke('item:favourite', paths),
+  bookmark: (paths) => ipcRenderer.invoke('item:bookmark', paths),
   trashTree: () => ipcRenderer.invoke('trash:read'),
   attachmentsTree: () => ipcRenderer.invoke('attachments:read'),
   emptyTrash: () => ipcRenderer.invoke('trash:empty'),

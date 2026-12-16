@@ -31,9 +31,9 @@ These checks first write the Tabs and selected row the app restores at launch (`
 - **Open a Note up to 100 KB** and **Open a 1 MB Note**: the largest Note under each size is selected at launch; Enter opens it and Command+W closes it, 11 times. The test Notebook's largest Note under 100 KB is only about 5 KB.
 - **Switch Tab** and **Put away**: two Tabs restored; Command+1 and Command+2 alternate, each followed by Esc to the Explorer focused, 15 times.
 
-## Switch between Explorer, Favourites and Search
+## Switch between Explorer, Bookmarks and Search
 
-Every 50th Note of the test Notebook is a Favourite (200 in all); a test Notebook written before Favourites has none, and the check fails asking for a fresh one. Command+Shift+P, Command+Shift+E and Command+Shift+D take turns, 10 times each, each timed from the keydown until Search's field, the Explorer or Favourites has focus and, for Favourites, its rows are laid out. Favourites come from the Search index, which the runner has finished building before the checks start.
+Every 50th Note of the test Notebook is a Bookmark (200 in all); a test Notebook written before Bookmarks has none, and the check fails asking for a fresh one. Command+Shift+P, Command+Shift+E and Command+Shift+D take turns, 10 times each, each timed from the keydown until Search's field, the Explorer or Bookmarks has focus and, for Bookmarks, its rows are laid out. Bookmarks come from the Search index, which the runner has finished building before the checks start.
 
 ## Search
 

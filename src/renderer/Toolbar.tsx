@@ -1,4 +1,4 @@
-import { BookOpen, Check, Copy, Link, Pencil, Star } from 'lucide-react';
+import { BookOpen, Bookmark, Check, Copy, Link, Pencil } from 'lucide-react';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
@@ -6,7 +6,7 @@ import { Toggle } from '@/components/ui/toggle';
 type Props = {
   /** The Note is in Read mode. */
   read: boolean;
-  favourite: boolean;
+  bookmarked: boolean;
   /** An archived or trashed Note: it stays in Read mode. */
   readOnly?: boolean;
   /** Runs the Command `name` on the Note. */
@@ -22,7 +22,7 @@ export const HOVER =
 const TICK = 1000;
 
 /** The Toolbar: a column of icons at the Pane's top right, clear of the text, each running a Command. */
-export function Toolbar({ read, favourite, readOnly, onCommand, shortcutOf }: Props) {
+export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: Props) {
   /** The copy Command just run, whose icon shows a tick for a second. */
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {
@@ -54,7 +54,12 @@ export function Toolbar({ read, favourite, readOnly, onCommand, shortcutOf }: Pr
     return more?.pressed === undefined ? (
       <Button type="button" {...shared} />
     ) : (
-      <Toggle pressed={more.pressed} {...shared} />
+      // The filled icon marks a pressed Toolbar toggle, so it is not lit; hovering still lights it.
+      <Toggle
+        pressed={more.pressed}
+        {...shared}
+        className={`${HOVER} aria-pressed:bg-transparent aria-pressed:enabled:hover:bg-code-paper`}
+      />
     );
   };
 
@@ -74,10 +79,10 @@ export function Toolbar({ read, favourite, readOnly, onCommand, shortcutOf }: Pr
         { disabled: readOnly },
       )}
       {button(
-        'Favourite / unfavourite',
-        favourite ? 'Unfavourite' : 'Favourite',
-        <Star {...ICON} fill={favourite ? 'currentColor' : 'none'} />,
-        { pressed: favourite },
+        'Toggle Bookmark',
+        bookmarked ? 'Remove Bookmark' : 'Bookmark',
+        <Bookmark {...ICON} fill={bookmarked ? 'currentColor' : 'none'} />,
+        { pressed: bookmarked },
       )}
       {button('Copy Markdown', 'Copy Markdown', <Copy {...ICON} />)}
       {button('Copy Path', 'Copy Path', <Link {...ICON} />)}

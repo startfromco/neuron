@@ -15,7 +15,7 @@ Where each check of `docs/spec.md` section 24 stands for v1, and the budget run 
 | Switch Tab | 5.6 ms | 50 ms |
 | Command palette per keystroke | 1.6 ms | 50 ms |
 | Put away with Esc | 1.6 ms | 50 ms |
-| Switch between Explorer, Favourites and Search | 2.7 ms | 50 ms |
+| Switch between Explorer, Bookmarks and Search | 2.7 ms | 50 ms |
 | Search per keystroke | 14.6 ms | 50 ms |
 | Filtered Search per keystroke | 12.8 ms | 50 ms |
 | Browse Search results with the Peek (Down, 49 times) | 15.7 ms median, 72 ms max (**misses**); 1 MB Notes 21 to 33 ms | 50 ms |

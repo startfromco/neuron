@@ -3,7 +3,7 @@ import { Annotation, Compartment, EditorState, Transaction, type Text } from '@c
 import { EditorView, keymap } from '@codemirror/view';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { addTag, frontmatterEnd, isFavourite, removeTag, tags } from '../shared/frontmatter';
+import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
 import type { Files } from '../shared/notebook';
 import { attachments } from './attachments';
 import { editingKeys } from './editingKeys';
@@ -146,7 +146,7 @@ export type Jump = { path: string; heading: string | null };
 /** What React shows for `state`: the tag row, and Search in Note's field (null when closed). */
 type Row = {
   tags: string[];
-  favourite: boolean;
+  bookmarked: boolean;
   read: boolean;
   search: { query: string; count: string } | null;
 };
@@ -156,7 +156,7 @@ function rowOf(state: EditorState): Row {
   const head = state.sliceDoc(0, state.field(bodyStart));
   return {
     tags: tags(head),
-    favourite: isFavourite(head),
+    bookmarked: isBookmarked(head),
     read: state.field(readMode),
     search: found && {
       query: found.query,
@@ -170,7 +170,7 @@ function rowOf(state: EditorState): Row {
 }
 const sameRow = (a: Row, b: Row) =>
   a.read === b.read &&
-  a.favourite === b.favourite &&
+  a.bookmarked === b.bookmarked &&
   a.tags.join('\n') === b.tags.join('\n') &&
   a.search?.query === b.search?.query &&
   a.search?.count === b.search?.count;
@@ -229,7 +229,7 @@ export function Editor({
   const found = useRef<Props['find']>(undefined);
   const [row, setRow] = useState<Row>({
     tags: [],
-    favourite: false,
+    bookmarked: false,
     read: false,
     search: null,
   });
@@ -537,7 +537,7 @@ export function Editor({
       {!unwritten && (
         <Toolbar
           read={row.read}
-          favourite={row.favourite}
+          bookmarked={row.bookmarked}
           readOnly={readOnly}
           onCommand={onCommand}
           shortcutOf={shortcutOf}

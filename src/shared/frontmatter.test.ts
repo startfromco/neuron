@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import {
   addTag,
-  toggleFavourite,
+  isBookmarked,
+  toggleBookmark,
   frontmatterEnd,
   property,
   removeProperty,
@@ -29,13 +30,13 @@ test('a Note without a block has no Frontmatter', () => {
 });
 
 test('set adds one line at the end of the block and keeps every other byte', () => {
-  expect(setProperty(varied, 'favourite', 'true')).toBe(
-    varied.replace("'Not the Title'\n", "'Not the Title'\nfavourite: true\n"),
+  expect(setProperty(varied, 'bookmark', 'true')).toBe(
+    varied.replace("'Not the Title'\n", "'Not the Title'\nbookmark: true\n"),
   );
 });
 
 test('set adds Frontmatter to a Note that has none', () => {
-  expect(setProperty('Body\n', 'favourite', 'true')).toBe('---\nfavourite: true\n---\nBody\n');
+  expect(setProperty('Body\n', 'bookmark', 'true')).toBe('---\nbookmark: true\n---\nBody\n');
 });
 
 test('change rewrites only the value on the owned line', () => {
@@ -46,14 +47,14 @@ test('change rewrites only the value on the owned line', () => {
 });
 
 test('remove deletes only the owned line', () => {
-  expect(removeProperty('---\na: 1\nfavourite: true\n# c\n---\nBody', 'favourite')).toBe(
+  expect(removeProperty('---\na: 1\nbookmark: true\n# c\n---\nBody', 'bookmark')).toBe(
     '---\na: 1\n# c\n---\nBody',
   );
-  expect(removeProperty('Body', 'favourite')).toBe('Body');
+  expect(removeProperty('Body', 'bookmark')).toBe('Body');
 });
 
 test('removing the last Property drops the then empty block', () => {
-  expect(removeProperty('---\nfavourite: true\n---\nBody', 'favourite')).toBe('Body');
+  expect(removeProperty('---\nbookmark: true\n---\nBody', 'bookmark')).toBe('Body');
 });
 
 test('a property is read as written; a date-only created stays a date', () => {
@@ -115,10 +116,22 @@ test('varied Frontmatter survives a Tag added and removed byte for byte', () => 
   );
 });
 
-test('toggleFavourite writes favourite: true, then removes the line', () => {
-  const on = toggleFavourite('---\ncreated: 2026-01-01\n---\nBody');
-  expect(on).toBe('---\ncreated: 2026-01-01\nfavourite: true\n---\nBody');
-  expect(toggleFavourite(on)).toBe('---\ncreated: 2026-01-01\n---\nBody');
-  expect(toggleFavourite('Body')).toBe('---\nfavourite: true\n---\nBody');
-  expect(toggleFavourite('---\nfavourite: true\n---\nBody')).toBe('Body');
+test('toggleBookmark writes bookmark: true, then removes the line', () => {
+  const on = toggleBookmark('---\ncreated: 2026-01-01\n---\nBody');
+  expect(on).toBe('---\ncreated: 2026-01-01\nbookmark: true\n---\nBody');
+  expect(toggleBookmark(on)).toBe('---\ncreated: 2026-01-01\n---\nBody');
+  expect(toggleBookmark('Body')).toBe('---\nbookmark: true\n---\nBody');
+  expect(toggleBookmark('---\nbookmark: true\n---\nBody')).toBe('Body');
+});
+
+test('the old favourite: true line is not a Bookmark, and bookmarking keeps it as written', () => {
+  const old = '---\nfavourite: true\n---\nBody';
+  expect(isBookmarked(old)).toBe(false);
+  expect(toggleBookmark(old)).toBe('---\nfavourite: true\nbookmark: true\n---\nBody');
+});
+
+test('removing a Bookmark written twice removes both lines', () => {
+  // A Note bookmarked before its favourite: true line was changed by hand to bookmark: true.
+  const twice = '---\nbookmark: true\ntitle: A\nbookmark: true\n---\nBody';
+  expect(toggleBookmark(twice)).toBe('---\ntitle: A\n---\nBody');
 });

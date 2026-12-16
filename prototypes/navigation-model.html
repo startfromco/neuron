@@ -78,10 +78,10 @@ const NOTEBOOK = {
     Journal: { notes: ['2026-12-05', '2026-12-06'], folders: {} },
   },
 };
-const FAVOURITES = ['Ideas', 'Neuron spec'];
+const BOOKMARKS = ['Ideas', 'Neuron spec'];
 
 const initial = () => ({
-  base: 'explorer',   // the bottom layer: explorer | favourites
+  base: 'explorer',   // the bottom layer: explorer | bookmarks
   folder: [],         // where the Explorer is, as a path
   selected: null,     // the note selected and focused in the Explorer
   open: [],           // open notes (the Tab list), in the order they were opened
@@ -156,7 +156,7 @@ function reduce(s, a) {
 function showing(s) {
   if (s.search) return 'Search' + (s.query ? ` for "${s.query}"` : '');
   if (s.active !== null) return `Editor: ${s.open[s.active]}`;
-  if (s.base === 'favourites') return 'Favourites';
+  if (s.base === 'bookmarks') return 'Bookmarks';
   return 'Explorer at Notebook' + s.folder.map(n => ' / ' + n).join('');
 }
 function escMeans(s) {
@@ -222,7 +222,7 @@ function renderWindow(s) {
       Object.keys(f.folders).map(n => `<button class="row" ${act({ type: 'enterFolder', name: n })}>▸ ${esc(n)}</button>`).join('') +
       f.notes.map(note).join('');
   } else {
-    base = `<div class="crumb">Favourites</div>` + FAVOURITES.map(note).join('');
+    base = `<div class="crumb">Bookmarks</div>` + BOOKMARKS.map(note).join('');
   }
   const editor = s.active === null ? '' :
     `<div class="layer"><div class="col"><h3>${esc(s.open[s.active])}</h3><p class="dim">The note, in the Editor. The Explorer is underneath, in this same column.</p></div></div>`;
@@ -235,7 +235,7 @@ function renderWindow(s) {
   const palette = !s.palette ? '' :
     `<div class="palette"><div><input id="pq" placeholder="Jump to a note…" oninput="filterPalette(this.value)"><div id="pl">${allNotes().map(note).join('')}</div></div></div>`;
   $('win').innerHTML =
-    `<div class="bar"><span class="lights"><i></i><i></i><i></i></span>${icon('favourites', '☆', 'Favourites')}${icon('explorer', '▤', 'Explorer')}${icon('search', '⌕', 'Search')}<span class="avatar"></span></div>` +
+    `<div class="bar"><span class="lights"><i></i><i></i><i></i></span>${icon('bookmarks', '☆', 'Bookmarks')}${icon('explorer', '▤', 'Explorer')}${icon('search', '⌕', 'Search')}<span class="avatar"></span></div>` +
     `<div class="body"><div class="col">${base}</div>${editor}${search}</div>${tabs}${palette}`;
   if (s.palette) $('pq').focus();
   else if (s.search) { const q = $('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -263,7 +263,7 @@ function renderFree() {
   const b = (label, a) => `<button ${act(a)}>${label}</button>`;
   $('free').innerHTML = [
     b('Esc', { type: 'esc' }), b('⌘K palette', { type: 'palette' }), b('⌘W close note', { type: 'close' }),
-    b('☆ Favourites', { type: 'icon', view: 'favourites' }), b('▤ Explorer', { type: 'icon', view: 'explorer' }), b('⌕ Search', { type: 'icon', view: 'search' }),
+    b('☆ Bookmarks', { type: 'icon', view: 'bookmarks' }), b('▤ Explorer', { type: 'icon', view: 'explorer' }), b('⌕ Search', { type: 'icon', view: 'search' }),
     ...[1, 2, 3, 4].map(n => b('⌘' + n, { type: 'switchTo', n })),
     ...allNotes().map(t => b('Open ' + esc(t), { type: 'openNote', title: t })),
     `<button onclick="startWalk(tab)">Start over</button>`,

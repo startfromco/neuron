@@ -268,23 +268,23 @@ const SWITCH_AND_PUT_AWAY = (paths: string[]) => `(async () => {
 
 /**
  * Runs in the window: Command+Shift+P, Command+Shift+E and Command+Shift+D in turn, each timed from
- * the keydown until Search, the Explorer or Favourites has focus, Favourites with its rows laid out.
- * Fails if the Notebook has no Favourites.
+ * the keydown until Search, the Explorer or Bookmarks has focus, Bookmarks with its rows laid out.
+ * Fails if the Notebook has no Bookmarks.
  */
-const SWITCH_FAVOURITES = `(async () => {
+const SWITCH_BOOKMARKS = `(async () => {
   ${HELPERS}
   const on = (label) => () => document.activeElement?.getAttribute('aria-label') === label;
-  const favourites = () => on('Favourites')() && document.querySelector('.favourites [role=option]');
+  const bookmarks = () => on('Bookmarks')() && document.querySelector('.bookmarks [role=option]');
   key('D', { metaKey: true, shiftKey: true });
-  await Promise.race([until(favourites), new Promise((late) => setTimeout(late, 5000))]);
-  if (!favourites()) throw new Error('no Favourites: write the test Notebook afresh (bench/README.md)');
-  const count = document.querySelectorAll('.favourites [role=option]').length;
+  await Promise.race([until(bookmarks), new Promise((late) => setTimeout(late, 5000))]);
+  if (!bookmarks()) throw new Error('no Bookmarks: write the test Notebook afresh (bench/README.md)');
+  const count = document.querySelectorAll('.bookmarks [role=option]').length;
   const runs = [];
   const search = () => document.activeElement?.classList.contains('search-field');
   for (let i = 0; i < 10; i++) {
     runs.push(await timed(() => key('P', { metaKey: true, shiftKey: true }), search));
     runs.push(await timed(() => key('E', { metaKey: true, shiftKey: true }), on('Explorer')));
-    runs.push(await timed(() => key('D', { metaKey: true, shiftKey: true }), favourites));
+    runs.push(await timed(() => key('D', { metaKey: true, shiftKey: true }), bookmarks));
   }
   return { count, runs };
 })()`;
@@ -752,12 +752,12 @@ export const checks: Check[] = [
     },
   },
   {
-    name: 'Switch between Explorer, Favourites and Search: keydown to the View focused',
+    name: 'Switch between Explorer, Bookmarks and Search: keydown to the View focused',
     budgetMs: 50,
     async measure(run) {
-      const done = (await inPage(run, SWITCH_FAVOURITES)) as { count: number; runs: number[] };
+      const done = (await inPage(run, SWITCH_BOOKMARKS)) as { count: number; runs: number[] };
       const { ms, runs } = summary(done.runs);
-      return { ms, recorded: `${done.count} Favourites; runs ${runs} ms` };
+      return { ms, recorded: `${done.count} Bookmarks; runs ${runs} ms` };
     },
   },
   {

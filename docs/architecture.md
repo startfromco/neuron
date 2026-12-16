@@ -65,7 +65,7 @@ Rules that hold the shape together:
 
 ## Renderer (`src/renderer`)
 
-- **`App.tsx`** holds the window: the Launchbar, one or two Panes, the Tab list, the Command palette and every View (Explorer, Favourites, Search, Editor, Settings, Archive, Trash, Attachments, Onboarding, Drawing board).
+- **`App.tsx`** holds the window: the Launchbar, one or two Panes, the Tab list, the Command palette and every View (Explorer, Bookmarks, Search, Editor, Settings, Archive, Trash, Attachments, Onboarding, Drawing board).
 - **`navigation.ts`** is the navigation model as a pure reducer, ported from `prototypes/navigation-model.html`: which View each Pane shows, what Esc returns to, how Split behaves. The window renders whatever it returns.
 - **`commands.ts`** is the Command registry. Each entry has a name, an optional default Shortcut, a `when` condition and a `run`. The window binds Shortcuts with TanStack Hotkeys and the palette lists every Command whose `when` holds. To add an action, add one entry; it gets its Shortcut and palette row for free. Shortcuts can be rebound in Settings (`shortcuts`).
 - **The Editor** is CodeMirror 6 with a hand-built live-preview layer (`livePreview.ts`): markdown marks show only on the cursor's line, tables render as grids, Embeds render in place. Decorations that change line heights come from a state field, not a view plugin. `editingKeys.ts` handles list, quote, task and fence keys; `formatting.ts` the Formatting Commands; `links.ts` Link following and `[[` completion; `searchInNote.ts` Search in Note.

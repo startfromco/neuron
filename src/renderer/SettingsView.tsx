@@ -21,7 +21,7 @@ import {
   type Settings,
 } from '../shared/settings';
 import type { ThemeProblem } from '../shared/theme';
-import type { Command } from './commands';
+import { withShortcut, type Command } from './commands';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Slider } from '@/components/ui/slider';
@@ -605,10 +605,7 @@ export function SettingsView({
                     ) : null
                   }
                   onCommit={(key) => {
-                    const shortcuts = { ...s.shortcuts };
-                    if (key) shortcuts[c.name] = key;
-                    else delete shortcuts[c.name];
-                    onSave({ shortcuts });
+                    onSave({ shortcuts: withShortcut(s.shortcuts, c.name, key) });
                   }}
                 />
               ))}

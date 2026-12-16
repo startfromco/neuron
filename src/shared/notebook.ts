@@ -202,8 +202,8 @@ export type NeuronApi = {
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Notebook's Tags, lower-cased and once each, as the Search index knows them. */
   tags: () => Promise<string[]>;
-  /** The Favourite Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
-  favourites: () => Promise<string[]>;
+  /** The bookmarked Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
+  bookmarks: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
   /** Replaces a Note's file with `text` in one step. With `expected`, the text last read or written, it writes nothing and resolves false when the file changed on disk since. */
@@ -230,8 +230,8 @@ export type NeuronApi = {
   trash: (paths: string[]) => Promise<Moved[] | { error: string }>;
   /** Moves Notes and Folders from the Trash back to their place, all or none, without their `trashed` dates. */
   restore: (paths: string[]) => Promise<Moved[] | { error: string }>;
-  /** Favourites the Notes in a Selection of several (Folders cover theirs, Drawings are skipped), or unfavourites them when all are; each Note comes back as a move to itself with its new text. */
-  favourite: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  /** Bookmarks the Notes in a Selection of several (Folders cover theirs, Drawings are skipped), or removes their Bookmarks when all are; each Note comes back as a move to itself with its new text. */
+  bookmark: (paths: string[]) => Promise<Moved[] | { error: string }>;
   /** The trash folder as read after the launch review, or null when it does not exist. */
   trashTree: () => Promise<Folder | null>;
   /** The attachment folder's files as Note-shaped rows named with their extension, or null when there is none. */
