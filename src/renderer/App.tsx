@@ -720,6 +720,9 @@ export function App({ saved }: { saved: Opened }) {
   const creating = useRef(false);
   const onDraft = useCallback(
     async (name: string | null) => {
+      // Enter commits a new Note or Drawing: its row keeps focus until it opens, and repeated Enter,
+      // Esc or leaving the row meanwhile does nothing, so neither a second item nor the list gets the keys.
+      if (creating.current) return;
       if (name === null || draft === null) return setDraft(null);
       const { parent, kind } = draft;
       if (kind === 'folder') {
@@ -728,25 +731,22 @@ export function App({ saved }: { saved: Opened }) {
         dispatch({ type: 'select', path });
         return setDraft(null);
       }
-      // Enter commits: the row goes at once, so a repeated Enter makes nothing more and Esc has nothing left to cancel.
-      if (creating.current) return;
       creating.current = true;
-      setDraft(null);
-      let path: string;
       try {
-        path =
+        const path =
           kind === 'note'
             ? await window.neuron.createNote(parent, name, created(new Date()))
             : (await window.neuron.createDrawing({
                 path: `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
               }))!;
+        await refresh();
+        dispatch({ type: 'open', path });
       } catch (e) {
-        return setQuiet({ text: `Couldn’t create ${name}: ${whyNot(e)}` });
+        setQuiet({ text: `Couldn’t create ${name}: ${whyNot(e)}` });
       } finally {
         creating.current = false;
+        setDraft(null);
       }
-      await refresh();
-      dispatch({ type: 'open', path });
     },
     [draft, refresh],
   );
