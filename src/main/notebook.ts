@@ -224,11 +224,17 @@ export async function createDrawing(notebook: string, path: string): Promise<str
   return path;
 }
 
-/** The first free name for a new Drawing at the Notebook root: "Untitled", then "Untitled 2", and so on. */
-export async function freeDrawing(notebook: string): Promise<string> {
+/**
+ * The first free path for a new Drawing in `folder` ('' for the root): "Untitled", then "Untitled 2",
+ * and so on. A `folder` that is gone or not inside the Notebook gives a path at the root.
+ */
+export async function freeDrawing(notebook: string, folder = ''): Promise<string> {
+  const dir = resolve(notebook, folder);
+  if (!inNotebook(notebook, dir) || !(await stat(dir).catch(() => null))?.isDirectory())
+    folder = '';
   for (let n = 1; ; n++) {
-    const name = `Untitled${n === 1 ? '' : ` ${n}`}.excalidraw`;
-    if (!(await lstat(join(notebook, name)).catch(() => null))) return name;
+    const path = `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}.excalidraw`;
+    if (!(await lstat(join(notebook, path)).catch(() => null))) return path;
   }
 }
 

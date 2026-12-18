@@ -682,9 +682,12 @@ export function App({ saved }: { saved: Opened }) {
     dispatch({ type: 'new', path });
   }, [unwritten]);
 
-  /** New Drawing (spec section 26): main shows the save panel; a confirmed Drawing opens on the Drawing board. */
+  /** New Drawing (spec section 26): main shows the save panel where New Note would write; a confirmed Drawing opens on the Drawing board. */
   const newDrawing = useCallback(async () => {
-    const path = await window.neuron.createDrawing();
+    const { nav, tree } = latest.current;
+    const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+    const folder = tree ? placeOf(tree, nav.selected, showing) : '';
+    const path = await window.neuron.createDrawing({ folder });
     if (!path) return;
     await refresh();
     dispatch({ type: 'open', path });
@@ -1161,7 +1164,7 @@ export function App({ saved }: { saved: Opened }) {
         try {
           // Main refuses a Drawing where New Drawing would (spec section 26), and either an unusable name.
           path = isDrawing(broken)
-            ? (await window.neuron.createDrawing(broken))!
+            ? (await window.neuron.createDrawing({ path: broken }))!
             : await window.neuron.createNote(
                 parentOf(broken),
                 titleOf(broken),

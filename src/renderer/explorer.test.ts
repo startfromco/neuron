@@ -505,6 +505,7 @@ test('the Row menu of a Note, a Drawing and a Folder in the Explorer', () => {
   ]);
   expect(labels(folder('F'), 'explorer', table(inView('explorer', 'F')))).toEqual([
     'New Note',
+    'New Drawing',
     'New Folder',
     'Rename',
     'Move',
@@ -517,6 +518,7 @@ test('the Row menu of a Note, a Drawing and a Folder in the Explorer', () => {
 test('the Row menu of the empty space below the rows holds the list-wide Commands, in the Explorer only', () => {
   expect(labels(null, 'explorer', table(inView('explorer', 'A.md')))).toEqual([
     'New Note',
+    'New Drawing',
     'New Folder',
     'Expand all Folders',
     'Collapse all Folders',
@@ -565,7 +567,15 @@ test('with several rows selected the Row menu keeps the batch Commands and leave
   ]);
   expect(
     labels(folder('F'), 'explorer', table({ ...several, selected: 'F', paths: ['F', 'A.md'] })),
-  ).toEqual(['New Note', 'New Folder', 'Move', 'Archive', 'Trash', 'Reveal in Finder']);
+  ).toEqual([
+    'New Note',
+    'New Drawing',
+    'New Folder',
+    'Move',
+    'Archive',
+    'Trash',
+    'Reveal in Finder',
+  ]);
   const trash = inView('trash', '.trash/A.md', ['.trash/A.md', '.trash/B.md']);
   expect(labels(note('.trash/A'), 'trash', table(trash))).toEqual(['Restore', 'Reveal in Finder']);
   // Each entry runs the Command of that name from the table.

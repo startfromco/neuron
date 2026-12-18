@@ -501,21 +501,22 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   return path;
 });
 /**
- * New Drawing (spec section 26): the save panel at the Notebook root, then a blank Drawing where it says.
- * Returns the new Drawing's path, or null when cancelled.
+ * New Drawing (spec section 26): the save panel in `folder`, then a blank Drawing where it says; or,
+ * given `path`, a blank Drawing there with no panel. Returns the new Drawing's path, or null when cancelled.
  */
-ipcMain.handle('drawing:create', async (event, path: unknown) => {
+ipcMain.handle('drawing:create', async (event, at: unknown) => {
   const notebook = openNotebook(event);
-  if (path !== undefined && typeof path !== 'string') throw badArguments();
+  const { path, folder } = (at ?? {}) as { path?: unknown; folder?: unknown };
+  if (typeof path !== 'string' && typeof folder !== 'string') throw badArguments();
   const { settings } = await notebookSettings(notebook).load();
   // A Broken link names its Drawing: no panel, but the panel's refusals (spec section 26).
-  if (path !== undefined) {
+  if (typeof path === 'string') {
     const why = await drawingProblem(notebook, resolve(notebook, path), settings);
     if (why) throw new Error(why);
     return createDrawing(notebook, path);
   }
   const window = BrowserWindow.fromWebContents(event.sender)!;
-  let defaultPath = join(notebook, await freeDrawing(notebook));
+  let defaultPath = join(notebook, await freeDrawing(notebook, folder as string));
   for (;;) {
     const { canceled, filePath } = await dialog.showSaveDialog(window, {
       defaultPath,

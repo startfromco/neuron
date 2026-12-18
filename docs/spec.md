@@ -224,7 +224,7 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 - **Drawings** carry the Drawing icon in place of a label (section 26).
 - **Keys**: Up and Down move. Right unfolds a Folder, or steps to its first child if already unfolded. Left folds an unfolded Folder, otherwise jumps to the parent Folder. Enter opens a Note and toggles a Folder.
 - **Selection**: as in Finder, in the Explorer, Archive, Trash and Attachments Views. A plain click or arrow key selects one row. ⌘-click adds or removes a row, ⇧-click and ⇧ with Up or Down select every visible row from the anchor, ⌘A selects every visible row. Enter and double-click open only the current row, the one last moved to. Move sends the whole Selection to the Folder picked as one batch: a selected Folder covers what is inside it, a failure puts everything back, one line such as "Moved 5 items" reports it, and one Undo or ⌘Z undoes it all, rewritten Links included. Archive, Unarchive, Trash, Restore and Bookmark act on the whole Selection the same way; Trash asks nothing. Bookmark takes the Notes in the Selection, skipping Drawings: it bookmarks all of them if any is not yet a Bookmark, else removes every Bookmark. It is offered only when the Selection holds a Note, a Folder counting by the Notes in it, and the Row menu names it Bookmark or Remove Bookmark by the same rule. Rename and Open in other Pane need a Selection of one. Only the current row is saved.
-- **Row menu**: a right-click on a row, or on the space below the rows in the Explorer, opens a menu of the Commands that apply to what was clicked. Each entry shows its Shortcut as rebound only on the ⌘ hold (section 7), in room kept for it so the menu never changes width; VoiceOver reads it at any time. While the menu is open an entry's Shortcut picks that entry, any other Shortcut does nothing, and ⌘Enter never picks the highlighted entry. On a Note or Drawing: Open, Open in other Pane, Rename, Move, Bookmark (Notes only), Archive, Trash, Reveal in Finder. On a Folder: New Note, New Folder (both inside that Folder), Rename, Move, Archive, Trash, Reveal in Finder. On the space below the rows: New Note, New Folder, Expand all Folders, Collapse all Folders. In the Archive and Trash: Open, Unarchive or Restore, Reveal in Finder. In Attachments: Open, Reveal in Finder. In Bookmarks: Open, Open in other Pane, Remove Bookmark, Reveal in Finder. A right-click outside the Selection selects that row; inside a Selection of several it keeps the Selection. Commands that do not apply to the Selection are left out, not greyed. Every entry is a Command in the palette. Arrows, Enter and Esc work it, and focus goes back to the list when it closes.
+- **Row menu**: a right-click on a row, or on the space below the rows in the Explorer, opens a menu of the Commands that apply to what was clicked. Each entry shows its Shortcut as rebound only on the ⌘ hold (section 7), in room kept for it so the menu never changes width; VoiceOver reads it at any time. While the menu is open an entry's Shortcut picks that entry, any other Shortcut does nothing, and ⌘Enter never picks the highlighted entry. On a Note or Drawing: Open, Open in other Pane, Rename, Move, Bookmark (Notes only), Archive, Trash, Reveal in Finder. On a Folder: New Note, New Drawing, New Folder (all inside that Folder), Rename, Move, Archive, Trash, Reveal in Finder. On the space below the rows: New Note, New Drawing, New Folder, Expand all Folders, Collapse all Folders. In the Archive and Trash: Open, Unarchive or Restore, Reveal in Finder. In Attachments: Open, Reveal in Finder. In Bookmarks: Open, Open in other Pane, Remove Bookmark, Reveal in Finder. A right-click outside the Selection selects that row; inside a Selection of several it keeps the Selection. Commands that do not apply to the Selection are left out, not greyed. Every entry is a Command in the palette. Arrows, Enter and Esc work it, and focus goes back to the list when it closes.
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
 - **Conflicted copies** sit beside their original with a muted "conflicted copy" label.
@@ -355,10 +355,10 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Settings | Command+, |
 | Switch Notebook | Command+O |
 | New Note | Command+N |
+| New Drawing | Option+Command+N |
 | New Folder | Command+Shift+N |
 | Expand all Folders | none |
 | Collapse all Folders | none |
-| New Drawing | Option+Command+N |
 | Put away | Esc |
 | Close | Command+W |
 | Go to Tab 1 to 9 | Command+1 to 9 |
@@ -420,7 +420,7 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 - It opens at once in the Editor with "Untitled" selected. Typing replaces it and Enter moves to the body. The body starts empty.
 - The file is written only once a Title or any body text is typed. A new Note left without typing vanishes.
 
-**New Drawing.** The save panel first, then the Drawing board (section 26).
+**New Drawing.** The save panel first, in the Folder where a New Note would land, then the Drawing board (section 26).
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
@@ -788,7 +788,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **Starting a Drawing** ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)). A Drawing always has a file; there is no unsaved Drawing.
 
-- The Launchbar icon and the New Drawing Command (Option+Command+N) show the macOS save panel first, at the Notebook's root, with "Untitled" filled in ("Untitled 2" if taken) and `.excalidraw` fixed.
+- The Launchbar icon, the New Drawing Command (Option+Command+N) and the Row menu show the macOS save panel first, in the Folder where a New Note would land (section 13), with "Untitled" filled in ("Untitled 2" if taken in that Folder) and `.excalidraw` fixed. A Folder gone by then starts it at the Notebook's root.
 - The panel refuses, and stays open saying why: a place outside the Notebook, inside the attachment, archive or trash folders, or the name of an existing file. A new Drawing never replaces one.
 - Confirming writes a blank Drawing and opens it on the Drawing board. Cancelling opens nothing.
 - A Broken link to a Drawing is the one way without the panel (Links, below).
