@@ -36,9 +36,7 @@
       {
         "rule": "tiny-text",
         "value": "*",
-        "files": [
-          "packaging/Credits.html"
-        ],
+        "files": ["packaging/Credits.html"],
         "createdAt": "2026-12-16T14:49:01.381Z",
         "reason": "agent decided: this file is the macOS About panel credits line, not a web page; 11px matches the panel's native version line, as specified in issue #155"
       }

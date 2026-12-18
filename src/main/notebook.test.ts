@@ -99,11 +99,33 @@ test('reads a Drawing without rewriting it, and refuses anything that is not one
   );
 });
 
+const specials = {
+  attachmentFolder: '.attachment',
+  archiveFolder: '.archive',
+  trashFolder: '.trash',
+};
+
 test('names a new Drawing Untitled, then Untitled 2 while that is taken', async () => {
-  expect(await freeDrawing(notebook)).toBe('Untitled.excalidraw');
+  expect(await freeDrawing(notebook, '', specials)).toBe('Untitled.excalidraw');
   await put('Untitled.excalidraw');
   await put('Untitled 3.excalidraw');
-  expect(await freeDrawing(notebook)).toBe('Untitled 2.excalidraw');
+  expect(await freeDrawing(notebook, '', specials)).toBe('Untitled 2.excalidraw');
+});
+
+test('names a new Drawing in a Folder by what that Folder holds', async () => {
+  await put('Untitled.excalidraw');
+  await put('Projects/Plan.md');
+  expect(await freeDrawing(notebook, 'Projects', specials)).toBe('Projects/Untitled.excalidraw');
+  await put('Projects/Untitled.excalidraw');
+  expect(await freeDrawing(notebook, 'Projects', specials)).toBe('Projects/Untitled 2.excalidraw');
+});
+
+test('names a new Drawing at the root for a Folder the save panel would refuse, gone, a file, or outside', async () => {
+  await put('Plan.md');
+  await put('.archive/Old.md');
+  await put('.trash/Gone.md');
+  for (const folder of ['Gone', '..', 'Plan.md', '.archive', '.trash'])
+    expect(await freeDrawing(notebook, folder, specials)).toBe('Untitled.excalidraw');
 });
 
 test('refuses a new Drawing outside the Notebook, in a Special folder, or over a file', async () => {

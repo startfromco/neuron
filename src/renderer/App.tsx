@@ -101,6 +101,7 @@ import {
   reducePanes,
   restore,
   type Action,
+  type Navigation,
   type View,
 } from './navigation';
 import { created } from './note';
@@ -196,6 +197,11 @@ function trackDrag(
 }
 
 /** The window: Launchbar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
+/** The Folder New Note, New Drawing and New Folder start in: the selection's, or the Note showing's (spec section 13). */
+function newPlace(tree: Folder, nav: Navigation) {
+  return placeOf(tree, nav.selected, nav.active === null ? null : nav.tabs[nav.active]!);
+}
+
 export function App({ saved }: { saved: Opened }) {
   const [split, dispatch] = useReducer(reducePanes, saved, (s) =>
     panesOf(restore(s.tabs, s.selected)),
@@ -674,17 +680,19 @@ export function App({ saved }: { saved: Opened }) {
 
   /** New Note (spec section 13). A Command for the palette. */
   const newNote = useCallback(() => {
-    const { nav, tree } = latest.current;
+    const { tree } = latest.current;
     if (!tree) return;
-    const showing = nav.active === null ? null : nav.tabs[nav.active]!;
-    const path = untitled(tree, placeOf(tree, nav.selected, showing));
+    const path = untitled(tree, newPlace(tree, latest.current.nav));
     unwritten.add(path);
     dispatch({ type: 'new', path });
   }, [unwritten]);
 
-  /** New Drawing (spec section 26): main shows the save panel; a confirmed Drawing opens on the Drawing board. */
+  /** New Drawing (spec section 26): main shows the save panel where New Note would write; a confirmed Drawing opens on the Drawing board. */
   const newDrawing = useCallback(async () => {
-    const path = await window.neuron.createDrawing();
+    const { tree } = latest.current;
+    const path = await window.neuron.createDrawing({
+      folder: tree ? newPlace(tree, latest.current.nav) : '',
+    });
     if (!path) return;
     await refresh();
     dispatch({ type: 'open', path });
@@ -695,9 +703,10 @@ export function App({ saved }: { saved: Opened }) {
     const { nav, tree } = latest.current;
     if (!tree) return;
     const showing = nav.active === null ? null : nav.tabs[nav.active]!;
+    const place = newPlace(tree, nav);
     if (showing) dispatch({ type: 'esc' });
     if (nav.base !== 'explorer') dispatch({ type: 'icon', view: 'explorer' }); // the new row shows there
-    setDraft(placeOf(tree, nav.selected, showing));
+    setDraft(place);
   }, []);
 
   const onFolder = useCallback(
@@ -1161,7 +1170,7 @@ export function App({ saved }: { saved: Opened }) {
         try {
           // Main refuses a Drawing where New Drawing would (spec section 26), and either an unusable name.
           path = isDrawing(broken)
-            ? (await window.neuron.createDrawing(broken))!
+            ? (await window.neuron.createDrawing({ path: broken }))!
             : await window.neuron.createNote(
                 parentOf(broken),
                 titleOf(broken),

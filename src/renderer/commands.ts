@@ -213,6 +213,13 @@ export const commands: Command[] = [
     run: (c) => c.newNote(),
   },
   {
+    name: 'New Drawing',
+    board: 'neuron',
+    shortcut: 'Mod+Alt+N',
+    menu: { explorer: ['folder', 'space'] },
+    run: (c) => c.newDrawing(),
+  },
+  {
     name: 'New Folder',
     board: 'neuron',
     shortcut: 'Mod+Shift+N',
@@ -231,7 +238,6 @@ export const commands: Command[] = [
     when: (nav) => onExplorer(nav) && nav.base === 'explorer',
     run: (c) => c.foldAll(false),
   },
-  { name: 'New Drawing', board: 'neuron', shortcut: 'Mod+Alt+N', run: (c) => c.newDrawing() },
   {
     // Enter opens the row in the list itself; this row serves the palette and the Row menu.
     name: 'Open',

@@ -192,10 +192,11 @@ export type NeuronApi = {
   /** A Drawing's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
   readDrawing: (path: string) => Promise<string>;
   /**
-   * New Drawing: the save panel at the Notebook root, then a blank Drawing there. Its path, or null
-   * when cancelled. Given `path` (a Broken link's), a blank Drawing there with no panel.
+   * New Drawing: given `folder` ('' for the root), the save panel there, then a blank Drawing where
+   * it says; its path, or null when cancelled. Given `path` (a Broken link's), a blank Drawing there
+   * with no panel.
    */
-  createDrawing: (path?: string) => Promise<string | null>;
+  createDrawing: (at: { folder: string } | { path: string }) => Promise<string | null>;
   /** Replaces a Drawing's file with `text` in one step; with `expected`, as `writeNote` does. */
   writeDrawing: (path: string, text: string, expected?: string) => Promise<boolean>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
