@@ -422,7 +422,7 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **New Drawing.** The save panel first, in the Folder where a New Note would land, then the Drawing board (section 26).
 
-**New Note and New Drawing from the Row menu.** A row appears first in that Folder in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created. No save panel, and the Note is written at once.
+**New Note and New Drawing from the Row menu.** A row appears first in that Folder in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. No save panel, and the Note is written at once.
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 

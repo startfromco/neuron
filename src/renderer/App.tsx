@@ -732,17 +732,22 @@ export function App({ saved }: { saved: Opened }) {
         return setDraft(null);
       }
       creating.current = true;
+      let path: string;
       try {
-        const path =
+        path =
           kind === 'note'
             ? await window.neuron.createNote(parent, name, created(new Date()))
             : (await window.neuron.createDrawing({
                 path: `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
               }))!;
+      } catch (e) {
+        // The row stays with the name typed, to change it or Esc.
+        creating.current = false;
+        return setQuiet({ text: `Couldn’t create ${name}: ${whyNot(e)}` });
+      }
+      try {
         await refresh();
         dispatch({ type: 'open', path });
-      } catch (e) {
-        setQuiet({ text: `Couldn’t create ${name}: ${whyNot(e)}` });
       } finally {
         creating.current = false;
         setDraft(null);
