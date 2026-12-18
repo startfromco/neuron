@@ -717,6 +717,7 @@ export function App({ saved }: { saved: Opened }) {
   const newFolder = useCallback(() => startDraft('folder'), [startDraft]);
 
   /** Enter on a new row: a Folder is made and selected; a Note or Drawing is made and opened. */
+  const creating = useRef(false);
   const onDraft = useCallback(
     async (name: string | null) => {
       if (name === null || draft === null) return setDraft(null);
@@ -727,6 +728,10 @@ export function App({ saved }: { saved: Opened }) {
         dispatch({ type: 'select', path });
         return setDraft(null);
       }
+      // Enter commits: the row goes at once, so a repeated Enter makes nothing more and Esc has nothing left to cancel.
+      if (creating.current) return;
+      creating.current = true;
+      setDraft(null);
       let path: string;
       try {
         path =
@@ -736,11 +741,11 @@ export function App({ saved }: { saved: Opened }) {
                 path: `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
               }))!;
       } catch (e) {
-        setDraft(null);
         return setQuiet({ text: `Couldn’t create ${name}: ${whyNot(e)}` });
+      } finally {
+        creating.current = false;
       }
       await refresh();
-      setDraft(null);
       dispatch({ type: 'open', path });
     },
     [draft, refresh],
