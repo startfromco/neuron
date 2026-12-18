@@ -516,7 +516,7 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
     return createDrawing(notebook, path);
   }
   const window = BrowserWindow.fromWebContents(event.sender)!;
-  let defaultPath = join(notebook, await freeDrawing(notebook, folder as string));
+  let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), settings));
   for (;;) {
     const { canceled, filePath } = await dialog.showSaveDialog(window, {
       defaultPath,

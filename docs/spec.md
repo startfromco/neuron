@@ -788,7 +788,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **Starting a Drawing** ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)). A Drawing always has a file; there is no unsaved Drawing.
 
-- The Launchbar icon, the New Drawing Command (Option+Command+N) and the Row menu show the macOS save panel first, in the Folder where a New Note would land (section 13), with "Untitled" filled in ("Untitled 2" if taken in that Folder) and `.excalidraw` fixed. A Folder gone by then starts it at the Notebook's root.
+- The Launchbar icon, the New Drawing Command (Option+Command+N) and the Row menu show the macOS save panel first, in the Folder where a New Note would land (section 13), with "Untitled" filled in ("Untitled 2" if taken in that Folder) and `.excalidraw` fixed. A Folder gone by then, or one it would refuse (the attachment, archive or trash folder, as when the Note showing is archived), starts it at the Notebook's root.
 - The panel refuses, and stays open saying why: a place outside the Notebook, inside the attachment, archive or trash folders, or the name of an existing file. A new Drawing never replaces one.
 - Confirming writes a blank Drawing and opens it on the Drawing board. Cancelling opens nothing.
 - A Broken link to a Drawing is the one way without the panel (Links, below).

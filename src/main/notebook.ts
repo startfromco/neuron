@@ -224,16 +224,38 @@ export async function createDrawing(notebook: string, path: string): Promise<str
   return path;
 }
 
+type SpecialFolders = Pick<Settings, 'attachmentFolder' | 'archiveFolder' | 'trashFolder'>;
+
+/** The name of the attachment, archive or trash folder the absolute `file` is inside, if any. */
+function specialOf(notebook: string, file: string, folders: SpecialFolders) {
+  const top = relative(notebook, file).split(sep)[0]!;
+  return (
+    [
+      ['Attachments', folders.attachmentFolder],
+      ['Archive', folders.archiveFolder],
+      ['Trash', folders.trashFolder],
+    ] as const
+  ).find(([, folder]) => sameFolder(top, folder))?.[0];
+}
+
 /**
  * The first free path for a new Drawing in `folder` ('' for the root): "Untitled", then "Untitled 2",
- * and so on. A `folder` that is gone or not inside the Notebook gives a path at the root.
+ * and so on. A `folder` the save panel would refuse, gone, outside the Notebook or one of the
+ * attachment, archive and trash folders, gives a path at the root.
  */
-export async function freeDrawing(notebook: string, folder = ''): Promise<string> {
+export async function freeDrawing(
+  notebook: string,
+  folder: string,
+  folders: SpecialFolders,
+): Promise<string> {
   const dir = resolve(notebook, folder);
-  if (!inNotebook(notebook, dir) || !(await stat(dir).catch(() => null))?.isDirectory())
-    folder = '';
+  const usable =
+    inNotebook(notebook, dir) &&
+    !specialOf(notebook, dir, folders) &&
+    (await stat(dir).catch(() => null))?.isDirectory();
+  const prefix = usable && folder ? `${folder}/` : '';
   for (let n = 1; ; n++) {
-    const path = `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}.excalidraw`;
+    const path = `${prefix}Untitled${n === 1 ? '' : ` ${n}`}.excalidraw`;
     if (!(await lstat(join(notebook, path)).catch(() => null))) return path;
   }
 }
@@ -245,20 +267,13 @@ export async function freeDrawing(notebook: string, folder = ''): Promise<string
 export async function drawingProblem(
   notebook: string,
   file: string,
-  folders: Pick<Settings, 'attachmentFolder' | 'archiveFolder' | 'trashFolder'>,
+  folders: SpecialFolders,
 ): Promise<string | null> {
   if (!inNotebook(notebook, file)) return 'Choose a place inside the Notebook.';
   if (kindOf(file) !== 'drawing') return 'A Drawing’s name ends in .excalidraw.';
   if (badName(titleOf(file))) return 'A name can’t start with . or hold / : # ^ [ ] |.';
-  const top = relative(notebook, file).split(sep)[0]!;
-  const special = (
-    [
-      ['Attachments', folders.attachmentFolder],
-      ['Archive', folders.archiveFolder],
-      ['Trash', folders.trashFolder],
-    ] as const
-  ).find(([, folder]) => sameFolder(top, folder));
-  if (special) return `A new Drawing can’t go in the ${special[0]} folder.`;
+  const special = specialOf(notebook, file, folders);
+  if (special) return `A new Drawing can’t go in the ${special} folder.`;
   if (await lstat(file).catch(() => null)) return `“${basename(file)}” already exists.`;
   return null;
 }
