@@ -25,6 +25,7 @@ import {
   untitled,
   visibleRows,
   withDraft,
+  draftPath,
   type Selection,
 } from './explorer';
 import { commands } from './commands';
@@ -201,7 +202,8 @@ test('new Notes are named Untitled, then Untitled 2, inside their Folder', () =>
 });
 
 test('a new Folder row shows first in its Folder, one level in', () => {
-  const rows = withDraft(visibleRows(tree, new Set(['Projects'])), 'Projects');
+  const draft = { parent: 'Projects', kind: 'folder', name: '' } as const;
+  const rows = withDraft(visibleRows(tree, new Set(['Projects'])), draft);
   expect(rows.map((r) => `${'  '.repeat(r.depth)}${r.item.path}`)).toEqual([
     'Areas',
     'Projects',
@@ -211,7 +213,28 @@ test('a new Folder row shows first in its Folder, one level in', () => {
     'Inbox.md',
     'Ideas.md',
   ]);
-  expect(withDraft(visibleRows(tree, new Set()), '')[0]!.item.path).toBe('/');
+  expect(withDraft(visibleRows(tree, new Set()), { ...draft, parent: '' })[0]!.item.path).toBe('/');
+});
+
+test('a new Note or Drawing row from the Row menu shows first in its Folder, as its kind', () => {
+  const unfolded = new Set(['Projects']);
+  const note = withDraft(visibleRows(tree, unfolded), {
+    parent: 'Projects',
+    kind: 'note',
+    name: 'Untitled',
+  })[2]!;
+  expect(note).toEqual({
+    item: { kind: 'note', name: 'Untitled', path: 'Projects/.md', modified: 0 },
+    depth: 1,
+  });
+  const drawing = withDraft(visibleRows(tree, unfolded), {
+    parent: '',
+    kind: 'drawing',
+    name: 'Untitled',
+  })[0]!;
+  expect(drawing.item).toMatchObject({ kind: 'drawing', path: '/.excalidraw' });
+  expect(draftPath({ parent: 'Projects', kind: 'note', name: '' })).toBe('Projects/.md');
+  expect(draftPath({ parent: 'Projects', kind: 'folder', name: '' })).toBe('Projects/');
 });
 
 test('/ : # ^ [ ] | cannot be typed in a name', () => {

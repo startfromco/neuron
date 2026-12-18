@@ -422,6 +422,8 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **New Drawing.** The save panel first, in the Folder where a New Note would land, then the Drawing board (section 26).
 
+**New Note and New Drawing from the Row menu.** A row appears first in that Folder in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created. No save panel, and the Note is written at once.
+
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
 **Rename.** In the Explorer the selected row's Title becomes editable in place; Enter confirms, Esc cancels. In the Editor the cursor goes to the Title with all of it selected. Folders rename the same way.
@@ -788,10 +790,10 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **Starting a Drawing** ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)). A Drawing always has a file; there is no unsaved Drawing.
 
-- The Launchbar icon, the New Drawing Command (Option+Command+N) and the Row menu show the macOS save panel first, in the Folder where a New Note would land (section 13), with "Untitled" filled in ("Untitled 2" if taken in that Folder) and `.excalidraw` fixed. A Folder gone by then, or one it would refuse (the attachment, archive or trash folder, as when the Note showing is archived), starts it at the Notebook's root.
+- The Launchbar icon and the New Drawing Command (Option+Command+N) show the macOS save panel first, in the Folder where a New Note would land (section 13), with "Untitled" filled in ("Untitled 2" if taken in that Folder) and `.excalidraw` fixed. A Folder gone by then, or one it would refuse (the attachment, archive or trash folder, as when the Note showing is archived), starts it at the Notebook's root.
 - The panel refuses, and stays open saying why: a place outside the Notebook, inside the attachment, archive or trash folders, or the name of an existing file. A new Drawing never replaces one.
 - Confirming writes a blank Drawing and opens it on the Drawing board. Cancelling opens nothing.
-- A Broken link to a Drawing is the one way without the panel (Links, below).
+- A Broken link to a Drawing, and New Drawing from the Row menu (section 13), are the ways without the panel (Links, below).
 
 **Autosave.** As for a Note (section 16): one second after the last real change, and at once on leaving the Drawing, switching Tab or Notebook, quitting, and Save now. A real change is an element added, edited, deleted or reordered, or the background or grid changed (`hashElementsVersion` plus the four saved `appState` keys); hover, selection, scroll and zoom are not. `onChange` fires on every update, so it is never the trigger by itself. No prompts; a failed save behaves as for a Note.
 

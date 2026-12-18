@@ -33,6 +33,7 @@ import {
   reveal,
   visibleRows,
   withDraft,
+  type Draft,
   type Selection,
 } from './explorer';
 
@@ -102,10 +103,10 @@ type Props = {
   covered: boolean;
   /** Its Pane has focus, so the Explorer may take it. */
   focused: boolean;
-  /** New Folder: the Folder whose new row shows with its name ready to type. */
-  draft: string | null;
+  /** New Folder, or New Note or New Drawing from the Row menu: the new row, its name ready to type. */
+  draft: Draft | null;
   /** The name typed on Enter, or null on Esc or leaving the row. */
-  onFolder: (name: string | null) => void;
+  onDraft: (name: string | null) => void;
   /** The row whose name is being edited in place by Rename. */
   renaming: string | null;
   /** The new name on Enter, or null on Esc, leaving the row or no change. */
@@ -128,6 +129,8 @@ type Props = {
   onDrop?: (paths: string[], folder: string) => void;
 };
 
+const KINDS = { folder: 'Folder', note: 'Note', drawing: 'Drawing' } as const;
+
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
 export function Explorer({
   tree,
@@ -140,7 +143,7 @@ export function Explorer({
   covered,
   focused,
   draft,
-  onFolder,
+  onDraft,
   renaming,
   onRename,
   label = 'Explorer',
@@ -166,6 +169,11 @@ export function Explorer({
   const caretAtEnd = useCallback((input: HTMLInputElement | null) => {
     input?.focus();
     input?.setSelectionRange(input.value.length, input.value.length);
+  }, []);
+  // A new Note's or Drawing's name comes filled in and selected, so typing replaces it and Enter keeps it.
+  const nameSelected = useCallback((input: HTMLInputElement | null) => {
+    input?.focus();
+    input?.select();
   }, []);
 
   // A row selected from outside (put away, launch) shows with its Folders unfolded.
@@ -238,7 +246,7 @@ export function Explorer({
       item?.kind === 'folder' &&
       item.children.length === 0 &&
       s.unfolded.has(item.path) &&
-      item.path !== draft
+      item.path !== draft?.parent
     );
   };
 
@@ -400,21 +408,27 @@ export function Explorer({
                 >
                   {sidelines(depth)}
                   <ItemMedia aria-hidden="true">
-                    <ChevronRight size={14} strokeWidth={2} />
+                    {item.kind === 'folder' ? (
+                      <ChevronRight size={14} strokeWidth={2} />
+                    ) : (
+                      <RowIcon item={item} />
+                    )}
                   </ItemMedia>
                   <Input
                     className={field}
-                    aria-label="New Folder name"
+                    aria-label={`New ${KINDS[item.kind]} name`}
+                    defaultValue={item.name}
                     // oxlint-disable-next-line jsx-a11y/no-autofocus -- New Folder puts the cursor in its name
-                    autoFocus
+                    autoFocus={item.kind === 'folder'}
+                    ref={item.kind === 'folder' ? undefined : nameSelected}
                     onChange={(e) => typeName(e.currentTarget)}
                     onKeyDown={(e) => {
                       e.stopPropagation(); // the row's keys belong to the name, not the Explorer or window
                       const name = e.currentTarget.value.trim();
-                      if (e.key === 'Enter' && name) onFolder(name);
-                      else if (e.key === 'Escape') onFolder(null);
+                      if (e.key === 'Enter' && name) onDraft(name);
+                      else if (e.key === 'Escape') onDraft(null);
                     }}
-                    onBlur={() => onFolder(null)}
+                    onBlur={() => onDraft(null)}
                   />
                 </Item>
               </div>
