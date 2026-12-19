@@ -34,6 +34,7 @@ import {
   type RefObject,
 } from 'react';
 import { brokenPath, movedPath } from '../shared/links';
+import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
 import {
   conflicted as isConflicted,
   detailOf,
@@ -171,10 +172,21 @@ const PLACES = [
 type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
-// A whole read of the Notebook that an outside change overtook brings that change along, so the
-// old tree never comes back to the Explorer.
-const wholeRead = wholeReads(() => window.neuron.rescan());
+// A whole read of the Notebook, the Archive or the Trash that a change overtook brings that change
+// along, so the old tree never comes back to the Explorer, the Archive View or the Trash View.
+const wholeRead = wholeReads(
+  () => window.neuron.rescan(),
+  (tree, changes: ListingChanges) => tree && applyChanges(tree, changes),
+);
 const rescan = () => wholeRead.read();
+const archiveRead = wholeReads(() => window.neuron.archiveTree(), applySpecial);
+const trashRead = wholeReads(() => window.neuron.trashTree(), applySpecial);
+/** Changes to the Notebook, the Archive and the Trash the window applied: reads out now walked before them. */
+const heard = ({ notebook, archive, trash }: Listings) => {
+  wholeRead.heard(notebook);
+  archiveRead.heard(archive);
+  trashRead.heard(trash);
+};
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
 /** Follows a drag begun on `e`'s element, the pointer held to it: `move` hears each move, `end` the release. */
 function trackDrag(
@@ -395,13 +407,13 @@ export function App({ saved }: { saved: Opened }) {
   const refresh = useCallback(async () => {
     const [next, archived, inTrash, files] = await Promise.all([
       rescan(),
-      window.neuron.archiveTree(),
-      window.neuron.trashTree(),
+      archiveRead.read(),
+      trashRead.read(),
       window.neuron.attachmentsTree(),
     ]);
     if (next) changeListing({ type: 'notebook', tree: next });
-    changeListing({ type: 'archive', tree: archived });
-    changeListing({ type: 'trash', tree: inTrash });
+    if (archived !== undefined) changeListing({ type: 'archive', tree: archived });
+    if (inTrash !== undefined) changeListing({ type: 'trash', tree: inTrash });
     changeListing({ type: 'attachments', tree: files });
   }, [changeListing]);
   /**
@@ -416,7 +428,7 @@ export function App({ saved }: { saved: Opened }) {
       reread,
     }: Pick<Done, 'listings' | 'reread'> & { moved?: Done['moved'] }) => {
       if (reread) return void refresh();
-      wholeRead.heard(listings.notebook); // a whole read out now walked before it
+      heard(listings);
       changeListing({ type: 'listings', listings, moves: moved ?? [] });
     },
     [changeListing, refresh],
@@ -521,8 +533,12 @@ export function App({ saved }: { saved: Opened }) {
     };
     draw(saved.tree);
     void rescan().then((t) => draw(t ?? null));
-    void window.neuron.archiveTree().then((tree) => changeListing({ type: 'archive', tree }));
-    void window.neuron.trashTree().then((tree) => changeListing({ type: 'trash', tree }));
+    void archiveRead
+      .read()
+      .then((tree) => tree !== undefined && changeListing({ type: 'archive', tree }));
+    void trashRead
+      .read()
+      .then((tree) => tree !== undefined && changeListing({ type: 'trash', tree }));
     void window.neuron
       .attachmentsTree()
       .then((tree) => changeListing({ type: 'attachments', tree }));
@@ -875,7 +891,8 @@ export function App({ saved }: { saved: Opened }) {
     const stop = window.neuron.onOutsideChanges(
       async ({ listing, specials, changed, removed, moved, reread }) => {
         if (reread) void refresh(); // another window's action main could not follow
-        wholeRead.heard(listing);
+        if (specials) heard({ notebook: listing, ...specials });
+        else wholeRead.heard(listing);
         // Another window's own action tells its Archive and Trash changes too.
         changeListing(
           specials
@@ -1062,7 +1079,10 @@ export function App({ saved }: { saved: Opened }) {
       void window.neuron.emptyTrash().then((emptied) => {
         if (!emptied) return;
         setQuiet({ text: 'Emptied the Trash' });
-        changeListing({ type: 'trash', tree: null }); // the whole folder went to the macOS Trash
+        // The whole folder went to the macOS Trash.
+        const { trashFolder: folder } = settings;
+        trashRead.heard({ folder, removed: [folder], put: [] });
+        changeListing({ type: 'trash', tree: null });
       }),
     choose: setPalette,
     toggleBookmark: () => void bookmark(),

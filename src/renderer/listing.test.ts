@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import type { ListingChanges } from '../shared/changes';
+import { applyChanges, applySpecial, type ListingChanges } from '../shared/changes';
 import { listingOf, modifiedOf, reduceListing, wholeReads, type Listing } from './listing';
 
 const note = (path: string, modified = 0, online?: true): Item => ({
@@ -384,7 +384,10 @@ test("changes to one Note's text keep every derived value and every other Folder
 
 test('changes heard while a whole read is out apply to the tree it brings; an overtaken read brings none', async () => {
   const pending: ((tree: Folder | null) => void)[] = [];
-  const reads = wholeReads(() => new Promise<Folder | null>((done) => pending.push(done)));
+  const reads = wholeReads(
+    () => new Promise<Folder | null>((done) => pending.push(done)),
+    (tree, changes: ListingChanges) => tree && applyChanges(tree, changes),
+  );
   reads.heard({ removed: [], put: [note('Early')] }); // no read out: the window applied it already
 
   const first = reads.read(); // a rescan, say after Settings changed
@@ -404,5 +407,31 @@ test('changes heard while a whole read is out apply to the tree it brings; an ov
   expect(await third).toEqual(notebook());
   const none = reads.read();
   pending[3]!(null);
-  expect(await none).toBeUndefined();
+  expect(await none).toBeNull();
+});
+
+test('an Archive or Trash read out when an action lands brings what the action did: items, and the folder made or emptied', async () => {
+  const pending: ((tree: Folder | null) => void)[] = [];
+  const trash = wholeReads(
+    () => new Promise<Folder | null>((done) => pending.push(done)),
+    applySpecial,
+  );
+
+  const first = trash.read(); // at launch, say: no Trash yet
+  trash.heard({ folder: '.trash', removed: [], put: [note('.trash/Plan', 4)] }); // trashed meanwhile
+  pending[0]!(null); // walked before the Trash was made
+  expect(await first).toEqual(folder('.trash', note('.trash/Plan', 4)));
+
+  const second = trash.read();
+  trash.heard({ folder: '.trash', removed: ['.trash'], put: [] }); // emptied meanwhile
+  pending[1]!(folder('.trash', note('.trash/Plan', 4)));
+  expect(await second).toBeNull();
+
+  // An overtaken read brings nothing; the latest brings what it found.
+  const third = trash.read();
+  const fourth = trash.read();
+  pending[2]!(folder('.trash', note('.trash/Old', 1)));
+  pending[3]!(null);
+  expect(await third).toBeUndefined();
+  expect(await fourth).toBeNull();
 });

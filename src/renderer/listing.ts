@@ -283,27 +283,31 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>) {
 }
 
 /**
- * Whole reads of the listing that changes heard while one is out still apply to: a read walked
- * before a change would put the old listing back. A read overtaken by a later one, or that found
- * no Notebook, brings undefined. Changes are applied again harmlessly if the read already saw them.
+ * Whole reads of one listing (the Notebook, the Archive or the Trash) that changes heard while one
+ * is out still apply to, by `apply`: a read walked before a change would put the old listing back.
+ * A read overtaken by a later one brings undefined; one that found nothing brings null, the
+ * changes applied to it. Changes are applied again harmlessly if the read already saw them.
  */
-export function wholeReads(read: () => Promise<Folder | null>) {
+export function wholeReads<Changes>(
+  read: () => Promise<Folder | null>,
+  apply: (tree: Folder | null, changes: Changes) => Folder | null,
+) {
   let latest = 0;
   let out = 0;
-  let heard: ListingChanges[] = [];
+  let heard: Changes[] = [];
   return {
     /** Changes the window applied to its listing. */
-    heard(changes: ListingChanges) {
+    heard(changes: Changes) {
       if (out) heard.push(changes);
     },
-    async read(): Promise<Folder | undefined> {
+    async read(): Promise<Folder | null | undefined> {
       const mine = ++latest;
       const from = heard.length;
       out++;
       try {
         const tree = await read();
-        if (mine !== latest || !tree) return undefined;
-        return heard.slice(from).reduce(applyChanges, tree);
+        if (mine !== latest) return undefined;
+        return heard.slice(from).reduce(apply, tree);
       } finally {
         if (--out === 0) heard = [];
       }
