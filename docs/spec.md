@@ -56,6 +56,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | First Drawing of a session: keydown to the canvas drawn and ready, Excalidraw's code loaded included | 400 ms |
 | Open a Drawing, or switch to its Tab, with Excalidraw already loaded | 100 ms |
 | Put away a Drawing with Esc | 50 ms |
+| Outside change to one Note: from main noticing it to the Explorer and Search showing it | 100 ms |
 
 How it is measured:
 
@@ -72,6 +73,7 @@ Rules that follow:
 - Saving, indexing and link tracking never hold up a keystroke.
 - What a Link or Embed opens, and whether it is a Broken link, is looked up by file name in a Link resolver built once from the Notebook's paths. Nothing resolves a Link by scanning every path, so a Notebook's size never reaches the cursor.
 - During first-time indexing the app is never blocked: a quiet progress line shows and Search returns what it has so far.
+- After load the window is sent only what changed in the listing, never the whole listing. One Note changed outside reads that one file and walks no Folder; a Folder that appears outside is walked alone.
 
 ## 4. Notebook on disk
 

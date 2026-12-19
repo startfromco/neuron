@@ -70,6 +70,10 @@ Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each li
 
 Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and the test Notebook never moves) and adds an empty `Moved` Folder. It launches once to build Search, then 3 times calls `window.neuron.move` in the window with the first 1,000 Notes by path and `Moved`, timed to main's answer, which comes once the files are moved, Links rewritten, and the Link index and Search follow; then `window.neuron.undo`, recorded. Each launch first waits 5 s for the Link index, which is built in the background after launch with no signal. The check fails if fewer than 1,000 Notes moved or undo left them moved. It does not time the renderer redrawing the Explorer.
 
+## Outside change to one Note
+
+Clones the test Notebook into the OS temp dir and launches until Search is built, opens Search for `quokka` (no Note holds it), then 11 times writes `0 Outside <n>.md` with an outside quokka in it. When `NEURON_BENCH=1` is set, main prints `neuron:noticed <epoch ms>` as the change detector reports a change, before the Notebook index brings anything in line. Each run is timed from that line to the window showing the new Note's row in the Explorer under Search and its hit in Search's results, laid out; both clocks are epoch time. It reports the median. The `0` puts the Note first among the root's Notes, so its row is drawn without scrolling. The clone is removed afterwards.
+
 ## Memory with 10 Open notes
 
 Restores the 10 largest Notes of the test Notebook (the five 1 MB ones among them) and the test Drawing as Tabs, the Drawing restored first so it is the oldest, shows each with Control+Tab from the top of the Tab list, the Drawing last, waits 3 s, then sums `phys_footprint` from `footprint` (the figure Activity Monitor shows as Memory) over the app's process and every process under it (Electron's GPU, renderer and utility helpers). Budget 300 MB, a ceiling. `inPage()` takes an optional third argument that runs with the app's pid before it quits.
@@ -108,7 +112,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
 - **Rename and move**: every Link form rewritten, the Tab and Bookmark following, undo byte for byte.
 - **Archive, trash, restore**: several items and a Drawing, each with its undo.
-- **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, and an outside change over unsaved typing.
+- **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, an outside change over unsaved typing, Folders made, renamed and removed outside (an empty one included), and no outside change sending the window the whole listing.
 - **Settings**: Zoom, Font size, Appearance, the pinned Tab list, a hand edit, a renamed Special folder.
 - **Launch**: Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
