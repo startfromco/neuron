@@ -75,6 +75,8 @@ Rules that follow:
 - Saving, indexing and link tracking never hold up a keystroke.
 - A save writes the file once and reads nothing back: the Search index, Link index and hashes take the text the save already holds. The hash of what Neuron writes is known before the write, so the watcher never takes Neuron's own save for an outside change.
 - What a Link or Embed opens, and whether it is a Broken link, is looked up by file name in a Link resolver built once from the Notebook's paths. Nothing resolves a Link by scanning every path, so a Notebook's size never reaches the cursor.
+- Each Note's Links are stored beside the Search index, keyed by Note and guarded by its modified time. A first open reads each Note once, for its text, Tags, Bookmark Property and Links; later launches and reconciles read only the Notes whose file changed. A stored index of another schema version is rebuilt.
+- A rename or move waits until the Link index holds every Note's Links, so one straight after launch rewrites every Link. After a first open, that is once the Notebook has been read.
 - Only a renamed Special folder changes which Notes Neuron lists. Any other Setting reads no Note, walks no Folder and sends no listing, and Neuron's own `.neuron` files are never Notebook changes.
 - During first-time indexing the app is never blocked: a quiet progress line shows and Search returns what it has so far.
 
@@ -99,7 +101,7 @@ Kept on each Mac under `~/Library/Application Support/Neuron/`, never synced:
 
 - The list of Registered Notebooks.
 - Per Notebook: open Tabs, the selected Note, unfolded Folders, split width, window size and position.
-- Per Notebook: one Search index database. It is disposable; Neuron rebuilds it from the files.
+- Per Notebook: one Search index database, which stores each Note's Links too. It is disposable; Neuron rebuilds it from the files.
 
 ## 5. Note file format
 

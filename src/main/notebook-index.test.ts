@@ -5,11 +5,13 @@ import {
   readFile,
   rename as move,
   rm,
+  stat,
   utimes,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { linkablesIn } from '../shared/links';
 import type { Folder } from '../shared/notebook';
@@ -642,7 +644,7 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   open({ walk: walkWith(online), database: join(support, 'other.db') });
   await index.reconcile();
   await index.settled();
-  expect(reads).toEqual(['Local.md', 'Local.md']); // once for Links, once for Search
+  expect(reads).toEqual(['Local.md']); // once, for Search and Links alike
   expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
 
   // Downloaded again: searched and linked from once more.
@@ -767,8 +769,8 @@ test('a save while a reconcile reads the Note is not undone by the reconcile’s
     },
   });
   await index.reconcile();
-  // Both the Links and the Search pass hold the old text.
-  while (holding < 2) await new Promise((done) => setTimeout(done, 1));
+  // The one read of the pass holds the old text.
+  while (holding < 1) await new Promise((done) => setTimeout(done, 1));
   hold = false;
   expect(
     await index.save('a.md', 'new, no links', writing('a.md', 'new, no links', 'old [[b]]')),
@@ -797,8 +799,8 @@ test('a rename while a reconcile reads the Note leaves it at its new path, and n
     },
   });
   await index.reconcile();
-  // Both the Links and the Search pass hold a.md's text.
-  while (holding < 2) await new Promise((done) => setTimeout(done, 1));
+  // The one read of the pass holds a.md's text.
+  while (holding < 1) await new Promise((done) => setTimeout(done, 1));
   await move(join(notebook, 'a.md'), join(notebook, 'z.md'));
   await index.moved([{ from: 'a.md', to: 'z.md', notes: ['a.md'], written: {} }]);
   release();
@@ -857,6 +859,128 @@ test('a first reconcile that read the Notebook before a move still brings the in
   expect(index.linksTo(['Inbox.md'])).toEqual(['Goals.md']);
   expect(await found('plan')).toEqual(['Goals.md']);
   await agreesWithDisk(['plan', 'goals']);
+});
+
+test('a first open reads each Note exactly once, for Search and Links alike', async () => {
+  await put({
+    'Plan.md': '---\nbookmark: true\n---\nharbour #boats',
+    'Inbox.md': '[[Plan]] [[Board.excalidraw]]',
+    'Work/Daily.md': '[[Inbox]] harbour',
+    'Board.excalidraw': '{}',
+    '.archive/Old.md': '[[Plan]] harbour',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+
+  expect(reads.toSorted()).toEqual(['.archive/Old.md', 'Inbox.md', 'Plan.md', 'Work/Daily.md']);
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Inbox.md'])).toEqual(['Work/Daily.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual(['Inbox.md']);
+  expect(index.bookmarks()).toEqual(['Plan.md']);
+  expect(await found('harbour')).toEqual(['Plan.md', 'Work/Daily.md']);
+});
+
+test('a Notebook opened again reads no Note when none changed, one when one did, and answers Links without reading', async () => {
+  await put({
+    'Plan.md': 'The plan.',
+    'Inbox.md': '[[Plan]] and [plan](Plan.md)',
+    'Work/Daily.md': '[[Plan#Goal]] [[Inbox]]',
+    'Changed.md': 'nothing yet',
+    'Board.excalidraw': '{}',
+  });
+  await utimes(join(notebook, 'Changed.md'), new Date('2026-01-01'), new Date('2026-01-01'));
+  open();
+  await index.reconcile();
+  await index.settled();
+  index.close();
+
+  reads = [];
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual([]);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Inbox.md', 'Work/Daily.md']);
+  expect(index.linksTo(['Inbox.md'])).toEqual(['Work/Daily.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual([]);
+  index.close();
+
+  await put({ 'Changed.md': '[[Board.excalidraw]] [[Plan]]' });
+  reads = [];
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual(['Changed.md']);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Changed.md', 'Inbox.md', 'Work/Daily.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual(['Changed.md']);
+
+  // The same within a session: a reconcile reads only the Note changed since the last.
+  await put({ 'Inbox.md': 'no links now' });
+  reads = [];
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Changed.md', 'Work/Daily.md']);
+  await agreesWithDisk(['plan']);
+});
+
+test('a Search database stored with another schema is rebuilt from the Notes', async () => {
+  await put({ 'Plan.md': 'harbour', 'Inbox.md': '[[Plan]] harbour' });
+  // An index as an older Neuron left it, up to date with the files but storing no Links.
+  const old = new DatabaseSync(join(support, 'search.db'));
+  old.exec(`
+    CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, bookmark INTEGER NOT NULL DEFAULT 0);
+    PRAGMA user_version = 5;
+  `);
+  const row = old.prepare('INSERT INTO files (path, modified, hash) VALUES (?, ?, ?)');
+  for (const path of ['Plan.md', 'Inbox.md'])
+    row.run(path, (await stat(join(notebook, path))).mtimeMs, '');
+  old.close();
+
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(reads.toSorted()).toEqual(['Inbox.md', 'Plan.md']);
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(await found('harbour')).toEqual(['Inbox.md', 'Plan.md']);
+});
+
+test('a rename straight after launch, before the Links are in, still rewrites every Link (#177)', async () => {
+  await put({
+    'Plan.md': 'The plan.',
+    'Hub.md': 'See [[Plan]] and [[Plan#Goal]]',
+    'Other.md': '[[Plan|the plan]] and [the plan](Plan.md)',
+  });
+  open();
+  void index.reconcile(); // the launch's rescan, still walking
+  const renamed = await rename(notebook, 'Plan.md', 'Roadmap', index);
+  await index.moved([renamed]);
+  expect(await readFile(join(notebook, 'Hub.md'), 'utf8')).toBe(
+    'See [[Roadmap]] and [[Roadmap#Goal]]',
+  );
+  expect(await readFile(join(notebook, 'Other.md'), 'utf8')).toBe(
+    '[[Roadmap|the plan]] and [the plan](Roadmap.md)',
+  );
+  await index.settled();
+  expect(index.linksTo(['Roadmap.md']).sort()).toEqual(['Hub.md', 'Other.md']);
+
+  // A reconcile whose window no longer wants it brings nothing in: the rename starts its own.
+  index.close();
+  open({ database: join(support, 'unwanted.db') });
+  void index.reconcile(() => false);
+  const away = await rename(notebook, 'Roadmap.md', 'Goals', index);
+  await index.moved([away]);
+  expect(await readFile(join(notebook, 'Hub.md'), 'utf8')).toBe('See [[Goals]] and [[Goals#Goal]]');
+  const roadmap = await rename(notebook, 'Goals.md', 'Roadmap', index);
+  await index.moved([roadmap]);
+
+  // Before any reconcile at all, the rename brings the Links in itself.
+  index.close();
+  open({ database: join(support, 'other.db') });
+  const back = await rename(notebook, 'Roadmap.md', 'Plan', index);
+  await index.moved([back]);
+  expect(await readFile(join(notebook, 'Hub.md'), 'utf8')).toBe('See [[Plan]] and [[Plan#Goal]]');
+  await agreesWithDisk(['plan']);
 });
 
 test('the index loads the Settings once, not for each Search or listing', async () => {

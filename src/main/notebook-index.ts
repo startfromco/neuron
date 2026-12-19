@@ -6,7 +6,6 @@ import {
   isIn,
   kindOf,
   notesAndDrawingsIn,
-  onlineIn,
   type Folder,
   type Moved,
   type SearchResults,
@@ -62,7 +61,7 @@ export function notebookIndex({
   searchChanged = () => {},
   indexed = () => {},
 }: NotebookIndexOptions) {
-  const links = linkIndex(read);
+  const links = linkIndex();
   /** Saves whose Search write waits until just after main has answered: path to what was written. */
   const unsearched = new Map<string, { modified: number; text: string; trashed: boolean }>();
   const store = searchIndex(database, notebook, read);
@@ -108,6 +107,10 @@ export function notebookIndex({
   /** The reconciles not yet done walking, for `settled` to wait on. */
   const reconciling = new Set<Promise<unknown>>();
   let last: string | undefined;
+  /** Whether a reconcile has brought the Link index in line since the index opened. */
+  let linksIn = false;
+  /** Callers of `linked`, let go once no reconcile walks or runs. */
+  const awaiting: (() => void)[] = [];
   /** The Special folders, loaded once; loaded again only after a load that failed. */
   let known: Promise<Specials> | null = null;
   /** The Special folders once loaded or told; null before, and while a load runs. */
@@ -128,7 +131,9 @@ export function notebookIndex({
   }
   /** Once no reconcile walks or runs, the next one runs whatever it finds. */
   const idle = () => {
-    if (!walking && !running) last = undefined;
+    if (walking || running) return;
+    last = undefined;
+    for (const go of awaiting.splice(0)) go();
   };
 
   /** Whether `path` is in the Notebook proper: not in a Special folder, so listed, linked and searched as such. */
@@ -247,14 +252,23 @@ export function notebookIndex({
       if (same === last) continue;
       last = same;
       const { tree, archive } = pass;
-      await Promise.all([
-        links.build(linkablesIn(tree), new Set(onlineIn(tree))),
-        // Search keeps the Archive too, shown only on request.
-        search
-          .sync(archive ? { ...tree, children: [...tree.children, archive] } : tree, searchChanged)
-          .then(indexed)
-          .catch(() => {}), // closed mid-sync: its Notebook was removed or located
-      ]);
+      // One read per changed Note brings Search and the stored Links in line; the Link index takes them from there.
+      await links.build(
+        linkablesIn(tree),
+        () =>
+          search
+            // Search keeps the Archive too, shown only on request.
+            .sync(
+              archive ? { ...tree, children: [...tree.children, archive] } : tree,
+              searchChanged,
+            )
+            .then(() => {
+              indexed();
+              return search.links();
+            })
+            .catch(() => null), // closed mid-sync: its Notebook was removed or located
+      );
+      linksIn = true;
     }
   }
 
@@ -279,7 +293,7 @@ export function notebookIndex({
     }
   }
 
-  return {
+  const self = {
     // Events
 
     /**
@@ -459,6 +473,7 @@ export function notebookIndex({
       closed = true;
       waiting = null;
       search.close();
+      for (const go of awaiting.splice(0)) go();
     },
 
     // Queries
@@ -488,6 +503,22 @@ export function notebookIndex({
     /** The Notebook's Tags, lower-cased, once each. */
     tags: () => search.tags(),
 
+    /**
+     * Resolves once the Link index holds every Note's Links: at once after the first reconcile has
+     * brought them in, else when the reconcile under way is done, or one started here. A rename or
+     * move waits for it, so one straight after launch rewrites every Link. When the one started here
+     * fails, it lets go anyway: the move goes ahead with what the index holds.
+     */
+    async linked(): Promise<void> {
+      while (!linksIn && !closed) {
+        const done = new Promise<void>((go) => awaiting.push(go));
+        const own = !walking && !running;
+        if (own) self.reconcile().catch(() => {});
+        await done;
+        if (own) return;
+      }
+    },
+
     /** The Notes whose Links resolve to one of `paths`. */
     linksTo: (paths: readonly string[]) => links.linksTo(paths),
 
@@ -509,6 +540,7 @@ export function notebookIndex({
       ...[...drawings.keys()].filter((path) => path.startsWith(`${dir}/`)),
     ],
   };
+  return self;
 }
 
 export type NotebookIndex = ReturnType<typeof notebookIndex>;

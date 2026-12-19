@@ -1200,6 +1200,9 @@ const launchScenario: Scenario = {
       'Later.md': 'old text\n',
       'Work/Sibling.md': 'sibling\n',
       'Work/Deep/Note.md': 'deep\n',
+      // Read after the filler, so the first open has not read it when the first rename comes.
+      'Target.md': 'target\n',
+      'Zz/Linker.md': 'to [[Target]]\n',
     });
     const state = join(support, 'Notebooks');
     const stateFile = (name: string) => {
@@ -1210,6 +1213,16 @@ const launchScenario: Scenario = {
     let app = await launch({ notebook, support });
     try {
       let page = app.page;
+      // No stored index yet: the rename waits for the first open to read the Notebook.
+      await t.check('a rename straight after a first open rewrites every Link', async () => {
+        const since = Date.now();
+        await rename(page, 'Target.md', 'Aim');
+        console.log(
+          `  rename straight after a first open of 10,000 Notes: ${Date.now() - since} ms`,
+        );
+        await settled(notebook);
+        equal(read(notebook, 'Zz/Linker.md'), 'to [[Aim]]\n', 'Zz/Linker.md');
+      });
       await openByPalette(page, 'Hub', 'Hub.md');
       await openByPalette(page, 'Plan', 'Plan.md');
       await explorer(page);
@@ -1250,27 +1263,29 @@ const launchScenario: Scenario = {
         },
       );
       await app.quit();
+      // A Link added while the app was closed: the stored Links lack it until the launch reads the Note.
+      writeFileSync(join(notebook, 'Zz/Later link.md'), 'new [[Plan]]\n');
       app = await launch({ notebook, support });
       page = app.page;
-      // Links the index has not read yet are missed (#177).
-      await t.check(
-        'a rename straight after launch rewrites every Link',
-        async () => {
-          await rename(page, 'Plan.md', 'Roadmap');
-          await settled(notebook);
-          equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
-          equal(
-            read(notebook, 'Other.md'),
-            '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
-            'Other.md',
+      // The Links of a reopened Notebook come from the stored index, and a rename waits for them (#177).
+      await t.check('a rename straight after launch rewrites every Link', async () => {
+        await rename(page, 'Plan.md', 'Roadmap');
+        await settled(notebook);
+        equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
+        equal(
+          read(notebook, 'Other.md'),
+          '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
+          'Other.md',
+        );
+        const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
+        if (missed.length)
+          throw new Error(
+            `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
           );
-          const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
-          if (missed.length)
-            throw new Error(
-              `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
-            );
-        },
-        { known: '#177' },
+      });
+      await t.check(
+        'a Link added while the app was closed is rewritten by a rename straight after launch',
+        async () => equal(read(notebook, 'Zz/Later link.md'), 'new [[Roadmap]]\n', 'the Note'),
       );
     } finally {
       await app.quit();

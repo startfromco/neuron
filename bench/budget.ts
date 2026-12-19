@@ -704,7 +704,8 @@ async function timeRename(run: Run) {
  * main's answer, which comes once the files, the Link index and Search have followed.
  */
 const BATCH_MOVE = (paths: string[]) => `(async () => {
-  // shortcut: nothing signals that the Link index built after launch is done; 5 s is ample on the reference Mac.
+  // A move waits until the launch's reconcile has brought the Links in; waiting first keeps that out of the timing.
+  // shortcut: nothing in the window signals it; 5 s is ample on the reference Mac.
   await new Promise((r) => setTimeout(r, 5000));
   let start = performance.now();
   const moved = await window.neuron.move(${JSON.stringify(paths)}, 'Moved');

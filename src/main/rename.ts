@@ -16,8 +16,8 @@ import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared
 import type { NotebookIndex } from './notebook-index';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
 
-/** What a move asks the Notebook index: where Links resolve now, and which Notes a move would change. It tells the index what moved through `moved`, once done. */
-type Links = Pick<NotebookIndex, 'resolver' | 'changedBy'>;
+/** What a move asks the Notebook index: that it holds every Note's Links, where Links resolve now, and which Notes a move would change. It tells the index what moved through `moved`, once done. */
+type Links = Pick<NotebookIndex, 'linked' | 'resolver' | 'changedBy'>;
 
 /** One item of a move: the Note, Drawing or Folder at `path`, to go to `folder` as `name`. */
 type Item = { path: string; folder: string; name: string };
@@ -86,6 +86,7 @@ export type MovedAll = { moved: Moved[]; undo: () => Promise<Moved[]> };
  * The caller tells the Notebook index what moved, and what the undo moved.
  */
 async function moveItems(notebook: string, items: Item[], links: Links): Promise<MovedAll> {
+  await links.linked(); // straight after launch, the Links may not all be in yet (#177)
   const before = links.resolver();
   const edits = new Map<string, Edit[]>();
   let after: Resolver | undefined;
