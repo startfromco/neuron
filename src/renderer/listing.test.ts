@@ -435,3 +435,52 @@ test('an Archive or Trash read out when an action lands brings what the action d
   expect(await third).toBeUndefined();
   expect(await fourth).toBeNull();
 });
+
+test('a save, or an outside change to one Note, costs that Note, not the Notebook: far less than listing it again', () => {
+  // 100,000 Notes, 100 to a Folder, ten Folders to a Folder, some online-only and bookmarked.
+  const level = (path: string, depth: number): Folder =>
+    depth === 0
+      ? folder(
+          path,
+          ...Array.from({ length: 100 }, (_, i) =>
+            note(`${path}/N${i}`, 1, i % 10 === 0 || undefined),
+          ),
+        )
+      : folder(
+          path,
+          ...Array.from({ length: 10 }, (_, i) =>
+            level(`${path ? `${path}/` : ''}F${i}`, depth - 1),
+          ),
+        );
+  const tree = level('', 3);
+  let started = performance.now();
+  let listing = reduceListing(listingOf(tree), {
+    type: 'bookmarks',
+    paths: ['F0/F0/F0/N1.md', 'F9/F9/F9/N99.md'],
+  });
+  const relisting = performance.now() - started;
+  const { paths, entries, online, links } = listing;
+
+  started = performance.now();
+  for (let i = 0; i < 100; i++) {
+    listing = reduceListing(listing, { type: 'saved', path: 'F1/F2/F3/N4.md', modified: 2 + i });
+    listing = reduceListing(listing, {
+      type: 'changes',
+      changes: { removed: [], put: [note(`F5/F6/F7/N${i}`, 3 + i, i % 10 === 0 || undefined)] },
+    });
+  }
+  const changes = performance.now() - started;
+
+  expect(modifiedOf(listing, 'F1/F2/F3/N4.md')).toBe(101);
+  expect(modifiedOf(listing, 'F5/F6/F7/N99.md')).toBe(102);
+  expect([listing.paths, listing.entries, listing.online, listing.links]).toEqual([
+    paths,
+    entries,
+    online,
+    links,
+  ]);
+  expect(listing.paths).toBe(paths);
+  expect(listing.online).toBe(online);
+  expect(listing.links).toBe(links);
+  expect(changes).toBeLessThan(relisting);
+});

@@ -167,30 +167,33 @@ function with_<K extends keyof Sources>(listing: Listing, key: K, value: Sources
   return listing[key] === value ? listing : derive(listing, { ...sources(listing), [key]: value });
 }
 
-/** A Folder's Notes and Drawings at any depth, in Explorer order, and what the listing derives from them. */
+/**
+ * What the listing derives from a Folder's Notes and Drawings at any depth, in Explorer order. It
+ * depends on their paths, names and online flags alone, never on when each changed.
+ */
 type Flat = {
-  items: (Note | Drawing)[];
   paths: string[];
   entries: Entry[];
   online: string[];
 };
 /**
  * Each Folder's flat lists, kept while the Folder object lives: a change keeps every Folder it does
- * not touch (`shared`), so only the Folders on its path are listed again, never the whole Notebook.
+ * not touch (`shared`), so only the Folders on its path are listed again, and a Folder whose
+ * Notes and Drawings changed only when they were modified takes its old lists (`shared`), so a
+ * save lists nothing again.
  */
 const flats = new WeakMap<Folder, Flat>();
 function flatOf(folder: Folder): Flat {
   let flat = flats.get(folder);
   if (flat) return flat;
-  flat = { items: [], paths: [], entries: [], online: [] };
+  flat = { paths: [], entries: [], online: [] };
   for (const item of folder.children) {
     if (item.kind === 'folder') {
       const inner = flatOf(item);
-      for (const key of ['items', 'paths', 'entries', 'online'] as const)
+      for (const key of ['paths', 'entries', 'online'] as const)
         for (const x of inner[key]) (flat[key] as unknown[]).push(x);
       continue;
     }
-    flat.items.push(item);
     flat.paths.push(item.path);
     flat.entries.push(entryOf(item));
     if (item.online) flat.online.push(item.path);
@@ -210,8 +213,10 @@ const entryOf = (item: Note | Drawing): Entry => ({
 function derive(was: Listing | null, next: Sources): Listing {
   const keep = <T>(value: T, old: T | undefined, same: (a: T, b: T) => boolean) =>
     old !== undefined && same(old, value) ? old : value;
-  const treeSame = was?.tree === next.tree;
   const flat = next.tree ? flatOf(next.tree) : null;
+  // The same Notes and Drawings, maybe modified since: the paths, entries and online set stay.
+  const treeSame =
+    was?.tree === next.tree || (!!flat && !!was?.tree && flat === flats.get(was.tree));
   const paths = treeSame ? was!.paths : keep(flat?.paths ?? [], was?.paths, equal);
   const entries = treeSame
     ? was!.entries
@@ -222,7 +227,7 @@ function derive(was: Listing | null, next: Sources): Listing {
     ? was!.online
     : keep<ReadonlySet<string>>(new Set(flat?.online), was?.online, sameSet);
   const bookmarks =
-    treeSame && was!.bookmarked === next.bookmarked
+    was?.tree === next.tree && was.bookmarked === next.bookmarked
       ? was!.bookmarks
       : keep(next.tree ? bookmarkRows(next.tree, next.bookmarked) : [], was?.bookmarks, (a, b) =>
           equal(a, b, (x, y) => x.item === y.item && x.depth === y.depth),
@@ -260,12 +265,28 @@ function shared<T extends Item>(was: T | null, next: T): T {
   const before = (was as Folder).children;
   const old = new Map(before.map((c) => [c.path, c]));
   let same = before.length === next.children.length;
+  let shape = same; // the same Notes, Drawings and Folders in the same order, maybe modified since
   const children = next.children.map((c, i) => {
     const kept = shared(old.get(c.path) ?? null, c);
-    if (kept !== before[i]) same = false;
+    if (kept !== before[i]) {
+      same = false;
+      if (shape && !sameShape(before[i]!, kept)) shape = false;
+    }
     return kept;
   });
-  return same ? was : { ...next, children };
+  if (same) return was;
+  const folder = { ...next, children } as Folder;
+  const flat = shape && flats.get(was as Folder);
+  if (flat) flats.set(folder, flat);
+  return folder as Item as T;
+}
+
+/** Whether `b` is `a` modified since, at most: the same path, name, kind and online flag, and for a Folder the same flat lists. */
+function sameShape(a: Item, b: Item): boolean {
+  if (a.path !== b.path || a.name !== b.name || a.kind !== b.kind) return false;
+  if (a.kind === 'folder')
+    return flats.get(a) !== undefined && flats.get(a) === flats.get(b as Folder);
+  return a.online === (b as Note | Drawing).online;
 }
 
 function equal<T>(a: readonly T[], b: readonly T[], same = (x: T, y: T) => x === y) {
