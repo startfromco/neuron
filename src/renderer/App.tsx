@@ -33,8 +33,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from 'react';
-import { brokenPath, linkablesIn, movedPath } from '../shared/links';
-import { resolverOf } from '../shared/resolver';
+import { brokenPath, movedPath } from '../shared/links';
 import {
   conflicted as isConflicted,
   detailOf,
@@ -42,10 +41,8 @@ import {
   isDrawing,
   isIn,
   kindOf,
-  onlineIn,
   parentOf,
   titleOf,
-  type Files,
   type Folder,
   type Moved,
   type Opened,
@@ -66,10 +63,8 @@ import {
 } from './commands';
 import { Editor, type Jump } from './Editor';
 import {
-  bookmarkRows,
   itemCount,
   latestOnly,
-  movedTree,
   placeOf,
   rowMenu,
   selectionNotes,
@@ -110,7 +105,8 @@ import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftDrawingChanged } from './outside';
 import { Onboarding } from './OnboardingView';
-import { foldersOf, entriesOf } from './palette';
+import { foldersOf } from './palette';
+import { modifiedOf, useListing } from './listing';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 import { Peek } from './peek';
@@ -271,13 +267,21 @@ export function App({ saved }: { saved: Opened }) {
   );
   const [width, setWidth] = useState(saved.width);
   const [conflicted, setConflicted] = useState<string | null>(null);
-  const [tree, setTree] = useState<Folder | null>(saved.tree);
-  /** The Archive folder, for the Archive View and Links to archived Notes; null when there is none. */
-  const [archive, setArchive] = useState<Folder | null>(null);
-  /** The trash folder, for the Trash View; null when there is none. */
-  const [trashed, setTrashed] = useState<Folder | null>(null);
-  /** The attachment folder's files, for the Attachments View; null when there is none. */
-  const [attachments, setAttachments] = useState<Folder | null>(null);
+  /** What the Notebook and its Special folders hold, and everything the Views derive from that. */
+  const [listing, changeListing] = useListing(saved.tree);
+  const {
+    tree,
+    archive,
+    trash: trashed,
+    attachments,
+    files,
+    bookmarked,
+    entries,
+    online,
+    bookmarks: bookmarkList,
+    links,
+  } = listing;
+  const { resolver } = links;
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<Draft | null>(null);
   /** New Notes not yet on disk, and those being written. */
@@ -287,29 +291,13 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     latest.current = { nav, tree, split };
   });
-  const entries = useMemo(() => (tree ? entriesOf(tree) : []), [tree]);
   /** The bookmarked Notes by path, from the Search index, which reads every Note's Frontmatter. */
-  const [bookmarks, setBookmarks] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
-    const load = () => void window.neuron.bookmarks().then((paths) => setBookmarks(new Set(paths)));
+    const load = () =>
+      void window.neuron.bookmarks().then((paths) => changeListing({ type: 'bookmarks', paths }));
     load();
     return window.neuron.onSearchChanged(load);
-  }, []);
-  const bookmarkList = useMemo(
-    () => (tree ? bookmarkRows(tree, bookmarks) : []),
-    [tree, bookmarks],
-  );
-  /** What Links resolve against: every Note and Drawing. */
-  const paths = useMemo(() => (tree ? linkablesIn(tree) : []), [tree]);
-  const online = useMemo(() => new Set(tree ? onlineIn(tree) : []), [tree]);
-  const archived = useMemo(() => (archive ? linkablesIn(archive) : []), [archive]);
-  const [files, setFiles] = useState<Files | null>(null);
-  /** What Links and Embeds open, in every Editor and the Peek: one resolver until the Notebook, Archive or files change. */
-  const resolver = useMemo(
-    () => resolverOf(paths, { archived, files: files?.files }),
-    [paths, archived, files],
-  );
-  const links = useMemo(() => ({ resolver, root: files?.root }), [resolver, files]);
+  }, [changeListing]);
   const latestResolver = useRef(resolver);
   const [jump, setJump] = useState<Jump | null>(null);
   /** The row whose name is being edited in place. */
@@ -334,7 +322,10 @@ export function App({ saved }: { saved: Opened }) {
   const moving = useRef(false);
   /** Search's selected result, shown in the Peek in the other Pane. */
   const [peeked, setPeeked] = useState<string | null>(null);
-  const loadFiles = useCallback(() => window.neuron.files().then(setFiles), []);
+  const loadFiles = useCallback(
+    () => window.neuron.files().then((files) => changeListing({ type: 'files', files })),
+    [changeListing],
+  );
   useEffect(() => {
     latestResolver.current = resolver;
   });
@@ -389,9 +380,9 @@ export function App({ saved }: { saved: Opened }) {
     () =>
       window.neuron.onSettings((next) => {
         setLoaded(next);
-        void rescan().then((t) => t && setTree(t));
+        void rescan().then((t) => t && changeListing({ type: 'notebook', tree: t }));
       }),
-    [],
+    [changeListing],
   );
   useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
   const [onboarding, addNotebook, stopOnboarding] = useOnboarding();
@@ -453,27 +444,29 @@ export function App({ saved }: { saved: Opened }) {
       window.neuron.trashTree(),
       window.neuron.attachmentsTree(),
     ]);
-    if (next) setTree(next);
-    setArchive(archived);
-    setTrashed(inTrash);
-    setAttachments(files);
-  }, []);
+    if (next) changeListing({ type: 'notebook', tree: next });
+    changeListing({ type: 'archive', tree: archived });
+    changeListing({ type: 'trash', tree: inTrash });
+    changeListing({ type: 'attachments', tree: files });
+  }, [changeListing]);
 
   // Draw from the saved list at once, then correct it from a fresh read.
   useEffect(() => {
     const draw = (next: Folder | null) => {
       if (!next) return;
-      setTree(next);
+      changeListing({ type: 'notebook', tree: next });
       // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
       requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
     };
     draw(saved.tree);
     void rescan().then((t) => draw(t ?? null));
-    void window.neuron.archiveTree().then(setArchive);
-    void window.neuron.trashTree().then(setTrashed);
-    void window.neuron.attachmentsTree().then(setAttachments);
+    void window.neuron.archiveTree().then((tree) => changeListing({ type: 'archive', tree }));
+    void window.neuron.trashTree().then((tree) => changeListing({ type: 'trash', tree }));
+    void window.neuron
+      .attachmentsTree()
+      .then((tree) => changeListing({ type: 'attachments', tree }));
     void loadFiles();
-  }, [saved, loadFiles]);
+  }, [saved, loadFiles, changeListing]);
 
   /** Writes a new Note once its Title or body is typed, then moves its Tab, text and undo to the written path. */
   const write = useCallback(
@@ -554,13 +547,14 @@ export function App({ saved }: { saved: Opened }) {
         }
         saver.moved(m.from, m.to);
         dispatch({ type: 'moved', from: m.from, to: m.to });
-        setTree((tree) => tree && movedTree(tree, m.from, m.to));
         setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
       }
-      setMoved(list.map(({ from, to }) => ({ from, to })));
+      const moves = list.map(({ from, to }) => ({ from, to }));
+      changeListing({ type: 'moved', moves });
+      setMoved(moves);
       void refresh();
     },
-    [states, unwritten, saver, refresh, liveOf],
+    [states, unwritten, saver, refresh, liveOf, changeListing],
   );
 
   /**
@@ -816,7 +810,7 @@ export function App({ saved }: { saved: Opened }) {
     const refused = (path: string) => void check(path);
     changedOnDisk.add(refused);
     const stop = window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
-      void rescan(tree).then((t) => t && setTree(t));
+      void rescan(tree).then((t) => t && changeListing({ type: 'notebook', tree: t }));
       // An Embed in a showing Note follows its Note's file.
       for (const live of lives) {
         const shown = live.current;
@@ -850,7 +844,7 @@ export function App({ saved }: { saved: Opened }) {
       stop();
       changedOnDisk.delete(refused);
     };
-  }, [saver, states, lives, liveOf, changedOnDisk]);
+  }, [saver, states, lives, liveOf, changedOnDisk, changeListing]);
 
   useEffect(() => {
     if (!conflicted) return;
@@ -893,13 +887,7 @@ export function App({ saved }: { saved: Opened }) {
         });
       if (!done.length) return;
       const on = isBookmarked(Object.values(done[0]!.written)[0]!);
-      setBookmarks((was) => {
-        const next = new Set(was);
-        for (const { from } of done)
-          if (on) next.add(from);
-          else next.delete(from);
-        return next;
-      });
+      changeListing({ type: 'bookmarked', paths: done.map((d) => d.from), on });
       const noun = done.length === 1 ? titleOf(done[0]!.from) : itemCount(done.length);
       setQuiet({ text: on ? `Bookmarked ${noun}` : `Removed Bookmark from ${noun}`, undo: true });
     } finally {
@@ -939,12 +927,7 @@ export function App({ saved }: { saved: Opened }) {
         return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
       }
     }
-    setBookmarks((was) => {
-      const next = new Set(was);
-      if (on) next.add(path);
-      else next.delete(path);
-      return next;
-    });
+    changeListing({ type: 'bookmarked', paths: [path], on });
   };
 
   const context: Context = {
@@ -1078,7 +1061,7 @@ export function App({ saved }: { saved: Opened }) {
         view,
         (name) => applies(commands.find((c) => c.name === name)!),
         // The batch rule: Remove Bookmark only when every Note of the Selection is a Bookmark.
-        notes.length > 0 && notes.every((n) => bookmarks.has(n)),
+        notes.length > 0 && notes.every((n) => bookmarked.has(n)),
       ).map(({ command, label }) => ({
         label,
         hotkey: keyOf(command),
@@ -1586,7 +1569,12 @@ export function App({ saved }: { saved: Opened }) {
                       onMouseDown={keepFocus}
                     >
                       {peeked && (
-                        <Peek path={peeked} query={findQuery(searching.query)} links={links} />
+                        <Peek
+                          path={peeked}
+                          modified={modifiedOf(listing, peeked)}
+                          query={findQuery(searching.query)}
+                          links={links}
+                        />
                       )}
                     </div>
                   )}

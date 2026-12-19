@@ -234,11 +234,10 @@ export function Explorer({
   }, [rows, selected, paths, anchor, onSelect]);
   // Every selected row shows selected; on its own the current row does, the first row when none is.
   const chosen = useMemo(() => (paths.length > 1 ? new Set(paths) : null), [paths]);
+  const target = draft === null ? (renaming ?? s.selected) : draftPath(draft);
   const index = Math.max(
     0,
-    rows.findIndex(
-      (row) => row.item.path === (draft === null ? (renaming ?? s.selected) : draftPath(draft)),
-    ),
+    rows.findIndex((row) => row.item.path === target),
   );
   const emptyOpen = (i: number) => {
     const item = rows[i]?.item;
@@ -262,10 +261,16 @@ export function Explorer({
     paddingEnd: 96,
   });
 
+  // The current row comes into view when it changes, after an unfold, so "Empty folder" shows, and on Rename, so a row scrolled away comes back.
+  // A listing update alone (a Note changed or added outside) leaves the scroll position where it is: the index is read through a ref.
+  const shown = rows.length > 0;
+  const current = useRef(index);
+  useLayoutEffect(() => {
+    current.current = index;
+  });
   useEffect(() => {
-    // Also after an unfold, so "Empty folder" shows, and on Rename, so a row scrolled away comes back.
-    if (rows.length) virtualizer.scrollToIndex(index);
-  }, [virtualizer, index, rows, renaming]);
+    if (shown) virtualizer.scrollToIndex(current.current);
+  }, [virtualizer, shown, target, s.unfolded, renaming, draft]);
 
   function update(next: Selection) {
     setUnfolded(next.unfolded);

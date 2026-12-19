@@ -1235,12 +1235,184 @@ const twoWindows: Scenario = {
   },
 };
 
+/** The Peek's view, as `VIEW` is the Editor's. */
+const PEEK_VIEW = `document.querySelector('.search-peek .cm-content').cmTile.root.view`;
+const EXPANDED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-expanded=true][data-path]')].map((r) => r.dataset.path)`;
+const SCROLL = `document.querySelector('${TREE('Explorer')}').scrollTop`;
+
+/** The listing changing under the window: only what read the changed part redraws (#172). */
+const listingUpdate: Scenario = {
+  name: 'Listing update',
+  async run(t) {
+    const many: Record<string, string> = {};
+    for (let i = 10; i < 70; i++) many[`Many/${i}.md`] = `many ${i}\n`;
+    const { notebook, support } = await notebookOf({
+      ...many,
+      'Hub.md': 'See [[Plan]] and [[Other]]\n',
+      'Plan.md': 'plan\n',
+      'Other.md': 'other\n',
+      'Peeked.md': 'peekme and [[Missing]]\n',
+      'Deep/Inner/Note.md': 'deep\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const file = (path: string) => join(notebook, path);
+    // Counts each outside-changes message as the window hears it, beside the app's own handler.
+    await page.evaluate(
+      `window.netOutside = 0; window.neuron.onOutsideChanges(() => window.netOutside++)`,
+    );
+    /** Writes outside, then waits until the window has heard it and has drawn what followed. */
+    const outside = async (write: () => void) => {
+      const was = await page.evaluate<number>('window.netOutside');
+      write();
+      await page.until(`window.netOutside > ${was}`, 'the outside change heard', OUTSIDE_MS);
+      await sleep(500); // the app's rescan of the pushed tree, and a frame or two
+    };
+    try {
+      await openByPalette(page, 'Hub', 'Hub.md');
+      await page.until(`${linkState('Plan')} === 'link'`, 'the Link to Plan');
+      // Every link context the Editor's view takes from now on is counted.
+      await page.evaluate(`(() => {
+        const v = ${VIEW};
+        window.netRelinks = 0;
+        const update = v.update.bind(v);
+        v.update = (trs) => {
+          for (const tr of trs)
+            for (const e of tr.effects)
+              if (e.value && typeof e.value === 'object' && 'resolver' in e.value) window.netRelinks++;
+          return update(trs);
+        };
+      })()`);
+      await t.check(
+        "an outside change to another Note leaves the Open note's decorations as they were",
+        async () => {
+          await outside(() => writeFileSync(file('Other.md'), 'other changed\n'));
+          equal(await page.evaluate(`window.netRelinks`), 0, 'link contexts taken');
+          equal(await page.evaluate(SHOWING), 'Hub.md', 'the Note showing');
+        },
+      );
+      await t.check(
+        "changing a Setting leaves the Open note's decorations as they were",
+        async () => {
+          const zoom = () => {
+            const path = join(notebook, '.neuron/settings.json');
+            return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).zoom : undefined;
+          };
+          await page.key('=', { meta: true });
+          await eventually(() => zoom() === 110, 'zoom 110 in the settings file');
+          await page.key('-', { meta: true });
+          await eventually(() => zoom() === 100, 'zoom 100 in the settings file');
+          await sleep(1000); // whatever a Settings change sets off in the window
+          equal(await page.evaluate(`window.netRelinks`), 0, 'link contexts taken');
+        },
+      );
+      await t.check(
+        'a Note added outside gives the Open note its new link context once',
+        async () => {
+          await outside(() => writeFileSync(file('Later.md'), 'later\n'));
+          equal(await page.evaluate(`window.netRelinks`), 1, 'link contexts taken');
+        },
+      );
+
+      await t.check(
+        'unfolded Folders, the Selection and the scroll position survive an outside change',
+        async () => {
+          await explorer(page);
+          for (const folder of ['Many', 'Deep', 'Deep/Inner']) {
+            await page.click(`${TREE('Explorer')} [data-path=${JSON.stringify(folder)}]`);
+            await page.until(
+              `${EXPANDED}.includes(${JSON.stringify(folder)})`,
+              `${folder} unfolded`,
+            );
+          }
+          await page.click(`${TREE('Explorer')} [data-path="Deep/Inner/Note.md"]`);
+          await page.until(`${SELECTED}.join() === 'Deep/Inner/Note.md'`, 'the Selection');
+          // The Explorer draws only the rows in view: the unfolded and selected rows are read at the top of the list.
+          const top = async () => {
+            await page.evaluate(`document.querySelector('${TREE('Explorer')}').scrollTop = 0`);
+            await page.until(
+              `${ROWS('Explorer')}.includes('Deep/Inner/Note.md')`,
+              'the top of the list',
+            );
+            await sleep(100);
+            return {
+              unfolded: (await page.evaluate<string[]>(EXPANDED)).sort(),
+              selected: await page.evaluate<string[]>(SELECTED),
+            };
+          };
+          const state = await top();
+          equal(
+            state,
+            { unfolded: ['Deep', 'Deep/Inner', 'Many'], selected: ['Deep/Inner/Note.md'] },
+            'the Explorer before the change',
+          );
+          // The selected row scrolled out of sight, to the end of the list.
+          await page.evaluate(`document.querySelector('${TREE('Explorer')}').scrollTop = 1e6`);
+          await page.until(`${ROWS('Explorer')}.includes('Many/69.md')`, 'the end of the list');
+          await sleep(300);
+          const scroll = await page.evaluate<number>(SCROLL);
+          if (scroll < 100) throw new Error(`the list scrolled only ${scroll} px`);
+          await outside(() => {
+            writeFileSync(file('Many/40.md'), 'many 40 changed\n');
+            writeFileSync(file('Many/71.md'), 'added\n');
+          });
+          equal(
+            await page.evaluate<number>(SCROLL),
+            scroll,
+            'the scroll position after the change',
+          );
+          await page.until(`${ROWS('Explorer')}.includes('Many/71.md')`, 'the added row');
+          equal(await top(), state, 'the unfolded Folders and the Selection after the change');
+        },
+      );
+
+      await t.check(
+        'the Peek reads its Note again only when that Note changes; Links in it follow the Notebook',
+        async () => {
+          await paletteRun(page, 'Split');
+          await search(page, 'peekme');
+          const peek = '.search-peek';
+          await page.until(
+            `document.querySelector('${peek} [data-note]')?.dataset.note === 'Peeked.md'`,
+            'the Peek of Peeked.md',
+          );
+          await page.until(`${linkState('Missing', peek)} === 'broken'`, 'Missing broken');
+          await page.evaluate(`window.netPeekDoc = ${PEEK_VIEW}.state.doc`);
+          await outside(() => writeFileSync(file('Plan.md'), 'plan changed\n'));
+          equal(
+            await page.evaluate(`${PEEK_VIEW}.state.doc === window.netPeekDoc`),
+            true,
+            'the Peek kept its read of the Note when another Note changed',
+          );
+          await outside(() => writeFileSync(file('Missing.md'), 'here now\n'));
+          await page.until(`${linkState('Missing', peek)} === 'link'`, 'Missing resolved');
+          equal(
+            await page.evaluate(`${PEEK_VIEW}.state.doc === window.netPeekDoc`),
+            true,
+            'the Peek kept its read of the Note when a Note was added',
+          );
+          await outside(() => writeFileSync(file('Peeked.md'), 'peekme changed [[Missing]]\n'));
+          await page.until(
+            `${PEEK_VIEW}.state.doc.toString() === 'peekme changed [[Missing]]\\n'`,
+            'the Peek showing the changed Note',
+            OUTSIDE_MS,
+          );
+          await closeSearch(page);
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
   links,
   renameAndMove,
   archiveTrashRestore,
   outsideChanges,
+  listingUpdate,
   settingsScenario,
   launchScenario,
   twoWindows,
