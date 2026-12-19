@@ -10,8 +10,6 @@ export type Changes = {
   moved: { from: string; to: string }[];
   /** Notes and Drawings that went or appeared online-only (spec section 16): out of Search, never read. */
   online: string[];
-  /** Settings and Theme files under `.neuron/` whose contents changed. */
-  settings: string[];
   /** Folders that appeared or disappeared (a rename is both), empty or not. */
   folders: string[];
 };
@@ -54,22 +52,16 @@ export function changeDetector(
   report: (changes: Changes, texts: ReadonlyMap<string, string>) => Promise<void>,
 ) {
   const pending = new Set<string>();
-  const settingsSeen = new Map<string, string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve();
 
   async function look(events: string[]) {
     const linkables = new Set<string>();
-    const settings: string[] = [];
     const folders: string[] = [];
     for (const path of events) {
-      if (path.startsWith('.neuron/')) {
-        const text = await disk.read(path);
-        const hash = text === null ? undefined : contentHash(text);
-        if (hash !== settingsSeen.get(path)) settings.push(path);
-        if (hash === undefined) settingsSeen.delete(path);
-        else settingsSeen.set(path, hash);
-      } else if (path.split('/').some((part) => part.startsWith('.'))) continue;
+      // Dot folders hold no Notes Neuron shows: Neuron's own `.neuron` (Settings, Themes, its own
+      // watch reports those) and the default Special folders included.
+      if (path.split('/').some((part) => part.startsWith('.'))) continue;
       else if (kindOf(path)) linkables.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
       else {
@@ -83,7 +75,7 @@ export function changeDetector(
     }
 
     const added: { path: string; hash: string }[] = [];
-    const changes: Changes = { changed: [], removed: [], moved: [], online: [], settings, folders };
+    const changes: Changes = { changed: [], removed: [], moved: [], online: [], folders };
     const texts = new Map<string, string>();
     const gone = new Map<string, string>(); // path → its hash before
     const online = await disk.online([...linkables]);

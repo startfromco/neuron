@@ -1,6 +1,7 @@
 // The regression net (spec #164): what Neuron promises, checked end to end on the packaged app.
 // Usage: pnpm net [scenario name ...]. Exits 1 when any check fails. See bench/README.md.
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { basename, join } from 'node:path';
 import { APP, launch, type Page } from './drive.ts';
+import type { Work } from '../src/shared/notebook.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
 if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
@@ -596,6 +598,8 @@ const archiveTrashRestore: Scenario = {
       'Old/Four.md': 'pear four\n',
       'Old/Sketch.excalidraw': DRAWING,
       'Keep.md': 'apple pear keep\n',
+      'Free/Plum.md': 'plum free\n',
+      'Locked/Plum.md': 'plum locked\n',
     });
     const app = await launch({ notebook, support });
     const { page } = app;
@@ -664,7 +668,7 @@ const archiveTrashRestore: Scenario = {
           equal(await settled(notebook), inArchive, 'the checksum after undo of unarchive');
         },
       );
-      // A trashed Drawing's JSON comes back re-formatted (#176): its bytes are checked on their own, as a known failure.
+      // A trashed Drawing gets a `trashed` entry in its JSON (ADR 0004): the rest of it keeps its bytes (#176).
       const sketch = 'Old/Sketch.excalidraw';
       const beforeTrash = await snapshot(notebook);
       const sketchBack = (when: Snapshot) => async () => {
@@ -690,11 +694,7 @@ const archiveTrashRestore: Scenario = {
         sameFiles(afterUndo, beforeTrash, 'after undo', [sketch]);
         await inExplorer(trashed, true);
       });
-      await t.check(
-        'undo of the trash puts the Drawing back byte for byte',
-        sketchBack(afterUndo),
-        { known: '#176' },
-      );
+      await t.check('undo of the trash puts the Drawing back byte for byte', sketchBack(afterUndo));
       let afterRestore: Snapshot = {};
       await t.check(
         'restore puts each back in its Folder, each Note byte for byte, and its undo puts the Trash back',
@@ -715,9 +715,26 @@ const archiveTrashRestore: Scenario = {
           sameFiles(await snapshot(notebook), inTrash, 'after undo of restore');
         },
       );
-      await t.check('restore puts the Drawing back byte for byte', sketchBack(afterRestore), {
-        known: '#176',
-      });
+      await t.check('restore puts the Drawing back byte for byte', sketchBack(afterRestore));
+      await t.check(
+        'a trash that fails part-way puts back what it moved and says why; the Explorer and Search stay as they were',
+        async () => {
+          const plums = ['Free/Plum.md', 'Locked/Plum.md'];
+          const then = await snapshot(notebook);
+          await hits('plum', (h) => h.length === 2, 'both plum Notes indexed');
+          chmodSync(join(notebook, 'Locked'), 0o555); // Free/Plum.md moves, Locked/Plum.md cannot
+          try {
+            await select(page, plums);
+            await page.key('Backspace', { meta: true });
+            await page.until(`${NOTICE}.includes('locked by another app')`, 'the reason');
+          } finally {
+            chmodSync(join(notebook, 'Locked'), 0o755);
+          }
+          sameFiles(await snapshot(notebook), then, 'after the failed trash');
+          await inExplorer(plums, true);
+          await hits('plum', (h) => h.length === 2, 'both plum Notes still found');
+        },
+      );
     } finally {
       await app.quit();
     }
@@ -969,7 +986,7 @@ const outsideChanges: Scenario = {
           if (!keys.length) throw new Error('no outside change heard');
           equal(
             [...new Set(keys)],
-            ['listing changed removed moved settings'],
+            ['listing changed removed moved'],
             'what each outside change held',
           );
         },
@@ -1005,6 +1022,7 @@ const settingsScenario: Scenario = {
     const { notebook, support } = await notebookOf({
       'Note.md': 'apple note\n',
       'Attic/Old.md': 'apple attic\n',
+      '.archive/Kept.md': 'kept\n',
     });
     const settingsFile = join(notebook, '.neuron/settings.json');
     const saved = () =>
@@ -1060,7 +1078,32 @@ const settingsScenario: Scenario = {
         await seen(page, since, `${TEXT_SIZE} === '21px'`, 'a hand-edited Font size');
       });
       await t.check(
-        'renaming a Special folder takes it out of the Explorer and Search',
+        'a Setting that does not change the listing reads no Note and sends no listing',
+        async () => {
+          await sleep(1000); // the hand edit's echoes, and anything launch set off
+          const work = () => page.evaluate<Work>('window.neuron.benchWork()');
+          const before = await work();
+          // The window takes a zoom once the save answers, so each press waits for the page.
+          await page.key('-', { meta: true });
+          await page.until(ZOOMED(ratio), 'the page at 100%');
+          await eventually(() => saved().zoom === 100, 'zoom 100 in the settings file');
+          await page.key('=', { meta: true });
+          await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
+          await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
+          const since = Date.now();
+          writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 20 }, null, 2));
+          await seen(page, since, `${TEXT_SIZE} === '20px'`, 'a hand-edited Font size');
+          await sleep(1000); // whatever the changes set off in main and the window
+          const after = await work();
+          equal(
+            [after.reads, after.walks, after.listings],
+            [before.reads, before.walks, before.listings],
+            'Notes read, walks and listings sent',
+          );
+        },
+      );
+      await t.check(
+        'renaming a Special folder takes it out of the Explorer and Search, into its View',
         async () => {
           await explorer(page);
           await page.until(`${ROWS('Explorer')}.includes('Attic')`, 'Attic in the Explorer');
@@ -1088,6 +1131,41 @@ const settingsScenario: Scenario = {
             'only Note',
           );
           await closeSearch(page);
+          await place(page, 'Archive');
+          await page.until(
+            `${ROWS('Archive')}.includes('Attic/Old.md')`,
+            'Attic/Old.md in the Archive',
+          );
+        },
+      );
+      await t.check(
+        "renaming a Special folder in Settings brings the old one's Notes back to the Explorer and Search",
+        async () => {
+          await page.key(',', { meta: true });
+          const field = `[...document.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === 'Archive')?.querySelector('input')`;
+          await page.until(`${field}?.value === 'Attic'`, 'the Archive field showing Attic');
+          await page.evaluate(`(${field}).focus(), (${field}).select()`);
+          await page.type('.archive');
+          await page.key('Enter');
+          await eventually(
+            () => saved().archiveFolder === '.archive',
+            'archiveFolder .archive in the settings file',
+          );
+          await page.key('Escape');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Attic')`, 'Attic back in the Explorer');
+          await searchUntil(
+            page,
+            'apple',
+            (h) => h.includes('Attic/Old') && h.includes('Note'),
+            'Attic/Old and Note',
+          );
+          await closeSearch(page);
+          await place(page, 'Archive');
+          await page.until(
+            `${ROWS('Archive')}.includes('.archive/Kept.md') && !${ROWS('Archive')}.includes('Attic/Old.md')`,
+            'the Archive back to .archive, without Attic/Old.md',
+          );
         },
       );
     } finally {
@@ -1114,6 +1192,9 @@ const launchScenario: Scenario = {
       'Later.md': 'old text\n',
       'Work/Sibling.md': 'sibling\n',
       'Work/Deep/Note.md': 'deep\n',
+      // Read after the filler, so the first open has not read it when the first rename comes.
+      'Target.md': 'target\n',
+      'Zz/Linker.md': 'to [[Target]]\n',
     });
     const state = join(support, 'Notebooks');
     const stateFile = (name: string) => {
@@ -1124,6 +1205,16 @@ const launchScenario: Scenario = {
     let app = await launch({ notebook, support });
     try {
       let page = app.page;
+      // No stored index yet: the rename waits for the first open to read the Notebook.
+      await t.check('a rename straight after a first open rewrites every Link', async () => {
+        const since = Date.now();
+        await rename(page, 'Target.md', 'Aim');
+        console.log(
+          `  rename straight after a first open of 10,000 Notes: ${Date.now() - since} ms`,
+        );
+        await settled(notebook);
+        equal(read(notebook, 'Zz/Linker.md'), 'to [[Aim]]\n', 'Zz/Linker.md');
+      });
       await openByPalette(page, 'Hub', 'Hub.md');
       await openByPalette(page, 'Plan', 'Plan.md');
       await explorer(page);
@@ -1164,27 +1255,29 @@ const launchScenario: Scenario = {
         },
       );
       await app.quit();
+      // A Link added while the app was closed: the stored Links lack it until the launch reads the Note.
+      writeFileSync(join(notebook, 'Zz/Later link.md'), 'new [[Plan]]\n');
       app = await launch({ notebook, support });
       page = app.page;
-      // Links the index has not read yet are missed (#177).
-      await t.check(
-        'a rename straight after launch rewrites every Link',
-        async () => {
-          await rename(page, 'Plan.md', 'Roadmap');
-          await settled(notebook);
-          equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
-          equal(
-            read(notebook, 'Other.md'),
-            '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
-            'Other.md',
+      // The Links of a reopened Notebook come from the stored index, and a rename waits for them (#177).
+      await t.check('a rename straight after launch rewrites every Link', async () => {
+        await rename(page, 'Plan.md', 'Roadmap');
+        await settled(notebook);
+        equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
+        equal(
+          read(notebook, 'Other.md'),
+          '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
+          'Other.md',
+        );
+        const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
+        if (missed.length)
+          throw new Error(
+            `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
           );
-          const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
-          if (missed.length)
-            throw new Error(
-              `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
-            );
-        },
-        { known: '#177' },
+      });
+      await t.check(
+        'a Link added while the app was closed is rewritten by a rename straight after launch',
+        async () => equal(read(notebook, 'Zz/Later link.md'), 'new [[Roadmap]]\n', 'the Note'),
       );
     } finally {
       await app.quit();
@@ -1352,9 +1445,13 @@ const listingUpdate: Scenario = {
             const path = join(notebook, '.neuron/settings.json');
             return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).zoom : undefined;
           };
+          // The window takes a zoom once the save answers, so each press waits for the page.
+          const ratio = await page.evaluate<number>('devicePixelRatio');
           await page.key('=', { meta: true });
+          await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await eventually(() => zoom() === 110, 'zoom 110 in the settings file');
           await page.key('-', { meta: true });
+          await page.until(ZOOMED(ratio), 'the page at 100%');
           await eventually(() => zoom() === 100, 'zoom 100 in the settings file');
           await sleep(1000); // whatever a Settings change sets off in the window
           equal(await page.evaluate(`window.netRelinks`), 0, 'link contexts taken');

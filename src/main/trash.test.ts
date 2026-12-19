@@ -12,7 +12,7 @@ vi.mock('./notebook', async (actual) => ({
   dataless: vi.fn<typeof import('./notebook').dataless>(async () => new Set()),
 }));
 import { batch } from './rename';
-import { restore, review, trash } from './trash';
+import { restore, restoreAll, review, trash, trashAll } from './trash';
 
 let notebook: string;
 let support: string;
@@ -105,6 +105,55 @@ test('a batch Trash dates every Note, a batch Restore takes the dates off, and o
   expect(await read('Plan.md')).toBe('Plan.');
   expect(await read('Work/Daily.md')).toBe('Daily.');
   expect(await read('Sketch.excalidraw')).toBe('{}');
+});
+
+test('a batch Trash keeps each Note’s and Drawing’s Folder path, and a batch Restore puts them back there, undated', async () => {
+  await notebookOf({
+    'Work/Sub/Deep.md': 'Deep.',
+    'Work/Sub/Board.excalidraw': '{"elements":[]}',
+    'Home/Plan.md': 'Plan.',
+    'Home/Pic.excalidraw': '{}',
+  });
+  const trashed = await trashAll(
+    notebook,
+    ['Work/Sub/Deep.md', 'Work/Sub/Board.excalidraw', 'Home'],
+    '.trash',
+    day(6),
+  );
+  expect(trashed.moved.map((m) => m.to)).toEqual([
+    '.trash/Work/Sub/Deep.md',
+    '.trash/Work/Sub/Board.excalidraw',
+    '.trash/Home',
+  ]);
+  expect(await read('.trash/Work/Sub/Deep.md')).toBe(`---\ntrashed: ${stamp(6)}\n---\nDeep.`);
+  expect(await read('.trash/Home/Plan.md')).toBe(`---\ntrashed: ${stamp(6)}\n---\nPlan.`);
+  expect(await read('.trash/Work/Sub/Board.excalidraw')).toBe(
+    `{"elements":[],"trashed":"${stamp(6)}"}`,
+  );
+  expect(await read('.trash/Home/Pic.excalidraw')).toBe(`{"trashed":"${stamp(6)}"}`);
+
+  await rm(join(notebook, 'Work'), { recursive: true }); // its Folders went meanwhile
+  const restored = await restoreAll(
+    notebook,
+    ['.trash/Work/Sub/Deep.md', '.trash/Work/Sub/Board.excalidraw', '.trash/Home'],
+    '.trash',
+  );
+  expect(restored.moved.map((m) => m.to)).toEqual([
+    'Work/Sub/Deep.md',
+    'Work/Sub/Board.excalidraw',
+    'Home',
+  ]);
+  expect(await read('Work/Sub/Deep.md')).toBe('Deep.');
+  expect(await read('Work/Sub/Board.excalidraw')).toBe('{"elements":[]}');
+  expect(await read('Home/Plan.md')).toBe('Plan.');
+  expect(await read('Home/Pic.excalidraw')).toBe('{}');
+  expect(restored.moved[0]!.written).toEqual({ 'Work/Sub/Deep.md': 'Deep.' }); // the index need not read it
+
+  await restored.undo();
+  expect(await read('.trash/Home/Plan.md')).toBe(`---\ntrashed: ${stamp(6)}\n---\nPlan.`);
+  expect(await read('.trash/Work/Sub/Board.excalidraw')).toBe(
+    `{"elements":[],"trashed":"${stamp(6)}"}`,
+  );
 });
 
 test('undo leaves a mirror Folder that still holds another trashed Note', async () => {
@@ -238,6 +287,54 @@ test('trashing a Drawing writes `trashed` into its JSON; restore removes it; und
   expect(linkables()).toEqual(['Projects/Plan.excalidraw']);
   await back.undo();
   expect(await json('.trash/Projects/Plan.excalidraw')).toHaveProperty('trashed', stamp(6));
+});
+
+test('undo of a trash and a restore give a Drawing back byte for byte, however its JSON is laid out', async () => {
+  const compact =
+    '{"type":"excalidraw","version":2,"elements":[{"id":"a","text":"}\\"trashed\\""}]}';
+  const pretty = drawing({ appState: { trashed: 'not the top level' } });
+  const crlf = `${pretty.replace(/\n/g, '\r\n')}\r\n`;
+  const empty = '{ }';
+  const files = {
+    'Compact.excalidraw': compact,
+    'Pretty.excalidraw': pretty,
+    'Crlf.excalidraw': crlf,
+    'Empty.excalidraw': empty,
+  };
+  await notebookOf(files);
+  const paths = Object.keys(files);
+  const trashed = await batch(paths, (p) => trash(notebook, p, '.trash', day(6)));
+  for (const path of paths)
+    expect(await json(`.trash/${path}`)).toEqual({
+      ...(JSON.parse(files[path as keyof typeof files]) as object),
+      trashed: stamp(6),
+    });
+  const inTrash = Object.fromEntries(
+    await Promise.all(paths.map(async (p) => [p, await read(`.trash/${p}`)] as const)),
+  );
+  await trashed.undo();
+  for (const [path, text] of Object.entries(files)) expect(await read(path)).toBe(text);
+
+  await batch(paths, (p) => trash(notebook, p, '.trash', day(6)));
+  const restored = await batch(
+    paths.map((p) => `.trash/${p}`),
+    (p) => restore(notebook, p, '.trash'),
+  );
+  for (const [path, text] of Object.entries(files)) expect(await read(path)).toBe(text);
+  await restored.undo();
+  for (const path of paths) expect(await read(`.trash/${path}`)).toBe(inTrash[path]);
+});
+
+test('restore takes out a `trashed` entry another app moved, leaving the rest of the JSON as it was', async () => {
+  await notebookOf({
+    '.trash/First.excalidraw': `{"trashed":"${stamp(1)}", "type":"excalidraw","elements":[]}`,
+    '.trash/Middle.excalidraw': `{\n  "type": "excalidraw",\n  "trashed": "${stamp(1)}",\n  "elements": []\n}`,
+  });
+  await batch(['.trash/First.excalidraw', '.trash/Middle.excalidraw'], (p) =>
+    restore(notebook, p, '.trash'),
+  );
+  expect(await read('First.excalidraw')).toBe('{"type":"excalidraw","elements":[]}');
+  expect(await read('Middle.excalidraw')).toBe('{\n  "type": "excalidraw",\n  "elements": []\n}');
 });
 
 test('a trashed Folder dates its Drawings too', async () => {

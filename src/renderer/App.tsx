@@ -78,7 +78,15 @@ import {
 } from './tabList';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { findQuery } from '../shared/search-query';
-import { DEFAULTS, family, FONT_SIZE, zoomed, type Settings } from '../shared/settings';
+import {
+  DEFAULTS,
+  family,
+  FONT_SIZE,
+  specialsDiffer,
+  zoomed,
+  type Loaded,
+  type Settings,
+} from '../shared/settings';
 import { DEFAULT, STOCK, themeOf } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
@@ -366,23 +374,51 @@ export function App({ saved }: { saved: Opened }) {
     setPreview({});
   };
 
-  // The settings file applies the moment it is saved; a renamed special folder leaves the Explorer.
-  useEffect(
-    () =>
-      window.neuron.onSettings((next) => {
-        setLoaded(next);
-        void rescan().then((t) => t && changeListing({ type: 'notebook', tree: t }));
-      }),
-    [changeListing],
-  );
   useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
   const [onboarding, addNotebook, stopOnboarding] = useOnboarding();
   // The launch check's answer, once main has it; a failed or offline check leaves it null.
   const [update, setUpdate] = useState<string | null>(null);
   useEffect(() => void window.neuron.update().then(setUpdate), []);
 
-  const saveSettings = (changes: Partial<typeof settings>) =>
-    void window.neuron.saveSettings(changes).then(setLoaded, () => {}); // a refused save leaves the notice up
+  const refresh = useCallback(async () => {
+    const [next, archived, inTrash, files] = await Promise.all([
+      rescan(),
+      window.neuron.archiveTree(),
+      window.neuron.trashTree(),
+      window.neuron.attachmentsTree(),
+    ]);
+    if (next) changeListing({ type: 'notebook', tree: next });
+    changeListing({ type: 'archive', tree: archived });
+    changeListing({ type: 'trash', tree: inTrash });
+    changeListing({ type: 'attachments', tree: files });
+  }, [changeListing]);
+
+  /** The Settings last applied, to tell a renamed Special folder from any other change. */
+  const applied = useRef(saved.settings.settings);
+  /**
+   * Applies Settings main loaded: a save's answer, or the file changed by hand or in another window.
+   * Only a renamed Special folder changes what the Explorer, Archive, Trash and Attachments list, so
+   * only then are they read again; any other Setting reads nothing.
+   */
+  const applySettings = useCallback(
+    (next: Loaded) => {
+      const before = applied.current;
+      applied.current = next.settings;
+      setLoaded(next);
+      if (!specialsDiffer(before, next.settings)) return;
+      void refresh();
+      void loadFiles();
+    },
+    [refresh, loadFiles],
+  );
+  // The settings file applies the moment it is saved; a renamed special folder leaves the Explorer.
+  useEffect(() => window.neuron.onSettings(applySettings), [applySettings]);
+
+  const saveSettings = useCallback(
+    (changes: Partial<Settings>) =>
+      void window.neuron.saveSettings(changes).then(applySettings, () => {}), // a refused save leaves the notice up
+    [applySettings],
+  );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
   useLayoutEffect(() => {
@@ -410,7 +446,7 @@ export function App({ saved }: { saved: Opened }) {
     };
     window.addEventListener('wheel', onWheel, { passive: false });
     return () => window.removeEventListener('wheel', onWheel);
-  }, [settings.quickFontSize, settings.textSize]);
+  }, [settings.quickFontSize, settings.textSize, saveSettings]);
 
   // Search in Note for the Search result just opened; dropped once that Note stops showing.
   const [find, setFind] = useState<{ path: string; query: string }>();
@@ -427,19 +463,6 @@ export function App({ saved }: { saved: Opened }) {
     const kept = states.get(path);
     if (kept && findIn(kept)) states.set(path, kept.update({ effects: setSearch.of(null) }).state);
   }, [searching, liveOf, states]);
-
-  const refresh = useCallback(async () => {
-    const [next, archived, inTrash, files] = await Promise.all([
-      rescan(),
-      window.neuron.archiveTree(),
-      window.neuron.trashTree(),
-      window.neuron.attachmentsTree(),
-    ]);
-    if (next) changeListing({ type: 'notebook', tree: next });
-    changeListing({ type: 'archive', tree: archived });
-    changeListing({ type: 'trash', tree: inTrash });
-    changeListing({ type: 'attachments', tree: files });
-  }, [changeListing]);
 
   // Draw from the saved list at once, then correct it from a fresh read.
   useEffect(() => {
@@ -1235,7 +1258,7 @@ export function App({ saved }: { saved: Opened }) {
         // drag's width is its own to let go.
         void window.neuron
           .saveSettings({ tabListWidth: widthToSave(settings.tabListWidth, from, last) })
-          .then(setLoaded, () => {})
+          .then(applySettings, () => {})
           .finally(done);
       },
     );
@@ -1852,7 +1875,7 @@ export function App({ saved }: { saved: Opened }) {
                         // The preview stays until the saved file says the same, so nothing flickers.
                         void window.neuron
                           .saveSettings({ [palette]: value })
-                          .then(setLoaded, () => {})
+                          .then(applySettings, () => {})
                           .finally(() => setPreview({}));
                       },
                     }

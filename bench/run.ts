@@ -27,11 +27,12 @@ console.log(`App size: ${Math.round(kb / 1024)} MB`);
 
 let failed = false;
 for (const check of checks) {
-  const { ms, recorded } = await check.measure({ app, notebook });
-  const result = verdict(ms, check.budgetMs);
+  const { ms, recorded, wrong } = await check.measure({ app, notebook });
+  const result = wrong ? 'FAIL' : verdict(ms, check.budgetMs);
   failed ||= result === 'FAIL';
   const unit = check.unit ?? 'ms';
   console.log(`${result}  ${check.name}: ${ms} ${unit} (budget ${check.budgetMs} ${unit})`);
   if (recorded) console.log(`      ${recorded}`);
+  if (wrong) console.log(`      wrong: ${wrong}`);
 }
 process.exitCode = failed ? 1 : 0;

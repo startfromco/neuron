@@ -37,7 +37,7 @@ Every 50th Note of the test Notebook is a Bookmark (200 in all); a test Notebook
 
 ## Search
 
-Before the checks, the runner launches the app once and waits for `neuron:indexed`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then). Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
+Before the checks, the runner launches the app once and waits for `neuron:indexed`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then, Links included). Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
 
 - **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+P opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
 - **Filtered Search per keystroke**: the same, typing `#work garden plan` and `summer #home #idea`, so most keystrokes carry a Tag filter and some are Tags alone.
@@ -62,13 +62,23 @@ Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab
 
 Writes `Bench links.md` into the test Notebook: a heading, then 20 lines that each start with a Link, 10 to Notes at the Notebook's root and 10 Broken links. Every Link drawn asks the Link resolver whether it is broken, so this is the check that a Notebook's size does not reach the cursor: before the resolver, each Link scanned every Note and Drawing path. It restores the Note as the only Tab, shows it with Command+1, and fails unless the window shows 20 Links, 10 of them broken. Then, 20 times, it presses Down onto the next Link's line, timed until the cursor is there and layout is done, puts the cursor at the start of that line, and types one character with `document.execCommand('insertText')`, timed until CodeMirror's state holds it and layout is done. It reports the median of all 40 and records each median. Then Command+S, and the check fails unless the file has each typed character at the start of its Link's line. The Note is removed afterwards.
 
+## Change a Setting
+
+Saves Settings that do not affect the listing through `window.neuron.saveSettings`, as the window's own saves do: Pin the Tab list, Zoom, Font size and the Tab list's width, each to another value and back (8 saves). Each is timed from the save until main has settled: its answer, or, when the save set off work in main, the end of that work.
+
+With `NEURON_BENCH=1`, main counts its work per Notebook: Notes and Drawings the Notebook index read, walks of the Notebook, and listings sent to a window (a rescan's answer or an outside change), with the time of the last. `window.neuron.benchWork()` answers with those counts once the index has settled; the check takes main as settled once they stay the same over 400 ms, longer than the settings watch's 50 ms and the change detector's 100 ms waits. The check FAILs whatever its time if any save read a Note, walked the Notebook or sent a listing. The settings file is put back as it was afterwards.
+
 ## Rename
 
 Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each link to it as `[[Plan#Steps|the plan]]`. With `Plan.md` selected, each of 11 runs presses Command+Shift+R on the Explorer, sets the name field (Goals, then Plan, and so on) and is timed from Enter until the quiet line says "Renamed", which shows once main has renamed the file and rewritten every Link. The check fails if any Note does not end up linking to `Goals`. The Notebook and what the app kept for it are removed afterwards.
 
 ## Batch Move
 
-Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and the test Notebook never moves) and adds an empty `Moved` Folder. It launches once to build Search, then 3 times calls `window.neuron.move` in the window with the first 1,000 Notes by path and `Moved`, timed to main's answer, which comes once the files are moved, Links rewritten, and the Link index and Search follow; then `window.neuron.undo`, recorded. Each launch first waits 5 s for the Link index, which is built in the background after launch with no signal. The check fails if fewer than 1,000 Notes moved or undo left them moved. It does not time the renderer redrawing the Explorer.
+Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and the test Notebook never moves) and adds an empty `Moved` Folder. It launches once to build Search, then 3 times calls `window.neuron.move` in the window with the first 1,000 Notes by path and `Moved`, timed to main's answer, which comes once the files are moved, Links rewritten, and the Link index and Search follow; then `window.neuron.undo`, recorded. Each launch first waits 5 s, so the timed move does not include its wait for the Link index (a move waits until a reconcile has brought the Links in, read from the Search database on a launch after the first). The check fails if fewer than 1,000 Notes moved or undo left them moved. It does not time the renderer redrawing the Explorer.
+
+## Batch Archive, Trash and Restore
+
+Clones the test Notebook into the OS temp dir as Batch Move does and launches once to build Search. Each of 3 launches waits 5 s for the Link index, then, with the first 1,000 Notes by path, calls in the window `window.neuron.archive` and `window.neuron.undo`, then `window.neuron.trash` and `undo`, then `trash` again, `window.neuron.restore` with their paths in the Trash, `undo`, and `restore` once more, untimed. Each call is timed to main's answer, which comes once the files are moved (and, for Trash and Restore, every Note's `trashed` date written or taken out) and the Link index and Search follow. After each step it counts the Notes in `window.neuron.archiveTree()` and `window.neuron.trashTree()`. The check fails if a step left other than 1,000 Notes in the Archive or the Trash, if an undo left any there, or if the Notebook's checksum after a launch's steps differs from before. The 3 checks (Archive, Trash, Restore) read the same runs; each reports its median and records its undo's. It does not time the renderer redrawing the Explorer.
 
 ## Outside change to one Note
 
@@ -111,10 +121,10 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy.
 - **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
 - **Rename and move**: every Link form rewritten, the Tab and Bookmark following, undo byte for byte.
-- **Archive, trash, restore**: several items and a Drawing, each with its undo.
+- **Archive, trash, restore**: several items and a Drawing, each with its undo, the Drawing byte for byte; a trash that fails part-way on a locked Folder.
 - **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, an outside change over unsaved typing, Folders made, renamed and removed outside (an empty one included), and no outside change sending the window the whole listing.
 - **Settings**: Zoom, Font size, Appearance, the pinned Tab list, a hand edit, a renamed Special folder.
-- **Launch**: Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch.
+- **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 
 ```sh
@@ -140,6 +150,8 @@ Append one entry to `checks` in `budget.ts`:
 ```ts
 { name: 'Open a 1 MB Note', budgetMs: 200, async measure({ app, notebook }) { return { ms } } },
 ```
+
+A check whose action did what it must not (read a Note it had no need to) returns `wrong`, the reason, and FAILs whatever its time.
 
 A check that counts something other than ms sets `unit` (`'MB'`, `'frames'`); `budgetMs` and the returned `ms` are then in that unit.
 

@@ -36,6 +36,29 @@ Measured in the 10,000-Note test Notebook, moving 1,000 Notes into one Folder.
 
 **Still costly:** when the moved Notes' names clash and every Link to them is rewritten, the cost is writing and re-indexing those Notes. 1,000 clashing Notes rewrite 2,874 others in about 2.2 s, linear in the Notes touched.
 
+### Batch Archive, Trash and Restore: one pass, 1.2–1.7 s to 0.35–0.73 s for 1,000 Notes (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook, the first 1,000 Notes by path, the median of 3 (see [`bench/README.md`](../bench/README.md#batch-archive-trash-and-restore)).
+
+| Action, packaged app      | Before  | After   | Undo before | Undo after |
+| ------------------------- | ------- | ------- | ----------- | ---------- |
+| Archive 1,000 Notes       | 1160 ms | 355 ms  | 500 ms      | 384 ms     |
+| Trash 1,000 Notes         | 1747 ms | 529 ms  | 1202 ms     | 795 ms     |
+| Restore 1,000 Notes       | 1160 ms | 725 ms  | 2052 ms     | 645 ms     |
+
+A timing loop over the main-process calls split each into the file work and the Notebook index following it. Archive spent 0.27 s on files and 1.2–1.8 s in the index, which now takes 20 ms.
+
+**Cause.** Archive, Trash and Restore ran their whole step once per item: one `linkIndex.gone(path)` per Note that left the Notebook, each a pass over every Note and Drawing (1,000 items × 10,100 paths); one read and write of the `trashed` date per item, one item after another; the Notes that came back read once for Links and again for Search; and up to four Search writes per batch.
+
+**Fixes:**
+
+- `trashAll` and `restoreAll` (`src/main/trash.ts`) mirror every item first, then date or undate every Note and Drawing in one pass, 64 at a time. The texts they write ride on `written`, so the index does not read them again.
+- `linkIndex.gone(...paths)` takes every item that left in one pass over the Notebook.
+- `notebookIndex.moved` reads the Notes that came back at once, unless Neuron just wrote them, and brings Search in line in one write (`searchIndex.apply`).
+- A batch that fails part-way and cannot put everything back throws `PartlyDone`, which says what stayed moved; `main.ts` tells the index, so Search, Links and the listing agree with the files.
+
+**Still costly:** Trash and Restore read and atomically write every Note to change its `trashed` date: about 0.4 s of their 0.5–0.7 s for 1,000 Notes. The undo of a Trash and a Restore costs the same for the same reason.
+
 ### Links in view: 15.2 ms to 0.9 ms per cursor move or keystroke (December 2026)
 
 Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a Note with 20 Links in view (10 broken), Down onto each Link's line and one character typed there, the median of 40.
@@ -53,10 +76,47 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a 
 
 **Also faster**, against the #174 baseline run: opening a Note 11.7 to 6.8 ms, a 1 MB Note 12.8 to 7.8 ms, Switch Tab 7 to 3.3 ms, and Down through Search results to the Peek 16.8 to 5.2 ms, since each draws Links on open.
 
+### Changing a Setting: 1,672.5 ms to 6 ms, no Note read (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Pin the Tab list, Zoom, Font size and the Tab list's width, each changed and changed back, from the save to main settled, the median of 8.
+
+| Per change                                   | Before         | After      |
+| -------------------------------------------- | -------------- | ---------- |
+| Notes read                                   | 10,000         | 0          |
+| Notebook walks                               | 3              | 0          |
+| Listings sent to the window                  | 2              | 0          |
+| **Save to main settled**                     | **1,672.5 ms** | **6 ms**   |
+
+**Cause.** Any change to the settings file was treated as one that could change the listing. The window answered `settings:changed` with a rescan, which reconciled the whole Notebook and rebuilt the Link index from every Note; the Notebook watcher also saw `.neuron/settings.json` change, walked the Notebook and sent the window the whole listing. Separately, the Notebook index read the settings file, and created the Special folders, for every Search keystroke, save and move.
+
+**Fix.** Only the three Special folder names change which Notes are listed. The index loads them once and hears of each change through `settingsChanged`, which says whether one was renamed; main calls it on a save and on a hand edit. The window reads the Explorer, Archive, Trash and Attachments again only for a rename (`specialsDiffer`), and the Notebook watcher leaves `.neuron/` to the Settings and Themes watches. Renaming a Special folder now also brings the Archive, Trash and Attachments views up to date, which before still listed the old folder.
+
+### Launch and reconcile: each Note read once, and none that did not change (December 2026)
+
+Measured with the 10,000-Note test Notebook: Notes read and time for one pass of the Notebook index, by a direct call, and the packaged app on AC power.
+
+| Measure                                                | Before       | After          |
+| ------------------------------------------------------ | ------------ | -------------- |
+| First open: Notes read                                 | 20,000       | 10,000         |
+| First open: pass, direct call                          | 3.2 s        | 2.4 s          |
+| Launch or rescan, nothing changed: Notes read          | 10,000       | 0              |
+| Launch or rescan, nothing changed: pass, direct call   | 0.95 s       | 80 ms          |
+| First open to Search complete, packaged app            | 3,005 ms     | 2,859–3,080 ms |
+| First Drawing of a session, Excalidraw loaded included | 458.8 ms     | 196.7 ms       |
+| A rename straight after launch                         | missed Links | every Link     |
+
+**Cause.** Search stored each Note's text and skipped Notes whose modified time had not changed, but the Link index kept nothing between launches: every reconcile read all 10,000 Notes again for their Links, beside the Search sync's own read. On a first open each Note was read twice. A rename in the first second after launch used a Link index still being built, so Links not read yet were not rewritten (#177). The First Drawing check opens a Drawing straight after launch, while main was reading those 10,000 Notes.
+
+**Fix.** The Search database stores each Note's Links beside its text, from the same read and under the same modified-time guard (schema 6; an older database is rebuilt). A reconcile syncs Search, then fills the Link index from the stored Links (`search.links()`), so it reads only the Notes whose file changed, once each. A rename or move waits for `linked()`, which resolves once a reconcile has brought the Links in: at once after that, and on a first open once the Notebook has been read.
+
+Search's own read was already the longest part of a first open, so a first open completes in about the same time; what goes is the second read of every Note beside it, and every read on later launches.
+
+**Still costly:** a rename straight after the first open of a large Notebook now waits for that first read, about 0.5 s in the net's 10,000-Note Notebook, where before it finished at once but missed Links.
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
 - **Batch actions update indexes once.** One pass over the Link index, one SQLite transaction, one message to the renderer, not one per item.
-- **Don't re-read what didn't change.** A move changes paths, not text.
+- **Don't re-read what didn't change.** Keep what a read found (text, Tags, Links) beside the modified time that guards it. A move changes paths, not text; a Setting changes no Note, and only a Special folder name changes the listing.
 - **Derived values keep their identity.** A listing read again equal to the last must leave every derived value the same object, or everything that holds one redraws. Derive from the listing in `listing.ts`, never in a component, and test identity there.
 - **Undo should cost what the action cost.** Measure it alongside.

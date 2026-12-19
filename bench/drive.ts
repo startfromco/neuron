@@ -14,7 +14,7 @@ const RECORDER = `(() => {
   if (window.net) return;
   window.net = { outside: [] };
   window.neuron?.onOutsideChanges((c) =>
-    window.net.outside.push({ changed: c.changed, removed: c.removed, moved: c.moved, settings: c.settings, keys: Object.keys(c) }));
+    window.net.outside.push({ changed: c.changed, removed: c.removed, moved: c.moved, keys: Object.keys(c) }));
 })()`;
 
 type Target = { id: string; type: string; webSocketDebuggerUrl: string };

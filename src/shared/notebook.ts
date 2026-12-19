@@ -137,7 +137,7 @@ export type Moved = {
   to: string;
   /** The Notes that moved, by their paths before. */
   notes: string[];
-  /** The Notes whose Links were rewritten, by their paths now, with their new text. */
+  /** The Notes Neuron rewrote (Links, Bookmarks, `trashed` dates), by their paths now, with their new text. */
   written: Record<string, string>;
   /** The Notes by their paths now, when a clash renamed some inside a Folder that merged. */
   after?: string[];
@@ -145,8 +145,8 @@ export type Moved = {
   drawings?: string[];
 };
 /**
- * Notes and Settings changed outside Neuron, and what that changed in the listing. After load the
- * window is sent only this: never the whole listing (spec section 3).
+ * Notes changed outside Neuron, and what that changed in the listing. After load the window is
+ * sent only this: never the whole listing (spec section 3).
  */
 export type OutsideChanges = {
   listing: ListingChanges;
@@ -155,8 +155,6 @@ export type OutsideChanges = {
   removed: string[];
   /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
   moved: { from: string; to: string }[];
-  /** Settings and Theme files under `.neuron/` that changed. */
-  settings: string[];
 };
 export type Files = { root: string; files: string[] };
 
@@ -181,6 +179,18 @@ export type Choice = {
   special: Survey['special'];
   appearance: Settings['appearance'];
   copy: string | null;
+};
+
+/** The work main did on a Notebook since launch, as the bench counts it (NEURON_BENCH only). */
+export type Work = {
+  /** Notes and Drawings read by the Notebook index. */
+  reads: number;
+  /** Walks of the Notebook or one of its Folders by the index. */
+  walks: number;
+  /** Listings sent to a window: a rescan's answer or an outside change. */
+  listings: number;
+  /** When the last of these was done, in ms since the epoch; 0 for none. */
+  at: number;
 };
 
 /** What the preload exposes to the renderer as `window.neuron`. */
@@ -271,6 +281,8 @@ export type NeuronApi = {
   openWebAddress: (url: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** With NEURON_BENCH, the work main did on this window's Notebook, once its index has settled (bench/README.md). */
+  benchWork: () => Promise<Work>;
   /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
   paste: () => void;
   /** The newer released version the launch check found, once it has run; null when there is none or the check failed. */
