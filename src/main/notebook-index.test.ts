@@ -860,7 +860,7 @@ test('an online-only Note in the Archive is never read, and stays out of Search'
   expect((await index.search('harbour', 0, true)).hits).toEqual([]);
 });
 
-test('a Note coming back from the Archive is read only when Search cannot give its Links, and never when online-only', async () => {
+test('a Note coming back from the Archive is read only when Search cannot give its Links, and never when online-only: that one stays as Search holds it', async () => {
   await put({
     'Plan.md': 'The harbour plan.',
     'Work/Daily.md': 'Daily harbour.',
@@ -883,12 +883,18 @@ test('a Note coming back from the Archive is read only when Search cannot give i
   await index.moved(await archived.undo());
   // Daily changed since Search read it; Up has a Link in its Frontmatter, which Search does not keep.
   expect(reads.sort()).toEqual(['Work/Daily.md', 'Work/Up.md']);
-  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Work/Daily.md', 'Work/Up.md']);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual([
+    'Work/Cloud.md',
+    'Work/Daily.md',
+    'Work/Up.md',
+  ]);
   expect(index.hashOf('Work/Cloud.md')).toBe(ONLINE_ONLY);
   expect((await index.search('revised', 0, false)).hits.map((hit) => hit.path)).toEqual([
     'Work/Daily.md',
   ]);
-  expect((await index.search('cloud', 0, false)).hits).toEqual([]);
+  expect((await index.search('cloud', 0, false)).hits.map((hit) => hit.path)).toEqual([
+    'Work/Cloud.md',
+  ]);
 });
 
 test('after a batch Move, the change detector reads none of the Notes it moved, nor a Note Neuron saved', async () => {
@@ -1178,7 +1184,7 @@ const walkWith =
     return tree;
   };
 
-test('online-only Notes are never read, but stay listed and Links still resolve to them', async () => {
+test('online-only Notes are never read, and stay listed, searched and linked as Neuron last read them', async () => {
   await put({ 'Local.md': 'harbour [[Cloud]]', 'Cloud.md': 'harbour [[Local]]' });
   const online: string[] = [];
   open({ walk: walkWith(online) });
@@ -1199,10 +1205,11 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   await index.reconcile();
   await index.settled();
   expect(reads).not.toContain('Cloud.md');
-  expect(await found('harbour')).toEqual(['Local.md']);
+  // Cloud sync took its download away, not its text: Search and its Links stand until it is back.
+  expect(await found('harbour')).toEqual(['Cloud.md', 'Local.md']);
   expect(index.hashOf('Cloud.md')).toBe(ONLINE_ONLY); // so the watcher reports it once, and its deletion
   expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
-  expect(index.linksTo(['Local.md'])).toEqual([]); // its Links are unknown until it is downloaded
+  expect(index.linksTo(['Local.md'])).toEqual(['Cloud.md']);
   expect(linkablesIn(await index.listing())).toContain('Cloud.md');
 
   // A Notebook opened with it online-only never reads it either.
@@ -1212,7 +1219,9 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   await index.reconcile();
   await index.settled();
   expect(reads).toEqual(['Local.md']); // once, for Search and Links alike
+  expect(await found('harbour')).toEqual(['Local.md']); // never read here, so not searched yet
   expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
+  expect(index.linksTo(['Local.md'])).toEqual([]); // its Links are unknown until it is downloaded
   expect(index.hashOf('Cloud.md')).toBe(ONLINE_ONLY);
   // Moved by Neuron, it stays known as online-only, and as under its new Folder.
   const move = (from: string, to: string) => ({ from, to, notes: [from], written: {} });
@@ -1231,6 +1240,42 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   expect(await found('harbour')).toEqual(['Cloud.md', 'Local.md']);
   expect(index.linksTo(['Local.md'])).toEqual(['Cloud.md']);
   expect(index.hashOf('Cloud.md')).toBe(contentHash('harbour [[Local]]'));
+});
+
+test('a changed Note counts as updated only when Neuron had it and its text is different now', async () => {
+  await put({ 'Plan.md': 'The plan.', 'Cloud.md': 'In the cloud.' });
+  const online: string[] = [];
+  open({ walk: walkWith(online) });
+  await index.reconcile();
+  await index.settled();
+  const outside = (changes: Partial<Changes>) =>
+    index.changedOutside({
+      changed: [],
+      removed: [],
+      moved: [],
+      online: [],
+      folders: [],
+      ...changes,
+    });
+
+  // An agent edits Plan and adds New.
+  await put({ 'Plan.md': 'The plan, revised.', 'New.md': 'New.' });
+  expect((await outside({ changed: ['Plan.md', 'New.md'] })).updated).toEqual(['Plan.md']);
+
+  // Cloud sync takes Cloud's download away and brings it back as it was: nothing to say.
+  online.push('Cloud.md');
+  expect((await outside({ online: ['Cloud.md'] })).updated).toEqual([]);
+  online.length = 0;
+  const back = await outside({ changed: ['Cloud.md'] });
+  expect([back.changed, back.updated]).toEqual([['Cloud.md'], []]);
+  expect(index.hashOf('Cloud.md')).toBe(contentHash('In the cloud.'));
+
+  // Taken away again, it comes back as another Mac changed it.
+  online.push('Cloud.md');
+  await outside({ online: ['Cloud.md'] });
+  online.length = 0;
+  await put({ 'Cloud.md': 'In the cloud, revised.' });
+  expect((await outside({ changed: ['Cloud.md'] })).updated).toEqual(['Cloud.md']);
 });
 
 test('a save while the launch walk reads the Notebook still leaves the listing held, the save in it', async () => {

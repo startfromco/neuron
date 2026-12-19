@@ -27,7 +27,7 @@ export function linkIndex() {
      * Takes `paths` as the Notebook's Notes and Drawings, as a walk begun at `walkedAt` (a `mark`)
      * found them, then each Note's Links from `stored`, by Note as they stand once it settles, after
      * any moves meanwhile. Reads nothing. What was saved or went after the walk began stays as it
-     * is: the walk may not have seen it. A Note missing from `stored` (online-only, unreadable, a
+     * is: the walk may not have seen it. A Note missing from `stored` (never downloaded, unreadable, a
      * Drawing) links nowhere. When `stored` gives null, the Links stay as they are.
      */
     async build(

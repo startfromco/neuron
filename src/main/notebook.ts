@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import {
   link,
   lstat,
@@ -89,10 +89,31 @@ function markOnline(folder: Folder, online: ReadonlySet<string>) {
     else if (online.has(item.path)) item.online = true;
 }
 
+/** Runs `find` in the Notebook for online-only files and gives their paths. */
+function findDataless(notebook: string, where: string[], which: string[]): Promise<Set<string>> {
+  return new Promise((done) =>
+    execFile(
+      '/usr/bin/find',
+      [...where, '-type', 'f', '-flags', '+dataless', ...which, '-print0'],
+      { cwd: notebook, maxBuffer: 64 * 1024 * 1024 },
+      // A path that is gone fails `find` but the rest are still listed.
+      (_error, out) =>
+        done(
+          new Set(
+            (out ?? '')
+              .split('\0')
+              .filter(Boolean)
+              .map((p) => p.slice(2)),
+          ),
+        ),
+    ),
+  );
+}
+
 /**
- * The online-only Notes and Drawings, by path: in `paths`, or anywhere outside dot folders when left out. Dropbox
- * marks them with the macOS `dataless` flag, which Node's stat does not give but `find` reads without
- * downloading anything (spec section 16).
+ * The online-only Notes and Drawings, by path: in `paths`, or anywhere outside dot folders when left
+ * out. Cloud sync marks such a file with the macOS `dataless` flag, which Node's stat does not give
+ * but `find` reads without downloading anything (spec section 16).
  */
 export async function dataless(notebook: string, paths?: readonly string[]): Promise<Set<string>> {
   if (paths?.length === 0) return new Set();
@@ -106,36 +127,50 @@ export async function dataless(notebook: string, paths?: readonly string[]): Pro
     ]);
     return new Set([...head, ...rest]);
   }
-  const args = paths
-    ? [...paths.map((p) => `./${p}`), '-maxdepth', '0'] // `./` so a name starting `-` is not an option
-    : ['.', '-mindepth', '1', '-name', '.*', '-prune', '-o'];
-  const stdout = await new Promise<string>((done) =>
-    execFile(
-      '/usr/bin/find',
-      [
-        ...args,
-        '-flags',
-        '+dataless',
-        '(',
-        '-name',
-        '*.md',
-        '-o',
-        '-name',
-        '*.excalidraw',
-        ')',
-        '-print0',
-      ],
-      { cwd: notebook, maxBuffer: 64 * 1024 * 1024 },
-      // A path that is gone fails `find` but the rest are still listed.
-      (_error, out) => done(out ?? ''),
-    ),
+  return findDataless(
+    notebook,
+    paths
+      ? [...paths.map((p) => `./${p}`), '-maxdepth', '0'] // `./` so a name starting `-` is not an option
+      : ['.', '-mindepth', '1', '-name', '.*', '-prune', '-o'],
+    ['(', '-name', '*.md', '-o', '-name', '*.excalidraw', ')'],
   );
-  return new Set(
-    stdout
-      .split('\0')
-      .filter(Boolean)
-      .map((p) => p.slice(2)),
+}
+
+/**
+ * Every online-only file in the Notebook, of any kind: outside dot folders, and inside `folders`,
+ * the special folders by the names Settings give them. Neuron downloads them all (spec section 16).
+ */
+export function datalessIn(
+  notebook: string,
+  folders: readonly string[] = [],
+): Promise<Set<string>> {
+  return findDataless(
+    notebook,
+    // A special folder is a dot folder unless renamed: pruned from `.`, so it is walked on its own.
+    ['.', ...folders.map((f) => `./${f}`), '-mindepth', '1', '-name', '.*', '-prune', '-o'],
+    [],
   );
+}
+
+/**
+ * Downloads the online-only file at the absolute path `file` by reading it, and resolves true once
+ * it is on this Mac. In a process of its own: a read waits on the cloud for as long as the download
+ * takes, and Node has four threads for all of main's file work, so a few such reads in main would
+ * hold up every open.
+ */
+export function download(file: string): Promise<boolean> {
+  return new Promise((done) => {
+    const child = spawn('/bin/cat', [file], { stdio: 'ignore', timeout: 120_000 });
+    child.once('error', () => done(false));
+    child.once('exit', (code) => done(code === 0));
+  });
+}
+
+/** How a file is on disk, without reading it: `online` when cloud sync holds its contents and this Mac none. */
+export async function stamp(file: string) {
+  const { mtimeMs, size, blocks } = await stat(file);
+  // An online-only file has a size but takes no room on disk. `find` reads the flag itself; this is at hand on every open.
+  return { modified: mtimeMs, size, online: size > 0 && blocks === 0 };
 }
 
 /** Whether the absolute path `file` is inside the Notebook. */
@@ -152,7 +187,7 @@ export function itemFile(notebook: string, path: string) {
 }
 
 /** The file of a Note. `path` comes from the renderer, so anything outside the Notebook or not a Note is refused. */
-function noteFile(notebook: string, path: string) {
+export function noteFile(notebook: string, path: string) {
   const file = resolve(notebook, path);
   if (!path.endsWith('.md') || !inNotebook(notebook, file))
     throw new Error(`Not a Note in this Notebook: ${path}`);
@@ -160,7 +195,7 @@ function noteFile(notebook: string, path: string) {
 }
 
 /** The file of a Drawing. `path` comes from the renderer, so anything outside the Notebook or not a Drawing is refused. */
-function drawingFile(notebook: string, path: string) {
+export function drawingFile(notebook: string, path: string) {
   const file = resolve(notebook, path);
   if (kindOf(path) !== 'drawing' || !inNotebook(notebook, file))
     throw new Error(`Not a Drawing in this Notebook: ${path}`);

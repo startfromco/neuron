@@ -293,7 +293,7 @@ test('a Note that goes or appears online-only is reported without being read; de
     },
     async (changes) => {
       reports.push(changes);
-      for (const path of changes.online) known.set(path, ONLINE_ONLY); // main takes it out of Search
+      for (const path of changes.online) known.set(path, ONLINE_ONLY); // the index knows it as online-only until it is read again
     },
   );
   online.add('a.md');

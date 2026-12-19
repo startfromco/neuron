@@ -16,11 +16,14 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { linkablesIn, webAddress } from '../shared/links';
+import { linkablesIn, movedPath, webAddress } from '../shared/links';
 import {
   isDrawing,
   isIn,
+  kindOf,
+  notesAndDrawingsIn,
   type Choice,
+  type Folder,
   type Made,
   type Moved,
   type OutsideChanges,
@@ -28,6 +31,7 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
+import { copyStore, keeper } from './keep';
 import type { Listings } from '../shared/changes';
 import {
   BLANK_DRAWING,
@@ -35,10 +39,14 @@ import {
   createFolder,
   createNote,
   dataless,
+  datalessIn,
+  download,
+  drawingFile,
   drawingProblem,
   freeDrawing,
   inNotebook,
   itemFile,
+  noteFile,
   readAttachments,
   readFiles,
   readNote,
@@ -46,6 +54,7 @@ import {
   writeDrawing,
   readTree,
   saveAttachment,
+  stamp,
   writeConflictedCopy,
   writeNote,
 } from './notebook';
@@ -140,10 +149,12 @@ const indexOf = (notebook: string) => {
   }
   return index;
 };
-/** Closes a Notebook's index before its state folder is removed or moved. */
+/** Closes a Notebook's index and kept copies before its state folder is removed or moved. */
 const closeIndex = (notebook: string) => {
   indexes.get(notebook)?.close();
   indexes.delete(notebook);
+  keepers.get(notebook)?.close();
+  keepers.delete(notebook);
 };
 /** Sends `channel` to each window showing the Notebook but `except`. */
 function sendTo(notebook: string, channel: string, message?: unknown, except?: WebContents) {
@@ -151,6 +162,117 @@ function sendTo(notebook: string, channel: string, message?: unknown, except?: W
     if (n === notebook && window.webContents !== except) window.webContents.send(channel, message);
 }
 const searchChanged = (notebook: string) => sendTo(notebook, 'search:changed');
+
+/**
+ * Each Notebook's keeper, made the first time it is needed: it downloads every online-only file and
+ * keeps a copy of every Note's and Drawing's text, so an open never waits on the cloud (spec section 16).
+ */
+const keepers = new Map<string, ReturnType<typeof keeper>>();
+const keeperOf = (notebook: string) => {
+  let keep = keepers.get(notebook);
+  if (!keep) {
+    keep = keeper(
+      {
+        stat: (path) => stamp(join(notebook, path)).catch(() => null),
+        read: (path) =>
+          readFile(join(notebook, path), 'utf8').finally(() => worked(notebook, 'reads')),
+        download: (path) => download(join(notebook, path)),
+      },
+      copyStore(join(stateDir(support, notebook), 'copies.db')),
+      {
+        arrived: (path, stale) => void arrived(notebook, path, stale).catch(() => {}),
+        progress: (now) => sendTo(notebook, 'notebook:downloading', now),
+      },
+    );
+    keepers.set(notebook, keep);
+  }
+  return keep;
+};
+/**
+ * A file's download arrived. A Note or Drawing is looked at as after any file event, so Search,
+ * Links and the Explorer follow; one in the Archive, which the change detector leaves alone and
+ * Search keeps, is read by a reconcile. One whose kept copy was `stale` may be showing that copy:
+ * when the look reports nothing for it, the windows are told here.
+ */
+async function arrived(notebook: string, path: string, stale: boolean) {
+  const detector = detectors.get(notebook);
+  if (!detector || !kindOf(path)) return;
+  const index = indexOf(notebook);
+  const before = index.hashOf(path);
+  detector.event(path);
+  const { archiveFolder } = await index.specials();
+  if (!isDrawing(path) && isIn(archiveFolder, path)) reconcileSoon(notebook);
+  if (!stale) return;
+  await detector.flush();
+  if (index.hashOf(path) !== before || !watchers.has(notebook)) return;
+  const message: OutsideChanges = {
+    listing: { removed: [], put: [] },
+    changed: [path],
+    updated: [path],
+    removed: [],
+    moved: [],
+  };
+  sendTo(notebook, 'notebook:changed', message);
+}
+/** Reconciles a Notebook once the downloads arriving in its Archive have gone quiet. */
+const soon = new Map<string, ReturnType<typeof setTimeout>>();
+function reconcileSoon(notebook: string) {
+  clearTimeout(soon.get(notebook));
+  soon.set(
+    notebook,
+    setTimeout(() => {
+      soon.delete(notebook);
+      if (watchers.has(notebook))
+        void indexOf(notebook)
+          .reconcile()
+          .catch(() => {});
+    }, 1000),
+  );
+}
+/**
+ * After a rescan walked `tree`: the whole Notebook is kept on this Mac. Every online-only file, of
+ * any kind and in the Special folders too, is queued for download, each looked at as it arrives;
+ * once the indexes have read what changed, the copies are brought in line with the same files.
+ */
+async function keepAll(notebook: string, tree: Folder) {
+  const index = indexOf(notebook);
+  const { attachmentFolder, archiveFolder, trashFolder } = await index.specials();
+  const walk = (folder: string) =>
+    readTree(notebook, [], folder)
+      .catch(() => null)
+      .finally(() => worked(notebook, 'walks'));
+  const [online, archive, trashed] = await Promise.all([
+    datalessIn(notebook, [attachmentFolder, archiveFolder, trashFolder]),
+    walk(archiveFolder),
+    walk(trashFolder),
+  ]);
+  if (!indexes.has(notebook)) return; // removed or located meanwhile
+  await keeperOf(notebook).keep(
+    [tree, archive, trashed].flatMap((folder) => (folder ? notesAndDrawingsIn(folder) : [])),
+    online,
+    index.settled(),
+  );
+  // The budget harness starts its checks from here: nothing is left reading the Notebook (bench/README.md).
+  if (process.env.NEURON_BENCH)
+    console.log(`neuron:settled ${Date.now() - process.getCreationTime()!}`);
+}
+/** The kept copies follow Neuron's own action: each Note and Drawing to where it went, each rewritten Note as written. */
+function keptMoved(notebook: string, moved: readonly Moved[]) {
+  const keep = keeperOf(notebook);
+  keep.moved(
+    moved
+      .flatMap((done) => [
+        ...done.notes.map(
+          (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
+        ),
+        // Whatever else a Folder holds (its Drawings) goes with it.
+        [done.from, done.to] as const,
+      ])
+      .filter(([from, to]) => from !== to),
+  );
+  for (const done of moved)
+    for (const [path, text] of Object.entries(done.written)) void keep.wrote(path, text);
+}
 
 /** The Archive folder as read now, or null when it does not exist. */
 async function archiveTree(notebook: string) {
@@ -183,12 +305,14 @@ async function trashTree(notebook: string) {
 
 /** Watches each shown Notebook for changes made outside Neuron (spec section 16). */
 const watchers = new Map<string, FSWatcher>();
+const detectors = new Map<string, ReturnType<typeof changeDetector>>();
 function watchShown() {
   const showing = new Set(shown.values());
   for (const [notebook, watcher] of watchers)
     if (!showing.has(notebook)) {
       watcher.close();
       watchers.delete(notebook);
+      detectors.delete(notebook);
     }
   for (const notebook of showing)
     if (notebook && !watchers.has(notebook))
@@ -229,19 +353,30 @@ function watchNotebook(notebook: string) {
       // The epoch time main noticed the change, for the bench's outside-change check.
       if (process.env.NEURON_BENCH)
         console.log(`neuron:noticed ${performance.timeOrigin + performance.now()}`);
-      const { tree, listing, changed, removed, moved } = await indexOf(notebook).changedOutside(
-        changes,
-        texts,
-      );
+      const keep = keeperOf(notebook);
+      // Cloud sync took their downloads away, or they are new from another Mac: fetched, and looked at again once here.
+      keep.fetch(changes.online);
+      keep.moved(changes.moved.map(({ from, to }) => [from, to]));
+      keep.gone(changes.removed);
+      // The copies take the text just read, so nothing reads it again.
+      for (const path of changes.changed) {
+        const text = texts.get(path);
+        if (text === undefined) void keep.refresh([path]);
+        else void keep.wrote(path, text);
+      }
+      const { tree, listing, changed, updated, removed, moved } = await indexOf(
+        notebook,
+      ).changedOutside(changes, texts);
       // A path Neuron could not tell about may turn out to change nothing.
       if (![listing.removed, listing.put, changed, removed, moved].some((list) => list.length))
         return;
       // Only what changed: never the whole listing, so `listings` counts none.
-      const message: OutsideChanges = { listing, changed, removed, moved };
+      const message: OutsideChanges = { listing, changed, updated, removed, moved };
       sendTo(notebook, 'notebook:changed', message);
       if (tree) await saveListing(notebook);
     },
   );
+  detectors.set(notebook, detector);
   const watcher = watch(notebook, { recursive: true }, (_type, file) => {
     if (file) detector.event(file);
   });
@@ -310,6 +445,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
     explorerState(support, notebook).saveTree(walked),
   );
   worked(notebook, 'listings');
+  if (showing()) void keepAll(notebook, tree).catch(() => {}); // in the background
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -329,12 +465,14 @@ ipcMain.handle('explorer:save-width', async (event, width: unknown) => {
 ipcMain.handle('note:read', (event, path: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string') throw badArguments();
-  return readNote(notebook, path);
+  noteFile(notebook, path); // refuses a path that is not a Note in this Notebook
+  return keeperOf(notebook).read(path);
 });
 ipcMain.handle('drawing:read', async (event, path: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string') throw badArguments();
-  const text = await readDrawing(notebook, path);
+  drawingFile(notebook, path); // refuses a path that is not a Drawing in this Notebook
+  const text = await keeperOf(notebook).read(path);
   indexOf(notebook).seen(path, text);
   return text;
 });
@@ -346,7 +484,12 @@ ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expe
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  return indexOf(notebook).save(path, text, () => writeDrawing(notebook, path, text, expected));
+  return keptSave(
+    notebook,
+    path,
+    text,
+    await indexOf(notebook).save(path, text, () => writeDrawing(notebook, path, text, expected)),
+  );
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = openNotebook(event);
@@ -356,15 +499,30 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expecte
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  return indexOf(notebook).save(path, text, () => writeNote(notebook, path, text, expected));
+  return keptSave(
+    notebook,
+    path,
+    text,
+    await indexOf(notebook).save(path, text, () => writeNote(notebook, path, text, expected)),
+  );
 });
+/** Answers a save with when the file was modified, or false when it was refused; the kept copy takes what was written. */
+function keptSave(notebook: string, path: string, text: string, modified: number | false) {
+  if (modified !== false) void keeperOf(notebook).wrote(path, text);
+  return modified;
+}
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string' || typeof text !== 'string') throw badArguments();
   const write = () => writeConflictedCopy(notebook, path, text);
   // A Drawing's copy stays unseen, so the watcher reports it and the Explorer shows it.
-  if (isDrawing(path)) return write();
+  if (isDrawing(path)) {
+    const drawing = await write();
+    void keeperOf(notebook).wrote(drawing, text);
+    return drawing;
+  }
   const copy = await indexOf(notebook).created(text, write);
+  void keeperOf(notebook).wrote(copy.path, text);
   tellOthers(notebook, copy.listings);
   return copy.path;
 });
@@ -458,11 +616,11 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   const notebook = openNotebook(event);
   if (typeof folder !== 'string' || typeof title !== 'string' || typeof text !== 'string')
     throw badArguments();
-  return made(
-    event,
-    notebook,
-    await indexOf(notebook).created(text, () => createNote(notebook, folder, title, text)),
+  const done = await indexOf(notebook).created(text, () =>
+    createNote(notebook, folder, title, text),
   );
+  void keeperOf(notebook).wrote(done.path, text);
+  return made(event, notebook, done);
 });
 /**
  * New Drawing (spec section 26): the save panel in `folder`, then a blank Drawing where it says; or,
@@ -501,8 +659,11 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
   }
 });
 /** A blank Drawing Neuron makes with `create`, known to the index as Neuron's own from before it is written. */
-const drawn = async (event: IpcMainInvokeEvent, notebook: string, create: () => Promise<string>) =>
-  made(event, notebook, await indexOf(notebook).created(BLANK_DRAWING, create));
+async function drawn(event: IpcMainInvokeEvent, notebook: string, create: () => Promise<string>) {
+  const done = await indexOf(notebook).created(BLANK_DRAWING, create);
+  void keeperOf(notebook).wrote(done.path, BLANK_DRAWING);
+  return made(event, notebook, done);
+}
 ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof parent !== 'string' || typeof name !== 'string') throw badArguments();
@@ -515,11 +676,11 @@ function made(event: IpcMainInvokeEvent, notebook: string, done: Made): Made {
   return done;
 }
 /** Rename, move, archive, trash and their undo: other windows on the Notebook are told what each changed. */
-const own = actions<WebContents>((notebook, { listings, moved, reread }, by) =>
-  reread
-    ? sendTo(notebook, 'notebook:changed', toOthersUnfollowed(moved), by) // the listing is walked again
-    : tellOthers(notebook, listings, by, moved),
-);
+const own = actions<WebContents>((notebook, { listings, moved, reread }, by) => {
+  keptMoved(notebook, moved);
+  if (reread) sendTo(notebook, 'notebook:changed', toOthersUnfollowed(moved), by); // the listing is walked again
+  else tellOthers(notebook, listings, by, moved);
+});
 /** Runs one of Neuron's own actions that moves or writes, for the window that asked. */
 const acting = (event: IpcMainInvokeEvent, notebook: string, run: Action) =>
   own.act(indexOf(notebook), notebook, event.sender, run);

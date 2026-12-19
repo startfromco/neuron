@@ -1,9 +1,9 @@
 import { constants, copyFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { notesIn } from '../shared/links';
-import { onlineIn, type Choice, type Folder, type Survey } from '../shared/notebook';
+import type { Choice, Folder, Survey } from '../shared/notebook';
 import { readSettings, VERSION } from '../shared/settings';
-import { readTree } from './notebook';
+import { datalessIn, readTree } from './notebook';
 import { notebookSettings } from './settings';
 
 /** The Settings in a folder's `.neuron/settings.json`, read without creating anything. */
@@ -47,7 +47,7 @@ export async function survey(
     folder,
     notes: notesIn(tree).length,
     notesInFolder,
-    onlineOnly: onlineIn(tree).length > 0,
+    onlineOnly: (await datalessIn(folder, special)).size > 0,
     special,
     appearance,
     notebooks: await Promise.all(

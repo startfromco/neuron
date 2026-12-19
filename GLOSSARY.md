@@ -131,6 +131,14 @@ _Avoid_: Preview
 A second version of a Note or Drawing, kept beside the original when two changes to it clashed. It is an ordinary Note or Drawing that Links never point to.
 _Avoid_: Conflict file, duplicate
 
+**Online-only**:
+A file whose contents cloud sync holds and this Mac does not: it is listed, with its date and size, but reading it downloads it first. Neuron downloads every such file in the Notebook, and again whenever cloud sync takes one away.
+_Avoid_: Placeholder, evicted, dataless, in the cloud
+
+**Kept copy**:
+Neuron's own copy of a Note's or Drawing's text, on this Mac and never synced. An online-only Note or Drawing opens from it, so opening never waits on cloud sync.
+_Avoid_: Cache, mirror, offline copy
+
 **Search in Note**:
 The small field that finds text inside the Open note and steps through the matches.
 _Avoid_: Find, find in page

@@ -1,0 +1,277 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { copyStore, keeper } from './keep';
+
+// A test cannot make an online-only file, so the disk is a fake: `online` holds the files whose
+// download cloud sync has taken away, and a download stays unfinished until the test lets it arrive.
+let files: Map<string, { text: string; modified: number }>;
+let online: Set<string>;
+let fetching: Map<string, (ok: boolean) => void>;
+let reads: string[];
+let arrived: [path: string, stale: boolean][];
+let progress: ({ done: number; total: number } | null)[];
+let support: string;
+let copies: ReturnType<typeof copyStore>;
+let keep: ReturnType<typeof keeper>;
+let clock: number;
+
+function open(parallel = 2) {
+  copies = copyStore(join(support, 'copies.db'));
+  keep = keeper(
+    {
+      stat: async (path) => {
+        const file = files.get(path);
+        return file
+          ? { modified: file.modified, size: file.text.length, online: online.has(path) }
+          : null;
+      },
+      read: async (path) => {
+        reads.push(path);
+        if (online.has(path)) await new Promise(() => {}); // as on disk: it waits for the cloud
+        const file = files.get(path);
+        if (!file) throw new Error(`ENOENT: ${path}`);
+        return file.text;
+      },
+      download: (path) => new Promise((done) => fetching.set(path, done)),
+    },
+    copies,
+    {
+      arrived: (path, stale) => arrived.push([path, stale]),
+      progress: (now) => progress.push(now),
+    },
+    { parallel, retryMs: 1000, now: () => clock },
+  );
+}
+
+beforeEach(async () => {
+  files = new Map();
+  online = new Set();
+  fetching = new Map();
+  reads = [];
+  arrived = [];
+  progress = [];
+  clock = 0;
+  support = await mkdtemp(join(tmpdir(), 'neuron-support-'));
+  open();
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  keep.close();
+  await rm(support, { recursive: true, force: true });
+});
+
+const put = (path: string, text: string, modified = 1) => files.set(path, { text, modified });
+/** Cloud sync takes the file's download away; `text` is what the cloud holds now. */
+function evict(path: string, text = files.get(path)!.text, modified = files.get(path)?.modified) {
+  put(path, text, modified);
+  online.add(path);
+}
+/** The download the keeper asked for finishes. */
+async function arrive(path: string, ok = true) {
+  if (ok) online.delete(path);
+  fetching.get(path)!(ok);
+  fetching.delete(path);
+  await settled();
+}
+const settled = () => new Promise((done) => setTimeout(done, 5));
+const tree = () => [...files].map(([path, { modified }]) => ({ path, modified }));
+
+test('a Note on this Mac opens from its file', async () => {
+  put('Plan.md', 'Steps.');
+  expect(await keep.read('Plan.md')).toBe('Steps.');
+  put('Plan.md', 'New steps.', 2);
+  expect(await keep.read('Plan.md')).toBe('New steps.');
+  expect(fetching.size).toBe(0);
+});
+
+test('a Note that went online-only opens at once from its kept copy, never waiting on the download', async () => {
+  put('Plan.md', 'Steps.');
+  await keep.read('Plan.md');
+  evict('Plan.md');
+  reads = [];
+  expect(await keep.read('Plan.md')).toBe('Steps.');
+  expect(reads).toEqual([]); // the file itself is never read while it is online-only
+  expect([...fetching.keys()]).toEqual(['Plan.md']); // and its download is fetched again
+  await arrive('Plan.md');
+  expect(arrived).toEqual([['Plan.md', false]]);
+});
+
+test('the copy is kept across launches', async () => {
+  put('Plan.md', 'Steps.');
+  await keep.keep(tree(), online);
+  keep.close();
+  evict('Plan.md');
+  open();
+  expect(await keep.read('Plan.md')).toBe('Steps.');
+});
+
+test('a Note changed in the cloud while online-only opens as kept, then says its copy was stale', async () => {
+  put('Plan.md', 'Steps.');
+  await keep.read('Plan.md');
+  evict('Plan.md', 'Steps from the other Mac.', 2);
+  expect(await keep.read('Plan.md')).toBe('Steps.');
+  await arrive('Plan.md');
+  expect(arrived).toEqual([['Plan.md', true]]);
+  expect(await keep.read('Plan.md')).toBe('Steps from the other Mac.');
+  evict('Plan.md');
+  expect(await keep.read('Plan.md')).toBe('Steps from the other Mac.'); // the copy followed
+});
+
+test('a Note never downloaded waits for its download, which jumps the queue', async () => {
+  for (const name of ['A.md', 'B.md', 'C.md', 'D.md']) evict(name, name);
+  void keep.keep(tree(), online);
+  await settled();
+  expect([...fetching.keys()]).toEqual(['A.md', 'B.md']); // two at a time
+  let text: string | undefined;
+  void keep.read('D.md').then((t) => (text = t));
+  await settled();
+  expect([...fetching.keys()]).toEqual(['A.md', 'B.md', 'D.md']); // not behind C
+  expect(text).toBeUndefined();
+  await arrive('D.md');
+  expect(text).toBe('D.md');
+});
+
+test('keeping downloads every online-only file, the latest changed first, and copies the rest', async () => {
+  put('Here.md', 'On this Mac.');
+  evict('Old.md', 'Old.', 1);
+  evict('New.md', 'New.', 3);
+  evict('Sketch.excalidraw', '{}', 2);
+  online.add('.attachment/photo.png'); // not a Note: downloaded, never copied
+  open(1);
+  await keep.keep(tree(), online);
+  expect(copies.get('Here.md')?.text).toBe('On this Mac.');
+  const order: string[] = [];
+  while (fetching.size) {
+    const [next] = fetching.keys();
+    order.push(next!);
+    await arrive(next!);
+  }
+  expect(order).toEqual(['New.md', 'Sketch.excalidraw', 'Old.md', '.attachment/photo.png']);
+  expect(copies.get('Sketch.excalidraw')?.text).toBe('{}');
+  expect(copies.get('.attachment/photo.png')).toBeUndefined();
+  expect(arrived.map(([path]) => path)).toEqual(order);
+});
+
+test('keeping says how far the downloads have got, then that they are done', async () => {
+  evict('A.md', 'A');
+  evict('B.md', 'B');
+  await keep.keep(tree(), online);
+  await arrive('A.md');
+  await arrive('B.md');
+  expect(progress.at(1)).toEqual({ done: 0, total: 2 });
+  expect(progress.at(-2)).toEqual({ done: 1, total: 2 });
+  expect(progress.at(-1)).toBeNull();
+});
+
+test('keeping reads only what changed since, and forgets what is gone', async () => {
+  put('A.md', 'A');
+  put('B.md', 'B');
+  await keep.keep(tree(), online);
+  reads = [];
+  put('B.md', 'B2', 2);
+  files.delete('A.md');
+  await keep.keep(tree(), online);
+  expect(reads).toEqual(['B.md']);
+  expect(copies.get('A.md')).toBeUndefined();
+  expect(copies.get('B.md')?.text).toBe('B2');
+});
+
+test('what Neuron wrote is the copy, and a move takes its copies along', async () => {
+  put('Projects/Plan.md', 'Typed.');
+  await keep.wrote('Projects/Plan.md', 'Typed.');
+  put('Projects/Sketch.excalidraw', '{}');
+  await keep.refresh(['Projects/Sketch.excalidraw']);
+  files = new Map([...files].map(([path, file]) => [path.replace('Projects', 'Work'), file]));
+  keep.moved([['Projects', 'Work']]);
+  evict('Work/Plan.md');
+  evict('Work/Sketch.excalidraw');
+  expect(await keep.read('Work/Plan.md')).toBe('Typed.');
+  expect(await keep.read('Work/Sketch.excalidraw')).toBe('{}');
+  expect(copies.get('Projects/Plan.md')).toBeUndefined();
+});
+
+test('Notes that swap places keep their own copies', async () => {
+  put('A.md', 'was A');
+  put('B.md', 'was B');
+  await keep.keep(tree(), online);
+  keep.moved([
+    ['A.md', 'B.md'],
+    ['B.md', 'A.md'],
+  ]);
+  expect(copies.get('A.md')?.text).toBe('was B');
+  expect(copies.get('B.md')?.text).toBe('was A');
+});
+
+test('a download that fails is tried again later, and an open waiting on it fails', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const wait = () => vi.advanceTimersByTimeAsync(5);
+  evict('Plan.md', 'Steps.');
+  const read = keep.read('Plan.md').catch((error: Error) => error.message);
+  await wait();
+  fetching.get('Plan.md')!(false); // offline
+  fetching.delete('Plan.md');
+  expect(await read).toContain('Plan.md');
+  keep.fetch(['Plan.md']); // a rescan meanwhile asks again: it waits for the next try
+  expect(fetching.size).toBe(0);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([...fetching.keys()]).toEqual(['Plan.md']);
+  online.delete('Plan.md');
+  fetching.get('Plan.md')!(true);
+  await wait();
+  expect(copies.get('Plan.md')?.text).toBe('Steps.');
+});
+
+test('a Note removed is forgotten', async () => {
+  put('Plan.md', 'Steps.');
+  await keep.read('Plan.md');
+  files.delete('Plan.md');
+  keep.gone(['Plan.md']);
+  expect(copies.get('Plan.md')).toBeUndefined();
+  await expect(keep.read('Plan.md')).rejects.toThrow('ENOENT');
+});
+
+test('a file the Mac keeps taking away is left online-only after a few fetches, until it is opened', async () => {
+  put('Plan.md', 'Steps.');
+  await keep.read('Plan.md');
+  for (let i = 0; i < 3; i++) {
+    evict('Plan.md');
+    keep.fetch(['Plan.md']);
+    await arrive('Plan.md');
+  }
+  evict('Plan.md');
+  keep.fetch(['Plan.md']);
+  expect(fetching.size).toBe(0); // a fourth time within minutes: the Mac is short of room
+  expect(await keep.read('Plan.md')).toBe('Steps.'); // still opens at once, and is fetched for that
+  await arrive('Plan.md');
+
+  clock += 11 * 60_000;
+  evict('Plan.md');
+  keep.fetch(['Plan.md']);
+  expect([...fetching.keys()]).toEqual(['Plan.md']);
+});
+
+test('a file that is gone by the time its download is tried is not tried again', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  evict('Plan.md', 'Steps.');
+  keep.fetch(['Plan.md']);
+  files.delete('Plan.md');
+  fetching.get('Plan.md')!(false);
+  fetching.delete('Plan.md');
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(fetching.size).toBe(0);
+});
+
+test('where every file looks online-only, a Note still opens, and from its copy after the first time', async () => {
+  put('Plan.md', 'Steps.');
+  const real = online;
+  online = new Set(['Plan.md']); // a disk that gives no size on disk: the file is here all the same
+  const read = keep.read('Plan.md');
+  await settled();
+  online = real;
+  fetching.get('Plan.md')!(true);
+  expect(await read).toBe('Steps.');
+  expect(copies.get('Plan.md')?.text).toBe('Steps.');
+});

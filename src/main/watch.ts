@@ -8,7 +8,7 @@ export type Changes = {
   removed: string[];
   /** Notes and Drawings that disappeared as a file with identical contents appeared (spec section 23). */
   moved: { from: string; to: string }[];
-  /** Notes and Drawings that went or appeared online-only (spec section 16): out of Search, never read. */
+  /** Notes and Drawings that went or appeared online-only (spec section 16): never read, their downloads are fetched. */
   online: string[];
   /** Folders that appeared or disappeared (a rename is both), empty or not. */
   folders: string[];

@@ -33,7 +33,7 @@ export type Note = {
   path: string;
   /** The file's modified date on disk, in milliseconds. */
   modified: number;
-  /** Online-only: Dropbox has not downloaded it, so it is never read until opened (spec section 16). */
+  /** Online-only: cloud sync has not downloaded it, so the indexes never read it until its download arrives (spec section 16). */
   online?: true;
 };
 
@@ -44,7 +44,7 @@ export type Drawing = {
   name: string;
   path: string;
   modified: number;
-  /** Online-only, as for a Note: "Fetching your drawing from your cloud sync…" shows until it has been read. */
+  /** Online-only, as for a Note. */
   online?: true;
 };
 
@@ -168,12 +168,16 @@ export type OutsideChanges = {
   specials?: Pick<Listings, 'archive' | 'trash'>;
   /** Notes added or changed. */
   changed: string[];
+  /** Those of `changed` Neuron had before: their text is different now, which the quiet line says. */
+  updated?: string[];
   removed: string[];
   /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
   moved: { from: string; to: string }[];
   /** Main could not follow what another window's action changed: the window reads its listings again. */
   reread?: true;
 };
+/** How far Neuron has got downloading the Notebook's online-only files (spec section 16). */
+export type Downloading = { done: number; total: number };
 export type Files = { root: string; files: string[] };
 
 /**
@@ -196,7 +200,7 @@ export type Survey = {
   notes: number;
   /** The folders at its root, each with the Notes it holds at any depth, so step 2 can say what a name points at. */
   notesInFolder: Record<string, number>;
-  /** Some files are online-only, so Onboarding suggests making the folder available offline. */
+  /** Some files are online-only, so Onboarding says Neuron will download them. */
   onlineOnly: boolean;
   /** The Special folders it will use: Attachments, the Archive and the Trash, from the folder's own Settings or the defaults. */
   special: [attachment: string, archive: string, trash: string];
@@ -235,7 +239,7 @@ export type NeuronApi = {
   saveTabs: (tabs: Tabs) => Promise<void>;
   /** Remembers the split width for this Notebook on this Mac. */
   saveWidth: (width: number) => Promise<void>;
-  /** A Note's text, by its path inside the Notebook. */
+  /** A Note's text, by its path inside the Notebook. One that cloud sync made online-only comes from the copy Neuron keeps. */
   readNote: (path: string) => Promise<string>;
   /** A Drawing's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
   readDrawing: (path: string) => Promise<string>;
@@ -265,6 +269,8 @@ export type NeuronApi = {
   writeConflictedCopy: (path: string, text: string) => Promise<string>;
   /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
   onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;
+  /** Calls `listener` as Neuron downloads the Notebook's online-only files, and with null once none is left. Returns a function that stops it. */
+  onDownloading: (listener: (now: Downloading | null) => void) => () => void;
   /** Writes a new Note in `folder` and returns its path; a Title clash there gets " 2" appended. Never replaces a Note. */
   createNote: (folder: string, title: string, text: string) => Promise<Made>;
   /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */

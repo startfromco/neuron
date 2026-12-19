@@ -43,6 +43,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | Launch, warm start, from process start to an Explorer you can type in, Tab list restored | 800 ms |
 | Open a Note up to 100 KB, rendered and ready to type | 50 ms |
 | Open a 1 MB Note | 200 ms |
+| Open a Note cloud sync has made online-only | 50 ms |
 | Keystroke to screen in a 100 KB Note; no dropped frames typing or scrolling | 16 ms |
 | Cursor move or keystroke in a Note with 20 Links in view | 16 ms |
 | Save of the Open note, to main's answer | 50 ms |
@@ -64,6 +65,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 How it is measured:
 
 - **Test Notebook**: generated, 10,000 Notes, shaped like the user's own (Folder depth, Link and Tag density), median Note about 1 KB, a few up to 1 MB, plus 100 Drawings: one test Drawing of 1,000 elements (shapes, arrows, text in every font) and one image, the rest small.
+- **Online-only Note**: a real cloud sync folder is needed, so `pnpm bench:online <Notebook in Dropbox>` measures it apart from the other checks: a Note's download is taken away as Finder's Remove Download does, then the Note is opened.
 - **Drawing budgets** (from [Bench budgets with the Drawing board](https://github.com/startfromco/neuron/issues/89)) are first guesses, confirmed or adjusted at their first run on the reference Mac before they block a release.
 - **App size** is recorded on each run and never fails it.
 - **Reference Mac**: MacBookPro18,1, Apple M1 Pro, 16 GB, on battery, packaged app.
@@ -73,6 +75,7 @@ Rules that follow:
 
 - Launch shows the Explorer from a saved list and corrects it in the background. It never waits for a rescan.
 - Launch never loads Excalidraw, even with Drawings among the restored Tabs.
+- Opening a Note or Drawing never waits on cloud sync: Neuron keeps the Notebook downloaded and a copy of each one's text (section 16).
 - Saving, indexing and link tracking never hold up a keystroke.
 - A save writes the file once and reads nothing back: the Search index, Link index and hashes take the text the save already holds. The hash of what Neuron writes is known before the write, so the watcher never takes Neuron's own save for an outside change.
 - What a Link or Embed opens, and whether it is a Broken link, is looked up by file name in a Link resolver built once from the Notebook's paths. Nothing resolves a Link by scanning every path, so a Notebook's size never reaches the cursor.
@@ -241,7 +244,7 @@ From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Com
 - **Typing**: letters jump the selection to the next visible row whose Title starts with them. No filtering.
 - **Empty Folder**: the dim words "Empty folder" under it when unfolded.
 - **Conflicted copies** sit beside their original with a muted "conflicted copy" label.
-- **Online-only Notes** are listed by filename.
+- **Online-only Notes** are listed like any other; Neuron downloads them in the background (section 16).
 - Unfolded Folders are remembered between launches, on each Mac.
 - **Bookmarks**: a flat list of bookmarked Notes, A to Z, each with its Folder path in dim text. Same column, same keys, no Folders. A Note whose Bookmark is removed leaves the list at once.
 
@@ -314,7 +317,7 @@ From [Search experience](https://github.com/startfromco/neuron/issues/26) and [S
 - Every word typed must be in the Note, in any order. The last word matches as a beginning (`proj` finds "project"). Quotes match an exact phrase. Case and accents are ignored.
 - No typo tolerance, no word stemming, no mid-word matching.
 - Searched: Title, body and Tags. Unknown Properties and Attachment filenames are not.
-- Not searched: trashed Notes (never indexed), online-only Notes until downloaded, and Drawings, which Search never lists.
+- Not searched: trashed Notes (never indexed), Notes not yet downloaded for the first time (section 16), and Drawings, which Search never lists.
 
 **Ranking.** Notes with the words in the Title come first, then Notes ranked by how well the body matches. The more recently modified Note wins a tie. No sort switch.
 
@@ -532,10 +535,16 @@ From [External changes, autosave and sync conflicts](https://github.com/startfro
 - The Tab follows a rename or move when Neuron can tell it is the same Note, and closes when the Note is deleted.
 - If there was unsaved typing when it was deleted, the Tab stays and the next save puts the file back.
 
-**Notes that are not downloaded.**
+**Notes that are not downloaded.** Opening a Note never waits on the cloud and never shows a loading line.
 
-- An online-only Note is listed by filename, shows "Fetching your note from your cloud sync…" when opened, and is left out of Search until downloaded. Dropbox marks such a file with the macOS `dataless` flag, which can be read without triggering a download.
-- Neuron never forces the whole Notebook to download. Onboarding suggests marking the folder "available offline" in Dropbox when it sees online-only files.
+- Neuron keeps the whole Notebook on this Mac. Once a Notebook is added, and at every launch, every online-only file in it is downloaded in the background: Notes and Drawings first, the latest changed first, then Attachments. Cloud sync takes downloads away again when it likes; Neuron fetches each one back as soon as it sees it gone. Dropbox marks an online-only file with the macOS `dataless` flag, which can be read without triggering a download.
+- Neuron keeps its own copy of every Note's and Drawing's text on this Mac, beside the Search index and never synced. A Note or Drawing that is online-only when opened shows from that copy at once, while its download is fetched again. It stays in Search, and its Links stay tracked, as last read.
+- If what arrives differs from the copy, it is a change made elsewhere: the Open note follows by the rule above.
+- A Note or Drawing changed outside Neuron says so on the quiet line: "Changed elsewhere: “Plan” is up to date.", or how many when several. One that is new says nothing.
+- The one open that waits is a Note whose text Neuron has never had: new from another Mac, or opened in the first minute after its Notebook was added. Its download goes ahead of every other, and its Pane shows the Title over an empty page until it arrives. Still no loading line.
+- While ten or more files are being downloaded, the quiet line counts them: "Downloading your Notebook: 312 of 756". A few files fetched again say nothing.
+- A download that fails (offline) is tried again every minute. A file fetched three times in ten minutes is left online-only until it is opened: a Mac short of room takes downloads away as fast as they arrive.
+- The downloads run outside Neuron's own file reading, so a Notebook still arriving never slows opening a Note that is here.
 
 **Drawings** follow this section too, with the differences in section 26.
 
@@ -547,7 +556,7 @@ From [Notebook registry, settings and avatars](https://github.com/startfromco/ne
 
 **Onboarding.** Adding a Notebook is one overlay of two steps, the same on first run and after, with the steps shown as a numbered stepper at its top. On first run it opens by itself. Nothing is written until Add Notebook; Esc or Cancel leaves the folder untouched.
 
-1. **Notebook.** A short welcome (one sentence and three highlights, never more), then choose a folder: one with Notes, or an empty one to start a new Notebook. Once chosen, Neuron shows how many Notes it found, and suggests "available offline" when some are online-only. When another Registered Notebook exists, its Settings can be copied: that fills the folders and the next step, which stay editable, and brings every other Setting with it, its Theme file too. Copied Settings win over Settings the folder already has. A Registered folder just opens. Below the result, a closed "Customize folders" section names the three Special folders, for Attachments, the Archive and the Trash. They default to `.attachment`, `.archive` and `.trash`, or to what the folder's own Settings say. Each is one folder name at the Notebook root, and the three differ. Under each name Neuron says whether the folder exists already, and how many Notes it holds, or will be added. It opens by itself when a name has a problem.
+1. **Notebook.** A short welcome (one sentence and three highlights, never more), then choose a folder: one with Notes, or an empty one to start a new Notebook. Once chosen, Neuron shows how many Notes it found, and says it will download them when some are online-only. When another Registered Notebook exists, its Settings can be copied: that fills the folders and the next step, which stay editable, and brings every other Setting with it, its Theme file too. Copied Settings win over Settings the folder already has. A Registered folder just opens. Below the result, a closed "Customize folders" section names the three Special folders, for Attachments, the Archive and the Trash. They default to `.attachment`, `.archive` and `.trash`, or to what the folder's own Settings say. Each is one folder name at the Notebook root, and the three differ. Under each name Neuron says whether the folder exists already, and how many Notes it holds, or will be added. It opens by itself when a name has a problem.
 2. **Appearance.** System, light or dark. The window shows the choice at once, and goes back if Onboarding is cancelled.
 
 Then the Explorer opens. No tour, no sample Notes. The Avatar and Theme are left to Settings.
@@ -750,7 +759,7 @@ Each ticket's unverified points, as things to test once the app exists.
 - Whether undoing a rename or move puts every rewritten Link back exactly.
 - Whether Dropbox handles a move into a dot folder cleanly when the other device is offline.
 - Trashing rewrites Frontmatter, so a restored Note sorts as recently changed.
-- Opening an online-only Note: the wait behind "Fetching your note from your cloud sync…".
+- Opening an online-only Note: no wait and no loading line (section 16).
 - Whether an outside rename or delete can always be told apart from Dropbox's file swaps.
 - Two real Macs both offline; deletes and renames arriving from the other device; a conflict on a Note open in the Editor.
 - Attachments in `.attachment` do not show when the same Notebook is opened in Obsidian; the folder name Setting is the way out.
@@ -857,7 +866,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - With unsaved changes (a stroke in progress counts), the disk version keeps the name and the unsaved drawing is saved beside it as `Plan (conflicted copy 2026-12-11).excalidraw`, with the quiet notice. Nothing is merged.
 - A Conflicted copy of a Drawing is labelled "conflicted copy" in place of "drawing", is never a Link target, is listed by the Conflicted copy Command, and expires in the Trash with its original.
 - A Drawing that cannot be read shows "This Drawing can't be read" in place of the canvas. Neuron never writes to it; a good version arriving later loads by the reload rule.
-- The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing shows "Fetching your drawing from your cloud sync…".
+- The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing opens from Neuron's copy, as a Note does (section 16).
 
 **Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84), [Toolbar: keep the mode and Bookmark icons](https://github.com/startfromco/neuron/issues/138)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
 

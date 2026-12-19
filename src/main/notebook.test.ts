@@ -17,6 +17,8 @@ import {
   createDrawing,
   createNote,
   dataless,
+  datalessIn,
+  download,
   drawingProblem,
   freeDrawing,
   inNotebook,
@@ -28,6 +30,7 @@ import {
   readTree,
   renameItem,
   saveAttachment,
+  stamp,
   writeConflictedCopy,
   writeDrawing,
   writeNote,
@@ -439,15 +442,31 @@ test('inNotebook refuses anything outside the Notebook', () => {
   expect(inNotebook(notebook, '/etc/passwd')).toBe(false);
 });
 
-test('finds no online-only Notes in a folder that is all on disk, and lists them all as downloaded', async () => {
+test('finds no online-only files in a folder that is all on disk, and lists them all as downloaded', async () => {
   await put('Plan.md', 'text');
   await put('Projects/Inbox.md');
   await put('.trash/Old.md');
 
   expect(await dataless(notebook)).toEqual(new Set());
+  expect(await datalessIn(notebook, ['.trash', '.archive'])).toEqual(new Set());
   expect(await dataless(notebook, ['Plan.md', 'Gone.md'])).toEqual(new Set());
-  const tree = await readTree(notebook);
-  expect(JSON.stringify(tree)).not.toContain('online');
+  expect(JSON.stringify(await readTree(notebook))).not.toContain('online');
+  expect(await stamp(join(notebook, 'Plan.md'))).toMatchObject({ size: 4, online: false });
+});
+
+test('looks for online-only files outside dot folders and inside the special folders', async () => {
+  vi.mocked(execFile).mockClear();
+  await datalessIn(notebook, ['.archive', 'Trash']);
+  const [, args] = vi.mocked(execFile).mock.calls[0]!;
+  expect(args!.join(' ')).toBe(
+    '. ./.archive ./Trash -mindepth 1 -name .* -prune -o -type f -flags +dataless -print0',
+  );
+});
+
+test('downloading a file reads it outside main, and says when it could not', async () => {
+  await put('Plan.md', 'text');
+  expect(await download(join(notebook, 'Plan.md'))).toBe(true);
+  expect(await download(join(notebook, 'Gone.md'))).toBe(false);
 });
 
 test('asks about thousands of long paths in several finds, each well under the argument limit', async () => {

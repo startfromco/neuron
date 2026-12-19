@@ -52,6 +52,8 @@ export type Outside = {
   /** The whole listing after the changes, when the index holds one; null since Neuron changed what the Notebook holds. */
   tree: Folder | null;
   changed: string[];
+  /** Those of `changed` Neuron had before, whose text is different now. */
+  updated: string[];
   removed: string[];
   moved: Changes['moved'];
 };
@@ -669,7 +671,8 @@ export function notebookIndex({
      * trash, restore, bookmark, and the undo of each), as `moved` says. An item that left the Notebook
      * for a Special folder no longer links or resolves; a Note that came back takes its Links from
      * what Neuron just wrote (`written`), or from what Search kept of it, and is read only when
-     * Search has not kept them (changed since, or Links in its Frontmatter), never when online-only.
+     * Search has not kept them (changed since, or Links in its Frontmatter), never when online-only:
+     * that one stays as Search holds it until its download arrives.
      * Search follows each Note without reading it. However many items, it is one pass over the Links
      * and one Search write. Answers with what it all changed in the listings, from a look at each
      * moved and written path alone.
@@ -705,7 +708,8 @@ export function notebookIndex({
       // kept of it: its text after the Frontmatter, as long as it is unchanged since and no Link sits
       // in the Frontmatter, which Search does not keep. Taken from its path now, as a read would be.
       const texts = new Map(written);
-      // An online-only one is never read, as reading downloads it (spec section 16): it links nowhere.
+      // An online-only one is never read, which would wait on the cloud (spec section 16): it keeps
+      // what Search holds of it, and links nowhere when Search holds nothing.
       const unwritten = back.filter(([, now]) => !written.has(now) && !isDrawing(now));
       const [modifiedNow, cloud] = await Promise.all([
         Promise.all(unwritten.map(([, now]) => modifiedOf(now).catch(() => undefined))),
@@ -713,16 +717,21 @@ export function notebookIndex({
       ]);
       const fromSearch = new Map<string, string>();
       const toRead: string[] = [];
+      /** Online-only and not in Search: nothing to follow, and never read. */
+      const unread = new Set<string>();
       unwritten.forEach(([before, now], i) => {
-        if (cloud.has(now)) return void onlineOnly.add(now);
         const kept = search.stored(before);
+        if (cloud.has(now)) {
+          onlineOnly.add(now);
+          if (!kept) unread.add(now);
+        }
         if (
           kept &&
           kept.modified === modifiedNow[i] &&
           targetsIn(kept.body, before).length === kept.links.length
         )
           fromSearch.set(now, kept.body);
-        else toRead.push(now);
+        else if (!cloud.has(now)) toRead.push(now);
       });
       const reread: string[] = [];
       for (let i = 0; i < toRead.length; i += READS_AT_ONCE) {
@@ -756,8 +765,8 @@ export function notebookIndex({
         )
         .filter(([from]) => kindOf(from) === 'note'); // Drawings stay out of Search
       const trashed = (path: string) => isIn(trashFolder, path);
-      // Trashed Notes are never indexed, nor online-only ones.
-      const out = ([, to]: readonly [string, string]) => trashed(to) || cloud.has(to);
+      // Trashed Notes are never indexed, nor an online-only one Search has yet to read.
+      const out = ([, to]: readonly [string, string]) => trashed(to) || unread.has(to);
       const dropped = [
         ...notes.filter(out).flat(),
         ...[...written.keys()].filter((path) => trashed(path) && !isDrawing(path)),
@@ -781,7 +790,8 @@ export function notebookIndex({
      * Note and Drawing, so none is read twice. Brings Search, the Link index, the hashes and the
      * listing in line with each changed path without walking the Notebook (only a Folder that
      * appeared is walked), and returns what changed in the listing and the Notes and Drawings the
-     * Explorer shows. Online-only Notes are taken out of Search and link tracking, unread.
+     * Explorer shows. An online-only Note is never read: what Search and the Link index hold of it
+     * stands until its download arrives, and only then does it count as `updated`, if its text differs.
      */
     async changedOutside(
       changes: Changes,
@@ -801,6 +811,10 @@ export function notebookIndex({
       const put: Item[] = [];
       const gone: string[] = [];
       const indexed: { path: string; text: string; modified: number }[] = [];
+      /** The hash of what Neuron last read of a Note or Drawing, online-only since or not. */
+      const hadOf = (path: string) => (isDrawing(path) ? drawings.get(path) : search.hashOf(path));
+      const reported = new Set(changed);
+      const updated: string[] = [];
 
       // Folders first: what they hold now comes whole, and the Notes in them below follow.
       for (const path of changes.folders.filter(shown)) {
@@ -839,6 +853,14 @@ export function notebookIndex({
           continue;
         }
         put.push(leafAt(path, modified));
+        const had = hadOf(path);
+        if (
+          reported.has(path) &&
+          had !== undefined &&
+          text !== undefined &&
+          had !== contentHash(text)
+        )
+          updated.push(path);
         if (isDrawing(path)) seen(path, text ?? null);
         else if (text !== undefined) indexed.push({ path, text, modified });
         else search.drop(path); // listed, but neither searched nor linked from until it reads
@@ -850,9 +872,6 @@ export function notebookIndex({
         if (modified === null) continue;
         put.push({ ...leafAt(path, modified), online: true });
         onlineOnly.add(path);
-        if (isDrawing(path)) seen(path, null);
-        else search.drop(path);
-        links.saved(path, '');
       }
       try {
         search.updateWith(indexed);
@@ -861,7 +880,7 @@ export function notebookIndex({
       const outside: ListingChanges = { removed: gone, put };
       follow(outside);
       searchChanged();
-      return { listing: outside, tree: listing, changed, removed, moved };
+      return { listing: outside, tree: listing, changed, updated, removed, moved };
     },
 
     /** The Notebook is no longer shown: the Search index closes and nothing more runs. Closing twice does nothing. */

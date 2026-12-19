@@ -294,8 +294,9 @@ export function searchIndex(
      */
     async sync(tree: Folder, onProgress?: () => void, since = version) {
       const newer = (path: string) => (writtenAt.get(path) ?? 0) > since;
-      // Reading an online-only Note downloads it: it stays out until Dropbox has it (spec section 16).
-      const notes = notesIn(tree).filter((note) => !note.online);
+      // An online-only Note is never read, which would wait on the cloud: it stays as indexed until
+      // its download arrives (spec section 16).
+      const notes = notesIn(tree);
       const known = new Map(
         (
           db.prepare('SELECT path, modified FROM files').all() as {
@@ -309,7 +310,7 @@ export function searchIndex(
         for (const path of known.keys()) if (!live.has(path) && !newer(path)) drop(path);
       });
       const stale = notes.filter(
-        (note) => known.get(note.path) !== note.modified && !newer(note.path),
+        (note) => !note.online && known.get(note.path) !== note.modified && !newer(note.path),
       );
       indexing = { done: 0, total: stale.length };
       for (let i = 0; i < stale.length; i += BATCH) {
@@ -344,7 +345,7 @@ export function searchIndex(
         put(path, modified, text);
       }),
 
-    /** Takes Notes out of Search without reading them: they went online-only, or into the Trash. */
+    /** Takes Notes out of Search without reading them: they went into the Trash, or are gone. */
     drop: (...paths: string[]) =>
       write(() =>
         paths.forEach((path) => {
