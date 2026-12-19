@@ -78,6 +78,8 @@ export function notebookIndex({
   let waiting: Pass | null = null;
   /** Reconciles walking the Notebook now, and what the pass run last was over while any overlap. */
   let walking = 0;
+  /** The reconciles not yet done walking, for `settled` to wait on. */
+  const reconciling = new Set<Promise<unknown>>();
   let last: string | undefined;
   /** Once no reconcile walks or runs, the next one runs whatever it finds. */
   const idle = () => {
@@ -171,6 +173,27 @@ export function notebookIndex({
     }
   }
 
+  /** Walks the Notebook for `reconcile`, then starts a pass over what it found. */
+  async function walkThenPass(wanted: () => boolean): Promise<Folder> {
+    walking++;
+    try {
+      const readAt = moves;
+      const { tree, specials } = await walkListing();
+      if (closed || !wanted()) return tree;
+      const archive = await walk([], specials.archiveFolder).catch(() => null);
+      waiting = { tree, archive, readAt };
+      // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
+      running ??= drain().finally(() => {
+        running = null;
+        idle();
+      });
+      return tree;
+    } finally {
+      walking--;
+      idle();
+    }
+  }
+
   return {
     // Events
 
@@ -180,24 +203,11 @@ export function notebookIndex({
      * finds the same files as the one before it does nothing more; one read before a move walks again.
      * `wanted` says, once the walk is done, whether its caller still wants the indexes brought in line.
      */
-    async reconcile(wanted: () => boolean = () => true): Promise<Folder> {
-      walking++;
-      try {
-        const readAt = moves;
-        const { tree, specials } = await walkListing();
-        if (closed || !wanted()) return tree;
-        const archive = await walk([], specials.archiveFolder).catch(() => null);
-        waiting = { tree, archive, readAt };
-        // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
-        running ??= drain().finally(() => {
-          running = null;
-          idle();
-        });
-        return tree;
-      } finally {
-        walking--;
-        idle();
-      }
+    reconcile(wanted: () => boolean = () => true): Promise<Folder> {
+      const done = walkThenPass(wanted);
+      reconciling.add(done);
+      void done.catch(() => {}).finally(() => reconciling.delete(done));
+      return done;
     },
 
     /** Neuron wrote `text` to the Note or Drawing at `path`: saved, created, or a Conflicted copy. */
@@ -305,9 +315,12 @@ export function notebookIndex({
       return listing ?? (await walkListing()).tree;
     },
 
-    /** Resolves once the reconciles started so far have brought the indexes in line. */
+    /** Resolves once the reconciles started so far, those still walking included, have brought the indexes in line. */
     settled: async () => {
-      while (running) await running;
+      while (reconciling.size || running) {
+        await Promise.allSettled(reconciling);
+        if (running) await running;
+      }
     },
 
     /** The best 50 Notes for `query` from `offset`, in the Notebook or, with `archived`, the Archive. */

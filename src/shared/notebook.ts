@@ -179,6 +179,18 @@ export type Choice = {
   copy: string | null;
 };
 
+/** The work main did on a Notebook since launch, as the bench counts it (NEURON_BENCH only). */
+export type Work = {
+  /** Notes and Drawings read by the Notebook index. */
+  reads: number;
+  /** Walks of the Notebook or one of its Folders by the index. */
+  walks: number;
+  /** Listings sent to a window: a rescan's answer or an outside change. */
+  listings: number;
+  /** When the last of these was done, in ms since the epoch; 0 for none. */
+  at: number;
+};
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -267,6 +279,8 @@ export type NeuronApi = {
   openWebAddress: (url: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** With NEURON_BENCH, the work main did on this window's Notebook, once its index has settled (bench/README.md). */
+  benchWork: () => Promise<Work>;
   /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
   paste: () => void;
   /** The newer released version the launch check found, once it has run; null when there is none or the check failed. */

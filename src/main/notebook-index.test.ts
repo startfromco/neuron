@@ -413,6 +413,27 @@ test('overlapping reconciles run one at a time, and one that finds the same file
   expect(index.linksTo(['a.md'])).toEqual(['W/c.md', 'b.md']);
 });
 
+test('settled waits for a reconcile still walking the Notebook', async () => {
+  await put({ 'Plan.md': 'The harbour plan.', 'Inbox.md': '[[Plan]]' });
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  open({
+    walk: async (hidden, path) => {
+      if (!path) await held;
+      return readTree(notebook, hidden, path);
+    },
+  });
+  void index.reconcile();
+  let settled = false;
+  const settling = index.settled().then(() => (settled = true));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(settled).toBe(false);
+  release();
+  await settling;
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(await found('harbour')).toEqual(['Plan.md']);
+});
+
 test('a Note that cannot be read is listed but neither searched nor linked from', async () => {
   await put({ 'Open.md': 'harbour [[Locked]]', 'Locked.md': 'harbour [[Open]]' });
   await chmod(join(notebook, 'Locked.md'), 0o000);
