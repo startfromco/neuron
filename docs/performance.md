@@ -36,6 +36,29 @@ Measured in the 10,000-Note test Notebook, moving 1,000 Notes into one Folder.
 
 **Still costly:** when the moved Notes' names clash and every Link to them is rewritten, the cost is writing and re-indexing those Notes. 1,000 clashing Notes rewrite 2,874 others in about 2.2 s, linear in the Notes touched.
 
+### Batch Archive, Trash and Restore: one pass, 1.2–1.7 s to 0.35–0.73 s for 1,000 Notes (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook, the first 1,000 Notes by path, the median of 3 (see [`bench/README.md`](../bench/README.md#batch-archive-trash-and-restore)).
+
+| Action, packaged app      | Before  | After   | Undo before | Undo after |
+| ------------------------- | ------- | ------- | ----------- | ---------- |
+| Archive 1,000 Notes       | 1160 ms | 355 ms  | 500 ms      | 384 ms     |
+| Trash 1,000 Notes         | 1747 ms | 529 ms  | 1202 ms     | 795 ms     |
+| Restore 1,000 Notes       | 1160 ms | 725 ms  | 2052 ms     | 645 ms     |
+
+A timing loop over the main-process calls split each into the file work and the Notebook index following it. Archive spent 0.27 s on files and 1.2–1.8 s in the index, which now takes 20 ms.
+
+**Cause.** Archive, Trash and Restore ran their whole step once per item: one `linkIndex.gone(path)` per Note that left the Notebook, each a pass over every Note and Drawing (1,000 items × 10,100 paths); one read and write of the `trashed` date per item, one item after another; the Notes that came back read once for Links and again for Search; and up to four Search writes per batch.
+
+**Fixes:**
+
+- `trashAll` and `restoreAll` (`src/main/trash.ts`) mirror every item first, then date or undate every Note and Drawing in one pass, 64 at a time. The texts they write ride on `written`, so the index does not read them again.
+- `linkIndex.gone(...paths)` takes every item that left in one pass over the Notebook.
+- `notebookIndex.moved` reads the Notes that came back at once, unless Neuron just wrote them, and brings Search in line in one write (`searchIndex.apply`).
+- A batch that fails part-way and cannot put everything back throws `PartlyDone`, which says what stayed moved; `main.ts` tells the index, so Search, Links and the listing agree with the files.
+
+**Still costly:** Trash and Restore read and atomically write every Note to change its `trashed` date: about 0.4 s of their 0.5–0.7 s for 1,000 Notes. The undo of a Trash and a Restore costs the same for the same reason.
+
 ### Links in view: 15.2 ms to 0.9 ms per cursor move or keystroke (December 2026)
 
 Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a Note with 20 Links in view (10 broken), Down onto each Link's line and one character typed there, the median of 40.
