@@ -8,14 +8,24 @@ export type Changes = {
   removed: string[];
   /** Notes and Drawings that disappeared as a file with identical contents appeared (spec section 23). */
   moved: { from: string; to: string }[];
-  /** Notes and Drawings Neuron knew that went online-only (spec section 16): out of Search, never read. */
+  /** Notes and Drawings that went or appeared online-only (spec section 16): out of Search, never read. */
   online: string[];
-  /** Settings and Theme files under `.neuron/` whose contents changed. */
-  settings: string[];
+  /** Folders that appeared or disappeared (a rename is both), empty or not. */
+  folders: string[];
 };
+
+/** What `Known.hashOf` gives for a Note or Drawing Neuron knows as online-only: no hash equals it. */
+export const ONLINE_ONLY = 'online-only';
 
 /** What a Note's or Drawing's contents are compared by. */
 export const contentHash = (text: string) => createHash('sha1').update(text).digest('base64');
+
+/**
+ * Whether the detector looks at events at `path`: not in a dot folder, which holds no Notes Neuron
+ * shows (Neuron's own `.neuron`, whose Settings and Themes it watches itself, and the default
+ * Special folders included).
+ */
+export const watched = (path: string) => !path.split('/').some((part) => part.startsWith('.'));
 
 /** How long the events must go quiet before the detector looks: a swap is two events close together. */
 const QUIET = 100;
@@ -23,64 +33,110 @@ const QUIET = 100;
 type Disk = {
   /** A file's text, or null when it is gone or not a file. */
   read: (path: string) => Promise<string | null>;
-  /** The Notes and Drawings on disk anywhere under a Folder; none when it is not one. */
-  linkablesUnder: (dir: string) => Promise<string[]>;
+  /** The Notes and Drawings on disk anywhere under a Folder; null when it is not one, or gone. */
+  linkablesUnder: (dir: string) => Promise<string[] | null>;
   /** Which of `paths` are online-only: reading one would download it. */
   online: (paths: string[]) => Promise<Set<string>>;
+  /** When a file was last modified, as `stat` gives it, never reading it; null when it is gone or not a file. */
+  modified?: (path: string) => Promise<number | null>;
 };
 type Known = {
-  /** The hash of a Note's or Drawing's contents as Neuron last saw them, or undefined for one it has not seen. */
+  /** The hash of a Note's or Drawing's contents as Neuron last saw them, `ONLINE_ONLY` for one it knows is online-only, or undefined for one it has not seen. */
   hashOf: (path: string) => string | undefined;
+  /** The hashes of what Neuron is writing to a Note or Drawing now, before `hashOf` has them. */
+  writing: (path: string) => readonly string[];
+  /** When a Note was modified as Neuron last saw its contents (`hashOf`); undefined when it cannot tell. */
+  seenModified?: (path: string) => number | undefined;
+  /**
+   * Whether Neuron itself moved or wrote the Note at `path` since the detector last looked at it,
+   * so its first look may take a modified time unchanged since (`seenModified`) for the contents
+   * Neuron saw. Asking forgets it: a later look reads the file.
+   */
+  ownUnlooked?: (path: string) => boolean;
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
+  /** Whether Neuron lists a Folder at `path`, undefined when it cannot tell; without it, whether it has seen anything under it. */
+  folder?: (path: string) => boolean | undefined;
+  /** How many of Neuron's own actions (a move, an archive, an undo) have begun. */
+  ownBegun?: () => number;
+  /** Resolves once none of Neuron's own actions is under way: the index knows what each did. */
+  ownDone?: () => Promise<void>;
 };
 
 /**
  * Turns file events into Changes (spec section 16). A Note or Drawing counts as changed when its contents differ
  * from what Neuron last saw, not because an event fired, so Dropbox's repeated events and Neuron's own
- * saves (already in `known`) report nothing. Events are paths inside the Notebook, `/`-separated.
+ * saves (in `known`, from before each write) report nothing. Events are paths inside the Notebook, `/`-separated.
  */
 export function changeDetector(
   disk: Disk,
   known: Known,
-  report: (changes: Changes) => Promise<void>,
+  /** Gets the changes, and the text of each changed Note and Drawing as read to compare it, so nothing reads it again. */
+  report: (changes: Changes, texts: ReadonlyMap<string, string>) => Promise<void>,
 ) {
   const pending = new Set<string>();
-  const settingsSeen = new Map<string, string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve();
 
+  /**
+   * Compares what the events touched once none of Neuron's own actions is under way, so a file it is
+   * moving, or that the index has yet to be told of, is never taken for an outside change; again if one
+   * began while it compared.
+   */
   async function look(events: string[]) {
+    for (;;) {
+      await known.ownDone?.();
+      const begun = known.ownBegun?.();
+      const { changes, texts } = await compare(events);
+      if (known.ownBegun?.() !== begun) continue;
+      if (Object.values(changes).some((list) => list.length)) await report(changes, texts);
+      return;
+    }
+  }
+
+  async function compare(events: string[]) {
     const linkables = new Set<string>();
-    const settings: string[] = [];
+    const folders: string[] = [];
     for (const path of events) {
-      if (path.startsWith('.neuron/')) {
-        const text = await disk.read(path);
-        const hash = text === null ? undefined : contentHash(text);
-        if (hash !== settingsSeen.get(path)) settings.push(path);
-        if (hash === undefined) settingsSeen.delete(path);
-        else settingsSeen.set(path, hash);
-      } else if (path.split('/').some((part) => part.startsWith('.'))) continue;
+      if (!watched(path)) continue;
       else if (kindOf(path)) linkables.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
-      else
-        for (const item of [...known.under(path), ...(await disk.linkablesUnder(path))])
-          linkables.add(item);
+      else {
+        const before = known.under(path);
+        const now = await disk.linkablesUnder(path);
+        for (const item of [...before, ...(now ?? [])]) linkables.add(item);
+        const was = known.folder ? known.folder(path) : before.length > 0;
+        // One Neuron cannot tell about is reported either way: walking or removing it again is harmless.
+        if (was === undefined || was !== (now !== null)) folders.push(path);
+      }
     }
 
     const added: { path: string; hash: string }[] = [];
-    const changes: Changes = { changed: [], removed: [], moved: [], online: [], settings };
+    const changes: Changes = { changed: [], removed: [], moved: [], online: [], folders };
+    const texts = new Map<string, string>();
     const gone = new Map<string, string>(); // path → its hash before
     const online = await disk.online([...linkables]);
     for (const path of linkables) {
       const was = known.hashOf(path);
       if (online.has(path)) {
-        if (was !== undefined) changes.online.push(path);
+        if (was !== ONLINE_ONLY) changes.online.push(path);
         continue;
       }
+      // Moved or saved by Neuron and unmodified since, so it holds what Neuron saw: not read. Only
+      // on the first look after it: another program can replace the contents and keep the modified
+      // time (`cp -p`, `rsync -t`, a restore), so a later look reads the file.
+      const left = known.ownUnlooked?.(path); // asked of every path, so a moved-from one is forgotten too
+      const seenAt = was === undefined || !left ? undefined : known.seenModified?.(path);
+      if (seenAt !== undefined && (await disk.modified?.(path)) === seenAt) continue;
+      const writing = known.writing(path);
       const text = await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
       if (hash === was) continue;
+      // Neuron's own save, read before it was recorded or recorded while this read.
+      const own = (h: string) =>
+        writing.includes(h) || h === known.hashOf(path) || known.writing(path).includes(h);
+      if (hash !== undefined && own(hash)) continue;
+      if (text !== null) texts.set(path, text);
       if (text === null) gone.set(path, was!);
       else if (was === undefined) added.push({ path, hash: hash! });
       else changes.changed.push(path);
@@ -94,7 +150,7 @@ export function changeDetector(
       }
     }
     changes.removed = [...gone.keys()];
-    if (Object.values(changes).some((list) => list.length)) await report(changes);
+    return { changes, texts };
   }
 
   /** Looks at the paths evented so far; batches run one after another. */

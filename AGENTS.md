@@ -31,6 +31,7 @@ pnpm (version pinned in `packageManager`), Node 22.12 or later. Run `pnpm instal
 - Format: `pnpm format` to write, `pnpm format:check` to check (Oxfmt)
 - Package: `pnpm package` (Electron Forge, Apple silicon) → `out/Neuron-darwin-arm64/Neuron.app`
 - Release: `pnpm release --dry-run` to try, `pnpm release --tap <tap checkout>` for real (see `docs/release.md`)
+- Regression net: `pnpm net` packages the app and drives it through what a person does, checking disk and screen (not per commit; see `bench/README.md`)
 - Budgets: `pnpm bench:notebook` writes the 10,000-Note test Notebook to the OS temp dir; `pnpm bench` packages the app and runs the budget checks (not per commit; see `bench/README.md`)
 
 Code layout: `src/main` (main process; the only place that touches files), `src/preload` (exposes `window.neuron`), `src/renderer` (React; every action is a Command: add one entry to `commands` in `src/renderer/commands.ts` and it gets its Shortcut and a palette row), `src/shared` (types used by more than one). Every control is a shadcn/ui component in `src/renderer/components/ui`, added with `pnpm dlx shadcn@latest add <component>` and restyled to `DESIGN.md`; no hand-rolled controls or bare native widgets.

@@ -112,6 +112,27 @@ export const specialProblems = (names: readonly unknown[]) =>
         ? 'Already names another Special folder'
         : null,
   );
+/** The Special folders, as a Notebook's Settings name them. */
+export type Specials = Pick<Settings, 'attachmentFolder' | 'archiveFolder' | 'trashFolder'>;
+/** Whether `a` and `b` name the Special folders differently: of all Settings, only these change which Notes Neuron lists. */
+export const specialsDiffer = (a: Specials, b: Specials) =>
+  specialFolders(a).some((folder, i) => folder !== specialFolders(b)[i]);
+/** The Special folders `specials` names, in one list: Attachments, Archive, Trash. */
+export const specialFolders = (specials: Specials): string[] => [
+  specials.attachmentFolder,
+  specials.archiveFolder,
+  specials.trashFolder,
+];
+/** Only the Special folders of `settings`, which may hold more. */
+export const specialsOf = ({
+  attachmentFolder,
+  archiveFolder,
+  trashFolder,
+}: Specials): Specials => ({
+  attachmentFolder,
+  archiveFolder,
+  trashFolder,
+});
 /** Whether two folder names point at one folder on the Mac's case-insensitive disk. */
 export const sameFolder = (a: unknown, b: string) =>
   typeof a === 'string' && a.toLowerCase() === b.toLowerCase();

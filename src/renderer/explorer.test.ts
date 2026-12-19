@@ -10,9 +10,7 @@ import {
   bookmarkRows,
   itemCount,
   jump,
-  latestOnly,
   menuKey,
-  movedTree,
   neighbour,
   placeOf,
   positions,
@@ -245,20 +243,6 @@ test('a name pasted across lines keeps its words on one line', () => {
   expect(cleanName('Two\nlines\r\nand\rhere')).toBe('Two lines and here');
 });
 
-test('a renamed Note takes its new name and place among its siblings', () => {
-  const t = folder('', folder('Work', note('Work/a'), note('Work/c')), note('b'));
-  expect(movedTree(t, 'Work/a.md', 'Work/d.md')).toEqual(
-    folder('', folder('Work', note('Work/c'), note('Work/d')), note('b')),
-  );
-});
-
-test('a renamed Folder moves everything under it', () => {
-  const t = folder('', folder('A'), folder('Work', folder('Work/Old', note('Work/Old/x'))));
-  expect(movedTree(t, 'Work', 'B')).toEqual(
-    folder('', folder('A'), folder('B', folder('B/Old', note('B/Old/x')))),
-  );
-});
-
 test('Bookmarks lists the bookmarked Notes flat and A to Z, with no Folders', () => {
   const rows = bookmarkRows(
     tree,
@@ -272,19 +256,6 @@ test('Bookmarks lists the bookmarked Notes flat and A to Z, with no Folders', ()
   expect(bookmarkRows(tree, new Set())).toEqual([]);
 });
 
-test('a moved Note or Folder leaves its Folder and takes its place in the new one', () => {
-  const t = folder('', folder('Home', note('Home/z')), folder('Work', note('Work/a')), note('b'));
-  expect(movedTree(t, 'Work/a.md', 'Home/a.md')).toEqual(
-    folder('', folder('Home', note('Home/a'), note('Home/z')), folder('Work'), note('b')),
-  );
-  expect(movedTree(t, 'Work', 'Home/Work')).toEqual(
-    folder('', folder('Home', folder('Home/Work', note('Home/Work/a')), note('Home/z')), note('b')),
-  );
-  expect(movedTree(t, 'Home/z.md', 'z.md')).toEqual(
-    folder('', folder('Home'), folder('Work', note('Work/a')), note('b'), note('z')),
-  );
-});
-
 test('a row that left selects the next row still there, or the previous one when it was last', () => {
   const before = visibleRows(tree, new Set(['Projects']));
   const without = (...paths: string[]) => before.filter((row) => !paths.includes(row.item.path));
@@ -294,29 +265,6 @@ test('a row that left selects the next row still there, or the previous one when
     neighbour(before, without('Projects', 'Projects/Neuron', 'Projects/Plan.md'), 'Projects'),
   ).toBe('Inbox.md');
   expect(neighbour(before, [], 'Inbox.md')).toBeNull();
-});
-
-test('a tree read overtaken by a later one is dropped, so a rename is not undone on screen', async () => {
-  const pending: ((tree: string) => void)[] = [];
-  const read = latestOnly(() => new Promise<string>((done) => pending.push(done)));
-  const first = read(); // after the first rename
-  const second = read(); // after the second rename
-  pending[1]!('renamed twice');
-  pending[0]!('renamed once');
-  expect(await second).toBe('renamed twice');
-  expect(await first).toBeUndefined();
-});
-
-test('a tree that changed outside the app overtakes a read started before it', async () => {
-  let done!: (tree: string) => void;
-  const tree = latestOnly((pushed?: string) =>
-    pushed ? Promise.resolve(pushed) : new Promise<string>((d) => (done = d)),
-  );
-  const read = tree(); // a rescan after a rename
-  const outside = tree('changed outside');
-  done('read before the change');
-  expect(await outside).toBe('changed outside');
-  expect(await read).toBeUndefined();
 });
 
 test('an unfolded Folder, and the Folders inside it, stay unfolded once it is renamed or moved', () => {

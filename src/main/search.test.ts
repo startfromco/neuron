@@ -124,24 +124,6 @@ test('gives the best 50, then the next ones from an offset', async () => {
   expect(index.search('', 0).hits).toEqual([]);
 });
 
-test('keeps a Note current when Neuron saves, creates or removes it', async () => {
-  await put('Plan.md', 'meeting');
-  await indexed();
-
-  await put('Plan.md', 'review');
-  await index.update('Plan.md');
-  expect(paths('meeting')).toEqual([]);
-  expect(paths('review')).toEqual(['Plan.md']);
-
-  await put('New.md', 'review');
-  await index.update('New.md');
-  expect(paths('review').sort()).toEqual(['New.md', 'Plan.md']);
-
-  await rm(join(notebook, 'Plan.md'));
-  await index.update('Plan.md');
-  expect(paths('review')).toEqual(['New.md']);
-});
-
 test('follows moved Notes without reading them, retitling a renamed one; a Note it never had is read', async () => {
   await put('Plan.md', 'meeting');
   await put('Work/Goals.md', 'review');
@@ -153,11 +135,13 @@ test('follows moved Notes without reading them, retitling a renamed one; a Note 
   await put('Inbox/Late.md', 'harbour');
   index.drop('Late.md');
 
-  await index.moved([
-    ['Plan.md', 'Inbox/Plan.md'],
-    ['Work/Goals.md', 'Inbox/Aims.md'],
-    ['Late.md', 'Inbox/Late.md'],
-  ]);
+  await index.apply({
+    moved: [
+      ['Plan.md', 'Inbox/Plan.md'],
+      ['Work/Goals.md', 'Inbox/Aims.md'],
+      ['Late.md', 'Inbox/Late.md'],
+    ],
+  });
   expect(paths('meeting')).toEqual(['Inbox/Plan.md']);
   expect(paths('review')).toEqual(['Inbox/Aims.md']);
   expect(paths('aims')).toEqual(['Inbox/Aims.md']);
@@ -172,7 +156,7 @@ test('reindexes many Notes in one go', async () => {
   await put('a.md', 'review');
   await rm(join(notebook, 'b.md'));
   await put('c.md', 'review');
-  await index.update('a.md', 'b.md', 'c.md');
+  await index.apply({ changed: ['a.md', 'b.md', 'c.md'] });
   expect(paths('meeting')).toEqual([]);
   expect(paths('review').sort()).toEqual(['a.md', 'c.md']);
 });
@@ -186,26 +170,12 @@ test('remembers the contents it last saw of each Note, for the change detector',
   expect(index.under('Proj')).toEqual([]);
 
   await put('Plan.md', 'review');
-  await index.update('Plan.md');
+  await index.apply({ changed: ['Plan.md'] });
   expect(index.hashOf('Plan.md')).toBe(contentHash('review'));
 
   await rm(join(notebook, 'Plan.md'));
-  await index.update('Plan.md');
+  await index.apply({ changed: ['Plan.md'] });
   expect(index.hashOf('Plan.md')).toBeUndefined();
-});
-
-test('a later sync drops Notes that are gone and picks up changed ones', async () => {
-  await put('Gone.md', 'budget');
-  await put('Changed.md', 'budget', new Date('2026-01-01'));
-  await indexed();
-  index.close();
-
-  await rm(join(notebook, 'Gone.md'));
-  await put('Changed.md', 'sketch', new Date('2026-02-01'));
-  await indexed();
-
-  expect(paths('budget')).toEqual([]);
-  expect(paths('sketch')).toEqual(['Changed.md']);
 });
 
 test('rebuilds cleanly from the files when the database is deleted or broken', async () => {
@@ -266,7 +236,7 @@ test('a saved Note drops the Tags it no longer has', async () => {
   await put('Plan.md', '#work');
   await indexed();
   await put('Plan.md', '#home');
-  await index.update('Plan.md');
+  await index.apply({ changed: ['Plan.md'] });
   expect(paths('#work')).toEqual([]);
   expect(paths('#home')).toEqual(['Plan.md']);
 });
@@ -292,27 +262,6 @@ test('archived Notes are indexed but kept apart: counted with the first page, li
   expect(index.search('roses', 0, '.archive').archived).toBe(0);
 });
 
-test('leaves online-only Notes out until they are downloaded, and never reads them', async () => {
-  await put('Local.md', 'harbour');
-  await put('Cloud.md', 'harbour');
-  index = searchIndex(file, notebook);
-  await index.sync(await readTree(notebook));
-  expect(paths('harbour').sort()).toEqual(['Cloud.md', 'Local.md']);
-
-  // Dropbox made it online-only: the tree marks it, and its file is not there to read.
-  const tree = await readTree(notebook);
-  const cloud = tree.children.find((item) => item.path === 'Cloud.md')!;
-  Object.assign(cloud, { online: true });
-  await rm(join(notebook, 'Cloud.md'));
-  await index.sync(tree);
-  expect(paths('harbour')).toEqual(['Local.md']);
-  expect(index.hashOf('Cloud.md')).toBeUndefined();
-
-  await put('Cloud.md', 'harbour');
-  await index.sync(await readTree(notebook));
-  expect(paths('harbour').sort()).toEqual(['Cloud.md', 'Local.md']);
-});
-
 test('lists the bookmarked Notes, and follows a Bookmark added or removed since; an old favourite line is not one', async () => {
   await put('Plain.md', 'Text.');
   await put('Projects/Liked.md', '---\nbookmark: true\n---\nText.');
@@ -323,8 +272,8 @@ test('lists the bookmarked Notes, and follows a Bookmark added or removed since;
 
   await put('Plain.md', '---\nbookmark: true\n---\nText.');
   await put('Projects/Liked.md', 'Text.');
-  await index.update('Plain.md');
-  await index.update('Projects/Liked.md');
+  await index.apply({ changed: ['Plain.md'] });
+  await index.apply({ changed: ['Projects/Liked.md'] });
   expect(index.bookmarks()).toEqual(['Plain.md']);
 });
 

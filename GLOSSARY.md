@@ -237,3 +237,15 @@ _Avoid_: Recent, known vault
 **Onboarding**:
 The three-step overlay that adds a Notebook, on first run and after: choose a folder, name the folders Neuron keeps Attachments, the Archive and the Trash in, pick an Appearance.
 _Avoid_: Setup wizard, tour
+
+### Inside Neuron
+
+These name parts of the code, not things a person sees. They are here so the code, its tests and its issues use one word for each.
+
+**Notebook index**:
+What the main process knows about what one shown Notebook holds: the listing of Folders, Notes and Drawings (with which are online-only), the Link index, Search, and the hashes that tell Neuron's own writes from outside changes. Each save, move, outside change or reconcile goes to it once, and it reads a file at most once.
+_Avoid_: Cache, store, model
+
+**Link resolver**:
+What turns a Link or Embed target into the Note, Drawing or Attachment it opens, built once from the paths of the Notebook and its Archive together. It never changes: a changed listing makes a new one.
+_Avoid_: Link lookup, name index

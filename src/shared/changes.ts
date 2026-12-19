@@ -1,0 +1,144 @@
+import { byName, type Folder, type Item } from './notebook';
+
+/**
+ * What changed in a Notebook's listing, as main sends it to the window after load (spec section
+ * 3): never the whole listing, only the items that changed.
+ */
+export type ListingChanges = {
+  /** Paths of Notes, Drawings or whole Folders gone from the listing; applied first. */
+  removed: string[];
+  /** Items as they are now at their paths: added, changed, moved there, or online status changed. A Folder comes whole. */
+  put: Item[];
+};
+
+/** What changed in a Special folder's listing (the Archive or the Trash), `folder` being its path. */
+export type SpecialChanges = ListingChanges & { folder: string };
+
+/**
+ * What one of Neuron's own actions changed in the listings the window holds (spec section 3): main
+ * answers each with these, so the window never reads a listing again after one.
+ */
+export type Listings = { notebook: ListingChanges; archive: SpecialChanges; trash: SpecialChanges };
+
+/**
+ * A Special folder's listing after `changes`: null when the folder is gone, made when the first item
+ * goes into one not there; otherwise as `applyChanges` gives it.
+ */
+export function applySpecial(tree: Folder | null, changes: SpecialChanges): Folder | null {
+  const { folder, removed, put } = changes;
+  if (removed.includes(folder)) tree = null;
+  const whole = put.findLast((item) => item.path === folder);
+  if (whole?.kind === 'folder') tree = whole;
+  const rest = {
+    removed: removed.filter((p) => p !== folder),
+    put: put.filter((i) => i !== whole),
+  };
+  if (!rest.put.length && (!tree || !rest.removed.length)) return tree;
+  const name = folder.slice(folder.lastIndexOf('/') + 1);
+  return applyChanges(tree ?? { kind: 'folder', name, path: folder, children: [] }, rest);
+}
+
+/**
+ * The listing after `changes`, sharing every Folder they leave alone; the same tree when they change
+ * nothing. One pass: each Folder the changes reach is read and rebuilt once, however many items in
+ * it change, so a batch of a thousand moves costs what a thousand items cost, not a thousand times
+ * the Folder.
+ */
+export function applyChanges(tree: Folder, changes: ListingChanges): Folder {
+  return apply(tree, changes.removed, changes.put);
+}
+
+/** What happens to one child of a Folder: gone, put whole, or changed below. */
+type Plan = { gone: boolean; whole?: Item; removed: string[]; put: Item[] };
+
+/** `folder` with the paths in `removed` taken out, then the items in `put` put in, in that order. */
+function apply(folder: Folder, removed: string[], put: Item[]): Folder {
+  const start = folder.path ? folder.path.length + 1 : 0;
+  const plans = new Map<string, Plan>();
+  const planFor = (path: string) => {
+    const end = path.indexOf('/', start);
+    const child = end === -1 ? path : path.slice(0, end);
+    let plan = plans.get(child);
+    if (!plan) plans.set(child, (plan = { gone: false, removed: [], put: [] }));
+    return { plan, exact: end === -1 };
+  };
+  for (const path of removed) {
+    if (path === folder.path) continue;
+    const { plan, exact } = planFor(path);
+    if (exact) {
+      plan.gone = true;
+      plan.removed = [];
+    } else if (!plan.gone) plan.removed.push(path);
+  }
+  for (const item of put) {
+    if (item.path === folder.path) continue;
+    const { plan, exact } = planFor(item.path);
+    // A Folder put whole replaces whatever was put under it before.
+    if (exact) {
+      plan.whole = item;
+      plan.put = [];
+    } else plan.put.push(item);
+  }
+  if (plans.size === 0) return folder;
+
+  const kept: Item[] = [];
+  const added: Item[] = [];
+  let changed = false;
+  for (const child of folder.children) {
+    const plan = plans.get(child.path);
+    if (!plan) {
+      kept.push(child);
+      continue;
+    }
+    plans.delete(child.path);
+    const next = plan.whole
+      ? fill(plan.whole, plan.put)
+      : plan.gone
+        ? fill(null, plan.put, child.path)
+        : child.kind === 'folder'
+          ? apply(child, plan.removed, plan.put)
+          : fill(child, plan.put);
+    if (next === child) kept.push(child);
+    else {
+      changed = true;
+      // The same Title keeps its place: a Note changed or turned online-only does not move.
+      if (next?.name === child.name) kept.push(next);
+      else if (next) added.push(next);
+    }
+  }
+  for (const [path, plan] of plans) {
+    const next = fill(plan.whole ?? null, plan.put, path);
+    if (next) {
+      changed = true;
+      added.push(next);
+    }
+  }
+  if (!changed) return folder;
+  return { ...folder, children: merge(kept, added.sort(byName)) };
+}
+
+/**
+ * `item` with `put` put under it; when there is nothing to put it under, a Folder at `path` made
+ * for them. Null when nothing is left.
+ */
+function fill(item: Item | null, put: Item[], path = item?.path ?? ''): Item | null {
+  if (put.length === 0) return item;
+  const folder: Folder =
+    item?.kind === 'folder'
+      ? item
+      : { kind: 'folder', name: path.slice(path.lastIndexOf('/') + 1), path, children: [] };
+  return apply(folder, [], put);
+}
+
+/** Two lists in Explorer order as one, each added item after the kept ones it sorts equal to. */
+function merge(kept: Item[], added: Item[]): Item[] {
+  if (added.length === 0) return kept;
+  const out: Item[] = [];
+  let k = 0;
+  for (const item of added) {
+    while (k < kept.length && byName(kept[k]!, item) <= 0) out.push(kept[k++]!);
+    out.push(item);
+  }
+  while (k < kept.length) out.push(kept[k++]!);
+  return out;
+}

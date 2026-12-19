@@ -1,6 +1,6 @@
 {
   "name": "neuron",
-  "version": "0.159.1",
+  "version": "0.159.5",
   "private": true,
   "description": "A local-first markdown notes app for macOS",
   "repository": "github:startfromco/neuron",
@@ -17,7 +17,8 @@
     "bump": "node --experimental-strip-types scripts/bump.ts",
     "release": "node --experimental-strip-types scripts/release.ts",
     "bench:notebook": "node --experimental-strip-types bench/make-notebook.ts",
-    "bench": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/run.ts"
+    "bench": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/run.ts",
+    "net": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/net.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

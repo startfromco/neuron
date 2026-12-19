@@ -43,18 +43,25 @@ Every number below comes from the packaged app driving a generated Notebook of *
 
 | Action                                             | Measured | Budget |
 | -------------------------------------------------- | -------: | -----: |
-| Launch to a usable Notebook                        |   541 ms | 800 ms |
+| Launch to a usable Notebook                        |   457 ms | 800 ms |
 | Open a Note                                        |    12 ms |  50 ms |
 | Open a 1 MB Note                                   |    17 ms | 200 ms |
 | Keystroke to screen in a 100 KB Note               |     4 ms |  16 ms |
+| Cursor move or keystroke among 20 Links            |     1 ms |  16 ms |
+| Save the Open note, to main's answer               |    18 ms |  50 ms |
 | Frames dropped typing or scrolling                 |        0 |      0 |
 | Search results, per keystroke                      |    17 ms |  50 ms |
 | Command palette results, per keystroke             |     2 ms |  50 ms |
 | Unfold a Folder                                    |     2 ms |  16 ms |
 | Switch Tab                                         |     7 ms |  50 ms |
 | Rename a Note 100 others link to, Links included   |    33 ms | 200 ms |
-| Move 1,000 Notes at once, Links included           |   354 ms |    1 s |
-| First open of a 10,000-Note folder, all searchable |    3.3 s |   10 s |
+| Move 1,000 Notes at once, Links included           |   356 ms |    1 s |
+| Archive 1,000 Notes at once                        |   355 ms |    1 s |
+| Trash 1,000 Notes at once                          |   529 ms |    1 s |
+| Restore 1,000 Notes from the Trash at once         |   725 ms |    1 s |
+| Change a Setting, no Note read                     |     6 ms |  50 ms |
+| An agent's change to a Note, to screen             |    17 ms | 100 ms |
+| First open of a 10,000-Note folder, all searchable |    3.1 s |   10 s |
 
 Measured December 2026 on Neuron's reference Mac. Run them yourself with `pnpm bench` ([how each is measured](bench/README.md)), and see [what we learned making it fast](docs/performance.md).
 

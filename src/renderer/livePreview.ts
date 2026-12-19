@@ -29,15 +29,9 @@ import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
 import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
-import {
-  drawingTarget,
-  markdownTarget,
-  parseLink,
-  resolve,
-  resolveFile,
-  webAddress,
-} from '../shared/links';
-import { follow, followLink, linkContext, type Context } from './links';
+import { markdownTarget, parseLink, webAddress } from '../shared/links';
+import { drawingTarget } from '../shared/resolver';
+import { follow, followLink, linkContext, NO_LINKS, type Context } from './links';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
@@ -253,18 +247,14 @@ const IMAGE_LINE = /^!\[[^\]\n]*\]\(([^)\s]+)\)$/;
 
 /** The image a line shows, when an image Embed or image link is all it holds; null otherwise. */
 function pictureOf(state: EditorState, text: string): Picture | null {
-  const {
-    path,
-    files = [],
-    root = '',
-  } = state.field(linkContext, false) ?? { path: '', linkables: [] };
+  const { path, resolver, root = '' } = state.field(linkContext, false) ?? NO_LINKS;
   const embed = EMBED_LINE.exec(text);
   const link = IMAGE_LINE.exec(text);
   let file: string | null = null;
   let width: number | null = null;
   if (embed) {
     const { target, shown } = parseLink(embed[1]!);
-    file = resolveFile(target, path, files);
+    file = resolver.file(target, path);
     if (shown && /^\d+$/.test(shown.trim())) width = Number(shown);
   } else if (link) file = markdownTarget(link[1]!, path); // read as written, not searched for
   return file && IMAGE.test(file) ? new Picture(fileUrl(root, file), width) : null;
@@ -309,7 +299,7 @@ class NoteEmbed extends WidgetType {
       const title = wrap.appendChild(document.createElement('div'));
       title.className = 'md-embed-title';
       title.textContent = this.title;
-      const context = view.state.field(linkContext, false) ?? { path: '', linkables: [] };
+      const context = view.state.field(linkContext, false) ?? NO_LINKS;
       new EditorView({ state: embedState(this.path, this.text ?? '', context), parent: wrap });
       view.requestMeasure();
     }
@@ -347,15 +337,11 @@ function noteEmbedOf(state: EditorState, text: string): NoteEmbed | null {
   const texts = state.field(embeds, false);
   const embed = EMBED_LINE.exec(text);
   if (!texts || !embed) return null;
-  const {
-    path,
-    linkables,
-    files = [],
-  } = state.field(linkContext, false) ?? { path: '', linkables: [] };
+  const { path, resolver } = state.field(linkContext, false) ?? NO_LINKS;
   const { target, heading } = parseLink(embed[1]!);
   if (drawingTarget(target)) return null; // Drawings are not embedded in this version (spec section 26)
-  const note = resolve(target, path, linkables);
-  if (!note && (resolveFile(target, path, files) || /\.pdf$/i.test(target) || IMAGE.test(target)))
+  const note = resolver.inNotebook(target, path);
+  if (!note && (resolver.file(target, path) || /\.pdf$/i.test(target) || IMAGE.test(target)))
     return null;
   const title = note ? titleOf(note) : target;
   return new NoteEmbed(title, note, heading, note ? texts.get(note) : undefined);
@@ -593,12 +579,8 @@ export type Render = {
 
 /** Underlines `from..to`, dashed and muted when `target` is a Broken link. */
 function link(r: Render, from: number, to: number, target: string) {
-  const {
-    path,
-    linkables,
-    archived = [],
-  } = r.state.field(linkContext, false) ?? { path: '', linkables: [] };
-  const broken = !resolve(target, path, linkables) && !resolve(target, path, archived);
+  const { path, resolver } = r.state.field(linkContext, false) ?? NO_LINKS;
+  const broken = !resolver.link(target, path);
   if (to > from) r.add(span(broken ? 'md-link md-link-broken' : 'md-link').range(from, to));
 }
 
@@ -679,9 +661,9 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   },
   Embed(n, r) {
     const { target } = parseLink(r.state.sliceDoc(n.from + 3, n.to - 2));
-    const { path, files = [] } = r.state.field(linkContext, false) ?? { path: '', linkables: [] };
+    const { path, resolver } = r.state.field(linkContext, false) ?? NO_LINKS;
     // Images are blocks (Paragraph); a PDF is a Link to its file; inside an embedded Note, a Note Embed is a Link.
-    const file = resolveFile(target, path, files);
+    const file = resolver.file(target, path);
     if (file ? !/\.pdf$/i.test(file) : /\.pdf$/i.test(target) || IMAGE.test(target)) return;
     if (!file && r.state.field(embeds, false)) return; // a Note Embed beside text stays text
     const bar = r.state.sliceDoc(n.from, n.to).indexOf('|');

@@ -13,10 +13,11 @@ import {
 } from '../shared/notebook';
 import { frontmatterEnd, isBookmarked, tags } from '../shared/frontmatter';
 import { matchQuery, tagFilters, tagsIn } from '../shared/search-query';
+import { targetsIn } from '../shared/links';
 import { contentHash } from './watch';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
-const SCHEMA = 5;
+const SCHEMA = 6;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
@@ -24,7 +25,7 @@ const PAGE = 50;
 const LONG = 32 * 1024;
 
 const CREATE = `
-  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, bookmark INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, bookmark INTEGER NOT NULL DEFAULT 0, links TEXT NOT NULL DEFAULT '[]');
   CREATE VIRTUAL TABLE notes USING fts5(title, body, tags, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
   CREATE TABLE tags (tag TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (tag, id)) WITHOUT ROWID;
   CREATE INDEX tags_id ON tags (id);
@@ -84,15 +85,25 @@ function notesIn(folder: Folder): Note[] {
 /**
  * The Search index of one Notebook: a disposable SQLite FTS5 database at `file`, rebuilt from the
  * Notes whenever it is missing or broken. Writes run in short steps so main is never held up for long.
+ * Every Note it reads, it reads through `read`.
  */
-export function searchIndex(file: string, notebook: string) {
+export function searchIndex(
+  file: string,
+  notebook: string,
+  read: (path: string) => Promise<string> = (path) => readFile(join(notebook, path), 'utf8'),
+) {
   const db = open(file);
   const upsert = db.prepare(
-    'INSERT INTO files (path, modified, hash, bookmark) VALUES (?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, bookmark = excluded.bookmark RETURNING id',
+    'INSERT INTO files (path, modified, hash, bookmark, links) VALUES (?, ?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, bookmark = excluded.bookmark, links = excluded.links RETURNING id',
   );
   const selectBookmarks = db.prepare('SELECT path FROM files WHERE bookmark = 1');
   const selectTags = db.prepare('SELECT DISTINCT tag FROM tags ORDER BY tag');
   const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
+  const selectModified = db.prepare('SELECT modified FROM files WHERE path = ?');
+  const selectLinks = db.prepare('SELECT path, links FROM files');
+  const selectStored = db.prepare(
+    'SELECT files.modified, files.links, notes.body FROM files JOIN notes ON notes.rowid = files.id WHERE files.path = ?',
+  );
   // Every path that starts with `dir/`: those sort from `dir/` up to `dir0`, as `0` follows `/`.
   const selectUnder = db.prepare('SELECT path FROM files WHERE path > ? AND path < ?');
   const removeFile = db.prepare('DELETE FROM files WHERE path = ? RETURNING id');
@@ -148,6 +159,11 @@ export function searchIndex(file: string, notebook: string) {
     `SELECT count(*) AS n FROM files WHERE files.id IN (${withTags}) AND ${inArchive}`,
   );
   let indexing: SearchResults['indexing'] = null;
+  /** How many writes Neuron has made to Search so far; `mark` gives it, to tell a sync what came after its walk. */
+  let version = 0;
+  /** Each Note saved, moved or dropped by Neuron, at its write's `version`: a sync's older walk and reads must not undo it. */
+  const writtenAt = new Map<string, number>();
+  const written = (path: string) => void writtenAt.set(path, ++version);
 
   function write(change: () => void) {
     db.exec('BEGIN');
@@ -162,9 +178,13 @@ export function searchIndex(file: string, notebook: string) {
 
   function put(path: string, modified: number, text: string) {
     const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
-    const { id } = upsert.get(path, modified, contentHash(text), isBookmarked(lf) ? 1 : 0) as {
-      id: number;
-    };
+    const { id } = upsert.get(
+      path,
+      modified,
+      contentHash(text),
+      isBookmarked(lf) ? 1 : 0,
+      JSON.stringify(targetsIn(text, path)),
+    ) as { id: number };
     const body = lf.slice(Math.max(frontmatterEnd(lf), 0));
     removeText.run(id);
     const front = tags(lf);
@@ -173,19 +193,16 @@ export function searchIndex(file: string, notebook: string) {
     for (const tag of [...front.map((t) => t.toLowerCase()), ...tagsIn(body)]) addTag.run(tag, id);
   }
 
-  /**
-   * Reindexes Notes after Neuron saved, created, moved or removed them, in one write however many
-   * (a batch Move's thousand). Call it after the files are written. A Note that cannot be read is left as it was.
-   */
-  async function update(...paths: string[]) {
-    const read: ({ text: string; mtimeMs: number } | 'gone' | null)[] = [];
+  /** Each of `paths` as now on disk: its text (from `texts` when Neuron just wrote it) and modified time, 'gone', or null when it cannot be read. */
+  async function load(paths: readonly string[], texts: ReadonlyMap<string, string>) {
+    const notes: ({ text: string; mtimeMs: number } | 'gone' | null)[] = [];
     for (let i = 0; i < paths.length; i += BATCH)
-      read.push(
+      notes.push(
         ...(await Promise.all(
           paths.slice(i, i + BATCH).map(async (path) => {
             try {
               const [text, { mtimeMs }] = await Promise.all([
-                readFile(join(notebook, path), 'utf8'),
+                texts.get(path) ?? read(path),
                 stat(join(notebook, path)),
               ]);
               return { text, mtimeMs };
@@ -195,11 +212,65 @@ export function searchIndex(file: string, notebook: string) {
           }),
         )),
       );
-    write(() =>
+    return notes;
+  }
+
+  /**
+   * Follows what Neuron did to Notes, in one write however many (a batch's thousand): takes `dropped`
+   * out unread (online-only, or trashed), follows each of `moved` [from, to] unread, as a move changes
+   * the path and maybe the Title, never the text, and reindexes `changed`, which Neuron saved, created
+   * or removed. A Note not indexed at `from` is read at `to` instead. `texts` holds what Neuron just
+   * wrote, by path, so those are not read again. Call it after the files are written. A Note that
+   * cannot be read is left as it was.
+   */
+  async function apply({
+    dropped = [],
+    moved = [],
+    changed = [],
+    texts = new Map(),
+  }: {
+    dropped?: readonly string[];
+    moved?: readonly (readonly [string, string])[];
+    changed?: readonly string[];
+    texts?: ReadonlyMap<string, string>;
+  }) {
+    const real = moved.filter(([from, to]) => from !== to);
+    const unknown = real.filter(([from]) => !selectHash.get(from)).map(([, to]) => to);
+    const paths = [...new Set([...unknown, ...changed])];
+    const reading = new Set(paths);
+    const notes = await load(paths, texts);
+    const late: string[] = [];
+    write(() => {
+      for (const path of dropped) {
+        written(path);
+        drop(path);
+      }
+      for (const [from, to] of real) {
+        written(from);
+        written(to);
+        drop(to); // a row left at `to` would block the move
+        const row = movePath.get(to, from) as { id: number } | undefined;
+        if (!row) {
+          if (!reading.has(to)) late.push(to); // dropped since it was looked up
+        } else if (basename(from, '.md') !== basename(to, '.md'))
+          retitle.run(basename(to, '.md'), row.id);
+      }
       paths.forEach((path, i) => {
-        const note = read[i];
+        written(path);
+        const note = notes[i];
         if (note === 'gone') drop(path);
         else if (note) put(path, note.mtimeMs, note.text);
+      });
+    });
+    if (late.length) await apply({ changed: late, texts });
+  }
+
+  /** Indexes Notes whose text and modified date the caller has already read, in one write, without reading them again. */
+  function updateWith(notes: readonly { path: string; text: string; modified: number }[]) {
+    write(() =>
+      notes.forEach(({ path, text, modified }) => {
+        written(path);
+        put(path, modified, text);
       }),
     );
   }
@@ -213,8 +284,16 @@ export function searchIndex(file: string, notebook: string) {
   }
 
   return {
-    /** Brings the index in line with the Notebook as just read: new and changed Notes in, gone ones out. */
-    async sync(tree: Folder, onProgress?: () => void) {
+    /** Neuron's writes so far: a walk takes it before it reads the Notebook, for its `sync`. */
+    mark: () => version,
+
+    /**
+     * Brings the index in line with the Notebook as just read: new and changed Notes in, gone ones
+     * out. `since` is the `mark` taken before `tree` was read: a Note Neuron wrote after it is newer
+     * than the walk and is left as Neuron wrote it.
+     */
+    async sync(tree: Folder, onProgress?: () => void, since = version) {
+      const newer = (path: string) => (writtenAt.get(path) ?? 0) > since;
       // Reading an online-only Note downloads it: it stays out until Dropbox has it (spec section 16).
       const notes = notesIn(tree).filter((note) => !note.online);
       const known = new Map(
@@ -227,18 +306,19 @@ export function searchIndex(file: string, notebook: string) {
       );
       const live = new Set(notes.map((note) => note.path));
       write(() => {
-        for (const path of known.keys()) if (!live.has(path)) drop(path);
+        for (const path of known.keys()) if (!live.has(path) && !newer(path)) drop(path);
       });
-      const stale = notes.filter((note) => known.get(note.path) !== note.modified);
+      const stale = notes.filter(
+        (note) => known.get(note.path) !== note.modified && !newer(note.path),
+      );
       indexing = { done: 0, total: stale.length };
       for (let i = 0; i < stale.length; i += BATCH) {
         const batch = stale.slice(i, i + BATCH);
-        const texts = await Promise.all(
-          batch.map((note) => readFile(join(notebook, note.path), 'utf8').catch(() => null)),
-        );
+        const texts = await Promise.all(batch.map((note) => read(note.path).catch(() => null)));
         write(() =>
           batch.forEach((note, j) => {
             const text = texts[j];
+            if (newer(note.path)) return; // written since the walk: newer than this read
             if (text == null) drop(note.path); // gone since the tree was read
             else put(note.path, note.modified, text);
           }),
@@ -248,35 +328,60 @@ export function searchIndex(file: string, notebook: string) {
         await new Promise(setImmediate);
       }
       indexing = null;
+      // Older writes no longer matter to any sync: each walks after this one's mark.
+      for (const [path, at] of writtenAt) if (at <= since) writtenAt.delete(path);
       onProgress?.();
     },
 
-    update,
+    updateWith,
 
-    /**
-     * Follows Notes Neuron moved, each [from, to], without reading them: a move changes the path and
-     * maybe the Title, never the text. A Note not indexed at `from` is read at `to` instead.
-     */
-    async moved(pairs: readonly (readonly [string, string])[]) {
-      const unknown: string[] = [];
+    apply,
+
+    /** Indexes a Note Neuron just wrote as `text`, modified at `modified`, without reading it back. */
+    saved: (path: string, modified: number, text: string) =>
       write(() => {
-        for (const [from, to] of pairs) {
-          if (from === to) continue;
-          drop(to); // a row left at `to` would block the move
-          const row = movePath.get(to, from) as { id: number } | undefined;
-          if (!row) unknown.push(to);
-          else if (basename(from, '.md') !== basename(to, '.md'))
-            retitle.run(basename(to, '.md'), row.id);
-        }
-      });
-      await update(...unknown);
-    },
+        written(path);
+        put(path, modified, text);
+      }),
 
     /** Takes Notes out of Search without reading them: they went online-only, or into the Trash. */
-    drop: (...paths: string[]) => write(() => paths.forEach(drop)),
+    drop: (...paths: string[]) =>
+      write(() =>
+        paths.forEach((path) => {
+          written(path);
+          drop(path);
+        }),
+      ),
 
     /** The hash of a Note's contents as last indexed (`contentHash`), or undefined when it is not in the index. */
     hashOf: (path: string) => (selectHash.get(path) as { hash: string } | undefined)?.hash,
+
+    /** When the Note was modified as last indexed, or undefined when it is not in the index. */
+    modifiedOf: (path: string) =>
+      (selectModified.get(path) as { modified: number } | undefined)?.modified,
+
+    /**
+     * Each indexed Note's Link targets as written, by path, taken from the same read as its text: a
+     * moved Note keeps the targets read at its old path, as the Link index does.
+     */
+    links: () =>
+      new Map(
+        (selectLinks.all() as { path: string; links: string }[]).map((row) => [
+          row.path,
+          JSON.parse(row.links) as string[],
+        ]),
+      ),
+
+    /**
+     * What Search keeps of the Note at `path`: when it was modified as read, its Link targets as read
+     * there, and its text after the Frontmatter. Undefined when it is not indexed.
+     */
+    stored(path: string) {
+      const row = selectStored.get(path) as
+        | { modified: number; links: string; body: string }
+        | undefined;
+      return row && { ...row, links: JSON.parse(row.links) as string[] };
+    },
 
     /** The bookmarked Notes, by path, as indexed so far. */
     bookmarks: () => (selectBookmarks.all() as { path: string }[]).map((row) => row.path),

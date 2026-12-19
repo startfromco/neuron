@@ -6,16 +6,14 @@ import {
   linksChangedBy,
   linksTo,
   movedPath,
-  namesOf,
   parseLink,
-  resolve,
-  resolveFile,
   rewriteLinks,
   webAddress,
   targetsIn,
   undoRewrites,
 } from './links';
 import type { Folder } from './notebook';
+import { resolverOf } from './resolver';
 
 const notes = [
   'Roadmap.md',
@@ -26,46 +24,6 @@ const notes = [
   'Inbox.md',
   'Work/Inbox (Dev’s conflicted copy 2026-12-06).md',
 ];
-
-test('[[Title]] resolves to the Note with that Title anywhere, ignoring case', () => {
-  expect(resolve('inbox', 'Work/Plan.md', notes)).toBe('Inbox.md');
-  expect(resolve('PLAN', 'Inbox.md', ['Work/Plan.md'])).toBe('Work/Plan.md');
-});
-
-test('[[Folder/Title]] resolves to that exact Note', () => {
-  expect(resolve('Ideas/Roadmap', 'Inbox.md', notes)).toBe('Ideas/Roadmap.md');
-  expect(resolve('work/projects/roadmap', 'Inbox.md', notes)).toBe('Work/Projects/Roadmap.md');
-  expect(resolve('Nowhere/Roadmap', 'Inbox.md', notes)).toBeNull();
-});
-
-test('a shared Title: the Note in the linking Note’s Folder wins, then the shortest path', () => {
-  expect(resolve('Roadmap', 'Ideas/Other.md', notes)).toBe('Ideas/Roadmap.md');
-  expect(resolve('Roadmap', 'Work/Projects/Other.md', notes)).toBe('Work/Projects/Roadmap.md');
-  expect(resolve('Roadmap', 'Work/Plan.md', notes)).toBe('Roadmap.md');
-  expect(resolve('Plan', 'Inbox.md', notes)).toBe('Work/Plan.md');
-});
-
-test('resolves the same from the paths by name as from the list, for a batch of thousands', () => {
-  const names = namesOf(notes);
-  const from = ['Inbox.md', 'Ideas/Other.md', 'Work/Projects/Other.md', 'Work/Plan.md'];
-  const targets = [
-    'inbox',
-    'Roadmap',
-    'Ideas/Roadmap',
-    'PLAN',
-    'Nowhere/Roadmap',
-    'Sync conflicts',
-  ];
-  for (const at of from)
-    for (const target of targets)
-      expect(resolve(target, at, names)).toBe(resolve(target, at, notes));
-  expect(resolveFile('Plan.md', 'Inbox.md', names)).toBe('Work/Plan.md');
-});
-
-test('a Link with no Note is broken; Links never resolve to a Conflicted copy', () => {
-  expect(resolve('Sync conflicts', 'Inbox.md', notes)).toBeNull();
-  expect(resolve('Inbox (Dev’s conflicted copy 2026-12-06)', 'Inbox.md', notes)).toBeNull();
-});
 
 test('[[Title|shown text]], [[Title#Heading]] and [[Title#^id]] split into their parts', () => {
   expect(parseLink('Roadmap|the plan')).toEqual({
@@ -94,7 +52,7 @@ test('[text](note.md) is read as a Link, relative to the linking Note', () => {
     'Roadmap',
     'Work/My Note',
   ]);
-  expect(resolve('Work/Plan', 'Work/Inbox.md', notes)).toBe('Work/Plan.md');
+  expect(resolverOf(notes).link('Work/Plan', 'Work/Inbox.md')).toBe('Work/Plan.md');
 });
 
 test('targetsIn lists every Link and Embed target in a Note, without heading or shown text', () => {
@@ -122,10 +80,10 @@ test('linksTo lists the Notes whose Links resolve to a Note', () => {
     ['Ideas/Other.md', ['Roadmap']],
     ['Work/Plan.md', ['Inbox']],
   ]);
-  expect(linksTo(index, ['Roadmap.md'], notes)).toEqual(['Inbox.md']);
-  expect(linksTo(index, ['Ideas/Roadmap.md'], notes)).toEqual(['Ideas/Other.md']);
-  expect(linksTo(index, ['Inbox.md'], notes)).toEqual(['Work/Plan.md']);
-  expect(linksTo(index, ['Ideas/Roadmap.md', 'Inbox.md'], notes)).toEqual([
+  expect(linksTo(index, ['Roadmap.md'], resolverOf(notes))).toEqual(['Inbox.md']);
+  expect(linksTo(index, ['Ideas/Roadmap.md'], resolverOf(notes))).toEqual(['Ideas/Other.md']);
+  expect(linksTo(index, ['Inbox.md'], resolverOf(notes))).toEqual(['Work/Plan.md']);
+  expect(linksTo(index, ['Ideas/Roadmap.md', 'Inbox.md'], resolverOf(notes))).toEqual([
     'Ideas/Other.md',
     'Work/Plan.md',
   ]);
@@ -146,8 +104,8 @@ function renamed(text: string, at: string, from: string, to: string, before = no
     at,
     movedPath(at, from, to),
     (n) => movedPath(n, from, to),
-    before,
-    after,
+    resolverOf(before),
+    resolverOf(after),
   );
 }
 
@@ -212,30 +170,8 @@ test('undoing the rewrites puts every Link back exactly, even after other edits'
   expect(undoRewrites(`Typed. ${done.text} More.`, done.edits)).toBe(`Typed. ${text} More.`);
 });
 
-test("an Embed's file is found by filename anywhere, the linking Note's Folder first, ignoring case", () => {
-  const files = ['.attachment/photo.png', 'Work/photo.png', 'Work/deep/chart.PNG', 'notes.pdf'];
-  expect(resolveFile('photo.png', 'Work/Plan.md', files)).toBe('Work/photo.png');
-  expect(resolveFile('photo.png', 'Plan.md', files)).toBe('Work/photo.png');
-  expect(resolveFile('chart.png', 'Plan.md', files)).toBe('Work/deep/chart.PNG');
-  expect(resolveFile('deep/chart.png', 'Plan.md', files)).toBe('Work/deep/chart.PNG');
-  expect(resolveFile('missing.png', 'Plan.md', files)).toBeNull();
-});
-
 // Links to Drawings (spec section 26): they carry the extension.
 const both = [...notes, 'Plan.excalidraw', 'Work/Plan.excalidraw', 'Daily/Sketch.excalidraw'];
-
-test('a target ending .excalidraw resolves only among Drawings, any other only among Notes', () => {
-  expect(resolve('Sketch.excalidraw', 'Inbox.md', both)).toBe('Daily/Sketch.excalidraw');
-  expect(resolve('Sketch', 'Inbox.md', both)).toBeNull();
-  expect(resolve('Plan', 'Work/Plan.md', both)).toBe('Work/Plan.md');
-  expect(resolve('plan.EXCALIDRAW', 'Inbox.md', both)).toBe('Plan.excalidraw');
-});
-
-test('a shared Drawing Title resolves as for Notes; a path names one exactly', () => {
-  expect(resolve('Plan.excalidraw', 'Work/Inbox.md', both)).toBe('Work/Plan.excalidraw');
-  expect(resolve('Plan.excalidraw', 'Daily/Plan.md', both)).toBe('Plan.excalidraw');
-  expect(resolve('Work/Plan.excalidraw', 'Inbox.md', both)).toBe('Work/Plan.excalidraw');
-});
 
 test('Neuron writes a Link to a Drawing with the extension, a path only when its Title is shared among Drawings', () => {
   expect(linkText('Daily/Sketch.excalidraw', both)).toBe('[[Sketch.excalidraw]]');
@@ -254,7 +190,7 @@ test('linksTo finds the Notes linking to a Drawing, not those linking to a Note 
     ['Inbox.md', ['Sketch.excalidraw']],
     ['Work/Plan.md', ['Sketch']],
   ]);
-  expect(linksTo(index, ['Daily/Sketch.excalidraw'], both)).toEqual(['Inbox.md']);
+  expect(linksTo(index, ['Daily/Sketch.excalidraw'], resolverOf(both))).toEqual(['Inbox.md']);
 });
 
 test('a Drawing rename rewrites each Link to it, keeping the extension, and undo puts them back', () => {
@@ -284,7 +220,9 @@ test('linksChangedBy finds the Notes linking to a moved Drawing', () => {
     ['Work/Plan.md', ['Sketch']],
   ]);
   expect(
-    linksChangedBy(index, both, (p) => movedPath(p, 'Daily/Sketch.excalidraw', 'Board.excalidraw')),
+    linksChangedBy(index, resolverOf(both), (p) =>
+      movedPath(p, 'Daily/Sketch.excalidraw', 'Board.excalidraw'),
+    ),
   ).toEqual(['Inbox.md']);
 });
 

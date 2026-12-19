@@ -3,30 +3,48 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { autosave, drawingChanges } from '../renderer/autosave';
+import { textHash } from '../shared/hash';
 import { drawingDiskChanged, leftDrawingChanged } from '../renderer/outside';
 import { readDrawing, writeConflictedCopy, writeDrawing } from './notebook';
-import { changeDetector, contentHash, type Changes } from './watch';
+import { changeDetector, contentHash, ONLINE_ONLY, type Changes } from './watch';
 
 // The Notebook on disk, and the contents Neuron last saw (what the Search index holds).
 let files: Map<string, string>;
 let known: Map<string, string>;
 let reports: Changes[];
 let detector: ReturnType<typeof changeDetector>;
+// Neuron's own actions: how many began, the one under way (ended when it settles), and what a read does besides.
+let begun: number;
+let action: Promise<void> | null;
+let onRead: ((path: string) => void) | undefined;
 
 beforeEach(() => {
   files = new Map();
   known = new Map();
   reports = [];
+  begun = 0;
+  action = null;
+  onRead = undefined;
   detector = changeDetector(
     {
-      read: async (path) => files.get(path) ?? null,
-      linkablesUnder: async (dir) =>
-        [...files.keys()].filter((p) => p.startsWith(`${dir}/`) && p.endsWith('.md')),
+      read: async (path) => {
+        const text = files.get(path) ?? null;
+        onRead?.(path);
+        return text;
+      },
+      // A Folder exists while a file is in it.
+      linkablesUnder: async (dir) => {
+        const inside = [...files.keys()].filter((p) => p.startsWith(`${dir}/`));
+        return inside.length ? inside.filter((p) => p.endsWith('.md')) : null;
+      },
       online: async () => new Set(),
     },
     {
       hashOf: (path) => known.get(path),
+      writing: () => [],
       under: (dir) => [...known.keys()].filter((p) => p.startsWith(`${dir}/`)),
+      ownBegun: () => begun,
+      ownDone: () => action ?? Promise.resolve(),
     },
     async (changes) => {
       reports.push(changes);
@@ -46,7 +64,30 @@ async function play(...events: string[]) {
   await detector.flush();
 }
 
-const none: Changes = { changed: [], removed: [], moved: [], online: [], settings: [] };
+/** Begins an action of Neuron's own; the returned function ends it. */
+function ownAction() {
+  begun++;
+  let end!: () => void;
+  action = new Promise((resolve) => (end = resolve));
+  return () => {
+    action = null;
+    end();
+  };
+}
+
+/** Neuron moves the Note at `from` to `to` on disk, as an action of its own does before the index is told. */
+function moveOnDisk(from: string, to: string) {
+  files.set(to, files.get(from)!);
+  files.delete(from);
+}
+
+/** The index takes in Neuron's own move. */
+function moveKnown(from: string, to: string) {
+  known.set(to, known.get(from)!);
+  known.delete(from);
+}
+
+const none: Changes = { changed: [], removed: [], moved: [], online: [], folders: [] };
 
 test('repeated events with no change in contents report nothing', async () => {
   seen('a.md', 'one');
@@ -72,6 +113,34 @@ test("Dropbox's swapped-in file is a change to the same Note", async () => {
 test("Neuron's own save, already in the index, is not an outside change", async () => {
   seen('a.md', 'saved by Neuron');
   await play('.a.md.saving', 'a.md', '.a.md.saving', 'a.md');
+  expect(reports).toEqual([]);
+});
+
+test("files Neuron's own action is moving are looked at only once it has ended, and the index knows them", async () => {
+  seen('a.md', 'one');
+  const end = ownAction();
+  moveOnDisk('a.md', 'b.md');
+  const looked = play('a.md', 'b.md');
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  moveKnown('a.md', 'b.md');
+  end();
+  await looked;
+  expect(reports).toEqual([]);
+});
+
+test("a look that one of Neuron's own actions ran into looks again once it has ended", async () => {
+  seen('b.md', 'one'); // moved by Neuron's last action, which has ended
+  onRead = (path) => {
+    if (path !== 'b.md' || begun) return;
+    // Its undo begins as the detector reads, and moves the Note back.
+    const end = ownAction();
+    moveOnDisk('b.md', 'a.md');
+    setTimeout(() => {
+      moveKnown('b.md', 'a.md');
+      end();
+    }, 10);
+  };
+  await play('b.md', 'a.md');
   expect(reports).toEqual([]);
 });
 
@@ -115,12 +184,50 @@ test('a Folder renamed outside moves every Note in it', async () => {
   expect(reports).toEqual([
     {
       ...none,
+      folders: ['Old', 'New'],
       moved: [
         { from: 'Old/x.md', to: 'New/x.md' },
         { from: 'Old/Deep/y.md', to: 'New/Deep/y.md' },
       ],
     },
   ]);
+});
+
+test('a Folder that appears or disappears outside is reported, empty or not; one already so is not', async () => {
+  files.set('Fresh/.keep', '');
+  seen('Gone/x.md', 'x');
+  files.delete('Gone/x.md');
+  await play('Fresh', 'Gone');
+  expect(reports).toEqual([{ ...none, removed: ['Gone/x.md'], folders: ['Fresh', 'Gone'] }]);
+  // As main has it after: Gone/x.md forgotten, and a Note seen in Fresh.
+  known.delete('Gone/x.md');
+  seen('Fresh/a.md', 'a');
+  await play('Fresh', 'Gone', 'photo.png');
+  expect(reports).toHaveLength(1);
+});
+
+test('the report carries the text of each changed Note as read, so nothing reads it again', async () => {
+  let given: ReadonlyMap<string, string> | undefined;
+  detector = changeDetector(
+    {
+      read: async (path) => files.get(path) ?? null,
+      linkablesUnder: async () => null,
+      online: async () => new Set(),
+    },
+    { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
+    async (_, texts) => void (given = texts),
+  );
+  seen('a.md', 'one');
+  seen('gone.md', 'two');
+  files.set('a.md', 'one, edited');
+  files.set('new.md', 'new');
+  await play('a.md', 'new.md', 'gone.md');
+  expect(given).toEqual(
+    new Map([
+      ['a.md', 'one, edited'],
+      ['new.md', 'new'],
+    ]),
+  );
 });
 
 test('a Drawing is changed, moved and removed as a Note is', async () => {
@@ -139,16 +246,24 @@ test('a Drawing is changed, moved and removed as a Note is', async () => {
   ]);
 });
 
-test('Settings and Theme files are reported when their contents change, once', async () => {
-  files.set('.neuron/settings.json', '{"theme":"Paper"}');
-  await play('.neuron/settings.json');
-  await play('.neuron/settings.json', '.neuron/themes/Paper.json');
+test("Neuron's own Settings, Theme and state files are never looked at", async () => {
+  const read: string[] = [];
+  detector = changeDetector(
+    {
+      read: async (path) => (read.push(path), files.get(path) ?? null),
+      linkablesUnder: async () => [],
+      online: async () => new Set(),
+    },
+    { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
+    async (changes) => void reports.push(changes),
+  );
+  files.set('.neuron/settings.json', '{"zoom":120}');
   files.set('.neuron/themes/Paper.json', '{}');
-  await play('.neuron/themes/Paper.json', '.neuron/themes/Paper.json');
-  expect(reports).toEqual([
-    { ...none, settings: ['.neuron/settings.json'] },
-    { ...none, settings: ['.neuron/themes/Paper.json'] },
-  ]);
+  await play('.neuron/settings.json', '.neuron/settings.json.tmp', '.neuron/themes/Paper.json');
+  files.set('.neuron/settings.json', '{"zoom":130}');
+  await play('.neuron/settings.json', '.neuron');
+  expect(reports).toEqual([]);
+  expect(read).toEqual([]);
 });
 
 test('Notes in other dot folders are never looked at', async () => {
@@ -158,7 +273,7 @@ test('Notes in other dot folders are never looked at', async () => {
   expect(reports).toEqual([]);
 });
 
-test('a Note that went online-only is reported without being read; downloaded again, it is changed', async () => {
+test('a Note that goes or appears online-only is reported without being read; deleted, it is removed; downloaded again, it is changed', async () => {
   const read: string[] = [];
   const online = new Set<string>();
   files.set('Projects/new.md', 'x');
@@ -169,22 +284,33 @@ test('a Note that went online-only is reported without being read; downloaded ag
       linkablesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
     },
-    { hashOf: (path) => known.get(path), under: () => [] },
+    // Neuron lists Projects already: only what is in it changed.
+    {
+      hashOf: (path) => known.get(path),
+      writing: () => [],
+      under: () => [],
+      folder: (path) => path === 'Projects',
+    },
     async (changes) => {
       reports.push(changes);
-      for (const path of changes.online) known.delete(path); // main takes it out of Search
+      for (const path of changes.online) known.set(path, ONLINE_ONLY); // main takes it out of Search
     },
   );
   online.add('a.md');
   online.add('Projects/new.md');
   await play('a.md', 'Projects');
-  await play('a.md');
+  await play('a.md', 'Projects/new.md');
   expect(read).toEqual([]);
-  expect(reports).toEqual([{ ...none, online: ['a.md'] }]);
+  expect(reports).toEqual([{ ...none, online: ['a.md', 'Projects/new.md'] }]);
+
+  files.delete('Projects/new.md');
+  online.delete('Projects/new.md');
+  await play('Projects/new.md');
+  expect(reports[1]).toEqual({ ...none, removed: ['Projects/new.md'] });
 
   online.clear();
   await play('a.md');
-  expect(reports[1]).toEqual({ ...none, changed: ['a.md'] });
+  expect(reports[2]).toEqual({ ...none, changed: ['a.md'] });
 });
 
 describe('an Open drawing changed outside, on a temp Notebook', () => {
@@ -203,16 +329,23 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     detector = changeDetector(
       {
         read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
-        linkablesUnder: async () => [],
+        linkablesUnder: async () => null,
         online: async () => new Set(),
       },
-      { hashOf: (path) => known.get(path), under: () => [] },
+      { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
       async (changes) => {
         reports.push(changes);
       },
     );
     saver = autosave(
-      (path, text, expected) => writeDrawing(notebook, path, text, expected),
+      // As the renderer saves: the text last read or written goes as its hash.
+      async (path, text, expected) =>
+        (await writeDrawing(
+          notebook,
+          path,
+          text,
+          expected === undefined ? undefined : await textHash(expected),
+        )) !== false,
       () => {},
       () => {},
     );

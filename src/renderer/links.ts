@@ -15,28 +15,40 @@ import {
 } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { linkText, markdownTarget, parseLink, resolveFile, webAddress } from '../shared/links';
+import { linkText, markdownTarget, parseLink, webAddress } from '../shared/links';
 import { isDrawing, parentOf, titleOf } from '../shared/notebook';
+import { resolverOf, type Resolver } from '../shared/resolver';
 
 export type Context = {
   /** The Note this state edits. */
   path: string;
-  /** Every Note and Drawing in the Notebook, by path: what Links resolve against. */
-  linkables: readonly string[];
-  /** The Notes in the Archive, by path: Links to them still resolve, but they are not suggested. */
-  archived?: readonly string[];
-  /** Every other file in the Notebook, by path, which Embeds resolve against. */
-  files?: readonly string[];
+  /** What Links and Embeds open: the Notebook's Notes and Drawings, then the Archive's, and its other files. */
+  resolver: Resolver;
   /** The Notebook folder's absolute path, which image addresses start from. */
   root?: string;
 };
 
 /** Where a Note sits and what else is in the Notebook, which Links resolve against. Give it with `linkContext.init`. */
 export const setLinkContext = StateEffect.define<Context>();
+/** What Links and Embeds open, for any Note: a Context without its path. */
+export type Links = Omit<Context, 'path'>;
+/** No Notebook yet: every Link is a Broken link. */
+export const NO_LINKS: Context = { path: '', resolver: resolverOf([]) };
 export const linkContext = StateField.define<Context>({
-  create: () => ({ path: '', linkables: [] }),
+  create: () => NO_LINKS,
   update: (c, tr) => tr.effects.reduce((v, e) => (e.is(setLinkContext) ? e.value : v), c),
 });
+/**
+ * The effect that gives `state`, the Note at `path`, the link context `links`; null when it has it
+ * already. A new context rebuilds the Note's decorations, so a listing that kept its resolver must
+ * not cause one.
+ */
+export function relink(state: EditorState, path: string, links: Links) {
+  const c = state.field(linkContext, false);
+  return c?.resolver === links.resolver && c.root === links.root && c.path === path
+    ? null
+    : setLinkContext.of({ ...links, path });
+}
 
 export type Followed = { target: string; heading: string | null };
 
@@ -84,9 +96,9 @@ export function attachmentAt(state: EditorState, pos: number): string | null {
     node = node.parent
   )
     if (node.name === 'Embed') {
-      const { path, files = [] } = state.field(linkContext);
+      const { path, resolver } = state.field(linkContext);
       const { target } = parseLink(state.sliceDoc(node.from + 3, node.to - 2));
-      return /\.pdf$/i.test(target) ? resolveFile(target, path, files) : null;
+      return /\.pdf$/i.test(target) ? resolver.file(target, path) : null;
     }
   return null;
 }
@@ -139,7 +151,7 @@ export const follow = (view: EditorView, pos: number) => {
 export function suggestTitles(context: CompletionContext): CompletionResult | null {
   const typed = context.matchBefore(/\[\[[^[\]|#\n]*/);
   if (!typed) return null;
-  const { linkables } = context.state.field(linkContext);
+  const linkables = context.state.field(linkContext).resolver.paths;
   return {
     from: typed.from + 2,
     validFor: /^[^[\]|#\n]*$/,
