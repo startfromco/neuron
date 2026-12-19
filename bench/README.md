@@ -22,7 +22,7 @@ A true cold start needs the disk cache purged with `sudo purge`. The harness tri
 
 ## Unfold a Folder
 
-`inPage()` launches the app with `--remote-debugging-port=0`, waits for `neuron:usable`, and evaluates a script in the window over the DevTools protocol. The unfold check clicks the top-level Folder with the most items, then times Right from the keydown until React has committed and the new rows are laid out (not painted), 15 times, and reports the median.
+`inPage()` launches the app with `--remote-debugging-port=0`, waits for `neuron:usable`, and evaluates a script in the window over the DevTools protocol. Its third argument runs before the app quits, and is handed `ask` to evaluate a second script, for a check that acts outside the window between two steps. The unfold check clicks the top-level Folder with the most items, then times Right from the keydown until React has committed and the new rows are laid out (not painted), 15 times, and reports the median.
 
 ## Open a Note, switch Tab, put away
 
@@ -37,7 +37,7 @@ Every 50th Note of the test Notebook is a Bookmark (200 in all); a test Notebook
 
 ## Search
 
-Before the checks, the runner launches the app once and waits for `neuron:indexed`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then, Links included). Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
+Before the checks, the runner launches the app once and waits for `neuron:settled`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then, Links included) or Notes are still being copied. Main prints `neuron:settled <ms since process start>` once nothing is left reading the Notebook after a rescan: Search synced and every Note's kept copy up to date. Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
 
 - **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+P opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
 - **Filtered Search per keystroke**: the same, typing `#work garden plan` and `summer #home #idea`, so most keystrokes carry a Tag filter and some are Tags alone.
@@ -161,3 +161,9 @@ A check whose action did what it must not (read a Note it had no need to) return
 A check that counts something other than ms sets `unit` (`'MB'`, `'frames'`); `budgetMs` and the returned `ms` are then in that unit.
 
 `measure` launches the app however it needs (reuse `launch()`, drive the window with `inPage()`, or add a signal next to `neuron:usable`) and returns the measured ms.
+
+## Open an online-only Note
+
+`pnpm bench:online <Notebook> [Note]` is not part of `pnpm bench`: it needs a Notebook inside a real cloud sync folder (Dropbox), which the test Notebook is not. Use a test Notebook there, never your own notes: the check takes a Note's download away, as Finder's Remove Download does (`evictUbiquitousItem`, through `osascript`). The Note's contents stay in the cloud and Neuron downloads it again.
+
+It launches once so Neuron has seen the Note, takes its download away, then launches with the Note selected, waits for the page's first idle moment (no one presses Enter in the frame the window appears), and times Enter until the Note's text is in the Editor. Then, with the app still running, it takes the download away again and times a second open. It fails if either takes more than 50 ms, or if a "Fetching…" line was ever in the page. Each line says whether the file was still online-only when the page answered: then the text can only have come from Neuron's kept copy.

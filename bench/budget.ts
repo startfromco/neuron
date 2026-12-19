@@ -74,8 +74,12 @@ export function launch({ app, notebook }: Run, signal = 'usable'): Promise<numbe
 export function inPage(
   { app, notebook }: Run,
   expression: string,
-  /** Runs with the value and the app's pid before the app quits; its result is what resolves. */
-  after = (value: unknown, _pid: number): unknown => value,
+  /**
+   * Runs with the value and the app's pid before the app quits; its result is what resolves. `ask`
+   * evaluates another expression in the window, for a check that acts between two steps in the page.
+   */
+  after = (value: unknown, _pid: number, _ask: (expression: string) => Promise<unknown>): unknown =>
+    value,
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -104,25 +108,37 @@ export function inPage(
       const socket = new WebSocket(
         pages.find((page) => page.type === 'page')!.webSocketDebuggerUrl,
       );
-      socket.onopen = () =>
-        socket.send(
-          JSON.stringify({
-            id: 1,
-            method: 'Runtime.evaluate',
-            params: { expression, awaitPromise: true, returnByValue: true },
-          }),
-        );
+      const answers = new Map<number, [(value: unknown) => void, (error: Error) => void]>();
+      const ask = (expression: string) =>
+        new Promise<unknown>((answer, refuse) => {
+          const id = answers.size + 1;
+          answers.set(id, [answer, refuse]);
+          socket.send(
+            JSON.stringify({
+              id,
+              method: 'Runtime.evaluate',
+              params: { expression, awaitPromise: true, returnByValue: true },
+            }),
+          );
+        });
       socket.onmessage = (event) => {
-        const { result, error } = JSON.parse(String(event.data));
-        socket.close();
+        const { id, result, error } = JSON.parse(String(event.data));
+        const [answer, refuse] = answers.get(id) ?? [];
         if (error || result.exceptionDetails)
-          return fail(new Error(JSON.stringify(error ?? result.exceptionDetails)));
-        clearTimeout(timer);
-        Promise.resolve(after(result.result.value, child.pid!)).then((value) => {
-          child.once('exit', () => resolve(value));
-          child.kill();
-        }, fail);
+          refuse?.(new Error(JSON.stringify(error ?? result.exceptionDetails)));
+        else answer?.(result.result.value);
       };
+      socket.onopen = () =>
+        ask(expression)
+          .then((value) => {
+            clearTimeout(timer);
+            return after(value, child.pid!, ask);
+          })
+          .then((value) => {
+            socket.close();
+            child.once('exit', () => resolve(value));
+            child.kill();
+          }, fail);
     }
     child.stderr.on('data', (data: Buffer) => {
       port ??= /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(data.toString())?.[1];

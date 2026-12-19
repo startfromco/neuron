@@ -14,8 +14,8 @@ if (!existsSync(notebook))
 // Everything the app registered and kept for this run goes with its support folder.
 process.on('exit', () => rmSync(SUPPORT, { recursive: true, force: true }));
 
-// The warm checks assume a settled Notebook: an index still building in main slows every open.
-await launch({ app, notebook }, 'indexed');
+// The warm checks assume a settled Notebook: an index still building in main, or Notes still being copied, slows every open.
+await launch({ app, notebook }, 'settled');
 
 // The budgets hold on battery (spec section 3), so say which power this run had.
 console.log(spawnSync('pmset', ['-g', 'batt'], { encoding: 'utf8' }).stdout.split('\n')[0]);
