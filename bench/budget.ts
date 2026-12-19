@@ -15,6 +15,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
+import { checksum } from './net-kit.ts';
 
 /** What a check gets: the packaged app's executable and the test Notebook folder. */
 export type Run = { app: string; notebook: string };
@@ -668,6 +669,111 @@ async function timeBatchMove(run: Run) {
   }
 }
 
+/**
+ * Runs in the window: archives `paths` as one batch and undoes it, trashes them and undoes it, then
+ * trashes them again, restores them and undoes the restore, each timed to main's answer, which comes
+ * once the files, the Link index and Search have followed. It restores them once more, untimed, so
+ * the Notebook ends as it began. It counts the Notes in the Archive and the Trash after each step.
+ */
+const BATCHES = (paths: string[]) => `(async () => {
+  // shortcut: nothing signals that the Link index built after launch is done; 5 s is ample on the reference Mac.
+  await new Promise((r) => setTimeout(r, 5000));
+  const notes = (folder) => folder ? folder.children.reduce((n, item) =>
+    n + (item.kind === 'folder' ? notes(item) : item.kind === 'note' ? 1 : 0), 0) : 0;
+  const paths = ${JSON.stringify(paths)};
+  const timed = async (what, act) => {
+    const start = performance.now();
+    const done = await act();
+    const ms = performance.now() - start;
+    if (!done || done.error) throw new Error(what + ': ' + (done?.error ?? 'nothing to undo'));
+    return ms;
+  };
+  const count = async () => ({ archive: notes(await window.neuron.archiveTree()), trash: notes(await window.neuron.trashTree()) });
+  const at = {};
+  const archive = await timed('archive', () => window.neuron.archive(paths));
+  at.archived = await count();
+  const unarchive = await timed('undo of the archive', () => window.neuron.undo());
+  at.unarchived = await count();
+  const trash = await timed('trash', () => window.neuron.trash(paths));
+  at.trashed = await count();
+  const untrash = await timed('undo of the trash', () => window.neuron.undo());
+  at.untrashed = await count();
+  await timed('trash', () => window.neuron.trash(paths));
+  const trashed = paths.map((path) => '.trash/' + path);
+  const restore = await timed('restore', () => window.neuron.restore(trashed));
+  at.restored = await count();
+  const unrestore = await timed('undo of the restore', () => window.neuron.undo());
+  at.unrestored = await count();
+  await timed('restore', () => window.neuron.restore(trashed));
+  at.end = await count();
+  return { archive, unarchive, trash, untrash, restore, unrestore, at };
+})()`;
+
+type Batches = {
+  archive: number;
+  unarchive: number;
+  trash: number;
+  untrash: number;
+  restore: number;
+  unrestore: number;
+  at: Record<string, { archive: number; trash: number }>;
+};
+
+/**
+ * Archives, trashes and restores 1,000 Notes of a copy of the test Notebook as batches, and undoes
+ * each, 3 times. Fails if a step left other than 1,000 Notes in the Archive or the Trash, if an undo
+ * left any there, or if the Notebook's checksum at the end differs from before. Run once for the
+ * three checks that read it.
+ */
+let batches: Promise<Batches[]> | undefined;
+function timeBatches(run: Run) {
+  return (batches ??= (async () => {
+    const notebook = mkdtempSync(join(tmpdir(), 'neuron-batches-'));
+    cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
+    const paths = notesBySize(notebook)
+      .map((note) => note.path)
+      .sort()
+      .slice(0, 1000);
+    const want: Record<string, { archive: number; trash: number }> = {
+      archived: { archive: 1000, trash: 0 },
+      unarchived: { archive: 0, trash: 0 },
+      trashed: { archive: 0, trash: 1000 },
+      untrashed: { archive: 0, trash: 0 },
+      restored: { archive: 0, trash: 0 },
+      unrestored: { archive: 0, trash: 1000 },
+      end: { archive: 0, trash: 0 },
+    };
+    try {
+      await launch({ ...run, notebook }, 'indexed'); // Search is built, so the timed launch only syncs it
+      const before = await checksum(notebook);
+      const runs: Batches[] = [];
+      for (let i = 0; i < 3; i++) {
+        const result = (await inPage({ ...run, notebook }, BATCHES(paths))) as Batches;
+        for (const [step, counts] of Object.entries(want))
+          if (JSON.stringify(result.at[step]) !== JSON.stringify(counts))
+            throw new Error(
+              `${step}: ${JSON.stringify(result.at[step])} Notes in the Archive and Trash, not ${JSON.stringify(counts)}`,
+            );
+        if ((await checksum(notebook)) !== before)
+          throw new Error('the Notebook is not byte for byte what it was after each undo');
+        runs.push(result);
+      }
+      return runs;
+    } finally {
+      forget(notebook);
+      rmSync(notebook, { recursive: true, force: true });
+    }
+  })());
+}
+
+/** The median of `step`, and its runs with its undo's, from the batch runs. */
+async function batchTimes(run: Run, step: 'archive' | 'trash' | 'restore') {
+  const undo = ({ archive: 'unarchive', trash: 'untrash', restore: 'unrestore' } as const)[step];
+  const runs = await timeBatches(run);
+  const { ms, runs: all } = summary(runs.map((r) => r[step]));
+  return { ms, recorded: `runs ${all} ms; undo ${summary(runs.map((r) => r[undo])).runs} ms` };
+}
+
 /** The test Notebook's Drawing of 1,000 elements with an image, at its root. */
 const TEST_DRAWING = 'Test drawing.excalidraw';
 
@@ -951,6 +1057,21 @@ export const checks: Check[] = [
     name: 'Move 1,000 Notes as one batch: Move to every file, Link and Search result following',
     budgetMs: 1000,
     measure: timeBatchMove,
+  },
+  {
+    name: 'Archive 1,000 Notes as one batch: Archive to every file, Link and Search result following',
+    budgetMs: 1000,
+    measure: (run) => batchTimes(run, 'archive'),
+  },
+  {
+    name: 'Trash 1,000 Notes as one batch: Trash to every file dated, Link and Search result following',
+    budgetMs: 1000,
+    measure: (run) => batchTimes(run, 'trash'),
+  },
+  {
+    name: 'Restore 1,000 Notes as one batch: Restore to every file undated, Link and Search result following',
+    budgetMs: 1000,
+    measure: (run) => batchTimes(run, 'restore'),
   },
   {
     name: 'Memory with the test Notebook, 10 Open notes and one Drawing showing, every process of the app',
