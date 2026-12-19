@@ -288,9 +288,9 @@ const DRAWING = JSON.stringify({
   files: {},
 });
 
-/** The Link spans in the Editor whose text is `text`: `broken` or `link`; null when there is none. */
-const linkState = (text: string) =>
-  `(() => { const el = [...document.querySelectorAll('.editor .md-link')].find((l) => l.textContent === ${JSON.stringify(text)});
+/** The Link spans in the Editor (or `within`) whose text is `text`: `broken` or `link`; null when there is none. */
+const linkState = (text: string, within = '.editor') =>
+  `(() => { const el = [...document.querySelectorAll('${within} .md-link')].find((l) => l.textContent === ${JSON.stringify(text)});
     return el ? (el.classList.contains('md-link-broken') ? 'broken' : 'link') : null; })()`;
 /** Follows the Link whose text is `text` as a Command-click does. */
 const followLink = (page: Page, text: string, nth = 0) =>
@@ -346,6 +346,11 @@ const links: Scenario = {
       await t.check('a Link to an archived Note does not show as broken', async () => {
         await page.until(`${linkState('Gone')} === 'link'`, 'Gone resolved');
       });
+      await t.check('following a Link to an archived Note opens it in the Archive', async () => {
+        await followLink(page, 'Gone');
+        await page.until(`${SHOWING} === '.archive/Gone.md'`, '.archive/Gone.md open');
+        await source();
+      });
       await t.check('a Link to a Drawing with its extension opens the Drawing', async () => {
         // The Link shows the Title, `Sketch`, though it spells the extension; A/Sketch.md sits beside.
         await followLink(page, 'Sketch');
@@ -377,6 +382,24 @@ const links: Scenario = {
           `[...document.querySelectorAll('.editor img.md-image')].some((i) => i.complete && i.naturalWidth === 1)`,
           'the image Embed',
         );
+      });
+      await t.check('the Peek draws Links and Embeds as the Editor does', async () => {
+        await paletteRun(page, 'Split');
+        await search(page, 'Gone'); // only A/Source.md: the Archive is not searched
+        const peek = '.search-peek';
+        await page.until(
+          `document.querySelector('${peek} [data-note]')?.dataset.note === 'A/Source.md'`,
+          'the Peek of A/Source.md',
+        );
+        await page.until(
+          `${linkState('Gone', peek)} === 'link' && ${linkState('Sketch', peek)} === 'link' && ${linkState('Clash', peek)} === 'link' && ${linkState('Clash (conflicted copy 2026-12-06)', peek)} === 'broken'`,
+          "the Peek's Links resolved as in the Editor",
+        );
+        await page.until(
+          `[...document.querySelectorAll('${peek} img.md-image')].some((i) => i.complete && i.naturalWidth === 1)`,
+          'the image Embed in the Peek',
+        );
+        await closeSearch(page);
       });
     } finally {
       await app.quit();
