@@ -176,13 +176,16 @@ export function notebookIndex({
       isIn(folder, path),
     );
 
-  /** Brings Search in line with Notes Neuron itself wrote, created or removed, in one write. Trashed Notes are never indexed. */
-  async function reindex(...paths: string[]) {
+  /**
+   * Brings Search in line with Notes Neuron itself wrote, created or removed, in one write, taking
+   * what `texts` holds as written instead of reading it back. Trashed Notes are never indexed.
+   */
+  async function reindex(paths: readonly string[], texts: ReadonlyMap<string, string> = new Map()) {
     if (!paths.length) return;
     const { trashFolder } = await specialsNow();
     return Promise.resolve()
       .then(() => search.drop(...paths.filter((p) => isIn(trashFolder, p))))
-      .then(() => search.update(...paths.filter((p) => !isIn(trashFolder, p))))
+      .then(() => search.apply({ changed: paths.filter((p) => !isIn(trashFolder, p)), texts }))
       .then(searchChanged)
       .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next reconcile
   }
@@ -500,7 +503,7 @@ export function notebookIndex({
           links.saved(path, ''); // Links resolve to a Drawing; it holds none
         } else {
           links.saved(path, text);
-          await reindex(path);
+          await reindex([path], new Map([[path, text]]));
         }
         return await listings;
       } finally {

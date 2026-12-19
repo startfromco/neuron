@@ -249,6 +249,7 @@ test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks
   expect(reads).toEqual([]); // a save reads nothing back: the index takes the text it was given
   await put({ 'New.md': created });
   await index.saved('New.md', created);
+  expect(reads).toEqual([]); // nor does creating a Note
 
   expect(await found('review')).toEqual(['New.md', 'Plan.md']);
   expect(await found('meeting')).toEqual([]);
@@ -349,7 +350,9 @@ for (const [path, before, after, outside] of [
       expect((await detect(path))?.changed).toEqual([path]);
 
       const copy = await writeConflictedCopy(notebook, path, after, new Date(2026, 11, 11));
+      reads.length = 0;
       await index.saved(copy, after);
+      expect(reads).toEqual([]); // the copy is not read back
       expect(await readFile(join(notebook, copy), 'utf8')).toBe(after);
       expect(await readFile(join(notebook, path), 'utf8')).toBe(outside);
       expect(await found('review')).toEqual(path.endsWith('.md') ? [copy] : []);
