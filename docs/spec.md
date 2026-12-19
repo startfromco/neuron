@@ -52,6 +52,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | First open of a Notebook: Search complete | 10 s |
 | Rename: shown at once; up to 100 linking Notes rewritten in the background | 200 ms |
 | Move a Selection of 1,000 Notes as one batch, every Link and Search result following | 1 s |
+| Change a Setting that does not affect the listing, from the save to main settled; no Note read | 50 ms |
 | Memory with the test Notebook, 10 Open notes and one Drawing showing, as Activity Monitor shows it (a ceiling) | 300 MB |
 | First Drawing of a session: keydown to the canvas drawn and ready, Excalidraw's code loaded included | 400 ms |
 | Open a Drawing, or switch to its Tab, with Excalidraw already loaded | 100 ms |
@@ -73,6 +74,7 @@ Rules that follow:
 - What a Link or Embed opens, and whether it is a Broken link, is looked up by file name in a Link resolver built once from the Notebook's paths. Nothing resolves a Link by scanning every path, so a Notebook's size never reaches the cursor.
 - Each Note's Links are stored beside the Search index, keyed by Note and guarded by its modified time. A first open reads each Note once, for its text, Tags, Bookmark Property and Links; later launches and reconciles read only the Notes whose file changed. A stored index of another schema version is rebuilt.
 - A rename or move waits until the Link index holds every Note's Links, so one straight after launch rewrites every Link. After a first open, that is once the Notebook has been read.
+- Only a renamed Special folder changes which Notes Neuron lists. Any other Setting reads no Note, walks no Folder and sends no listing, and Neuron's own `.neuron` files are never Notebook changes.
 - During first-time indexing the app is never blocked: a quiet progress line shows and Search returns what it has so far.
 
 ## 4. Notebook on disk

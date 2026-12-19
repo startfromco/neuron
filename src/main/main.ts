@@ -23,6 +23,7 @@ import {
   type Moved,
   type OutsideChanges,
   type Survey,
+  type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
 import {
@@ -104,6 +105,16 @@ const stateOf = (event: IpcMainInvokeEvent) => {
  * tell it what happened and ask it what it knows; see `notebook-index.ts`.
  */
 const indexes = new Map<string, NotebookIndex>();
+/** With NEURON_BENCH, the work main did per Notebook, for the bench to tell work from none: see `bench:work`. */
+const work = new Map<string, Work>();
+/** Counts one piece of `what` for the Notebook, with NEURON_BENCH; does nothing otherwise. */
+function worked(notebook: string, what: Exclude<keyof Work, 'at'>) {
+  if (!process.env.NEURON_BENCH) return;
+  const done = work.get(notebook) ?? { reads: 0, walks: 0, listings: 0, at: 0 };
+  done[what]++;
+  done.at = Date.now();
+  work.set(notebook, done);
+}
 const indexOf = (notebook: string) => {
   let index = indexes.get(notebook);
   if (!index) {
@@ -114,7 +125,12 @@ const indexOf = (notebook: string) => {
         notebookSettings(notebook)
           .load()
           .then(({ settings }) => settings),
-      read: (path) => (isDrawing(path) ? readDrawing : readNote)(notebook, path),
+      read: (path) =>
+        (isDrawing(path) ? readDrawing : readNote)(notebook, path).finally(() =>
+          worked(notebook, 'reads'),
+        ),
+      walk: (hidden, path) =>
+        readTree(notebook, hidden, path).finally(() => worked(notebook, 'walks')),
       searchChanged: () => searchChanged(notebook),
       indexed: () => {
         if (process.env.NEURON_BENCH)
@@ -201,6 +217,7 @@ function watchNotebook(notebook: string) {
       const outside = await indexOf(notebook).changedOutside(changes);
       await explorerState(support, notebook).saveTree(outside.tree);
       const message: OutsideChanges = { ...changes, ...outside };
+      worked(notebook, 'listings');
       for (const [window, n] of shown)
         if (n === notebook) window.webContents.send('notebook:changed', message);
     },
@@ -229,11 +246,16 @@ ipcMain.handle('explorer:load', async (event) => {
   }
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  // The Settings may have changed while no window showed the Notebook.
+  indexes.get(notebook)?.settingsChanged(loaded.settings);
   void reviewTrash(notebook);
   const themes = notebookThemes(notebook);
   unwatch.get(window)?.();
   const stops = [
-    settings.watch((loaded) => window.webContents.send('settings:changed', loaded)),
+    settings.watch((loaded) => {
+      indexes.get(notebook)?.settingsChanged(loaded.settings); // changed by hand, or in another window
+      window.webContents.send('settings:changed', loaded);
+    }),
     themes.watch((files) => window.webContents.send('themes:changed', files)),
   ];
   unwatch.set(window, () => stops.forEach((stop) => stop()));
@@ -244,14 +266,19 @@ ipcMain.handle('explorer:load', async (event) => {
     ...(await stateOf(event)!.load()),
   };
 });
-ipcMain.handle('settings:save', (event, changes: unknown) => {
+ipcMain.handle('settings:save', async (event, changes: unknown) => {
   const notebook = openNotebook(event);
   if (typeof changes !== 'object' || changes === null) throw badArguments();
   // Only the keys v1 knows; the file's other keys are kept by the save itself.
   const known = Object.entries(changes).filter(([key]) => key in DEFAULTS);
   // A value the file would ignore on reading never reaches it: the agent reads what Neuron shows.
   if (known.some(([key, value]) => !accepts(key as keyof Settings, value))) throw badArguments();
-  return notebookSettings(notebook).save(Object.fromEntries(known) as Partial<Settings>);
+  const loaded = await notebookSettings(notebook).save(
+    Object.fromEntries(known) as Partial<Settings>,
+  );
+  // Before the answer, so the window's rescan after renaming a Special folder walks with the new name.
+  indexes.get(notebook)?.settingsChanged(loaded.settings);
+  return loaded;
 });
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);
@@ -260,6 +287,7 @@ ipcMain.handle('explorer:rescan', async (event) => {
   const showing = () => notebookOf(event) === notebook;
   const tree = await indexOf(notebook).reconcile(showing);
   if (showing()) await explorerState(support, notebook).saveTree(tree);
+  worked(notebook, 'listings');
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -561,6 +589,13 @@ ipcMain.handle('notebook:menu', (event, at: unknown) => {
   if (typeof x === 'number' && typeof y === 'number')
     void popup(BrowserWindow.fromWebContents(event.sender)!, { x, y });
 });
+// The bench's look at main's work on the window's Notebook, once its index has settled (bench/README.md).
+if (process.env.NEURON_BENCH)
+  ipcMain.handle('bench:work', async (event): Promise<Work> => {
+    const notebook = openNotebook(event);
+    await indexes.get(notebook)?.settled();
+    return work.get(notebook) ?? { reads: 0, walks: 0, listings: 0, at: 0 };
+  });
 ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
     console.log(`neuron:usable ${Date.now() - process.getCreationTime()!}`);
