@@ -17,7 +17,7 @@ import { DEFAULTS } from '../shared/settings';
 import { readTree } from './notebook';
 import { notebookIndex, type NotebookIndex, type NotebookIndexOptions } from './notebook-index';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
-import { restore, trash } from './trash';
+import { restore, restoreAll, trash, trashAll } from './trash';
 import { changeDetector, contentHash, type Changes } from './watch';
 
 let notebook: string;
@@ -236,6 +236,54 @@ test('rename, move, archive, trash, restore, bookmark and each undo leave the in
   expect(index.bookmarks().sort()).toEqual(['Inbox.md', 'Work/Daily.md', 'Work/Sub/Deep.md']);
   await agreesWithDisk(words);
   await index.moved(await bookmarked.undo());
+  await agreesWithDisk(words);
+});
+
+test('a batch Archive, Trash or Restore answers as its items done one at a time, and its undo as before', async () => {
+  await put({
+    'Plan.md': 'The harbour plan. [[Daily]] [[Board.excalidraw]]',
+    'Inbox.md': '---\nbookmark: true\n---\nSee [[Plan]] and [[Deep]]. #inbox',
+    'Work/Daily.md': 'Daily harbour. #boats [[Plan]]',
+    'Work/Sub/Deep.md': 'Deep harbour. [[Inbox]]',
+    'Board.excalidraw': '{"elements":["harbour"]}',
+    'Keep.md': 'Keep [[Plan]] [[Daily]] [[Deep]] [[Inbox]] [[Board.excalidraw]]',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const words = ['harbour', 'plan', 'daily', 'deep', 'see', 'keep'];
+  const now = new Date(2026, 11, 6);
+  const runs = {
+    archive: (paths: string[]) => batch(paths, (p) => mirror(notebook, p, '', '.archive')),
+    trash: (paths: string[]) => trashAll(notebook, paths, '.trash', now),
+    restore: (paths: string[]) => restoreAll(notebook, paths, '.trash'),
+  };
+  const selection = ['Plan.md', 'Inbox.md', 'Work/Sub', 'Board.excalidraw'];
+  for (const [kind, run] of Object.entries(runs)) {
+    const paths = kind === 'restore' ? selection.map((p) => `.trash/${p}`) : selection;
+    const trashed = kind === 'restore' ? await trashAll(notebook, selection, '.trash', now) : null;
+    if (trashed) await index.moved(trashed.moved);
+    const before = await answers(index, words);
+
+    const all = await run(paths);
+    await index.moved(all.moved);
+    const batched = await answers(index, words);
+    expect({ kind, answers: batched }).not.toEqual({ kind, answers: before });
+    await agreesWithDisk(words);
+    await index.moved(await all.undo());
+    expect({ kind, undone: await answers(index, words) }).toEqual({ kind, undone: before });
+
+    const undos = [];
+    for (const path of paths) {
+      const one = await run([path]);
+      await index.moved(one.moved);
+      undos.push(one.undo);
+    }
+    expect({ kind, oneByOne: await answers(index, words) }).toEqual({ kind, oneByOne: batched });
+    for (const undo of undos.toReversed()) await index.moved(await undo());
+    expect({ kind, undone: await answers(index, words) }).toEqual({ kind, undone: before });
+    if (trashed) await index.moved(await trashed.undo());
+  }
   await agreesWithDisk(words);
 });
 

@@ -4,30 +4,51 @@
  */
 import { join } from 'node:path';
 import { property, removeProperty, setProperty, stamp } from '../shared/frontmatter';
-import { objectOf, type Folder } from '../shared/notebook';
+import { objectOf, type Folder, type Moved } from '../shared/notebook';
 import { drawingsIn, linkablesIn, notesIn } from '../shared/links';
 import { dataless, readDrawing, readNote, readTree, writeDrawing, writeNote } from './notebook';
-import { mirror, type Mirrored } from './rename';
+import { batch, mirror, type MovedAll } from './rename';
 
 type DrawingJson = Record<string, unknown>;
 const DAY = 24 * 60 * 60 * 1000;
+/** How many Notes or Drawings a pass reads and writes at once: a thousand at once would run out of files. */
+const AT_ONCE = 64;
 
-/** Rewrites each Note's Frontmatter with `change`, keeping CRLF line ends; a Note that cannot be read or written is left as it is. */
+/** Runs `step` on each of `items`, at most `AT_ONCE` at a time. */
+async function each<T>(items: readonly T[], step: (item: T, i: number) => Promise<void>) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      await step(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, worker));
+}
+
+/**
+ * Rewrites each Note's Frontmatter with `change`, keeping CRLF line ends, and returns the texts
+ * written by path. A Note that cannot be read or written is left as it is.
+ */
 async function mark(
   notebook: string,
   paths: readonly string[],
   change: (text: string, i: number) => string,
 ) {
-  await Promise.all(
-    paths.map(async (path, i) => {
-      const text = await readNote(notebook, path).catch(() => null);
-      if (text === null) return; // online-only or gone: the review dates it when it is first read
-      const crlf = text.includes('\r\n');
-      let next = change(text.replace(/\r\n/g, '\n'), i);
-      if (crlf) next = next.replace(/\n/g, '\r\n');
-      if (next !== text) await writeNote(notebook, path, next).catch(() => {});
-    }),
-  );
+  const written: Record<string, string> = {};
+  await each(paths, async (path, i) => {
+    const text = await readNote(notebook, path).catch(() => null);
+    if (text === null) return; // online-only or gone: the review dates it when it is first read
+    const crlf = text.includes('\r\n');
+    let next = change(text.replace(/\r\n/g, '\n'), i);
+    if (crlf) next = next.replace(/\n/g, '\r\n');
+    if (next === text) return;
+    await writeNote(notebook, path, next).then(
+      () => void (written[path] = next),
+      () => {},
+    );
+  });
+  return written;
 }
 
 /** A Drawing's text and its JSON object, or null when it cannot be read or is not a JSON object. */
@@ -123,62 +144,111 @@ async function markDrawings(
   paths: readonly string[],
   date: (scene: DrawingJson, i: number) => string | undefined,
 ) {
-  await Promise.all(
-    paths.map(async (path, i) => {
-      const read = await sceneOf(notebook, path);
-      if (!read) return;
-      const next = date(read.scene, i);
-      if (next === read.scene.trashed) return;
-      await writeDrawing(notebook, path, setEntry(read.text, 'trashed', next)).catch(() => {});
-    }),
-  );
+  await each(paths, async (path, i) => {
+    const read = await sceneOf(notebook, path);
+    if (!read) return;
+    const next = date(read.scene, i);
+    if (next === read.scene.trashed) return;
+    await writeDrawing(notebook, path, setEntry(read.text, 'trashed', next)).catch(() => {});
+  });
 }
 
-/** Trashes the Note or Folder at `path`: it mirrors into `folder` and each of its Notes is dated `now`. */
-export async function trash(
+/** The Notes and Drawings, by their paths now, that a batch moved. */
+const movedIn = (list: readonly Moved[]) => ({
+  notes: list.flatMap((done) => done.after ?? []),
+  drawings: list.flatMap((done) => done.drawings ?? []),
+});
+
+/** Each of `list` with the texts of its Notes in `written`, so the Notebook index need not read them again. */
+const withWritten = (list: readonly Moved[], written: Record<string, string>) =>
+  list.map((done) => ({
+    ...done,
+    written: {
+      ...done.written,
+      ...Object.fromEntries(
+        (done.after ?? []).flatMap((path) => (path in written ? [[path, written[path]!]] : [])),
+      ),
+    },
+  }));
+
+/**
+ * Trash of a Selection (spec section 14): each of `paths` mirrors into `folder`, all or none, then
+ * every Note and Drawing it moved is dated `now` in one pass. The undo moves them all back, then
+ * takes the dates out in one pass.
+ */
+export async function trashAll(
   notebook: string,
-  path: string,
+  paths: string[],
   folder: string,
   now: Date,
-): Promise<Mirrored> {
-  const done = await mirror(notebook, path, '', folder);
-  await mark(notebook, done.after!, (t) => setProperty(t, 'trashed', stamp(now)));
-  await markDrawings(notebook, done.drawings, () => stamp(now));
+): Promise<MovedAll> {
+  const done = await batch(paths, (path) => mirror(notebook, path, '', folder));
+  const { notes, drawings } = movedIn(done.moved);
+  await mark(notebook, notes, (t) => setProperty(t, 'trashed', stamp(now)));
+  await markDrawings(notebook, drawings, () => stamp(now));
   return {
-    ...done,
+    moved: done.moved,
     async undo() {
       const back = await done.undo();
-      await mark(notebook, back.after!, (t) => removeProperty(t, 'trashed'));
-      await markDrawings(notebook, back.drawings, () => undefined);
-      return back;
+      const { notes, drawings } = movedIn(back);
+      const written = await mark(notebook, notes, (t) => removeProperty(t, 'trashed'));
+      await markDrawings(notebook, drawings, () => undefined);
+      return withWritten(back, written);
     },
   };
 }
 
-/** Restores the Note or Folder at `path` in `folder` to its place, without its `trashed` dates; undo puts them back. */
-export async function restore(notebook: string, path: string, folder: string): Promise<Mirrored> {
-  const done = await mirror(notebook, path, folder, '');
-  const dates: (string | undefined)[] = [];
-  await mark(notebook, done.after!, (t, i) => {
-    dates[i] = property(t, 'trashed');
+/**
+ * Restore of a Selection: each of `paths` in `folder` goes back to its place, all or none, then every
+ * Note and Drawing it moved loses its `trashed` date in one pass. The undo puts them and their dates back.
+ */
+export async function restoreAll(
+  notebook: string,
+  paths: string[],
+  folder: string,
+): Promise<MovedAll> {
+  const done = await batch(paths, (path) => mirror(notebook, path, folder, ''));
+  const { notes, drawings } = movedIn(done.moved);
+  const dates = new Map<string, string | undefined>();
+  const written = await mark(notebook, notes, (t, i) => {
+    dates.set(notes[i]!, property(t, 'trashed'));
     return removeProperty(t, 'trashed');
   });
-  const drawingDates: (string | undefined)[] = [];
-  await markDrawings(notebook, done.drawings, (scene, i) => {
-    drawingDates[i] = typeof scene.trashed === 'string' ? scene.trashed : undefined;
+  const drawingDates = new Map<string, unknown>();
+  await markDrawings(notebook, drawings, (scene, i) => {
+    drawingDates.set(drawings[i]!, scene.trashed);
     return undefined;
   });
   return {
-    ...done,
+    moved: withWritten(done.moved, written),
     async undo() {
       const back = await done.undo();
-      await mark(notebook, back.after!, (t, i) =>
-        dates[i] ? setProperty(t, 'trashed', dates[i]) : t,
+      // The undo moves the items back last first, each in the order it came: their dates, in that order.
+      const order = done.moved.toReversed();
+      const noteDates = order.flatMap((m) => (m.after ?? []).map((p) => dates.get(p)));
+      const sceneDates = order.flatMap((m) => (m.drawings ?? []).map((p) => drawingDates.get(p)));
+      const there = movedIn(back);
+      await mark(notebook, there.notes, (t, i) =>
+        noteDates[i] ? setProperty(t, 'trashed', noteDates[i]) : t,
       );
-      await markDrawings(notebook, back.drawings, (_, i) => drawingDates[i]);
+      await markDrawings(notebook, there.drawings, (_, i) =>
+        typeof sceneDates[i] === 'string' ? sceneDates[i] : undefined,
+      );
       return back;
     },
   };
+}
+
+/** Trashes the Note or Folder at `path`: it mirrors into `folder` and each of its Notes is dated `now`. */
+export async function trash(notebook: string, path: string, folder: string, now: Date) {
+  const { moved, undo } = await trashAll(notebook, [path], folder, now);
+  return { ...moved[0]!, undo: async () => (await undo())[0]! };
+}
+
+/** Restores the Note or Folder at `path` in `folder` to its place, without its `trashed` dates; undo puts them back. */
+export async function restore(notebook: string, path: string, folder: string) {
+  const { moved, undo } = await restoreAll(notebook, [path], folder);
+  return { ...moved[0]!, undo: async () => (await undo())[0]! };
 }
 
 /** The file a Conflicted copy was made from: `Plan (Mac conflicted copy 2026-12-02).md` is `Plan.md`'s. */

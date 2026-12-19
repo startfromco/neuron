@@ -66,7 +66,7 @@ import {
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { notebookThemes } from './themes';
-import { restore, review, trash } from './trash';
+import { restoreAll, review, trashAll } from './trash';
 import { latestRelease } from './update';
 import { repository } from '../../package.json';
 import { changeDetector } from './watch';
@@ -510,14 +510,14 @@ ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (list.some((p) => isIn(trashFolder, p))) throw new Error('Already in the Trash');
   const now = new Date();
-  return batching(notebook, () => batch(list, (p) => trash(notebook, p, trashFolder, now)));
+  return batching(notebook, () => trashAll(notebook, list, trashFolder, now));
 });
 ipcMain.handle('item:restore', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (!list.every((p) => isIn(trashFolder, p))) throw new Error('Not in the Trash');
-  return batching(notebook, () => batch(list, (p) => restore(notebook, p, trashFolder)));
+  return batching(notebook, () => restoreAll(notebook, list, trashFolder));
 });
 ipcMain.handle('item:bookmark', (event, paths: unknown) => {
   const notebook = openNotebook(event);
