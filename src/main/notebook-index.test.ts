@@ -325,7 +325,6 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
     removed: [],
     moved: [],
     online: ['Cloud.md'],
-    settings: [],
   });
   await index.reconcile();
   await index.settled();

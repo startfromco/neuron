@@ -143,7 +143,7 @@ export type Moved = {
   /** Archive, Trash and Restore: the Drawings that moved, by their paths now. */
   drawings?: string[];
 };
-/** Notes and Settings changed outside Neuron, with the Notebook as now read. */
+/** Notes changed outside Neuron, with the Notebook as now read. */
 export type OutsideChanges = {
   tree: Folder;
   /** Notes added or changed. */
@@ -151,8 +151,6 @@ export type OutsideChanges = {
   removed: string[];
   /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
   moved: { from: string; to: string }[];
-  /** Settings and Theme files under `.neuron/` that changed. */
-  settings: string[];
 };
 export type Files = { root: string; files: string[] };
 
