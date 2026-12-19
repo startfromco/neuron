@@ -138,6 +138,10 @@ export function notebookIndex({
   let linksIn = false;
   /** Callers of `linked`, let go once no reconcile walks or runs. */
   const awaiting: (() => void)[] = [];
+  /** Neuron's own actions begun, those under way, and callers of `actions().done`, let go once none is. */
+  let begun = 0;
+  let underWay = 0;
+  const acted: (() => void)[] = [];
   /** The Special folders, loaded once; loaded again only after a load that failed. */
   let known: Promise<Specials> | null = null;
   /** The Special folders once loaded or told; null before, and while a load runs. */
@@ -508,17 +512,43 @@ export function notebookIndex({
      * Neuron's own writes in one action, and in its undo, that the index is told of only once done
      * (`moved`): `mark` each before it is written, so the change detector knows it as Neuron's own
      * from then, and `end` the marks once `moved` has taken them in. Marks made after an `end` wait
-     * for the next.
+     * for the next. The action is under way (`actions`) from here to its `end`, and its undo from `again`
+     * to the next `end`.
      */
     ownWrites() {
       const ends: (() => void)[] = [];
+      let on = false;
+      /** The action, or its undo, is under way until `end`. */
+      const begin = () => {
+        on = true;
+        begun++;
+        underWay++;
+      };
+      begin();
       return {
         mark: (path: string, text: string) => void ends.push(writing(path, text)),
         end: () => {
           for (const end of ends.splice(0)) end();
+          if (!on) return;
+          on = false;
+          if (--underWay === 0) for (const done of acted.splice(0)) done();
+        },
+        /** Its undo begins: under way until `end` once more. */
+        again: () => {
+          if (!on) begin();
         },
       };
     },
+
+    /**
+     * Neuron's own actions (`ownWrites` to its `end`): how many have begun, and a promise that resolves
+     * once none is under way. The change detector looks only then, so it never takes a file an action is
+     * moving, or one the index has yet to be told of, for an outside change.
+     */
+    actions: () => ({
+      begun,
+      done: underWay ? new Promise<void>((resolve) => acted.push(resolve)) : Promise.resolve(),
+    }),
 
     /** Neuron read `text` from the Drawing at `path`, or found it gone (null). */
     seen,

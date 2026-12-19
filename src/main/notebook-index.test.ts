@@ -535,6 +535,34 @@ test('each of Neuron’s own actions answers with what it changed in the Noteboo
   await agreesWithDisk(['harbour', 'plan', 'new']);
 });
 
+test("Neuron's own action is under way from its marks until they end, and its undo from `again` until they end once more", async () => {
+  open();
+  const ended = async () => {
+    let done = false;
+    void index.actions().done.then(() => (done = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return done;
+  };
+  const before = index.actions().begun;
+  expect(await ended()).toBe(true);
+
+  const one = index.ownWrites();
+  const two = index.ownWrites();
+  expect(index.actions().begun).toBe(before + 2);
+  one.end();
+  expect(await ended()).toBe(false); // the other is still under way
+  two.end();
+  expect(await ended()).toBe(true);
+  two.end(); // ending again does nothing
+  expect(await ended()).toBe(true);
+
+  one.again(); // its undo
+  expect(index.actions().begun).toBe(before + 3);
+  expect(await ended()).toBe(false);
+  one.end();
+  expect(await ended()).toBe(true);
+});
+
 test('what a rename, Move, Trash, Restore or Bookmark writes, and its undo, is never reported by a watcher look before the index is told of it', async () => {
   await put({
     'Plan.md': 'The plan. [[Inbox]]',

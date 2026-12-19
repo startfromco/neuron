@@ -40,6 +40,10 @@ type Known = {
   under: (dir: string) => string[];
   /** Whether Neuron lists a Folder at `path`, undefined when it cannot tell; without it, whether it has seen anything under it. */
   folder?: (path: string) => boolean | undefined;
+  /** How many of Neuron's own actions (a move, an archive, an undo) have begun. */
+  ownBegun?: () => number;
+  /** Resolves once none of Neuron's own actions is under way: the index knows what each did. */
+  ownDone?: () => Promise<void>;
 };
 
 /**
@@ -57,7 +61,23 @@ export function changeDetector(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve();
 
+  /**
+   * Compares what the events touched once none of Neuron's own actions is under way, so a file it is
+   * moving, or that the index has yet to be told of, is never taken for an outside change; again if one
+   * began while it compared.
+   */
   async function look(events: string[]) {
+    for (;;) {
+      await known.ownDone?.();
+      const begun = known.ownBegun?.();
+      const { changes, texts } = await compare(events);
+      if (known.ownBegun?.() !== begun) continue;
+      if (Object.values(changes).some((list) => list.length)) await report(changes, texts);
+      return;
+    }
+  }
+
+  async function compare(events: string[]) {
     const linkables = new Set<string>();
     const folders: string[] = [];
     for (const path of events) {
@@ -109,7 +129,7 @@ export function changeDetector(
       }
     }
     changes.removed = [...gone.keys()];
-    if (Object.values(changes).some((list) => list.length)) await report(changes, texts);
+    return { changes, texts };
   }
 
   /** Looks at the paths evented so far; batches run one after another. */

@@ -13,14 +13,25 @@ let files: Map<string, string>;
 let known: Map<string, string>;
 let reports: Changes[];
 let detector: ReturnType<typeof changeDetector>;
+// Neuron's own actions: how many began, the one under way (ended when it settles), and what a read does besides.
+let begun: number;
+let action: Promise<void> | null;
+let onRead: ((path: string) => void) | undefined;
 
 beforeEach(() => {
   files = new Map();
   known = new Map();
   reports = [];
+  begun = 0;
+  action = null;
+  onRead = undefined;
   detector = changeDetector(
     {
-      read: async (path) => files.get(path) ?? null,
+      read: async (path) => {
+        const text = files.get(path) ?? null;
+        onRead?.(path);
+        return text;
+      },
       // A Folder exists while a file is in it.
       linkablesUnder: async (dir) => {
         const inside = [...files.keys()].filter((p) => p.startsWith(`${dir}/`));
@@ -32,6 +43,8 @@ beforeEach(() => {
       hashOf: (path) => known.get(path),
       writing: () => [],
       under: (dir) => [...known.keys()].filter((p) => p.startsWith(`${dir}/`)),
+      ownBegun: () => begun,
+      ownDone: () => action ?? Promise.resolve(),
     },
     async (changes) => {
       reports.push(changes);
@@ -49,6 +62,29 @@ function seen(path: string, text: string) {
 async function play(...events: string[]) {
   for (const path of events) detector.event(path);
   await detector.flush();
+}
+
+/** Begins an action of Neuron's own; the returned function ends it. */
+function ownAction() {
+  begun++;
+  let end!: () => void;
+  action = new Promise((resolve) => (end = resolve));
+  return () => {
+    action = null;
+    end();
+  };
+}
+
+/** Neuron moves the Note at `from` to `to` on disk, as an action of its own does before the index is told. */
+function moveOnDisk(from: string, to: string) {
+  files.set(to, files.get(from)!);
+  files.delete(from);
+}
+
+/** The index takes in Neuron's own move. */
+function moveKnown(from: string, to: string) {
+  known.set(to, known.get(from)!);
+  known.delete(from);
 }
 
 const none: Changes = { changed: [], removed: [], moved: [], online: [], folders: [] };
@@ -77,6 +113,34 @@ test("Dropbox's swapped-in file is a change to the same Note", async () => {
 test("Neuron's own save, already in the index, is not an outside change", async () => {
   seen('a.md', 'saved by Neuron');
   await play('.a.md.saving', 'a.md', '.a.md.saving', 'a.md');
+  expect(reports).toEqual([]);
+});
+
+test("files Neuron's own action is moving are looked at only once it has ended, and the index knows them", async () => {
+  seen('a.md', 'one');
+  const end = ownAction();
+  moveOnDisk('a.md', 'b.md');
+  const looked = play('a.md', 'b.md');
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  moveKnown('a.md', 'b.md');
+  end();
+  await looked;
+  expect(reports).toEqual([]);
+});
+
+test("a look that one of Neuron's own actions ran into looks again once it has ended", async () => {
+  seen('b.md', 'one'); // moved by Neuron's last action, which has ended
+  onRead = (path) => {
+    if (path !== 'b.md' || begun) return;
+    // Its undo begins as the detector reads, and moves the Note back.
+    const end = ownAction();
+    moveOnDisk('b.md', 'a.md');
+    setTimeout(() => {
+      moveKnown('b.md', 'a.md');
+      end();
+    }, 10);
+  };
+  await play('b.md', 'a.md');
   expect(reports).toEqual([]);
 });
 

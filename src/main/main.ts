@@ -209,6 +209,8 @@ function watchNotebook(notebook: string) {
       writing: (path) => indexOf(notebook).writing(path),
       under: (dir) => indexOf(notebook).under(dir),
       folder: (path) => indexOf(notebook).folder(path),
+      ownBegun: () => indexOf(notebook).actions().begun,
+      ownDone: () => indexOf(notebook).actions().done,
     },
     async (changes, texts) => {
       if (!watchers.has(notebook)) return; // no longer shown
@@ -637,6 +639,7 @@ ipcMain.handle('explorer:undo', async (event) => {
   const undo = notebook && undos.get(notebook);
   if (!undo) return null;
   undos.delete(notebook);
+  undo.marks.again();
   try {
     return await answer(event, notebook, await undo.run(), undo.marks);
   } catch (error) {
