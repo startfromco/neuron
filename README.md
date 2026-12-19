@@ -48,6 +48,7 @@ Every number below comes from the packaged app driving a generated Notebook of *
 | Open a 1 MB Note                                   |    17 ms | 200 ms |
 | Keystroke to screen in a 100 KB Note               |     4 ms |  16 ms |
 | Cursor move or keystroke among 20 Links            |     1 ms |  16 ms |
+| Save the Open note, to main's answer               |    18 ms |  50 ms |
 | Frames dropped typing or scrolling                 |        0 |      0 |
 | Search results, per keystroke                      |    17 ms |  50 ms |
 | Command palette results, per keystroke             |     2 ms |  50 ms |
