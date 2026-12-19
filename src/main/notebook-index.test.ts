@@ -1,0 +1,538 @@
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename as move,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { linkablesIn } from '../shared/links';
+import type { Folder } from '../shared/notebook';
+import { DEFAULTS } from '../shared/settings';
+import { readTree } from './notebook';
+import { notebookIndex, type NotebookIndex, type NotebookIndexOptions } from './notebook-index';
+import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
+import { restore, trash } from './trash';
+import { changeDetector, contentHash, type Changes } from './watch';
+
+let notebook: string;
+let support: string;
+let index: NotebookIndex;
+/** Every path the index read through its reader, in order. */
+let reads: string[];
+
+beforeEach(async () => {
+  notebook = await mkdtemp(join(tmpdir(), 'neuron-index-'));
+  support = await mkdtemp(join(tmpdir(), 'neuron-index-support-'));
+  reads = [];
+});
+afterEach(async () => {
+  index?.close();
+  await rm(notebook, { recursive: true, force: true });
+  await rm(support, { recursive: true, force: true });
+});
+
+async function put(files: Record<string, string>) {
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(join(notebook, path, '..'), { recursive: true });
+    await writeFile(join(notebook, path), text);
+  }
+}
+
+/** A Notebook index over the temp Notebook, its reader counting reads. */
+function open(options: Partial<NotebookIndexOptions> = {}) {
+  index = notebookIndex({
+    notebook,
+    database: join(support, 'search.db'),
+    settings: async () => DEFAULTS,
+    read: (path) => {
+      reads.push(path);
+      return readFile(join(notebook, path), 'utf8');
+    },
+    ...options,
+  });
+  return index;
+}
+
+/** What the index answers: the listing, where Links resolve and from where, Search with and without the Archive, Bookmarks and Tags. */
+async function answers(of: NotebookIndex, words: string[]) {
+  const paths = [...of.resolver().paths].sort();
+  const hits = async (word: string, archived: boolean) =>
+    (await of.search(word, 0, archived)).hits.map((hit) => hit.path).sort();
+  return {
+    listing: linkablesIn(await of.listing()).sort(),
+    paths,
+    links: paths.map((path) => [path, of.linksTo([path]).sort()]),
+    search: await Promise.all(
+      words.map(async (w) => [w, await hits(w, false), await hits(w, true)]),
+    ),
+    bookmarks: of.bookmarks().sort(),
+    tags: of.tags().sort(),
+  };
+}
+
+let fresh = 0;
+/** Checks the index answers as one built from the files now on disk would. */
+async function agreesWithDisk(words: string[]) {
+  const disk = notebookIndex({
+    notebook,
+    database: join(support, `fresh-${fresh++}.db`),
+    settings: async () => DEFAULTS,
+  });
+  try {
+    await disk.reconcile();
+    await disk.settled();
+    expect(await answers(index, words)).toEqual(await answers(disk, words));
+  } finally {
+    disk.close();
+  }
+}
+
+/** What the change detector reports for file events at `paths`, comparing with what the index has seen. */
+async function detect(...paths: string[]) {
+  let reported: Changes | null = null;
+  const detector = changeDetector(
+    {
+      read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
+      linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => []),
+      online: async () => new Set(),
+    },
+    index,
+    async (changes) => void (reported = changes),
+  );
+  for (const path of paths) detector.event(path);
+  await detector.flush();
+  return reported as Changes | null;
+}
+
+const found = async (query: string, archived = false) =>
+  (await index.search(query, 0, archived)).hits.map((hit) => hit.path).sort();
+
+test('a reconcile lists the Notebook and answers Search, Bookmarks and Links from disk', async () => {
+  await put({
+    'Plan.md': '---\nbookmark: true\n---\nThe harbour plan. #boats',
+    'Inbox.md': 'See [[Plan]].',
+    'Work/Daily.md': 'Harbour again, [[Board.excalidraw]].',
+    'Board.excalidraw': '{"elements":[]}',
+    '.archive/Old.md': 'An old harbour.',
+    '.trash/Gone.md': 'A trashed harbour.',
+  });
+  open();
+  const tree = await index.reconcile();
+  await index.settled();
+
+  expect(linkablesIn(tree).sort()).toEqual([
+    'Board.excalidraw',
+    'Inbox.md',
+    'Plan.md',
+    'Work/Daily.md',
+  ]);
+  expect(await index.listing()).toBe(tree);
+  expect(await found('harbour')).toEqual(['Plan.md', 'Work/Daily.md']);
+  expect(await found('harbour', true)).toEqual(['.archive/Old.md']);
+  expect(index.bookmarks()).toEqual(['Plan.md']);
+  expect(index.tags()).toEqual(['boats']);
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual(['Work/Daily.md']);
+  expect(reads).not.toContain('Board.excalidraw'); // Drawings hold no Links and stay out of Search
+});
+
+test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks, Links and the listing', async () => {
+  await put({ 'Plan.md': 'meeting', 'Inbox.md': '[[Plan]]', 'Board.excalidraw': '{}' });
+  open();
+  await index.reconcile();
+  await index.settled();
+
+  const plan = '---\nbookmark: true\n---\nreview #boats [[Inbox]]';
+  const created = 'review [[Board.excalidraw]]';
+  const board = '{"elements":["harbour"]}';
+  await put({ 'Plan.md': plan, 'New.md': created, 'Board.excalidraw': board });
+  await index.saved('Plan.md', plan);
+  await index.saved('New.md', created);
+  await index.saved('Board.excalidraw', board);
+
+  expect(await found('review')).toEqual(['New.md', 'Plan.md']);
+  expect(await found('meeting')).toEqual([]);
+  expect(await found('harbour')).toEqual([]); // Drawings stay out of Search
+  expect(index.bookmarks()).toEqual(['Plan.md']);
+  expect(index.tags()).toEqual(['boats']);
+  expect(index.linksTo(['Inbox.md'])).toEqual(['Plan.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual(['New.md']);
+  // The change detector knows each as Neuron's own: nothing to report.
+  expect(index.hashOf('Plan.md')).toBe(contentHash(plan));
+  expect(index.hashOf('Board.excalidraw')).toBe(contentHash(board));
+  expect(await detect('Plan.md', 'New.md', 'Board.excalidraw')).toBeNull();
+  await agreesWithDisk(['review', 'meeting', 'harbour']);
+});
+
+test('rename, move, archive, trash, restore, bookmark and each undo leave the index as the files are', async () => {
+  await put({
+    'Plan.md': 'The harbour plan. [[Work/Daily]]',
+    'Inbox.md': 'See [[Plan]] and [[Board.excalidraw]].',
+    'Work/Daily.md': 'Daily harbour. #boats [[Plan]]',
+    'Work/Sub/Deep.md': 'Deep harbour.',
+    'Board.excalidraw': '{"elements":["harbour"]}',
+    'Dest/Other.md': 'Other harbour.',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const words = ['harbour', 'plan', 'roadmap', 'daily', 'deep', 'board', 'sketch'];
+  await agreesWithDisk(words);
+
+  const renamed = await rename(notebook, 'Plan.md', 'Roadmap', index);
+  await index.moved([renamed]);
+  expect(index.linksTo(['Roadmap.md']).sort()).toEqual(['Inbox.md', 'Work/Daily.md']);
+  await agreesWithDisk(words);
+  await index.moved([await renamed.undo()]);
+  await agreesWithDisk(words);
+
+  const drawing = await rename(notebook, 'Board.excalidraw', 'Sketch.excalidraw', index);
+  await index.moved([drawing]);
+  await agreesWithDisk(words); // a renamed Drawing stays out of Search
+  await index.moved([await drawing.undo()]);
+
+  const moved = await moveAll(notebook, ['Work', 'Plan.md'], 'Dest', index);
+  await index.moved(moved.moved);
+  await agreesWithDisk(words);
+  await index.moved(await moved.undo());
+  await agreesWithDisk(words);
+
+  const archived = await batch(['Work', 'Board.excalidraw'], (p) =>
+    mirror(notebook, p, '', '.archive'),
+  );
+  await index.moved(archived.moved);
+  expect(await found('harbour')).toEqual(['Dest/Other.md', 'Plan.md']);
+  await agreesWithDisk(words);
+  const unarchived = await batch(['.archive/Work/Sub'], (p) => mirror(notebook, p, '.archive', ''));
+  await index.moved(unarchived.moved);
+  await agreesWithDisk(words);
+  await index.moved(await unarchived.undo());
+  await index.moved(await archived.undo());
+  await agreesWithDisk(words);
+
+  const now = new Date(2026, 11, 6);
+  const trashed = await batch(['Plan.md', 'Work/Sub', 'Board.excalidraw'], (p) =>
+    trash(notebook, p, '.trash', now),
+  );
+  await index.moved(trashed.moved);
+  expect(await found('harbour')).toEqual(['Dest/Other.md', 'Work/Daily.md']);
+  expect(index.linksTo(['Work/Daily.md'])).toEqual([]);
+  await agreesWithDisk(words);
+  const restored = await batch(['.trash/Plan.md'], (p) => restore(notebook, p, '.trash'));
+  await index.moved(restored.moved);
+  await agreesWithDisk(words);
+  await index.moved(await restored.undo());
+  await index.moved(await trashed.undo());
+  await agreesWithDisk(words);
+
+  const bookmarked = await bookmarkAll(notebook, ['Inbox.md', 'Work']);
+  await index.moved(bookmarked.moved);
+  expect(index.bookmarks().sort()).toEqual(['Inbox.md', 'Work/Daily.md', 'Work/Sub/Deep.md']);
+  await agreesWithDisk(words);
+  await index.moved(await bookmarked.undo());
+  await agreesWithDisk(words);
+});
+
+test('changes made outside Neuron reach Search, Links and the listing, and only Notes the Explorer shows are reported', async () => {
+  await put({
+    'Plan.md': 'meeting',
+    'Inbox.md': '[[Plan]] [[Daily]] [[Board.excalidraw]]',
+    'Work/Daily.md': 'Daily harbour.',
+    'Board.excalidraw': '{}',
+    'Gone.md': 'harbour [[Plan]]',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  index.seen('Board.excalidraw', '{}'); // opened, so Neuron knows it
+
+  await put({
+    'Plan.md': 'review',
+    'New.md': '[[Plan]] harbour',
+    'Sketch.excalidraw': '{"elements":[]}',
+  });
+  await rm(join(notebook, 'Board.excalidraw'));
+  await rm(join(notebook, 'Gone.md'));
+  await move(join(notebook, 'Work/Daily.md'), join(notebook, 'Daily.md'));
+  const changes = await detect(
+    'Plan.md',
+    'New.md',
+    'Sketch.excalidraw',
+    'Board.excalidraw',
+    'Gone.md',
+    'Work/Daily.md',
+    'Daily.md',
+  );
+  const outside = await index.changedOutside(changes!);
+  expect(outside.changed.sort()).toEqual(['New.md', 'Plan.md', 'Sketch.excalidraw']);
+  expect(outside.removed.sort()).toEqual(['Board.excalidraw', 'Gone.md']);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Inbox.md', 'New.md']); // not Gone.md
+  expect(await found('harbour')).toEqual(['Daily.md', 'New.md']);
+  expect(outside.moved).toEqual([{ from: 'Work/Daily.md', to: 'Daily.md' }]);
+  expect(linkablesIn(outside.tree).sort()).toEqual(
+    ['Daily.md', 'Inbox.md', 'New.md', 'Plan.md', 'Sketch.excalidraw'].sort(),
+  );
+  expect(index.linksTo(['Board.excalidraw'])).toEqual([]);
+  expect(index.linksTo(['Sketch.excalidraw'])).toEqual([]);
+  expect(index.resolver().link('Sketch.excalidraw', 'Inbox.md')).toBe('Sketch.excalidraw');
+  await agreesWithDisk(['meeting', 'review', 'harbour', 'daily']);
+  // Seen now: the same events again report nothing.
+  expect(await detect('Plan.md', 'New.md', 'Sketch.excalidraw', 'Daily.md')).toBeNull();
+
+  // A Note added to the Archive outside is not reported, and waits for the next reconcile, as at launch.
+  await put({ '.archive/Old.md': 'Old harbour.' });
+  expect(await detect('.archive/Old.md')).toBeNull();
+  expect(await found('harbour', true)).not.toContain('.archive/Old.md');
+  await index.reconcile();
+  await index.settled();
+  expect(await found('harbour', true)).toContain('.archive/Old.md');
+  await agreesWithDisk(['meeting', 'review', 'harbour', 'daily']);
+});
+
+/** Walks as `readTree` does, then marks the Notes at `online` online-only, as Dropbox leaves them. */
+const walkWith =
+  (online: string[]) =>
+  async (hidden: string[], path?: string): Promise<Folder> => {
+    const tree = await readTree(notebook, hidden, path);
+    const mark = (folder: Folder) => {
+      for (const item of folder.children)
+        if ('children' in item) mark(item);
+        else if (online.includes(item.path)) Object.assign(item, { online: true });
+    };
+    mark(tree);
+    return tree;
+  };
+
+test('online-only Notes are never read, but stay listed and Links still resolve to them', async () => {
+  await put({ 'Local.md': 'harbour [[Cloud]]', 'Cloud.md': 'harbour [[Local]]' });
+  const online: string[] = [];
+  open({ walk: walkWith(online) });
+  await index.reconcile();
+  await index.settled();
+  expect(await found('harbour')).toEqual(['Cloud.md', 'Local.md']);
+
+  // Dropbox made Cloud.md online-only.
+  online.push('Cloud.md');
+  reads = [];
+  await index.changedOutside({
+    changed: [],
+    removed: [],
+    moved: [],
+    online: ['Cloud.md'],
+    settings: [],
+  });
+  await index.reconcile();
+  await index.settled();
+  expect(reads).not.toContain('Cloud.md');
+  expect(await found('harbour')).toEqual(['Local.md']);
+  expect(index.hashOf('Cloud.md')).toBeUndefined();
+  expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
+  expect(index.linksTo(['Local.md'])).toEqual([]); // its Links are unknown until it is downloaded
+  expect(linkablesIn(await index.listing())).toContain('Cloud.md');
+
+  // A Notebook opened with it online-only never reads it either.
+  index.close();
+  reads = [];
+  open({ walk: walkWith(online), database: join(support, 'other.db') });
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual(['Local.md', 'Local.md']); // once for Links, once for Search
+  expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
+
+  // Downloaded again: searched and linked from once more.
+  online.length = 0;
+  await index.reconcile();
+  await index.settled();
+  expect(await found('harbour')).toEqual(['Cloud.md', 'Local.md']);
+  expect(index.linksTo(['Local.md'])).toEqual(['Cloud.md']);
+});
+
+test('a reconcile that read the Notebook before a move does not undo it: it walks the Notebook again', async () => {
+  await put({ 'Plan.md': 'The plan.', 'Inbox.md': '[[Plan]]' });
+  let walked = () => {};
+  let release = () => {};
+  let hold = false;
+  open({
+    walk: async (hidden, path) => {
+      const tree = await readTree(notebook, hidden, path);
+      if (hold && !path) {
+        walked();
+        await new Promise<void>((done) => (release = done));
+      }
+      return tree;
+    },
+  });
+  await index.reconcile();
+  await index.settled();
+
+  hold = true;
+  const wasWalked = new Promise<void>((done) => (walked = done));
+  const stale = index.reconcile(); // reads Plan.md before the rename
+  await wasWalked;
+  hold = false;
+  const renamed = await rename(notebook, 'Plan.md', 'Goals', index);
+  await index.moved([renamed]);
+  reads = [];
+  release();
+  await stale;
+  await index.settled();
+
+  expect(reads).not.toContain('Plan.md'); // nothing from the stale walk
+  expect([...index.resolver().paths].sort()).toEqual(['Goals.md', 'Inbox.md']);
+  expect(index.linksTo(['Goals.md'])).toEqual(['Inbox.md']);
+  expect(await found('plan')).toEqual(['Goals.md']);
+  await agreesWithDisk(['plan', 'goals']);
+});
+
+test('overlapping reconciles run one at a time, and one that finds the same files does nothing more', async () => {
+  await put({ 'a.md': '[[b]] harbour', 'b.md': 'harbour', 'W/c.md': '[[a]]' });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const once = reads.length;
+  index.close();
+
+  reads = [];
+  open({ database: join(support, 'other.db') });
+  await Promise.all([index.reconcile(), index.reconcile(), index.reconcile()]);
+  await index.settled();
+  expect(reads.length).toBe(once);
+  expect(index.linksTo(['a.md'])).toEqual(['W/c.md']);
+  expect(await found('harbour')).toEqual(['a.md', 'b.md']);
+
+  // Files that changed since are brought in line.
+  await put({ 'b.md': '[[a]] harbour' });
+  await index.reconcile();
+  await index.settled();
+  expect(index.linksTo(['a.md'])).toEqual(['W/c.md', 'b.md']);
+});
+
+test('a Note that cannot be read is listed but neither searched nor linked from', async () => {
+  await put({ 'Open.md': 'harbour [[Locked]]', 'Locked.md': 'harbour [[Open]]' });
+  await chmod(join(notebook, 'Locked.md'), 0o000);
+  try {
+    open();
+    await index.reconcile();
+    await index.settled();
+    expect(await found('harbour')).toEqual(['Open.md']);
+    expect(index.linksTo(['Open.md'])).toEqual([]);
+    expect(index.linksTo(['Locked.md'])).toEqual(['Open.md']);
+    expect(linkablesIn(await index.listing()).sort()).toEqual(['Locked.md', 'Open.md']);
+  } finally {
+    await chmod(join(notebook, 'Locked.md'), 0o644);
+  }
+});
+
+test('a save while a reconcile reads the Note is not undone by the reconcile’s older read', async () => {
+  await put({ 'a.md': 'old [[b]]', 'b.md': '' });
+  let hold = true;
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  let holding = 0;
+  open({
+    read: async (path) => {
+      const text = await readFile(join(notebook, path), 'utf8');
+      if (path === 'a.md' && hold) {
+        holding++;
+        await held;
+      }
+      return text;
+    },
+  });
+  await index.reconcile();
+  // Both the Links and the Search pass hold the old text.
+  while (holding < 2) await new Promise((done) => setTimeout(done, 1));
+  hold = false; // the save's own read goes through
+  await put({ 'a.md': 'new, no links' });
+  await index.saved('a.md', 'new, no links');
+  release();
+  await index.settled();
+
+  expect(index.linksTo(['b.md'])).toEqual([]);
+  expect(await found('old')).toEqual([]);
+  expect(await found('new')).toEqual(['a.md']);
+});
+
+test('a rename while a reconcile reads the Note leaves it at its new path, and nothing at its old one', async () => {
+  await put({ 'a.md': 'harbour [[b]]', 'b.md': '' });
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  let holding = 0;
+  open({
+    read: async (path) => {
+      const text = await readFile(join(notebook, path), 'utf8');
+      if (path === 'a.md') {
+        holding++;
+        await held;
+      }
+      return text;
+    },
+  });
+  await index.reconcile();
+  // Both the Links and the Search pass hold a.md's text.
+  while (holding < 2) await new Promise((done) => setTimeout(done, 1));
+  await move(join(notebook, 'a.md'), join(notebook, 'z.md'));
+  await index.moved([{ from: 'a.md', to: 'z.md', notes: ['a.md'], written: {} }]);
+  release();
+  await index.settled();
+
+  expect(index.linksTo(['b.md'])).toEqual(['z.md']);
+  expect(await found('harbour')).toEqual(['z.md']);
+  await agreesWithDisk(['harbour']);
+});
+
+test('a Notebook opened again over its Search database drops Notes gone since and picks up changed ones', async () => {
+  await put({ 'Gone.md': 'budget [[Kept]]', 'Kept.md': 'budget', 'Changed.md': 'budget' });
+  await utimes(join(notebook, 'Changed.md'), new Date('2026-01-01'), new Date('2026-01-01'));
+  open();
+  await index.reconcile();
+  await index.settled();
+  index.close();
+
+  await rm(join(notebook, 'Gone.md'));
+  await put({ 'Changed.md': 'sketch [[Kept]]' });
+  await utimes(join(notebook, 'Changed.md'), new Date('2026-02-01'), new Date('2026-02-01'));
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(await found('budget')).toEqual(['Kept.md']);
+  expect(await found('sketch')).toEqual(['Changed.md']);
+  expect(index.linksTo(['Kept.md'])).toEqual(['Changed.md']);
+  await agreesWithDisk(['budget', 'sketch']);
+});
+
+test('a first reconcile that read the Notebook before a move still brings the indexes in line, from a fresh walk', async () => {
+  await put({ 'Plan.md': 'The plan. [[Inbox]]', 'Inbox.md': '' });
+  let walked = () => {};
+  let release = () => {};
+  let hold = true;
+  open({
+    walk: async (hidden, path) => {
+      const tree = await readTree(notebook, hidden, path);
+      if (hold && !path) {
+        walked();
+        await new Promise<void>((done) => (release = done));
+      }
+      return tree;
+    },
+  });
+  const wasWalked = new Promise<void>((done) => (walked = done));
+  const first = index.reconcile(); // at launch, reads Plan.md before the rename
+  await wasWalked;
+  hold = false;
+  await move(join(notebook, 'Plan.md'), join(notebook, 'Goals.md'));
+  await index.moved([{ from: 'Plan.md', to: 'Goals.md', notes: ['Plan.md'], written: {} }]);
+  release();
+  await first;
+  await index.settled();
+
+  expect(index.linksTo(['Inbox.md'])).toEqual(['Goals.md']);
+  expect(await found('plan')).toEqual(['Goals.md']);
+  await agreesWithDisk(['plan', 'goals']);
+});

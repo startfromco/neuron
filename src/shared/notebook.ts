@@ -140,6 +140,8 @@ export type Moved = {
   written: Record<string, string>;
   /** The Notes by their paths now, when a clash renamed some inside a Folder that merged. */
   after?: string[];
+  /** Archive, Trash and Restore: the Drawings that moved, by their paths now. */
+  drawings?: string[];
 };
 /** Notes and Settings changed outside Neuron, with the Notebook as now read. */
 export type OutsideChanges = {

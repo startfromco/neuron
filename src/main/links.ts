@@ -5,6 +5,7 @@ import { resolverOf, type Resolver } from '../shared/resolver';
 /**
  * Which Notes link where (spec section 6), for rename. Built in the background from disk and kept
  * current on save and rename; it lives in the main process, so it never holds up a keystroke.
+ * Only the Notebook index (`notebook-index.ts`) holds one.
  */
 export function linkIndex(read: (path: string) => Promise<string>) {
   /** Each Note's Link targets, as written. */
@@ -15,23 +16,31 @@ export function linkIndex(read: (path: string) => Promise<string>) {
   let resolver: Resolver | undefined;
   const resolved = () => (resolver ??= resolverOf([...linkables]));
   const savedDuringBuild = new Set<string>();
-  /** Moves so far, so a build from a tree read before one can be dropped. */
-  let moves = 0;
+  /** While a build reads: where a path it was given is now, after the moves since it began. */
+  let since: ((path: string) => string) | null = null;
   return {
     /**
      * Reads every Note but the `online` ones: reading those downloads them (spec section 16).
      * `paths` holds the Drawings too: Links resolve to them, but they hold no Links.
-     * `readAt` is `moves()` from before `paths` were read: a move since then makes them stale.
      */
-    async build(paths: readonly string[], online: ReadonlySet<string> = new Set(), readAt = moves) {
-      if (readAt !== moves) return;
+    async build(paths: readonly string[], online: ReadonlySet<string> = new Set()) {
       savedDuringBuild.clear();
+      since = (path) => path;
       linkables = new Set(paths);
       resolver = undefined;
-      for (const path of paths) {
-        if (online.has(path) || isDrawing(path)) continue;
-        const text = await read(path).catch(() => null);
-        if (text !== null && !savedDuringBuild.has(path)) index.set(path, targetsIn(text, path));
+      for (const path of index.keys()) if (!linkables.has(path)) index.delete(path); // gone since
+      const where = (path: string) => since?.(path) ?? path;
+      try {
+        for (const path of paths) {
+          if (online.has(path) || isDrawing(path)) continue;
+          const text = await read(where(path)).catch(() => null);
+          // A move or a save while it read: the text belongs where the Note is now, if it is still in.
+          const now = where(path);
+          if (text !== null && linkables.has(now) && !savedDuringBuild.has(now))
+            index.set(now, targetsIn(text, now));
+        }
+      } finally {
+        since = null;
       }
     },
     saved(path: string, text: string) {
@@ -42,8 +51,9 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     },
     /** Each Note or Folder at a `from` of `pairs` is now at its `to`; none is inside another. */
     moved(pairs: readonly (readonly [string, string])[]) {
-      moves++;
       const move = through(pairs);
+      const before = since;
+      if (before) since = (path) => move(before(path));
       linkables = new Set([...linkables].map(move));
       resolver = undefined;
       // All out, then all in: one Note's new path may be another's old one.
@@ -51,9 +61,8 @@ export function linkIndex(read: (path: string) => Promise<string>) {
       for (const [path] of out) index.delete(path);
       for (const [path, targets] of out) index.set(move(path), targets);
     },
-    /** The Note or Folder at `path` left the Notebook (archived or trashed): its Notes no longer link or resolve. */
+    /** The Note, Drawing or Folder at `path` left the Notebook (archived, trashed or removed): its Notes no longer link or resolve. */
     gone(path: string) {
-      moves++;
       const under = (p: string) => movedPath(p, path, '\0') !== p;
       linkables = new Set([...linkables].filter((p) => !under(p)));
       resolver = undefined;
@@ -62,7 +71,6 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     linkables: () => [...linkables],
     /** The resolver over every Note and Drawing in the Notebook: the same one until they change. */
     resolver: resolved,
-    moves: () => moves,
     /** The Notes whose Links resolve to one of `paths`. */
     linksTo: (paths: readonly string[]) => linksTo(index, paths, resolved()),
     /** The Notes with a Link that would open a different Note once `move` moves Notes. */

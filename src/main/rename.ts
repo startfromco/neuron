@@ -12,10 +12,11 @@ import {
 import { resolverOf, type Resolver } from '../shared/resolver';
 import { isBookmarked, removeProperty, setProperty } from '../shared/frontmatter';
 import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared/notebook';
-import type { linkIndex } from './links';
+import type { NotebookIndex } from './notebook-index';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
 
-type Links = ReturnType<typeof linkIndex>;
+/** What a move asks the Notebook index: where Links resolve now, and which Notes a move would change. It tells the index what moved through `moved`, once done. */
+type Links = Pick<NotebookIndex, 'resolver' | 'changedBy'>;
 
 /** One item of a move: the Note, Drawing or Folder at `path`, to go to `folder` as `name`. */
 type Item = { path: string; folder: string; name: string };
@@ -79,8 +80,9 @@ export type MovedAll = { moved: Moved[]; undo: () => Promise<Moved[]> };
 /**
  * Move (spec sections 6 and 13): puts each item in its Folder, under its name, all or none, and
  * rewrites in one pass every Link that would open a different Note: Links to them or to anything
- * under them, Links their Titles would take over, and their own. Keeps `links` current. Every
- * rewritten Note of the batch rides on its first item's `written`.
+ * under them, Links their Titles would take over, and their own. Every rewritten Note of the batch
+ * rides on its first item's `written`. `notes` holds the Drawings that moved too.
+ * The caller tells the Notebook index what moved, and what the undo moved.
  */
 async function moveItems(notebook: string, items: Item[], links: Links): Promise<MovedAll> {
   const before = links.resolver();
@@ -97,11 +99,6 @@ async function moveItems(notebook: string, items: Item[], links: Links): Promise
       return result.text;
     },
   );
-  const follow = (pairs: [string, string][], texts: Record<string, string>) => {
-    links.moved(pairs);
-    for (const [p, text] of Object.entries(texts)) links.saved(p, text);
-  };
-  follow(done, written);
   // The Notes each item held, by its path before: one pass over the Notebook, not one per item.
   const held = new Map(done.map(([from]) => [from, [] as string[]]));
   for (const n of before.paths) for (let at = n; at; at = parentOf(at)) held.get(at)?.push(n);
@@ -121,7 +118,6 @@ async function moveItems(notebook: string, items: Item[], links: Links): Promise
         () => Object.keys(written),
         (at, text) => undoRewrites(text, edits.get(at)!),
       );
-      follow(back.done, back.written);
       return back.done.map(([from, to], i) => ({
         from,
         to,
@@ -274,14 +270,14 @@ async function shift(notebook: string, pairs: [string, string][]) {
 /**
  * Archive and Unarchive (spec section 14), and Trash and Restore after them: moves the Note or Folder
  * at `path`, under the root `from` ('' the Notebook), to the same place under `to`. Links are left as
- * written; its Notes leave `links` when `to` is not the Notebook and rejoin it when it is.
+ * written. The caller tells the Notebook index what moved: Notes that left the Notebook no longer
+ * link, and those that came back are read again.
  */
 export async function mirror(
   notebook: string,
   path: string,
   from: string,
   to: string,
-  links: Links,
 ): Promise<Mirrored> {
   const rest = from ? path.slice(from.length + 1) : path;
   const dest = to ? `${to}/${rest}` : rest;
@@ -294,7 +290,6 @@ export async function mirror(
     pairs: [string, string][],
     notes: string[],
     drawings: string[],
-    toRoot: string,
   ) => {
     const done = await shift(notebook, pairs);
     const where = (n: string) => {
@@ -303,17 +298,12 @@ export async function mirror(
     };
     const after = notes.map(where);
     const movedDrawings = drawings.map(where);
-    if (toRoot) links.gone(root);
-    else {
-      for (const p of after) links.saved(p, await readNote(notebook, p).catch(() => ''));
-      for (const p of movedDrawings) links.saved(p, ''); // Links resolve to a Drawing; it holds none
-    }
     // Where `root` went: renamed whole, or the Folder it merged into.
     const whole = done.length === 1 && done[0]![0] === root;
     const at = whole ? done[0]![1] : into;
     return { done, after, drawings: movedDrawings, at };
   };
-  const there = await run(path, dest, [[path, dest]], notes, drawings, to);
+  const there = await run(path, dest, [[path, dest]], notes, drawings);
   return {
     from: path,
     to: there.at,
@@ -328,7 +318,6 @@ export async function mirror(
         there.done.toReversed().map(([a, b]) => [b, a]),
         there.after,
         there.drawings,
-        from,
       );
       // The mirror's Folders made for it, now empty, go too; a Folder that still holds anything stays.
       if (to)

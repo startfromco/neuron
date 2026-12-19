@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { linkIndex } from './links';
-import { dataless, readNote } from './notebook';
+import { DEFAULTS } from '../shared/settings';
+import { dataless } from './notebook';
+import { notebookIndex, type NotebookIndex } from './notebook-index';
 
 // A test cannot make an online-only file, so `dataless` is a fake that answers like the real one.
 vi.mock('./notebook', async (actual) => ({
@@ -14,7 +15,9 @@ import { batch } from './rename';
 import { restore, review, trash } from './trash';
 
 let notebook: string;
-let links: ReturnType<typeof linkIndex>;
+let support: string;
+/** Told what each Trash and Restore moved, as in main. */
+let index: NotebookIndex;
 /** What went to the macOS Trash, by path inside the Notebook. */
 let removed: string[];
 const remove = async (path: string) => {
@@ -27,17 +30,27 @@ async function notebookOf(files: Record<string, string>) {
     await mkdir(join(notebook, path, '..'), { recursive: true });
     await writeFile(join(notebook, path), text);
   }
-  links = linkIndex((path) => readNote(notebook, path));
-  await links.build(Object.keys(files).filter((p) => !p.startsWith('.trash/')));
+  index = notebookIndex({
+    notebook,
+    database: join(support, 'search.db'),
+    settings: async () => DEFAULTS,
+  });
+  await index.reconcile();
+  await index.settled();
 }
 const read = (path: string) => readFile(join(notebook, path), 'utf8');
+/** The Notes and Drawings Links resolve to. */
+const linkables = () => [...index.resolver().paths];
 
 beforeEach(async () => {
   notebook = await mkdtemp(join(tmpdir(), 'neuron-trash-'));
+  support = await mkdtemp(join(tmpdir(), 'neuron-trash-support-'));
   removed = [];
 });
 afterEach(async () => {
+  index?.close();
   await rm(notebook, { recursive: true, force: true });
+  await rm(support, { recursive: true, force: true });
 });
 
 // A fake clock: local time, so the stamp reads the same in any time zone's offset form.
@@ -54,22 +67,25 @@ test('trashing mirrors into the trash folder and writes `trashed`; undo moves it
     'Projects/Plan.md': '---\ncreated: x\n---\nThe plan.',
     'Inbox.md': '[[Plan]]',
   });
-  const done = await trash(notebook, 'Projects/Plan.md', '.trash', links, day(6));
+  const done = await trash(notebook, 'Projects/Plan.md', '.trash', day(6));
+  await index.moved([done]);
   expect(done).toMatchObject({ from: 'Projects/Plan.md', to: '.trash/Projects/Plan.md' });
   expect(await read('.trash/Projects/Plan.md')).toBe(
     `---\ncreated: x\ntrashed: ${stamp(6)}\n---\nThe plan.`,
   );
-  expect(links.linkables()).not.toContain('.trash/Projects/Plan.md');
+  expect(linkables()).toEqual(['Inbox.md']);
+  expect(index.linksTo(['.trash/Projects/Plan.md'])).toEqual([]);
 
-  await done.undo();
+  await index.moved([await done.undo()]);
   expect(await read('Projects/Plan.md')).toBe('---\ncreated: x\n---\nThe plan.');
+  expect(index.linksTo(['Projects/Plan.md'])).toEqual(['Inbox.md']);
   expect(await readdir(join(notebook, '.trash'))).toEqual([]); // no empty mirror Folder left
 });
 
 test('a batch Trash dates every Note, a batch Restore takes the dates off, and one undo each puts it all back', async () => {
   await notebookOf({ 'Plan.md': 'Plan.', 'Work/Daily.md': 'Daily.', 'Sketch.excalidraw': '{}' });
   const trashed = await batch(['Plan.md', 'Work', 'Work/Daily.md', 'Sketch.excalidraw'], (p) =>
-    trash(notebook, p, '.trash', links, day(6)),
+    trash(notebook, p, '.trash', day(6)),
   );
   expect(trashed.moved.map((m) => m.to)).toEqual([
     '.trash/Plan.md',
@@ -79,7 +95,7 @@ test('a batch Trash dates every Note, a batch Restore takes the dates off, and o
   expect(await read('.trash/Work/Daily.md')).toBe(`---\ntrashed: ${stamp(6)}\n---\nDaily.`);
 
   const restored = await batch(['.trash/Plan.md', '.trash/Work'], (p) =>
-    restore(notebook, p, '.trash', links),
+    restore(notebook, p, '.trash'),
   );
   expect(await read('Work/Daily.md')).toBe('Daily.');
   expect(await read('Plan.md')).toBe('Plan.');
@@ -93,20 +109,20 @@ test('a batch Trash dates every Note, a batch Restore takes the dates off, and o
 
 test('undo leaves a mirror Folder that still holds another trashed Note', async () => {
   await notebookOf({ 'Projects/A/Plan.md': 'The plan.', 'Projects/Spec.md': 'The spec.' });
-  await trash(notebook, 'Projects/Spec.md', '.trash', links, day(6));
-  const done = await trash(notebook, 'Projects/A/Plan.md', '.trash', links, day(6));
+  await trash(notebook, 'Projects/Spec.md', '.trash', day(6));
+  const done = await trash(notebook, 'Projects/A/Plan.md', '.trash', day(6));
   await done.undo();
   expect(await readdir(join(notebook, '.trash/Projects'))).toEqual(['Spec.md']);
 });
 
 test('restoring recreates the Folder and removes `trashed`; a Note with no Frontmatter gets none back', async () => {
   await notebookOf({ 'Projects/Plan.md': 'The plan.\r\nSecond line.' });
-  await trash(notebook, 'Projects/Plan.md', '.trash', links, day(6));
+  await trash(notebook, 'Projects/Plan.md', '.trash', day(6));
   expect(await read('.trash/Projects/Plan.md')).toBe(
     `---\r\ntrashed: ${stamp(6)}\r\n---\r\nThe plan.\r\nSecond line.`,
   );
   await rm(join(notebook, 'Projects'), { recursive: true });
-  const back = await restore(notebook, '.trash/Projects/Plan.md', '.trash', links);
+  const back = await restore(notebook, '.trash/Projects/Plan.md', '.trash');
   expect(back).toMatchObject({ to: 'Projects/Plan.md', after: ['Projects/Plan.md'] });
   expect(await read('Projects/Plan.md')).toBe('The plan.\r\nSecond line.');
 
@@ -117,7 +133,7 @@ test('restoring recreates the Folder and removes `trashed`; a Note with no Front
 test('a whole Folder trashes as one unit and each of its Notes is dated', async () => {
   await notebookOf({ 'Work/A.md': 'A', 'Work/Sub/B.md': 'B' });
   await writeFile(join(notebook, 'Work/photo.png'), 'png');
-  await trash(notebook, 'Work', '.trash', links, day(6));
+  await trash(notebook, 'Work', '.trash', day(6));
   expect((await readdir(join(notebook, '.trash/Work'))).sort()).toEqual([
     'A.md',
     'Sub',
@@ -199,7 +215,8 @@ const json = async (path: string) => JSON.parse(await read(path)) as Record<stri
 
 test('trashing a Drawing writes `trashed` into its JSON; restore removes it; undo puts either back', async () => {
   await notebookOf({ 'Projects/Plan.excalidraw': drawing() });
-  const done = await trash(notebook, 'Projects/Plan.excalidraw', '.trash', links, day(6));
+  const done = await trash(notebook, 'Projects/Plan.excalidraw', '.trash', day(6));
+  await index.moved([done]);
   expect(done.to).toBe('.trash/Projects/Plan.excalidraw');
   expect(await json('.trash/Projects/Plan.excalidraw')).toEqual({
     type: 'excalidraw',
@@ -207,23 +224,25 @@ test('trashing a Drawing writes `trashed` into its JSON; restore removes it; und
     elements: [],
     trashed: stamp(6),
   });
-  expect(links.linkables()).toEqual([]);
+  expect(linkables()).toEqual([]);
 
-  await done.undo();
+  await index.moved([await done.undo()]);
   expect(await json('Projects/Plan.excalidraw')).not.toHaveProperty('trashed');
-  expect(links.linkables()).toEqual(['Projects/Plan.excalidraw']);
+  expect(linkables()).toEqual(['Projects/Plan.excalidraw']);
 
-  await trash(notebook, 'Projects/Plan.excalidraw', '.trash', links, day(6));
-  const back = await restore(notebook, '.trash/Projects/Plan.excalidraw', '.trash', links);
+  await index.moved([await trash(notebook, 'Projects/Plan.excalidraw', '.trash', day(6))]);
+  expect(linkables()).toEqual([]);
+  const back = await restore(notebook, '.trash/Projects/Plan.excalidraw', '.trash');
+  await index.moved([back]);
   expect(await json('Projects/Plan.excalidraw')).not.toHaveProperty('trashed');
-  expect(links.linkables()).toEqual(['Projects/Plan.excalidraw']);
+  expect(linkables()).toEqual(['Projects/Plan.excalidraw']);
   await back.undo();
   expect(await json('.trash/Projects/Plan.excalidraw')).toHaveProperty('trashed', stamp(6));
 });
 
 test('a trashed Folder dates its Drawings too', async () => {
   await notebookOf({ 'Work/A.md': 'A', 'Work/Sub/B.excalidraw': drawing() });
-  await trash(notebook, 'Work', '.trash', links, day(6));
+  await trash(notebook, 'Work', '.trash', day(6));
   expect(await json('.trash/Work/Sub/B.excalidraw')).toHaveProperty('trashed', stamp(6));
 });
 

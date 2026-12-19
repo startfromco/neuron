@@ -6,11 +6,9 @@ import { join } from 'node:path';
 import { property, removeProperty, setProperty, stamp } from '../shared/frontmatter';
 import { objectOf, type Folder } from '../shared/notebook';
 import { drawingsIn, linkablesIn, notesIn } from '../shared/links';
-import type { linkIndex } from './links';
 import { dataless, readDrawing, readNote, readTree, writeDrawing, writeNote } from './notebook';
 import { mirror, type Mirrored } from './rename';
 
-type Links = ReturnType<typeof linkIndex>;
 type DrawingJson = Record<string, unknown>;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -62,10 +60,9 @@ export async function trash(
   notebook: string,
   path: string,
   folder: string,
-  links: Links,
   now: Date,
 ): Promise<Mirrored> {
-  const done = await mirror(notebook, path, '', folder, links);
+  const done = await mirror(notebook, path, '', folder);
   await mark(notebook, done.after!, (t) => setProperty(t, 'trashed', stamp(now)));
   await markDrawings(notebook, done.drawings, () => stamp(now));
   return {
@@ -80,13 +77,8 @@ export async function trash(
 }
 
 /** Restores the Note or Folder at `path` in `folder` to its place, without its `trashed` dates; undo puts them back. */
-export async function restore(
-  notebook: string,
-  path: string,
-  folder: string,
-  links: Links,
-): Promise<Mirrored> {
-  const done = await mirror(notebook, path, folder, '', links);
+export async function restore(notebook: string, path: string, folder: string): Promise<Mirrored> {
+  const done = await mirror(notebook, path, folder, '');
   const dates: (string | undefined)[] = [];
   await mark(notebook, done.after!, (t, i) => {
     dates[i] = property(t, 'trashed');

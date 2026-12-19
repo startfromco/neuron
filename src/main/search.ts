@@ -84,8 +84,13 @@ function notesIn(folder: Folder): Note[] {
 /**
  * The Search index of one Notebook: a disposable SQLite FTS5 database at `file`, rebuilt from the
  * Notes whenever it is missing or broken. Writes run in short steps so main is never held up for long.
+ * Every Note it reads, it reads through `read`.
  */
-export function searchIndex(file: string, notebook: string) {
+export function searchIndex(
+  file: string,
+  notebook: string,
+  read: (path: string) => Promise<string> = (path) => readFile(join(notebook, path), 'utf8'),
+) {
   const db = open(file);
   const upsert = db.prepare(
     'INSERT INTO files (path, modified, hash, bookmark) VALUES (?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, bookmark = excluded.bookmark RETURNING id',
@@ -148,6 +153,8 @@ export function searchIndex(file: string, notebook: string) {
     `SELECT count(*) AS n FROM files WHERE files.id IN (${withTags}) AND ${inArchive}`,
   );
   let indexing: SearchResults['indexing'] = null;
+  /** The Notes saved, moved or dropped while a sync reads: its older reads must not undo them. */
+  const writtenDuringSync = new Set<string>();
 
   function write(change: () => void) {
     db.exec('BEGIN');
@@ -178,14 +185,14 @@ export function searchIndex(file: string, notebook: string) {
    * (a batch Move's thousand). Call it after the files are written. A Note that cannot be read is left as it was.
    */
   async function update(...paths: string[]) {
-    const read: ({ text: string; mtimeMs: number } | 'gone' | null)[] = [];
+    const notes: ({ text: string; mtimeMs: number } | 'gone' | null)[] = [];
     for (let i = 0; i < paths.length; i += BATCH)
-      read.push(
+      notes.push(
         ...(await Promise.all(
           paths.slice(i, i + BATCH).map(async (path) => {
             try {
               const [text, { mtimeMs }] = await Promise.all([
-                readFile(join(notebook, path), 'utf8'),
+                read(path),
                 stat(join(notebook, path)),
               ]);
               return { text, mtimeMs };
@@ -197,7 +204,8 @@ export function searchIndex(file: string, notebook: string) {
       );
     write(() =>
       paths.forEach((path, i) => {
-        const note = read[i];
+        writtenDuringSync.add(path);
+        const note = notes[i];
         if (note === 'gone') drop(path);
         else if (note) put(path, note.mtimeMs, note.text);
       }),
@@ -225,6 +233,7 @@ export function searchIndex(file: string, notebook: string) {
           }[]
         ).map((row) => [row.path, row.modified]),
       );
+      writtenDuringSync.clear();
       const live = new Set(notes.map((note) => note.path));
       write(() => {
         for (const path of known.keys()) if (!live.has(path)) drop(path);
@@ -233,12 +242,11 @@ export function searchIndex(file: string, notebook: string) {
       indexing = { done: 0, total: stale.length };
       for (let i = 0; i < stale.length; i += BATCH) {
         const batch = stale.slice(i, i + BATCH);
-        const texts = await Promise.all(
-          batch.map((note) => readFile(join(notebook, note.path), 'utf8').catch(() => null)),
-        );
+        const texts = await Promise.all(batch.map((note) => read(note.path).catch(() => null)));
         write(() =>
           batch.forEach((note, j) => {
             const text = texts[j];
+            if (writtenDuringSync.has(note.path)) return; // newer than this read
             if (text == null) drop(note.path); // gone since the tree was read
             else put(note.path, note.modified, text);
           }),
@@ -248,6 +256,7 @@ export function searchIndex(file: string, notebook: string) {
         await new Promise(setImmediate);
       }
       indexing = null;
+      writtenDuringSync.clear();
       onProgress?.();
     },
 
@@ -262,6 +271,7 @@ export function searchIndex(file: string, notebook: string) {
       write(() => {
         for (const [from, to] of pairs) {
           if (from === to) continue;
+          writtenDuringSync.add(from).add(to);
           drop(to); // a row left at `to` would block the move
           const row = movePath.get(to, from) as { id: number } | undefined;
           if (!row) unknown.push(to);
@@ -273,7 +283,13 @@ export function searchIndex(file: string, notebook: string) {
     },
 
     /** Takes Notes out of Search without reading them: they went online-only, or into the Trash. */
-    drop: (...paths: string[]) => write(() => paths.forEach(drop)),
+    drop: (...paths: string[]) =>
+      write(() =>
+        paths.forEach((path) => {
+          writtenDuringSync.add(path);
+          drop(path);
+        }),
+      ),
 
     /** The hash of a Note's contents as last indexed (`contentHash`), or undefined when it is not in the index. */
     hashOf: (path: string) => (selectHash.get(path) as { hash: string } | undefined)?.hash,
