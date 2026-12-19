@@ -21,7 +21,6 @@ import {
   isDrawing,
   isIn,
   type Choice,
-  type Done,
   type Made,
   type Moved,
   type OutsideChanges,
@@ -51,7 +50,8 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import { batch, bookmarkAll, mirror, moveAll, rename, stillMoved, why, type Links } from './rename';
+import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
+import { actions, type Action } from './acting';
 import { notebookSettings } from './settings';
 import {
   accepts,
@@ -62,7 +62,7 @@ import {
 } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
-import { toOthers } from './others';
+import { toOthers, toOthersUnfollowed } from './others';
 import { notebookThemes } from './themes';
 import { restoreAll, review, trashAll } from './trash';
 import { latestRelease } from './update';
@@ -446,7 +446,7 @@ ipcMain.handle('trash:empty', async (event) => {
   if (response !== 0) return false;
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   await shell.trashItem(join(notebook, trashFolder));
-  undos.delete(notebook); // a trash it would undo is gone
+  own.forget(notebook); // a trash it would undo is gone
   return true;
 });
 ipcMain.handle('bookmarks:list', (event) => {
@@ -516,48 +516,15 @@ async function made(
   told(notebook, listings, event.sender);
   return { path, listings };
 }
-/**
- * Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once.
- * Its writes are marked as Neuron's own from before each is written, as the action's were.
- */
-const undos = new Map<string, { run: () => Promise<Moved[]>; marks: OwnWrites }>();
-type OwnWrites = ReturnType<NotebookIndex['ownWrites']>;
-/**
- * Runs one of Neuron's own actions that moves or writes (spec section 3), keeping its undo. The
- * index follows what moved and what was written, each write known as Neuron's own from before it
- * reached the disk; the answer is what that changed in the listings, so the window walks nothing.
- * A failure answers with what stayed moved and the reason, for the quiet line.
- */
-async function acting(
-  event: IpcMainInvokeEvent,
-  notebook: string,
-  run: (links: Links) => Promise<{ moved: Moved[]; undo: () => Promise<Moved[]> }>,
-): Promise<Done> {
-  const marks = indexOf(notebook).ownWrites();
-  try {
-    const { moved, undo } = await run(marks.links);
-    undos.set(notebook, { run: undo, marks });
-    return await answer(event, notebook, moved, marks);
-  } catch (error) {
-    return { ...(await answer(event, notebook, stillMoved(error), marks)), error: why(error) };
-  }
-}
-/** Tells the index what moved and was written, ending the marks once it knows; answers with what that changed. */
-async function answer(
-  event: IpcMainInvokeEvent,
-  notebook: string,
-  moved: Moved[],
-  marks: OwnWrites,
-): Promise<Done> {
-  let listings: Listings;
-  try {
-    listings = await indexOf(notebook).moved(moved);
-  } finally {
-    marks.end();
-  }
-  told(notebook, listings, event.sender, moved);
-  return { moved, listings };
-}
+/** Rename, move, archive, trash and their undo: other windows on the Notebook are told what each changed. */
+const own = actions<WebContents>((notebook, { listings, moved, reread }, by) =>
+  reread
+    ? sendTo(notebook, 'notebook:changed', toOthersUnfollowed(moved), by) // the listing is walked again
+    : told(notebook, listings, by, moved),
+);
+/** Runs one of Neuron's own actions that moves or writes, for the window that asked. */
+const acting = (event: IpcMainInvokeEvent, notebook: string, run: Action) =>
+  own.act(indexOf(notebook), notebook, event.sender, run);
 /**
  * After Neuron's own change: the other windows on the Notebook are sent what it changed (`toOthers`),
  * and the listing is saved for the next launch to draw at once.
@@ -634,16 +601,7 @@ ipcMain.handle('item:bookmark', (event, paths: unknown) => {
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);
-  const undo = notebook && undos.get(notebook);
-  if (!undo) return null;
-  undos.delete(notebook);
-  undo.marks.again();
-  try {
-    return await answer(event, notebook, await undo.run(), undo.marks);
-  } catch (error) {
-    // What an undo partly done moved back.
-    return { ...(await answer(event, notebook, stillMoved(error), undo.marks)), error: why(error) };
-  }
+  return notebook ? own.undo(indexOf(notebook), notebook, event.sender) : null;
 });
 ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:add', async (event, choice: unknown) => {

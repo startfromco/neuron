@@ -554,6 +554,16 @@ export function notebookIndex({
     madeFolder: (path: string): Promise<Listings> => look([], [path], [path]),
 
     /**
+     * Neuron changed the Notebook in a way the index could not follow (an action whose `moved`
+     * failed): the listing is walked again when next asked for, and a pass walked before now walks
+     * again, bringing Search and Links in line.
+     */
+    lostTrack() {
+      moves++;
+      edited();
+    },
+
+    /**
      * Neuron's own writes in one action, and in its undo, that the index is told of only once done
      * (`moved`): `mark` each before it is written, so the change detector knows it as Neuron's own
      * from then, and `end` the marks once `moved` has taken them in. Marks made after an `end` wait

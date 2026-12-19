@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Listings } from '../shared/changes';
-import { toOthers } from './others';
+import { toOthers, toOthersUnfollowed } from './others';
 
 const listings: Listings = {
   notebook: { removed: ['Work'], put: [] },
@@ -111,5 +111,26 @@ test('the Archive and Trash changes go along only when the action reached them',
   expect(toOthers(trashed, []).specials).toEqual({
     archive: trashed.archive,
     trash: trashed.trash,
+  });
+});
+
+test('an action main could not follow has the others read again, closing what moved away', () => {
+  const told = toOthersUnfollowed([
+    { from: 'Plan.md', to: 'Goals.md', notes: ['Plan.md'], written: { 'Home.md': '[[Goals]]' } },
+    {
+      from: 'Work',
+      to: '.trash/Work',
+      notes: ['Work/Ideas.md'],
+      written: {},
+      drawingsBefore: ['Work/Board.excalidraw'],
+    },
+    { from: 'Todo.md', to: 'Todo.md', notes: ['Todo.md'], written: { 'Todo.md': '#bookmark' } },
+  ]);
+  expect(told).toEqual({
+    listing: { removed: [], put: [] },
+    changed: ['Home.md', 'Todo.md'],
+    removed: ['Plan.md', 'Work/Ideas.md', 'Work/Board.excalidraw'],
+    moved: [],
+    reread: true,
   });
 });

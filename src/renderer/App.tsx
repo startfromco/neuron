@@ -406,14 +406,20 @@ export function App({ saved }: { saved: Opened }) {
   }, [changeListing]);
   /**
    * Shows what one of Neuron's own actions changed, as main answered it (spec section 3): the
-   * Explorer, Archive, Trash and Bookmarks follow without reading any listing again.
+   * Explorer, Archive, Trash and Bookmarks follow without reading any listing again, unless main
+   * could not follow the action (`reread`).
    */
   const acted = useCallback(
-    ({ listings, moved }: Pick<Done, 'listings'> & { moved?: Done['moved'] }) => {
+    ({
+      listings,
+      moved,
+      reread,
+    }: Pick<Done, 'listings' | 'reread'> & { moved?: Done['moved'] }) => {
+      if (reread) return void refresh();
       wholeRead.heard(listings.notebook); // a whole read out now walked before it
       changeListing({ type: 'listings', listings, moves: moved ?? [] });
     },
-    [changeListing],
+    [changeListing, refresh],
   );
 
   /** The Settings last applied, to tell a renamed Special folder from any other change. */
@@ -867,7 +873,8 @@ export function App({ saved }: { saved: Opened }) {
     const refused = (path: string) => void check(path);
     changedOnDisk.add(refused);
     const stop = window.neuron.onOutsideChanges(
-      async ({ listing, specials, changed, removed, moved }) => {
+      async ({ listing, specials, changed, removed, moved, reread }) => {
+        if (reread) void refresh(); // another window's action main could not follow
         wholeRead.heard(listing);
         // Another window's own action tells its Archive and Trash changes too.
         changeListing(
@@ -909,7 +916,7 @@ export function App({ saved }: { saved: Opened }) {
       stop();
       changedOnDisk.delete(refused);
     };
-  }, [saver, states, lives, liveOf, changedOnDisk, changeListing]);
+  }, [saver, states, lives, liveOf, changedOnDisk, changeListing, refresh]);
 
   useEffect(() => {
     if (!conflicted) return;

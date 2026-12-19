@@ -159,6 +159,8 @@ export type OutsideChanges = {
   removed: string[];
   /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
   moved: { from: string; to: string }[];
+  /** Main could not follow what another window's action changed: the window reads its listings again. */
+  reread?: true;
 };
 export type Files = { root: string; files: string[] };
 
@@ -166,7 +168,13 @@ export type Files = { root: string; files: string[] };
  * What one of Neuron's own actions (spec section 3) did, as main answers it: what moved, what that
  * changed in the listings, and, when it stopped part-way, why. The window reads no listing after it.
  */
-export type Done = { moved: Moved[]; listings: Listings; error?: string };
+export type Done = {
+  moved: Moved[];
+  listings: Listings;
+  error?: string;
+  /** Main could not follow what the action changed: the window reads its listings again instead. */
+  reread?: true;
+};
 /** A new Note, Drawing or Folder Neuron made at `path`, and what that changed in the listings. */
 export type Made = { path: string; listings: Listings };
 

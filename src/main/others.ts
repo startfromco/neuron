@@ -40,3 +40,24 @@ export function toOthers(listings: Listings, moved: readonly Moved[]): OutsideCh
     moved: follow,
   };
 }
+
+/**
+ * What the other windows are sent of an action main could not follow (its index failed): they read
+ * their listings again, and as main no longer knows which moves stayed in the Notebook, each Note and
+ * Drawing that moved reads as removed from where it was, so no Tab follows one anywhere.
+ */
+export function toOthersUnfollowed(moved: readonly Moved[]): OutsideChanges {
+  const removed = new Set<string>();
+  for (const m of moved) {
+    if (m.from === m.to) continue;
+    for (const path of [...m.notes, ...(m.drawingsBefore ?? [])]) removed.add(path);
+    if (kindOf(m.from)) removed.add(m.from);
+  }
+  return {
+    listing: { removed: [], put: [] },
+    changed: Object.keys(Object.assign({}, ...moved.map((m) => m.written))),
+    removed: [...removed],
+    moved: [],
+    reread: true,
+  };
+}
