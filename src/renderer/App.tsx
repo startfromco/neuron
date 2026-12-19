@@ -85,6 +85,7 @@ import {
   widthToSave,
 } from './tabList';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
+import { textHash } from '../shared/hash';
 import { findQuery } from '../shared/search-query';
 import { DEFAULTS, family, FONT_SIZE, zoomed, type Settings } from '../shared/settings';
 import { DEFAULT, STOCK, themeOf } from '../shared/theme';
@@ -251,11 +252,13 @@ export function App({ saved }: { saved: Opened }) {
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
   const [saver] = useState(() =>
     autosave(
-      (path, text, expected) => {
+      async (path, text, expected) => {
         const start = performance.now();
+        // The text is sent once: main checks the file against the hash of what was last read or written.
+        const hash = expected === undefined ? undefined : await textHash(expected);
         const written = isDrawing(path)
-          ? window.neuron.writeDrawing(path, text, expected)
-          : window.neuron.writeNote(path, text, expected);
+          ? window.neuron.writeDrawing(path, text, hash)
+          : window.neuron.writeNote(path, text, hash);
         // The bench times a save to main's answer by this measure (bench/README.md).
         return written.finally(() => performance.measure('neuron:save', { start }));
       },
@@ -925,7 +928,8 @@ export function App({ saved }: { saved: Opened }) {
       try {
         const read = await window.neuron.readNote(path);
         const text = toggleBookmark(read);
-        if (!(await window.neuron.writeNote(path, text, read))) throw new Error('changed on disk');
+        if (!(await window.neuron.writeNote(path, text, await textHash(read))))
+          throw new Error('changed on disk');
         on = isBookmarked(text);
       } catch {
         return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });

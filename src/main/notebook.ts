@@ -3,6 +3,7 @@ import {
   link,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   rename,
@@ -11,6 +12,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { textHash } from '../shared/hash';
 import {
   byName,
   EXTENSIONS,
@@ -176,29 +178,37 @@ export async function writeDrawing(
   path: string,
   text: string,
   expected?: string,
-): Promise<boolean> {
+): Promise<number | false> {
   const file = drawingFile(notebook, path);
   if (!(await unchanged(file, expected))) return false;
-  await replace(file, text);
-  return true;
+  return replace(file, text);
 }
 
-/** Whether `file` still holds `expected` (any line breaks), is gone, or nothing is expected. */
+/** Whether `file` still holds the text `expected` is the `textHash` of (any line breaks), is gone, or nothing is expected. */
 async function unchanged(file: string, expected: string | undefined) {
   if (expected === undefined) return true;
   const disk = await readFile(file, 'utf8').catch(() => null);
-  // The Editor reads every line break as `\n`.
-  const lines = (t: string) => t.replace(/\r\n?/g, '\n');
   // shortcut: a change landing between this read and the rename is still replaced; a window of microseconds.
-  return disk === null || lines(disk) === lines(expected);
+  return disk === null || (await textHash(disk)) === expected;
 }
 
-/** Writes `file` beside itself, then renames over it, so sync or an agent never sees half a file. */
-async function replace(file: string, text: string) {
+/**
+ * Writes `file` beside itself, then renames over it, so sync or an agent never sees half a file.
+ * Returns the file's modified time, as a walk of the Notebook reads it, without reading it back.
+ */
+async function replace(file: string, text: string): Promise<number> {
   // A dot file with another extension, so the Explorer never lists it.
   const temp = join(dirname(file), `.${basename(file)}.saving`);
-  await writeFile(temp, text);
+  const handle = await open(temp, 'w');
+  let modified: number;
+  try {
+    await handle.writeFile(text);
+    ({ mtimeMs: modified } = await handle.stat()); // a rename keeps it
+  } finally {
+    await handle.close();
+  }
   await rename(temp, file);
+  return modified;
 }
 
 /** Excalidraw's empty file, as it writes one (spec section 26). */
@@ -284,21 +294,20 @@ export async function readNote(notebook: string, path: string): Promise<string> 
 }
 
 /**
- * Writes a Note beside itself, then renames over it, so sync or an agent never sees half a Note. With
- * `expected`, the text this Note last read or wrote, it writes nothing and returns false when the file
- * on disk now holds something else: a change made outside Neuron is never overwritten (spec section 16).
- * A file that is gone is written back.
+ * Writes a Note beside itself, then renames over it, so sync or an agent never sees half a Note, and
+ * returns its modified time. With `expected`, the `textHash` of the text this Note last read or wrote,
+ * it writes nothing and returns false when the file on disk now holds something else: a change made
+ * outside Neuron is never overwritten (spec section 16). A file that is gone is written back.
  */
 export async function writeNote(
   notebook: string,
   path: string,
   text: string,
   expected?: string,
-): Promise<boolean> {
+): Promise<number | false> {
   const file = noteFile(notebook, path);
   if (!(await unchanged(file, expected))) return false;
-  await replace(file, text);
-  return true;
+  return replace(file, text);
 }
 
 const badName = (name: string) => !name || name.startsWith('.') || /[/:#^[\]|]/.test(name);

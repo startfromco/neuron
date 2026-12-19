@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { textHash } from '../shared/hash';
 import type { Folder, Item } from '../shared/notebook';
 
 // The real `execFile`, watched, to see how `dataless` splits its `find` calls.
@@ -41,6 +42,9 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(notebook, { recursive: true, force: true });
 });
+
+/** The file's modified time, as a walk reads it. */
+const modifiedOf = async (path: string) => (await stat(join(notebook, path))).mtimeMs;
 
 async function put(path: string, text = '') {
   await mkdir(join(notebook, path, '..'), { recursive: true });
@@ -179,11 +183,17 @@ test('writes a Drawing whole, and refuses anything that is not one', async () =>
 
 test('writes a Drawing only while its file holds what was last read, or is gone', async () => {
   await put('Plan.excalidraw', 'theirs');
-  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', 'read')).toBe(false);
+  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', await textHash('read'))).toBe(
+    false,
+  );
   expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('theirs');
-  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', 'theirs')).toBe(true);
+  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', await textHash('theirs'))).toBe(
+    await modifiedOf('Plan.excalidraw'),
+  );
   await rm(join(notebook, 'Plan.excalidraw'));
-  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'back', 'mine')).toBe(true);
+  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'back', await textHash('mine'))).toBe(
+    await modifiedOf('Plan.excalidraw'),
+  );
   expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('back');
 });
 
@@ -253,16 +263,28 @@ test('writeNote replaces the file in one step, leaving nothing beside it', async
   expect(await readdir(join(notebook, 'Projects'))).toEqual(['Plan.md']);
 });
 
-test('writeNote with the text last read refuses to replace a change made on disk since', async () => {
+test('writeNote with the hash of the text last read refuses to replace a change made on disk since', async () => {
   await put('Plan.md', 'one\r\ntwo');
-  expect(await writeNote(notebook, 'Plan.md', 'one\ntwo!', 'one\ntwo')).toBe(true);
+  // The Editor read the file's line breaks as `\n`.
+  expect(await writeNote(notebook, 'Plan.md', 'one\ntwo!', await textHash('one\ntwo'))).toBe(
+    await modifiedOf('Plan.md'),
+  );
   await writeFile(join(notebook, 'Plan.md'), 'theirs'); // an agent writes it
-  expect(await writeNote(notebook, 'Plan.md', 'mine', 'one\ntwo!')).toBe(false);
+  expect(await writeNote(notebook, 'Plan.md', 'mine', await textHash('one\ntwo!'))).toBe(false);
   expect(await readNote(notebook, 'Plan.md')).toBe('theirs');
   // Deleted outside: the save puts it back.
   await rm(join(notebook, 'Plan.md'));
-  expect(await writeNote(notebook, 'Plan.md', 'mine', 'theirs')).toBe(true);
+  expect(await writeNote(notebook, 'Plan.md', 'mine', await textHash('theirs'))).toBe(
+    await modifiedOf('Plan.md'),
+  );
   expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+});
+
+test('writeNote returns the modified time a walk of the Notebook then reads, so Search need not read the Note again', async () => {
+  await put('Plan.md', 'one');
+  const modified = await writeNote(notebook, 'Plan.md', 'two');
+  const tree = await readTree(notebook);
+  expect(tree.children).toEqual([expect.objectContaining({ path: 'Plan.md', modified })]);
 });
 
 test('writeNote refuses paths outside the Notebook and files that are not Notes', async () => {

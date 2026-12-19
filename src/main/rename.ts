@@ -9,6 +9,7 @@ import {
   undoRewrites,
   type Edit,
 } from '../shared/links';
+import { textHash } from '../shared/hash';
 import { resolverOf, type Resolver } from '../shared/resolver';
 import { isBookmarked, removeProperty, setProperty } from '../shared/frontmatter';
 import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared/notebook';
@@ -205,7 +206,7 @@ export async function bookmarkAll(notebook: string, paths: string[]): Promise<Mo
       for (const [i, path] of at.entries()) {
         const text = next(now[i]!, i);
         if (text === now[i]) continue;
-        if (!(await writeNote(notebook, path, text, now[i])))
+        if ((await writeNote(notebook, path, text, await textHash(now[i]!))) === false)
           throw Object.assign(new Error('changed on disk'), { code: 'EBUSY' });
         done.push({ from: path, to: path, notes: [], written: { [path]: text } });
       }

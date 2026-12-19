@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { autosave, drawingChanges } from '../renderer/autosave';
+import { textHash } from '../shared/hash';
 import { drawingDiskChanged, leftDrawingChanged } from '../renderer/outside';
 import { readDrawing, writeConflictedCopy, writeDrawing } from './notebook';
 import { changeDetector, contentHash, type Changes } from './watch';
@@ -26,6 +27,7 @@ beforeEach(() => {
     },
     {
       hashOf: (path) => known.get(path),
+      writing: () => [],
       under: (dir) => [...known.keys()].filter((p) => p.startsWith(`${dir}/`)),
     },
     async (changes) => {
@@ -169,7 +171,7 @@ test('a Note that went online-only is reported without being read; downloaded ag
       linkablesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
     },
-    { hashOf: (path) => known.get(path), under: () => [] },
+    { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
     async (changes) => {
       reports.push(changes);
       for (const path of changes.online) known.delete(path); // main takes it out of Search
@@ -206,13 +208,20 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
         linkablesUnder: async () => [],
         online: async () => new Set(),
       },
-      { hashOf: (path) => known.get(path), under: () => [] },
+      { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
       async (changes) => {
         reports.push(changes);
       },
     );
     saver = autosave(
-      (path, text, expected) => writeDrawing(notebook, path, text, expected),
+      // As the renderer saves: the text last read or written goes as its hash.
+      async (path, text, expected) =>
+        (await writeDrawing(
+          notebook,
+          path,
+          text,
+          expected === undefined ? undefined : await textHash(expected),
+        )) !== false,
       () => {},
       () => {},
     );

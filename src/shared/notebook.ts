@@ -199,7 +199,7 @@ export type NeuronApi = {
    * with no panel.
    */
   createDrawing: (at: { folder: string } | { path: string }) => Promise<string | null>;
-  /** Replaces a Drawing's file with `text` in one step; with `expected`, as `writeNote` does. */
+  /** Replaces a Drawing's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
   writeDrawing: (path: string, text: string, expected?: string) => Promise<boolean>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
@@ -209,7 +209,10 @@ export type NeuronApi = {
   bookmarks: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
-  /** Replaces a Note's file with `text` in one step. With `expected`, the text last read or written, it writes nothing and resolves false when the file changed on disk since. */
+  /**
+   * Replaces a Note's file with `text` in one step. With `expected`, the `textHash` of the text last
+   * read or written, it writes nothing and resolves false when the file changed on disk since.
+   */
   writeNote: (path: string, text: string, expected?: string) => Promise<boolean>;
   /** Saves `text` beside the Note or Drawing as its Conflicted copy and returns the copy's path. */
   writeConflictedCopy: (path: string, text: string) => Promise<string>;

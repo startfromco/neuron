@@ -10,11 +10,12 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { linkablesIn } from '../shared/links';
 import type { Folder } from '../shared/notebook';
+import { textHash } from '../shared/hash';
 import { DEFAULTS } from '../shared/settings';
-import { readTree } from './notebook';
+import { readTree, writeConflictedCopy, writeDrawing, writeNote } from './notebook';
 import { notebookIndex, type NotebookIndex, type NotebookIndexOptions } from './notebook-index';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { restore, trash } from './trash';
@@ -110,6 +111,58 @@ async function detect(...paths: string[]) {
   return reported as Changes | null;
 }
 
+/** Writes `text` to the Note or Drawing at `path` as main does on a save: refused when the file no longer holds `expected`. */
+const writing = (path: string, text: string, expected?: string) => async () =>
+  (path.endsWith('.excalidraw') ? writeDrawing : writeNote)(
+    notebook,
+    path,
+    text,
+    expected === undefined ? undefined : await textHash(expected),
+  );
+
+/**
+ * A change detector's look at `path` that stops at its read: with 'before', before it reads the file;
+ * with 'after', once it has read it, before it compares. `reading` resolves once it is held there,
+ * `done` lets it go on and resolves to what it reported.
+ */
+function gatedLook(path: string, at: 'before' | 'after' = 'before') {
+  let held = () => {};
+  const reading = new Promise<void>((resolve) => (held = resolve));
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let reported: Changes | null = null;
+  const detector = changeDetector(
+    {
+      read: async (file) => {
+        if (at === 'before') {
+          held();
+          await gate;
+        }
+        const text = await readFile(join(notebook, file), 'utf8').catch(() => null);
+        if (at === 'after') {
+          held();
+          await gate;
+        }
+        return text;
+      },
+      linkablesUnder: async () => [],
+      online: async () => new Set(),
+    },
+    index,
+    async (changes) => void (reported = changes),
+  );
+  detector.event(path);
+  const looked = detector.flush();
+  return {
+    reading,
+    done: async () => {
+      release();
+      await looked;
+      return reported as Changes | null;
+    },
+  };
+}
+
 const found = async (query: string, archived = false) =>
   (await index.search(query, 0, archived)).hits.map((hit) => hit.path).sort();
 
@@ -147,14 +200,18 @@ test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks
   open();
   await index.reconcile();
   await index.settled();
+  reads.length = 0;
 
   const plan = '---\nbookmark: true\n---\nreview #boats [[Inbox]]';
   const created = 'review [[Board.excalidraw]]';
   const board = '{"elements":["harbour"]}';
-  await put({ 'Plan.md': plan, 'New.md': created, 'Board.excalidraw': board });
-  await index.saved('Plan.md', plan);
+  expect(await index.save('Plan.md', plan, writing('Plan.md', plan, 'meeting'))).toBe(true);
+  expect(
+    await index.save('Board.excalidraw', board, writing('Board.excalidraw', board, '{}')),
+  ).toBe(true);
+  expect(reads).toEqual([]); // a save reads nothing back: the index takes the text it was given
+  await put({ 'New.md': created });
   await index.saved('New.md', created);
-  await index.saved('Board.excalidraw', board);
 
   expect(await found('review')).toEqual(['New.md', 'Plan.md']);
   expect(await found('meeting')).toEqual([]);
@@ -169,6 +226,98 @@ test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks
   expect(await detect('Plan.md', 'New.md', 'Board.excalidraw')).toBeNull();
   await agreesWithDisk(['review', 'meeting', 'harbour']);
 });
+
+test('a save into the Trash folder leaves the Note out of Search', async () => {
+  await put({ '.trash/Old.md': 'harbour' });
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(
+    await index.save('.trash/Old.md', 'harbour again', writing('.trash/Old.md', 'harbour again')),
+  ).toBe(true);
+  expect(await found('harbour')).toEqual([]);
+  expect(await found('harbour', true)).toEqual([]);
+});
+
+for (const [path, before, after, outside] of [
+  ['Plan.md', 'meeting', 'review', 'theirs'],
+  ['Board.excalidraw', '{"elements":[]}', '{"elements":["mine"]}', '{"elements":["theirs"]}'],
+] as const)
+  describe(`Neuron’s own save of ${path}`, () => {
+    beforeEach(async () => {
+      await put({ [path]: before });
+      open();
+      await index.reconcile();
+      await index.settled();
+      if (path.endsWith('.excalidraw')) index.seen(path, before); // the board read it
+    });
+
+    test('is never reported by a watcher look at any point around it', async () => {
+      let text: string = before;
+      let saves = 0;
+      const save = (gate: (step: 'written' | 'renamed') => Promise<void>) => {
+        const was = text;
+        const now = (text = `${after} ${++saves}`);
+        return index.save(path, now, async () => {
+          await gate('written');
+          const done = await writing(path, now, was)();
+          await gate('renamed');
+          return done;
+        });
+      };
+
+      // Before the write, and once it is on disk but not yet answered.
+      for (const at of ['written', 'renamed'] as const) {
+        let looked: Changes | null | undefined;
+        expect(
+          await save(async (step) => {
+            if (step === at) looked = await detect(path);
+          }),
+        ).toBe(true);
+        expect(looked).toBeNull();
+      }
+      // A look that took its hash before the save and read the file after it.
+      const late = gatedLook(path);
+      await late.reading;
+      expect(await save(async () => {})).toBe(true);
+      expect(await late.done()).toBeNull();
+      // A look that read the file before the save and compares after it.
+      const early = gatedLook(path, 'after');
+      await early.reading;
+      expect(await save(async () => {})).toBe(true);
+      expect(await early.done()).toBeNull();
+      // A look that read the file mid-save, after the rename, and compares once it is answered.
+      let mid: ReturnType<typeof gatedLook> | undefined;
+      expect(
+        await save(async (step) => {
+          if (step !== 'renamed') return;
+          mid = gatedLook(path, 'after');
+          await mid.reading;
+        }),
+      ).toBe(true);
+      expect(await mid!.done()).toBeNull();
+      // After it.
+      expect(await detect(path)).toBeNull();
+      // A change made outside is still reported.
+      await put({ [path]: outside });
+      expect((await detect(path))?.changed).toEqual([path]);
+    });
+
+    test('clashing with a change made outside writes nothing, and keeps both versions as a Conflicted copy', async () => {
+      await put({ [path]: outside }); // an agent writes it
+      reads.length = 0;
+      expect(await index.save(path, after, writing(path, after, before))).toBe(false);
+      expect(await readFile(join(notebook, path), 'utf8')).toBe(outside);
+      expect(index.hashOf(path)).toBe(contentHash(before)); // not taken for Neuron's own
+      expect((await detect(path))?.changed).toEqual([path]);
+
+      const copy = await writeConflictedCopy(notebook, path, after, new Date(2026, 11, 11));
+      await index.saved(copy, after);
+      expect(await readFile(join(notebook, copy), 'utf8')).toBe(after);
+      expect(await readFile(join(notebook, path), 'utf8')).toBe(outside);
+      expect(await found('review')).toEqual(path.endsWith('.md') ? [copy] : []);
+    });
+  });
 
 test('rename, move, archive, trash, restore, bookmark and each undo leave the index as the files are', async () => {
   await put({
@@ -448,9 +597,10 @@ test('a save while a reconcile reads the Note is not undone by the reconcile’s
   await index.reconcile();
   // Both the Links and the Search pass hold the old text.
   while (holding < 2) await new Promise((done) => setTimeout(done, 1));
-  hold = false; // the save's own read goes through
-  await put({ 'a.md': 'new, no links' });
-  await index.saved('a.md', 'new, no links');
+  hold = false;
+  expect(
+    await index.save('a.md', 'new, no links', writing('a.md', 'new, no links', 'old [[b]]')),
+  ).toBe(true);
   release();
   await index.settled();
 

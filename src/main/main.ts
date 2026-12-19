@@ -194,6 +194,7 @@ function watchNotebook(notebook: string) {
     },
     {
       hashOf: (path) => indexOf(notebook).hashOf(path),
+      writing: (path) => indexOf(notebook).writing(path),
       under: (dir) => indexOf(notebook).under(dir),
     },
     async (changes) => {
@@ -296,9 +297,7 @@ ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expe
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  if (!(await writeDrawing(notebook, path, text, expected))) return false;
-  void indexOf(notebook).saved(path, text);
-  return true;
+  return indexOf(notebook).save(path, text, () => writeDrawing(notebook, path, text, expected));
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = openNotebook(event);
@@ -308,9 +307,7 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expecte
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  if (!(await writeNote(notebook, path, text, expected))) return false;
-  void indexOf(notebook).saved(path, text);
-  return true;
+  return indexOf(notebook).save(path, text, () => writeNote(notebook, path, text, expected));
 });
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   const notebook = openNotebook(event);

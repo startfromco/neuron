@@ -31,6 +31,8 @@ type Disk = {
 type Known = {
   /** The hash of a Note's or Drawing's contents as Neuron last saw them, or undefined for one it has not seen. */
   hashOf: (path: string) => string | undefined;
+  /** The hashes of what Neuron is writing to a Note or Drawing now, before `hashOf` has them. */
+  writing: (path: string) => readonly string[];
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
 };
@@ -38,7 +40,7 @@ type Known = {
 /**
  * Turns file events into Changes (spec section 16). A Note or Drawing counts as changed when its contents differ
  * from what Neuron last saw, not because an event fired, so Dropbox's repeated events and Neuron's own
- * saves (already in `known`) report nothing. Events are paths inside the Notebook, `/`-separated.
+ * saves (in `known`, from before each write) report nothing. Events are paths inside the Notebook, `/`-separated.
  */
 export function changeDetector(
   disk: Disk,
@@ -78,9 +80,14 @@ export function changeDetector(
         if (was !== undefined) changes.online.push(path);
         continue;
       }
+      const writing = known.writing(path);
       const text = await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
       if (hash === was) continue;
+      // Neuron's own save, read before it was recorded or recorded while this read.
+      const own = (h: string) =>
+        writing.includes(h) || h === known.hashOf(path) || known.writing(path).includes(h);
+      if (hash !== undefined && own(hash)) continue;
       if (text === null) gone.set(path, was!);
       else if (was === undefined) added.push({ path, hash: hash! });
       else changes.changed.push(path);
