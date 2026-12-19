@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -16,6 +17,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
+import { byName, type Item } from '../src/shared/notebook.ts';
 import { readSettings, type Settings } from '../src/shared/settings.ts';
 import { launch as drive } from './drive.ts';
 import { checksum } from './net-kit.ts';
@@ -701,21 +703,92 @@ async function timeRename(run: Run) {
 }
 
 /**
- * Runs in the window: moves `paths` into `Moved` as one batch Move, then undoes it, each timed to
- * main's answer, which comes once the files, the Link index and Search have followed.
+ * Runs in the window: in the Explorer, selects the Notes of `Batch` from `first` to `last` with a
+ * click and a Shift-click, moves them into `Moved` through the Move command, then undoes it with
+ * Command+Z, `times` times. Each is timed from the Enter (or Command+Z) until the quiet line says it
+ * is done and the Explorer shows it, laid out. Counts the walks and listings main did meanwhile.
  */
-const BATCH_MOVE = (paths: string[]) => `(async () => {
+const BATCH_MOVE = (first: string, last: string, count: number, times: number) => `(async () => {
+  ${HELPERS}
   // A move waits until the launch's reconcile has brought the Links in; waiting first keeps that out of the timing.
   // shortcut: nothing in the window signals it; 5 s is ample on the reference Mac.
   await new Promise((r) => setTimeout(r, 5000));
-  let start = performance.now();
-  const moved = await window.neuron.move(${JSON.stringify(paths)}, 'Moved');
-  const move = performance.now() - start;
-  if (moved.error) throw new Error(moved.error);
-  start = performance.now();
-  const back = await window.neuron.undo();
-  if (!back || back.error) throw new Error(back?.error ?? 'nothing to undo');
-  return { move, undo: performance.now() - start, count: moved.length };
+  const tree = () => document.querySelector('[role=tree][aria-label=Explorer]');
+  const row = (path) => tree()?.querySelector('[data-path=' + JSON.stringify(path) + ']');
+  const label = (path) => row(path)?.getAttribute('aria-label') ?? '';
+  const quiet = () => [...document.querySelectorAll('.save-notice')].map((n) => n.textContent).join(' ');
+  const click = (path, mods = {}) =>
+    row(path).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...mods }));
+  /** Scrolls the Explorer until the row at \`path\` is drawn. */
+  const reveal = async (path) => {
+    const list = tree();
+    list.scrollTop = 0;
+    await frame();
+    while (!row(path)) {
+      if (list.scrollTop + list.clientHeight >= list.scrollHeight) throw new Error('no row ' + path);
+      list.scrollTop += list.clientHeight / 2;
+      await frame();
+    }
+  };
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const type = (text) => {
+    const field = document.activeElement;
+    setValue.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const chosen = () => document.querySelector('#palette-list [aria-selected=true]')?.textContent.trim() ?? '';
+  const palette = () => document.activeElement?.getAttribute('aria-label') === 'Command palette';
+  const drawn = (prefix) => [...tree().querySelectorAll('[data-path]')].some((r) => r.dataset.path.startsWith(prefix));
+  const items = '${count} items'; // as the Explorer's itemCount says it
+  const moved = ${JSON.stringify(last.replace(/^Batch\//, 'Moved/'))};
+  const quietWork = async () => {
+    let work = await window.neuron.benchWork();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 400));
+      const next = await window.neuron.benchWork();
+      if (next.walks === work.walks && next.listings === work.listings) return next;
+      work = next;
+    }
+  };
+  const runs = [];
+  const start = await quietWork();
+  for (let i = 0; i < ${times}; i++) {
+    key('E', { metaKey: true, shiftKey: true });
+    await until(explorer);
+    await reveal('Batch');
+    if (row('Batch').getAttribute('aria-expanded') !== 'true') {
+      click('Batch');
+      await until(() => row('Batch')?.getAttribute('aria-expanded') === 'true');
+    }
+    await reveal(${JSON.stringify(first)});
+    click(${JSON.stringify(first)});
+    await until(() => row(${JSON.stringify(first)})?.getAttribute('aria-selected') === 'true');
+    await reveal(${JSON.stringify(last)});
+    click(${JSON.stringify(last)}, { shiftKey: true });
+    await until(() => tree().querySelectorAll('[aria-selected=true]').length > 1);
+    tree().focus();
+    key('p', { metaKey: true });
+    await until(palette);
+    type('>Move');
+    await until(() => chosen().includes('Move'));
+    key('Enter');
+    await until(() => palette() && document.activeElement.value === '');
+    type('Moved');
+    await until(() => chosen() === 'Moved');
+    const move = await timed(
+      () => key('Enter'),
+      // The Selection follows the Notes, so the last of them shows in Moved.
+      () => quiet().includes('Moved ' + items + ' to Moved') && row(moved) && !drawn('Batch/'),
+    );
+    tree().focus();
+    const undo = await timed(
+      () => key('z', { metaKey: true }),
+      () => quiet().includes('Undone') && row(${JSON.stringify(last)}) && !drawn('Moved/'),
+    );
+    runs.push({ move, undo });
+  }
+  const end = await quietWork();
+  return { runs, walks: end.walks - start.walks, listings: end.listings - start.listings };
 })()`;
 
 /**
@@ -791,31 +864,52 @@ async function timeSettingsChange(run: Run) {
   }
 }
 
-/** Moves 1,000 Notes of a copy of the test Notebook into one Folder as one batch, and undoes it. */
+/**
+ * Moves 1,000 Notes of a copy of the test Notebook into one Folder as one batch through the
+ * Explorer, and undoes it, 3 times. The Notes are put in a Folder `Batch` first, so one click and a
+ * Shift-click select them all. FAILs if main walked the Notebook or sent a whole listing meanwhile.
+ */
 async function timeBatchMove(run: Run) {
   const notebook = mkdtempSync(join(tmpdir(), 'neuron-move-'));
   // A clone on APFS: instant, and the test Notebook itself is never moved about.
   cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
   mkdirSync(join(notebook, 'Moved'));
+  mkdirSync(join(notebook, 'Batch'));
+  // The first 1,000 Notes by path, one per file name, so none clash in Batch.
+  const names = new Set<string>();
   const paths = notesBySize(notebook)
     .map((note) => note.path)
     .sort()
+    .filter((path) => {
+      const name = path.slice(path.lastIndexOf('/') + 1);
+      return !names.has(name) && names.add(name);
+    })
     .slice(0, 1000);
+  for (const path of paths)
+    renameSync(
+      join(notebook, path),
+      join(notebook, 'Batch', path.slice(path.lastIndexOf('/') + 1)),
+    );
+  const rows = paths
+    .map((path): Item => {
+      const name = path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+      return { kind: 'note', name, path: `Batch/${name}.md`, modified: 0 };
+    })
+    .sort(byName);
   try {
     await launch({ ...run, notebook }, 'indexed'); // Search is built, so the timed launch only syncs it
-    const runs = [];
-    for (let i = 0; i < 3; i++) {
-      const result = (await inPage({ ...run, notebook }, BATCH_MOVE(paths))) as {
-        move: number;
-        undo: number;
-        count: number;
-      };
-      if (result.count !== paths.length) throw new Error(`moved ${result.count} Notes`);
-      if (!existsSync(join(notebook, paths[0]!))) throw new Error('undo left the Notes moved');
-      runs.push(result);
-    }
-    const { ms, runs: all } = summary(runs.map((r) => r.move));
-    return { ms, recorded: `runs ${all} ms; undo ${summary(runs.map((r) => r.undo)).runs} ms` };
+    const result = (await inPage(
+      { ...run, notebook },
+      BATCH_MOVE(rows[0]!.path, rows.at(-1)!.path, rows.length, 3),
+    )) as { runs: { move: number; undo: number }[]; walks: number; listings: number };
+    if (!existsSync(join(notebook, rows[0]!.path))) throw new Error('undo left the Notes moved');
+    const { ms, runs: all } = summary(result.runs.map((r) => r.move));
+    const work = `${result.walks} walks, ${result.listings} listings sent`;
+    return {
+      ms,
+      recorded: `runs ${all} ms; undo ${summary(result.runs.map((r) => r.undo)).runs} ms; ${work}`,
+      wrong: result.walks || result.listings ? work : undefined,
+    };
   } finally {
     forget(notebook);
     rmSync(notebook, { recursive: true, force: true });
@@ -1276,7 +1370,7 @@ export const checks: Check[] = [
     measure: timeRename,
   },
   {
-    name: 'Move 1,000 Notes as one batch: Move to every file, Link and Search result following',
+    name: 'Move 1,000 Notes as one batch: Enter to every file, Link and Search result following and the Explorer redrawn',
     budgetMs: 1000,
     measure: timeBatchMove,
   },
