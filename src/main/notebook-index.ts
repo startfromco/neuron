@@ -206,8 +206,13 @@ export function notebookIndex({
    * in `left` is gone unless a Folder is still there (a move's old place), and each in `now` is as
    * it is on disk. Each is looked at once (a Folder walked alone, never the Notebook), a Folder
    * emptied away is removed whole, and the Notebook's part is applied to the listing as well.
+   * Folders in `empty` were just made, so they are put as they are, with nothing walked.
    */
-  async function look(left: readonly string[], now: readonly string[]): Promise<Listings> {
+  async function look(
+    left: readonly string[],
+    now: readonly string[],
+    empty: readonly string[] = [],
+  ): Promise<Listings> {
     edits++; // a walk running now may have read the Notebook before this change
     const specials = await specialsNow();
     const { archiveFolder, trashFolder, attachmentFolder } = specials;
@@ -258,6 +263,11 @@ export function notebookIndex({
       if (kindOf(path)) {
         const online = notebook && onlineOnly.has(path);
         changes.put.push(online ? { ...itemAt(path, when), online } : itemAt(path, when));
+        return;
+      }
+      if (empty.includes(path)) {
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        changes.put.push({ kind: 'folder', name, path, children: [] });
         return;
       }
       const folder = await walk([], path).catch(() => null);
@@ -492,7 +502,7 @@ export function notebookIndex({
     },
 
     /** Neuron made the empty Folder at `path`. Answers with what that changed in the listings. */
-    madeFolder: (path: string): Promise<Listings> => look([], [path]),
+    madeFolder: (path: string): Promise<Listings> => look([], [path], [path]),
 
     /**
      * Neuron's own writes in one action, and in its undo, that the index is told of only once done

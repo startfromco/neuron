@@ -442,9 +442,11 @@ test('each of Neuron’s own actions answers with what it changed in the Noteboo
     'Dest/Other.md': 'Other harbour.',
   });
   const notebookWalks: string[] = [];
+  const folderWalks: string[] = [];
   open({
     walk: (hidden, path) => {
       if (!path) notebookWalks.push('walk');
+      else folderWalks.push(path);
       return readTree(notebook, hidden, path);
     },
   });
@@ -519,7 +521,9 @@ test('each of Neuron’s own actions answers with what it changed in the Noteboo
   await put({ 'Sketch.excalidraw': '{}' });
   await follow(await index.saved('Sketch.excalidraw', '{}'));
   await mkdir(join(notebook, 'Work/Empty'));
+  folderWalks.length = 0;
   await follow(await index.madeFolder('Work/Empty'));
+  expect(folderWalks).toEqual([]); // a Folder just made holds nothing to walk
 
   const plan = 'The harbour plan, saved.';
   const modified = await index.save('Plan.md', plan, writing('Plan.md', plan));
