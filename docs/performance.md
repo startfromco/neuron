@@ -49,7 +49,7 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a 
 
 **Cause.** Live preview redraws a Note's Links on every cursor move and keystroke, and decides for each whether it is a Broken link with `resolve(target, from, paths)`, which scanned and lower-cased all 10,000 Note and Drawing paths, then again the Archive's. That was about 14 ms of the 15.2 ms, the difference the fix made, a hair under the 16 ms frame. Embeds did the same over the Notebook's other files, and the Peek over both.
 
-**Fix.** `resolverOf(paths, { archived, files })` builds a Link resolver once per listing: a map from lower-cased file name to the paths that end in it, built on first use. Callers hold the resolver, never a path array; the array form is gone, so the slow path cannot come back. The renderer makes one per Notebook, Archive and files listing and the Editor, the Peek and following a Link share it; main's Link index keeps one until a path is added, moved or removed.
+**Fix.** `resolverOf(paths, { archived, files })` builds a Link resolver once per listing: a map from lower-cased file name to the paths that end in it, built on first use. Callers hold the resolver, never a path array; the array form is gone, so the slow path cannot come back. The renderer makes one per Notebook, Archive and files listing (`src/renderer/listing.ts`) and the Editor, the Peek and following a Link share it; main's Link index keeps one until a path is added, moved or removed.
 
 **Also faster**, against the #174 baseline run: opening a Note 11.7 to 6.8 ms, a 1 MB Note 12.8 to 7.8 ms, Switch Tab 7 to 3.3 ms, and Down through Search results to the Peek 16.8 to 5.2 ms, since each draws Links on open.
 
@@ -58,4 +58,5 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
 - **Batch actions update indexes once.** One pass over the Link index, one SQLite transaction, one message to the renderer, not one per item.
 - **Don't re-read what didn't change.** A move changes paths, not text.
+- **Derived values keep their identity.** A listing read again equal to the last must leave every derived value the same object, or everything that holds one redraws. Derive from the listing in `listing.ts`, never in a component, and test identity there.
 - **Undo should cost what the action cost.** Measure it alongside.
