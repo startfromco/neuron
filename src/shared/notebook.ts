@@ -1,3 +1,4 @@
+import type { ListingChanges } from './changes';
 import type { Loaded, Settings } from './settings';
 
 /**
@@ -143,9 +144,12 @@ export type Moved = {
   /** Archive, Trash and Restore: the Drawings that moved, by their paths now. */
   drawings?: string[];
 };
-/** Notes and Settings changed outside Neuron, with the Notebook as now read. */
+/**
+ * Notes and Settings changed outside Neuron, and what that changed in the listing. After load the
+ * window is sent only this: never the whole listing (spec section 3).
+ */
 export type OutsideChanges = {
-  tree: Folder;
+  listing: ListingChanges;
   /** Notes added or changed. */
   changed: string[];
   removed: string[];

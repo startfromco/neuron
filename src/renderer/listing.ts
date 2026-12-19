@@ -235,3 +235,32 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>) {
   for (const x of a) if (!b.has(x)) return false;
   return true;
 }
+
+/**
+ * Whole reads of the listing that changes heard while one is out still apply to: a read walked
+ * before a change would put the old listing back. A read overtaken by a later one, or that found
+ * no Notebook, brings undefined. Changes are applied again harmlessly if the read already saw them.
+ */
+export function wholeReads(read: () => Promise<Folder | null>) {
+  let latest = 0;
+  let out = 0;
+  let heard: ListingChanges[] = [];
+  return {
+    /** Changes the window applied to its listing. */
+    heard(changes: ListingChanges) {
+      if (out) heard.push(changes);
+    },
+    async read(): Promise<Folder | undefined> {
+      const mine = ++latest;
+      const from = heard.length;
+      out++;
+      try {
+        const tree = await read();
+        if (mine !== latest || !tree) return undefined;
+        return heard.slice(from).reduce(applyChanges, tree);
+      } finally {
+        if (--out === 0) heard = [];
+      }
+    },
+  };
+}

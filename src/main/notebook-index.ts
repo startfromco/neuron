@@ -1,14 +1,19 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { applyChanges, type ListingChanges } from '../shared/changes';
 import { linkablesIn, movedPath } from '../shared/links';
 import {
   isDrawing,
   isIn,
   kindOf,
+  titleOf,
   notesAndDrawingsIn,
   onlineIn,
   type Folder,
+  type Drawing,
+  type Item,
   type Moved,
+  type Note,
   type SearchResults,
 } from '../shared/notebook';
 import type { Settings } from '../shared/settings';
@@ -31,19 +36,32 @@ export type NotebookIndexOptions = {
   read?: (path: string) => Promise<string>;
   /** Walks the Folder `path` ('' the Notebook) as `readTree` does, leaving out `hidden` at the root. */
   walk?: (hidden: string[], path?: string) => Promise<Folder>;
+  /** When the file at `path` last changed, as `stat` gives it; null when there is none. Never reads it. */
+  modifiedOf?: (path: string) => Promise<number | null>;
   /** Called whenever Search may answer differently. */
   searchChanged?: () => void;
   /** Called each time a reconcile has brought Search in line with the files. */
   indexed?: () => void;
 };
 
-/** What an outside change did to the Notebook as Neuron shows it: the Special folders filtered out, the tree as now read. */
+/** What an outside change did to the Notebook as Neuron shows it, the Special folders filtered out. */
 export type Outside = {
-  tree: Folder;
+  /** What changed in the listing: all the window is sent of it. */
+  listing: ListingChanges;
+  /** The whole listing after the changes, when the index holds one; null since Neuron changed what the Notebook holds. */
+  tree: Folder | null;
   changed: string[];
   removed: string[];
   moved: Changes['moved'];
 };
+
+/** The Note or Drawing at `path` as the listing holds it. */
+const itemAt = (path: string, modified: number): Note | Drawing => ({
+  kind: isDrawing(path) ? 'drawing' : 'note',
+  name: titleOf(path),
+  path,
+  modified,
+});
 
 type Pass = { tree: Folder; archive: Folder | null; readAt: number };
 
@@ -59,6 +77,11 @@ export function notebookIndex({
   settings,
   read = (path) => readFile(join(notebook, path), 'utf8'),
   walk = (hidden, path) => readTree(notebook, hidden, path),
+  modifiedOf = (path) =>
+    stat(join(notebook, path)).then(
+      ({ mtimeMs }) => mtimeMs,
+      (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : Promise.reject(error)),
+    ),
   searchChanged = () => {},
   indexed = () => {},
 }: NotebookIndexOptions) {
@@ -257,37 +280,84 @@ export function notebookIndex({
     },
 
     /**
-     * The watcher found `changes` made outside Neuron. Walks the Notebook, brings Search, the Link
-     * index and the hashes in line with each changed path, and returns the changes to the Notes and
-     * Drawings the Explorer shows. Online-only Notes are taken out of Search and link tracking, unread.
+     * The watcher found `changes` made outside Neuron; `texts` holds what it read of each changed
+     * Note and Drawing, so none is read twice. Brings Search, the Link index, the hashes and the
+     * listing in line with each changed path without walking the Notebook (only a Folder that
+     * appeared is walked), and returns what changed in the listing and the Notes and Drawings the
+     * Explorer shows. Online-only Notes are taken out of Search and link tracking, unread.
      */
-    async changedOutside(changes: Changes): Promise<Outside> {
-      const { tree } = await walkListing();
+    async changedOutside(
+      changes: Changes,
+      texts: ReadonlyMap<string, string> = new Map(),
+    ): Promise<Outside> {
+      edits++; // a walk running now may have read the Notebook before these changes
+      const specials = await settings();
+      const listed = listedIn(specials);
+      const special = [specials.attachmentFolder, specials.archiveFolder, specials.trashFolder];
       // Notes in the Special folders stay out of Search and the Explorer, as at launch.
-      const shown = new Set(linkablesIn(tree));
-      const changed = changes.changed.filter((path) => shown.has(path));
-      const moved = changes.moved.filter(({ to }) => shown.has(to));
+      const shown = (path: string) => listed(path) && !special.includes(path);
+      const changed = changes.changed.filter(shown);
+      const moved = changes.moved.filter(({ to }) => shown(to));
       const removed = [
         ...changes.removed,
-        ...changes.moved.filter(({ to }) => !shown.has(to)).map(({ from }) => from),
+        ...changes.moved.filter(({ to }) => !shown(to)).map(({ from }) => from),
       ];
-      for (const path of [...changed, ...removed, ...moved.flatMap((m) => [m.from, m.to])]) {
-        // Gone only when there is no file: one that cannot be read now keeps its place, unlinked.
-        const text = await read(path).catch((error: NodeJS.ErrnoException) =>
-          error.code === 'ENOENT' ? null : '',
-        );
-        if (isDrawing(path)) seen(path, text);
-        else await search.update(path).catch(() => {});
-        // A Note or Drawing gone from disk no longer links or resolves.
-        if (text === null) links.gone(path);
-        else links.saved(path, isDrawing(path) ? '' : text);
+      const put: Item[] = [];
+      const gone: string[] = [];
+      const indexed: { path: string; text: string; modified: number }[] = [];
+
+      // Folders first: what they hold now comes whole, and the Notes in them below follow.
+      for (const path of changes.folders.filter(shown)) {
+        const folder = await walk([], path).catch(() => null);
+        if (folder) put.push(folder);
+        else if ((await modifiedOf(path)) === null) gone.push(path);
       }
-      for (const path of changes.online) {
+      for (const path of [...removed, ...moved.map(({ from }) => from)]) {
+        const modified = await modifiedOf(path);
+        // Gone only when there is no file: one that cannot be read now keeps its place, unlinked.
+        if (modified === null) {
+          gone.push(path);
+          if (isDrawing(path)) seen(path, null);
+          else search.drop(path);
+          links.gone(path);
+        } else {
+          put.push(itemAt(path, modified));
+          links.saved(path, '');
+        }
+      }
+      for (const path of [...changed, ...moved.map(({ to }) => to)]) {
+        const modified = await modifiedOf(path);
+        const text =
+          texts.get(path) ??
+          (await read(path).catch((error: NodeJS.ErrnoException) =>
+            error.code === 'ENOENT' ? null : undefined,
+          ));
+        if (modified === null || text === null) {
+          // Gone again since the watcher looked.
+          gone.push(path);
+          links.gone(path);
+          continue;
+        }
+        put.push(itemAt(path, modified));
+        if (isDrawing(path)) seen(path, text ?? null);
+        else if (text !== undefined) indexed.push({ path, text, modified });
+        links.saved(path, isDrawing(path) ? '' : (text ?? ''));
+      }
+      for (const path of changes.online.filter(shown)) {
+        const modified = await modifiedOf(path);
+        if (modified === null) continue;
+        put.push({ ...itemAt(path, modified), online: true });
         search.drop(path);
         links.saved(path, '');
       }
+      try {
+        search.updateWith(indexed);
+      } catch {} // shortcut: as in reindex, the next reconcile catches what failed
+
+      const outside: ListingChanges = { removed: gone, put };
+      if (listing) listing = applyChanges(listing, outside);
       searchChanged();
-      return { tree, changed, removed, moved };
+      return { listing: outside, tree: listing, changed, removed, moved };
     },
 
     /** The Notebook is no longer shown: the Search index closes and nothing more runs. Closing twice does nothing. */
@@ -334,6 +404,13 @@ export function notebookIndex({
     /** The hash of a Note's or Drawing's contents as Neuron last saw them, or undefined for one it has not seen. */
     hashOf: (path: string) => (isDrawing(path) ? drawings.get(path) : search.hashOf(path)),
 
+    /** Whether the listing holds a Folder at `path`; before the Notebook is walked, or since Neuron changed it, whether anything was seen under it. */
+    folder: (path: string) =>
+      listing
+        ? folderIn(listing, path)
+        : search.under(path).length > 0 ||
+          [...drawings.keys()].some((p) => p.startsWith(`${path}/`)),
+
     /** The Notes and Drawings Neuron has seen anywhere under the Folder `dir`. */
     under: (dir: string) => [
       ...search.under(dir),
@@ -343,3 +420,11 @@ export function notebookIndex({
 }
 
 export type NotebookIndex = ReturnType<typeof notebookIndex>;
+
+/** Whether `tree` lists a Folder at `path`. */
+function folderIn(tree: Folder, path: string): boolean {
+  const child = tree.children.find(
+    (item) => item.kind === 'folder' && (item.path === path || path.startsWith(`${item.path}/`)),
+  ) as Folder | undefined;
+  return !!child && (child.path === path || folderIn(child, path));
+}

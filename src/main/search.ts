@@ -212,6 +212,16 @@ export function searchIndex(
     );
   }
 
+  /** Indexes Notes whose text and modified date the caller has already read, in one write, without reading them again. */
+  function updateWith(notes: readonly { path: string; text: string; modified: number }[]) {
+    write(() =>
+      notes.forEach(({ path, text, modified }) => {
+        writtenDuringSync.add(path);
+        put(path, modified, text);
+      }),
+    );
+  }
+
   function drop(path: string) {
     const row = removeFile.get(path) as { id: number } | undefined;
     if (row) {
@@ -261,6 +271,8 @@ export function searchIndex(
     },
 
     update,
+
+    updateWith,
 
     /**
      * Follows Notes Neuron moved, each [from, to], without reading them: a move changes the path and

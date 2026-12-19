@@ -11,11 +11,17 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { applyChanges } from '../shared/changes';
 import { linkablesIn } from '../shared/links';
 import type { Folder } from '../shared/notebook';
 import { DEFAULTS } from '../shared/settings';
 import { readTree } from './notebook';
-import { notebookIndex, type NotebookIndex, type NotebookIndexOptions } from './notebook-index';
+import {
+  notebookIndex,
+  type NotebookIndex,
+  type NotebookIndexOptions,
+  type Outside,
+} from './notebook-index';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { restore, trash } from './trash';
 import { changeDetector, contentHash, type Changes } from './watch';
@@ -109,6 +115,33 @@ async function detect(...paths: string[]) {
   await detector.flush();
   return reported as Changes | null;
 }
+
+/**
+ * Runs the change detector over file events at `paths`, wired to the index as main wires it, and
+ * returns what the index made of the changes; null when nothing was reported. `disk` counts each file the detector reads.
+ */
+async function outsideChange(paths: string[], disk: { reads: string[] } = { reads: [] }) {
+  let outside: Outside | null = null;
+  const detector = changeDetector(
+    {
+      read: (path) => {
+        disk.reads.push(path);
+        return readFile(join(notebook, path), 'utf8').catch(() => null);
+      },
+      linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
+      online: async () => new Set(),
+    },
+    index,
+    async (changes, texts) => void (outside = await index.changedOutside(changes, texts)),
+  );
+  for (const path of paths) detector.event(path);
+  await detector.flush();
+  return outside as Outside | null;
+}
+
+/** The Notebook as a walk lists it now, without the Special folders. */
+const walked = () =>
+  readTree(notebook, [DEFAULTS.attachmentFolder, DEFAULTS.archiveFolder, DEFAULTS.trashFolder]);
 
 const found = async (query: string, archived = false) =>
   (await index.search(query, 0, archived)).hits.map((hit) => hit.path).sort();
@@ -248,7 +281,7 @@ test('changes made outside Neuron reach Search, Links and the listing, and only 
     'Gone.md': 'harbour [[Plan]]',
   });
   open();
-  await index.reconcile();
+  const before = await index.reconcile();
   await index.settled();
   index.seen('Board.excalidraw', '{}'); // opened, so Neuron knows it
 
@@ -275,7 +308,8 @@ test('changes made outside Neuron reach Search, Links and the listing, and only 
   expect(index.linksTo(['Plan.md']).sort()).toEqual(['Inbox.md', 'New.md']); // not Gone.md
   expect(await found('harbour')).toEqual(['Daily.md', 'New.md']);
   expect(outside.moved).toEqual([{ from: 'Work/Daily.md', to: 'Daily.md' }]);
-  expect(linkablesIn(outside.tree).sort()).toEqual(
+  expect(applyChanges(before, outside.listing)).toEqual(await walked());
+  expect(linkablesIn(await index.listing()).sort()).toEqual(
     ['Daily.md', 'Inbox.md', 'New.md', 'Plan.md', 'Sketch.excalidraw'].sort(),
   );
   expect(index.linksTo(['Board.excalidraw'])).toEqual([]);
@@ -293,6 +327,68 @@ test('changes made outside Neuron reach Search, Links and the listing, and only 
   await index.settled();
   expect(await found('harbour', true)).toContain('.archive/Old.md');
   await agreesWithDisk(['meeting', 'review', 'harbour', 'daily']);
+});
+
+test('one Note changed outside reads one file and walks no folder', async () => {
+  await put({ 'Plan.md': 'meeting', 'Inbox.md': '[[Plan]]', 'Work/Daily.md': 'daily' });
+  let walks = 0;
+  open({ walk: (hidden, path) => (walks++, readTree(notebook, hidden, path)) });
+  const before = await index.reconcile();
+  await index.settled();
+  walks = 0;
+  reads = [];
+
+  await put({ 'Plan.md': 'review [[Daily]]' });
+  const disk = { reads: [] as string[] };
+  const outside = await outsideChange(['Plan.md'], disk);
+
+  expect([...disk.reads, ...reads]).toEqual(['Plan.md']);
+  expect(walks).toBe(0);
+  expect(outside!.changed).toEqual(['Plan.md']);
+  expect(applyChanges(before, outside!.listing)).toEqual(await walked());
+  expect(await found('review')).toEqual(['Plan.md']);
+  expect(index.linksTo(['Work/Daily.md'])).toEqual(['Plan.md']);
+});
+
+test('Folders added, renamed or removed outside, empty or not, change the listing as a walk finds it', async () => {
+  await put({
+    'Work/Plan.md': 'plan',
+    'Work/Sub/Deep.md': 'deep',
+    'Old/Note.md': 'note',
+    'Inbox.md': '',
+  });
+  await mkdir(join(notebook, 'Empty'));
+  open();
+  let tree = await index.reconcile();
+  await index.settled();
+
+  await move(join(notebook, 'Work'), join(notebook, 'Done'));
+  await mkdir(join(notebook, 'Fresh/Inner'), { recursive: true });
+  await rm(join(notebook, 'Old'), { recursive: true });
+  await rm(join(notebook, 'Empty'), { recursive: true });
+  const outside = await outsideChange([
+    'Work',
+    'Done',
+    'Fresh',
+    'Fresh/Inner',
+    'Old/Note.md',
+    'Old',
+    'Empty',
+  ]);
+  expect(outside!.moved.sort((a, b) => a.from.localeCompare(b.from))).toEqual([
+    { from: 'Work/Plan.md', to: 'Done/Plan.md' },
+    { from: 'Work/Sub/Deep.md', to: 'Done/Sub/Deep.md' },
+  ]);
+  expect(outside!.removed).toEqual(['Old/Note.md']);
+  tree = applyChanges(tree, outside!.listing);
+  expect(tree).toEqual(await walked());
+  await agreesWithDisk(['plan', 'deep', 'note']);
+
+  // A Folder made outside with nothing in it yet is reported too, and nothing for the same events again.
+  await mkdir(join(notebook, 'Later'));
+  const later = await outsideChange(['Later']);
+  expect(applyChanges(tree, later!.listing)).toEqual(await walked());
+  expect(await outsideChange(['Later'])).toBeNull();
 });
 
 /** Walks as `readTree` does, then marks the Notes at `online` online-only, as Dropbox leaves them. */
@@ -326,6 +422,7 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
     moved: [],
     online: ['Cloud.md'],
     settings: [],
+    folders: [],
   });
   await index.reconcile();
   await index.settled();

@@ -12,6 +12,8 @@ export type Changes = {
   online: string[];
   /** Settings and Theme files under `.neuron/` whose contents changed. */
   settings: string[];
+  /** Folders that appeared or disappeared (a rename is both), empty or not. */
+  folders: string[];
 };
 
 /** What a Note's or Drawing's contents are compared by. */
@@ -23,8 +25,8 @@ const QUIET = 100;
 type Disk = {
   /** A file's text, or null when it is gone or not a file. */
   read: (path: string) => Promise<string | null>;
-  /** The Notes and Drawings on disk anywhere under a Folder; none when it is not one. */
-  linkablesUnder: (dir: string) => Promise<string[]>;
+  /** The Notes and Drawings on disk anywhere under a Folder; null when it is not one, or gone. */
+  linkablesUnder: (dir: string) => Promise<string[] | null>;
   /** Which of `paths` are online-only: reading one would download it. */
   online: (paths: string[]) => Promise<Set<string>>;
 };
@@ -33,6 +35,8 @@ type Known = {
   hashOf: (path: string) => string | undefined;
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
+  /** Whether Neuron lists a Folder at `path`; without it, whether it has seen anything under it. */
+  folder?: (path: string) => boolean;
 };
 
 /**
@@ -43,7 +47,8 @@ type Known = {
 export function changeDetector(
   disk: Disk,
   known: Known,
-  report: (changes: Changes) => Promise<void>,
+  /** Gets the changes, and the text of each changed Note and Drawing as read to compare it, so nothing reads it again. */
+  report: (changes: Changes, texts: ReadonlyMap<string, string>) => Promise<void>,
 ) {
   const pending = new Set<string>();
   const settingsSeen = new Map<string, string>();
@@ -53,6 +58,7 @@ export function changeDetector(
   async function look(events: string[]) {
     const linkables = new Set<string>();
     const settings: string[] = [];
+    const folders: string[] = [];
     for (const path of events) {
       if (path.startsWith('.neuron/')) {
         const text = await disk.read(path);
@@ -63,13 +69,18 @@ export function changeDetector(
       } else if (path.split('/').some((part) => part.startsWith('.'))) continue;
       else if (kindOf(path)) linkables.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
-      else
-        for (const item of [...known.under(path), ...(await disk.linkablesUnder(path))])
-          linkables.add(item);
+      else {
+        const before = known.under(path);
+        const now = await disk.linkablesUnder(path);
+        for (const item of [...before, ...(now ?? [])]) linkables.add(item);
+        const was = known.folder ? known.folder(path) : before.length > 0;
+        if (was !== (now !== null)) folders.push(path);
+      }
     }
 
     const added: { path: string; hash: string }[] = [];
-    const changes: Changes = { changed: [], removed: [], moved: [], online: [], settings };
+    const changes: Changes = { changed: [], removed: [], moved: [], online: [], settings, folders };
+    const texts = new Map<string, string>();
     const gone = new Map<string, string>(); // path → its hash before
     const online = await disk.online([...linkables]);
     for (const path of linkables) {
@@ -81,6 +92,7 @@ export function changeDetector(
       const text = await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
       if (hash === was) continue;
+      if (text !== null) texts.set(path, text);
       if (text === null) gone.set(path, was!);
       else if (was === undefined) added.push({ path, hash: hash! });
       else changes.changed.push(path);
@@ -94,7 +106,7 @@ export function changeDetector(
       }
     }
     changes.removed = [...gone.keys()];
-    if (Object.values(changes).some((list) => list.length)) await report(changes);
+    if (Object.values(changes).some((list) => list.length)) await report(changes, texts);
   }
 
   /** Looks at the paths evented so far; batches run one after another. */

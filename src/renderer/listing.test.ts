@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
 import type { ListingChanges } from '../shared/changes';
-import { listingOf, modifiedOf, reduceListing, type Listing } from './listing';
+import { listingOf, modifiedOf, reduceListing, wholeReads, type Listing } from './listing';
 
 const note = (path: string, modified = 0, online?: true): Item => ({
   kind: 'note',
@@ -308,4 +308,29 @@ test("changes to one Note's text keep every derived value and every other Folder
       changes: { removed: [], put: [note('Work/Plan', 8)] },
     }),
   ).toBe(after);
+});
+
+test('changes heard while a whole read is out apply to the tree it brings; an overtaken read brings none', async () => {
+  const pending: ((tree: Folder | null) => void)[] = [];
+  const reads = wholeReads(() => new Promise<Folder | null>((done) => pending.push(done)));
+  reads.heard({ removed: [], put: [note('Early')] }); // no read out: the window applied it already
+
+  const first = reads.read(); // a rescan, say after Settings changed
+  reads.heard({ removed: ['Inbox.md'], put: [note('Work/Fresh', 9)] });
+  const second = reads.read(); // a refresh
+  reads.heard({ removed: ['Work/Plan.md'], put: [] });
+  pending[0]!(notebook()); // walked before either change
+  pending[1]!(folder('', folder('Work', note('Work/Fresh', 9), note('Work/Plan', 5)))); // walked after the first
+
+  expect(await first).toBeUndefined();
+  expect(await second).toEqual(folder('', folder('Work', note('Work/Fresh', 9))));
+
+  // Once no read is out, nothing heard is kept for the next.
+  reads.heard({ removed: ['Map.excalidraw'], put: [] });
+  const third = reads.read();
+  pending[2]!(notebook());
+  expect(await third).toEqual(notebook());
+  const none = reads.read();
+  pending[3]!(null);
+  expect(await none).toBeUndefined();
 });

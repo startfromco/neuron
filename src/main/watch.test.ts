@@ -20,8 +20,11 @@ beforeEach(() => {
   detector = changeDetector(
     {
       read: async (path) => files.get(path) ?? null,
-      linkablesUnder: async (dir) =>
-        [...files.keys()].filter((p) => p.startsWith(`${dir}/`) && p.endsWith('.md')),
+      // A Folder exists while a file is in it.
+      linkablesUnder: async (dir) => {
+        const inside = [...files.keys()].filter((p) => p.startsWith(`${dir}/`));
+        return inside.length ? inside.filter((p) => p.endsWith('.md')) : null;
+      },
       online: async () => new Set(),
     },
     {
@@ -46,7 +49,14 @@ async function play(...events: string[]) {
   await detector.flush();
 }
 
-const none: Changes = { changed: [], removed: [], moved: [], online: [], settings: [] };
+const none: Changes = {
+  changed: [],
+  removed: [],
+  moved: [],
+  online: [],
+  settings: [],
+  folders: [],
+};
 
 test('repeated events with no change in contents report nothing', async () => {
   seen('a.md', 'one');
@@ -115,12 +125,50 @@ test('a Folder renamed outside moves every Note in it', async () => {
   expect(reports).toEqual([
     {
       ...none,
+      folders: ['Old', 'New'],
       moved: [
         { from: 'Old/x.md', to: 'New/x.md' },
         { from: 'Old/Deep/y.md', to: 'New/Deep/y.md' },
       ],
     },
   ]);
+});
+
+test('a Folder that appears or disappears outside is reported, empty or not; one already so is not', async () => {
+  files.set('Fresh/.keep', '');
+  seen('Gone/x.md', 'x');
+  files.delete('Gone/x.md');
+  await play('Fresh', 'Gone');
+  expect(reports).toEqual([{ ...none, removed: ['Gone/x.md'], folders: ['Fresh', 'Gone'] }]);
+  // As main has it after: Gone/x.md forgotten, and a Note seen in Fresh.
+  known.delete('Gone/x.md');
+  seen('Fresh/a.md', 'a');
+  await play('Fresh', 'Gone', 'photo.png');
+  expect(reports).toHaveLength(1);
+});
+
+test('the report carries the text of each changed Note as read, so nothing reads it again', async () => {
+  let given: ReadonlyMap<string, string> | undefined;
+  detector = changeDetector(
+    {
+      read: async (path) => files.get(path) ?? null,
+      linkablesUnder: async () => null,
+      online: async () => new Set(),
+    },
+    { hashOf: (path) => known.get(path), under: () => [] },
+    async (_, texts) => void (given = texts),
+  );
+  seen('a.md', 'one');
+  seen('gone.md', 'two');
+  files.set('a.md', 'one, edited');
+  files.set('new.md', 'new');
+  await play('a.md', 'new.md', 'gone.md');
+  expect(given).toEqual(
+    new Map([
+      ['a.md', 'one, edited'],
+      ['new.md', 'new'],
+    ]),
+  );
 });
 
 test('a Drawing is changed, moved and removed as a Note is', async () => {
@@ -169,7 +217,8 @@ test('a Note that went online-only is reported without being read; downloaded ag
       linkablesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
     },
-    { hashOf: (path) => known.get(path), under: () => [] },
+    // Neuron lists Projects already: only what is in it changed.
+    { hashOf: (path) => known.get(path), under: () => [], folder: (path) => path === 'Projects' },
     async (changes) => {
       reports.push(changes);
       for (const path of changes.online) known.delete(path); // main takes it out of Search
@@ -203,7 +252,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     detector = changeDetector(
       {
         read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
-        linkablesUnder: async () => [],
+        linkablesUnder: async () => null,
         online: async () => new Set(),
       },
       { hashOf: (path) => known.get(path), under: () => [] },

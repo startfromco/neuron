@@ -62,15 +62,7 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, type Jump } from './Editor';
-import {
-  itemCount,
-  latestOnly,
-  placeOf,
-  rowMenu,
-  selectionNotes,
-  untitled,
-  type Draft,
-} from './explorer';
+import { itemCount, placeOf, rowMenu, selectionNotes, untitled, type Draft } from './explorer';
 import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
@@ -106,7 +98,7 @@ import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftDrawingChanged } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf } from './palette';
-import { modifiedOf, useListing } from './listing';
+import { modifiedOf, useListing, wholeReads } from './listing';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 import { Peek } from './peek';
@@ -168,11 +160,10 @@ const PLACES = [
 type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
-// A read that a rename or an outside change overtook would put the old tree back in the Explorer;
-// a tree main sent with an outside change goes through it too.
-const rescan = latestOnly((pushed?: Folder) =>
-  pushed ? Promise.resolve(pushed) : window.neuron.rescan(),
-);
+// A whole read of the Notebook that an outside change overtook brings that change along, so the
+// old tree never comes back to the Explorer.
+const wholeRead = wholeReads(() => window.neuron.rescan());
+const rescan = () => wholeRead.read();
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
 /** Follows a drag begun on `e`'s element, the pointer held to it: `move` hears each move, `end` the release. */
 function trackDrag(
@@ -809,8 +800,9 @@ export function App({ saved }: { saved: Opened }) {
     };
     const refused = (path: string) => void check(path);
     changedOnDisk.add(refused);
-    const stop = window.neuron.onOutsideChanges(async ({ tree, changed, removed, moved }) => {
-      void rescan(tree).then((t) => t && changeListing({ type: 'notebook', tree: t }));
+    const stop = window.neuron.onOutsideChanges(async ({ listing, changed, removed, moved }) => {
+      wholeRead.heard(listing);
+      changeListing({ type: 'changes', changes: listing });
       // An Embed in a showing Note follows its Note's file.
       for (const live of lives) {
         const shown = live.current;

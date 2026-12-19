@@ -394,17 +394,5 @@ export function movedTree(tree: Folder, from: string, to: string): Folder {
   return moved ? into(without) : without;
 }
 
-/** Wraps a read so a call overtaken by a later one resolves undefined: an older tree never replaces a newer one. */
-export function latestOnly<A extends unknown[], T>(
-  read: (...args: A) => Promise<T>,
-): (...args: A) => Promise<T | undefined> {
-  let latest = 0;
-  return async (...args) => {
-    const mine = ++latest;
-    const value = await read(...args);
-    return mine === latest ? value : undefined;
-  };
-}
-
 /** A Folder's count as its row shows and VoiceOver reads it: "3 items", "1 item", "empty". */
 export const itemCount = (n: number) => (n === 0 ? 'empty' : n === 1 ? '1 item' : `${n} items`);

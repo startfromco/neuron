@@ -188,24 +188,35 @@ function watchNotebook(notebook: string) {
       linkablesUnder: (dir) =>
         readTree(notebook, [], dir).then(
           linkablesIn,
-          () => [], // not a Folder, or gone
+          () => null, // not a Folder, or gone
         ),
       online: (paths) => dataless(notebook, paths),
     },
     {
       hashOf: (path) => indexOf(notebook).hashOf(path),
       under: (dir) => indexOf(notebook).under(dir),
+      folder: (path) => indexOf(notebook).folder(path),
     },
-    async (changes) => {
+    async (changes, texts) => {
       if (!watchers.has(notebook)) return; // no longer shown
       // The epoch time main noticed the change, for the bench's outside-change check.
       if (process.env.NEURON_BENCH)
         console.log(`neuron:noticed ${performance.timeOrigin + performance.now()}`);
-      const outside = await indexOf(notebook).changedOutside(changes);
-      await explorerState(support, notebook).saveTree(outside.tree);
-      const message: OutsideChanges = { ...changes, ...outside };
+      const { tree, listing, changed, removed, moved } = await indexOf(notebook).changedOutside(
+        changes,
+        texts,
+      );
+      const message: OutsideChanges = {
+        listing,
+        changed,
+        removed,
+        moved,
+        settings: changes.settings,
+      };
       for (const [window, n] of shown)
         if (n === notebook) window.webContents.send('notebook:changed', message);
+      // Saved for the next launch to draw at once; none while Neuron's own change awaits a walk.
+      if (tree) await explorerState(support, notebook).saveTree(tree);
     },
   );
   const watcher = watch(notebook, { recursive: true }, (_type, file) => {

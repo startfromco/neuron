@@ -10,7 +10,6 @@ import {
   bookmarkRows,
   itemCount,
   jump,
-  latestOnly,
   menuKey,
   movedTree,
   neighbour,
@@ -294,29 +293,6 @@ test('a row that left selects the next row still there, or the previous one when
     neighbour(before, without('Projects', 'Projects/Neuron', 'Projects/Plan.md'), 'Projects'),
   ).toBe('Inbox.md');
   expect(neighbour(before, [], 'Inbox.md')).toBeNull();
-});
-
-test('a tree read overtaken by a later one is dropped, so a rename is not undone on screen', async () => {
-  const pending: ((tree: string) => void)[] = [];
-  const read = latestOnly(() => new Promise<string>((done) => pending.push(done)));
-  const first = read(); // after the first rename
-  const second = read(); // after the second rename
-  pending[1]!('renamed twice');
-  pending[0]!('renamed once');
-  expect(await second).toBe('renamed twice');
-  expect(await first).toBeUndefined();
-});
-
-test('a tree that changed outside the app overtakes a read started before it', async () => {
-  let done!: (tree: string) => void;
-  const tree = latestOnly((pushed?: string) =>
-    pushed ? Promise.resolve(pushed) : new Promise<string>((d) => (done = d)),
-  );
-  const read = tree(); // a rescan after a rename
-  const outside = tree('changed outside');
-  done('read before the change');
-  expect(await outside).toBe('changed outside');
-  expect(await read).toBeUndefined();
 });
 
 test('an unfolded Folder, and the Folders inside it, stay unfolded once it is renamed or moved', () => {
