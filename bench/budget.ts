@@ -497,6 +497,79 @@ async function timeTyping(run: Run) {
 }
 
 /**
+ * Runs in the window: shows Tab 1, then 15 times types a character and presses Command+S, each
+ * timed from the keydown to main's answer to the save (the app's `neuron:save` measure ends there).
+ * Then 30 more saves, each 100 to 140 ms after the last: the change detector looks 100 ms after
+ * a file event, so these land while it looks at the save before. Returns the timings and every
+ * outside change main reported meanwhile.
+ */
+const SAVE = `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  const view = document.querySelector('.cm-content').cmTile.root.view;
+  view.focus();
+  view.dispatch({ selection: { anchor: 0 } });
+  const outside = [];
+  const stop = window.neuron.onOutsideChanges((c) =>
+    outside.push(...c.changed, ...c.removed, ...c.moved.map((m) => m.from + ' to ' + m.to)));
+  const answered = () => new Promise((done) => {
+    const observer = new PerformanceObserver((list) => {
+      const entry = list.getEntriesByName('neuron:save')[0];
+      if (entry) { observer.disconnect(); done(entry.startTime + entry.duration); }
+    });
+    observer.observe({ type: 'measure' });
+  });
+  const save = async () => {
+    document.execCommand('insertText', false, 'x');
+    const answer = answered();
+    const start = performance.now();
+    key('s', { metaKey: true });
+    return (await answer) - start;
+  };
+  const runs = [];
+  for (let i = 0; i < 15; i++) {
+    await frame();
+    runs.push(await save());
+  }
+  for (let i = 0; i < 30; i++) {
+    await new Promise((later) => setTimeout(later, 100 + (i % 5) * 10));
+    await save();
+  }
+  await new Promise((looked) => setTimeout(looked, 1000));
+  stop();
+  return { runs, outside };
+})()`;
+
+/**
+ * Saves a 100 KB Note written for the check, removed after. Fails if the file on disk does not hold
+ * every typed character, or if main took any of its own saves for a change made outside Neuron.
+ */
+async function timeSave(run: Run) {
+  const path = 'Bench save.md';
+  const file = join(run.notebook, path);
+  const line = 'Saving the Open note writes it once and reads nothing back.\n';
+  await writeFile(file, line.repeat(Math.ceil((100 * 1024) / line.length)));
+  try {
+    await restoreAtLaunch(run.notebook, [path], path);
+    const { runs, outside } = (await inPage(run, SAVE)) as { runs: number[]; outside: string[] };
+    const { ms, runs: all } = summary(runs);
+    if (!(await readFile(file, 'utf8')).startsWith(`${'x'.repeat(45)}${line}`))
+      throw new Error('the file does not hold the typed text');
+    if (outside.length)
+      throw new Error(
+        `main took its own save for an outside change: ${outside.join(', ')} (median ${ms} ms)`,
+      );
+    return {
+      ms,
+      recorded: `45 saves, 30 of them while the change detector looked; runs ${all} ms`,
+    };
+  } finally {
+    await rm(file, { force: true });
+  }
+}
+
+/**
  * Runs in the window: shows Tab 1, a Note whose lines each hold a Link, then 20 times presses
  * Down (onto the next Link's line) and types a character at the start of that line, each timed
  * until CodeMirror has it and layout is done. First checks the Links in view show, `broken` of them
@@ -936,6 +1009,11 @@ export const checks: Check[] = [
     name: 'Type in a 100 KB Note: keystroke to the text on screen',
     budgetMs: 16,
     measure: timeTyping,
+  },
+  {
+    name: 'Save the Open note: Command+S to main’s answer',
+    budgetMs: 50,
+    measure: timeSave,
   },
   {
     name: 'Cursor move or keystroke in a Note with 20 Links in view: Down or insertText to the line laid out',

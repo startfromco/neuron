@@ -251,10 +251,14 @@ export function App({ saved }: { saved: Opened }) {
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
   const [saver] = useState(() =>
     autosave(
-      (path, text, expected) =>
-        isDrawing(path)
+      (path, text, expected) => {
+        const start = performance.now();
+        const written = isDrawing(path)
           ? window.neuron.writeDrawing(path, text, expected)
-          : window.neuron.writeNote(path, text, expected),
+          : window.neuron.writeNote(path, text, expected);
+        // The bench times a save to main's answer by this measure (bench/README.md).
+        return written.finally(() => performance.measure('neuron:save', { start }));
+      },
       setFailed,
       (path) => changedOnDisk.forEach((check) => check(path)),
     ),
