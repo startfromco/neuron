@@ -1112,26 +1112,22 @@ const launchScenario: Scenario = {
       await app.quit();
       app = await launch({ notebook, support });
       page = app.page;
-      // Links the index has not read yet are missed (#177).
-      await t.check(
-        'a rename straight after launch rewrites every Link',
-        async () => {
-          await rename(page, 'Plan.md', 'Roadmap');
-          await settled(notebook);
-          equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
-          equal(
-            read(notebook, 'Other.md'),
-            '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
-            'Other.md',
+      // The Links of a reopened Notebook come from the stored index, and a rename waits for them (#177).
+      await t.check('a rename straight after launch rewrites every Link', async () => {
+        await rename(page, 'Plan.md', 'Roadmap');
+        await settled(notebook);
+        equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
+        equal(
+          read(notebook, 'Other.md'),
+          '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
+          'Other.md',
+        );
+        const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
+        if (missed.length)
+          throw new Error(
+            `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
           );
-          const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
-          if (missed.length)
-            throw new Error(
-              `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
-            );
-        },
-        { known: '#177' },
-      );
+      });
     } finally {
       await app.quit();
     }

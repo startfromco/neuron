@@ -591,6 +591,14 @@ test('a Notebook opened again reads no Note when none changed, one when one did,
   expect(reads).toEqual(['Changed.md']);
   expect(index.linksTo(['Plan.md']).sort()).toEqual(['Changed.md', 'Inbox.md', 'Work/Daily.md']);
   expect(index.linksTo(['Board.excalidraw'])).toEqual(['Changed.md']);
+
+  // The same within a session: a reconcile reads only the Note changed since the last.
+  await put({ 'Inbox.md': 'no links now' });
+  reads = [];
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Changed.md', 'Work/Daily.md']);
   await agreesWithDisk(['plan']);
 });
 
@@ -613,4 +621,42 @@ test('a Search database stored with another schema is rebuilt from the Notes', a
   expect(reads.toSorted()).toEqual(['Inbox.md', 'Plan.md']);
   expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
   expect(await found('harbour')).toEqual(['Inbox.md', 'Plan.md']);
+});
+
+test('a rename straight after launch, before the Links are in, still rewrites every Link (#177)', async () => {
+  await put({
+    'Plan.md': 'The plan.',
+    'Hub.md': 'See [[Plan]] and [[Plan#Goal]]',
+    'Other.md': '[[Plan|the plan]] and [the plan](Plan.md)',
+  });
+  open();
+  void index.reconcile(); // the launch's rescan, still walking
+  const renamed = await rename(notebook, 'Plan.md', 'Roadmap', index);
+  await index.moved([renamed]);
+  expect(await readFile(join(notebook, 'Hub.md'), 'utf8')).toBe(
+    'See [[Roadmap]] and [[Roadmap#Goal]]',
+  );
+  expect(await readFile(join(notebook, 'Other.md'), 'utf8')).toBe(
+    '[[Roadmap|the plan]] and [the plan](Roadmap.md)',
+  );
+  await index.settled();
+  expect(index.linksTo(['Roadmap.md']).sort()).toEqual(['Hub.md', 'Other.md']);
+
+  // A reconcile whose window no longer wants it brings nothing in: the rename starts its own.
+  index.close();
+  open({ database: join(support, 'unwanted.db') });
+  void index.reconcile(() => false);
+  const away = await rename(notebook, 'Roadmap.md', 'Goals', index);
+  await index.moved([away]);
+  expect(await readFile(join(notebook, 'Hub.md'), 'utf8')).toBe('See [[Goals]] and [[Goals#Goal]]');
+  const roadmap = await rename(notebook, 'Goals.md', 'Roadmap', index);
+  await index.moved([roadmap]);
+
+  // Before any reconcile at all, the rename brings the Links in itself.
+  index.close();
+  open({ database: join(support, 'other.db') });
+  const back = await rename(notebook, 'Roadmap.md', 'Plan', index);
+  await index.moved([back]);
+  expect(await readFile(join(notebook, 'Hub.md'), 'utf8')).toBe('See [[Plan]] and [[Plan#Goal]]');
+  await agreesWithDisk(['plan']);
 });

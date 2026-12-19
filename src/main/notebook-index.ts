@@ -78,9 +78,15 @@ export function notebookIndex({
   /** Reconciles walking the Notebook now, and what the pass run last was over while any overlap. */
   let walking = 0;
   let last: string | undefined;
+  /** Whether a reconcile has brought the Link index in line since the index opened. */
+  let linksIn = false;
+  /** Callers of `linked`, let go once no reconcile walks or runs. */
+  const awaiting: (() => void)[] = [];
   /** Once no reconcile walks or runs, the next one runs whatever it finds. */
   const idle = () => {
-    if (!walking && !running) last = undefined;
+    if (walking || running) return;
+    last = undefined;
+    for (const go of awaiting.splice(0)) go();
   };
 
   /** Whether `path` is in the Notebook proper: not in a Special folder, so listed, linked and searched as such. */
@@ -160,20 +166,26 @@ export function notebookIndex({
       last = same;
       const { tree, archive } = pass;
       // One read per changed Note brings Search and the stored Links in line; the Link index takes them from there.
-      await links.build(linkablesIn(tree), () =>
-        search
-          // Search keeps the Archive too, shown only on request.
-          .sync(archive ? { ...tree, children: [...tree.children, archive] } : tree, searchChanged)
-          .then(() => {
-            indexed();
-            return search.links();
-          })
-          .catch(() => null), // closed mid-sync: its Notebook was removed or located
+      await links.build(
+        linkablesIn(tree),
+        () =>
+          search
+            // Search keeps the Archive too, shown only on request.
+            .sync(
+              archive ? { ...tree, children: [...tree.children, archive] } : tree,
+              searchChanged,
+            )
+            .then(() => {
+              indexed();
+              return search.links();
+            })
+            .catch(() => null), // closed mid-sync: its Notebook was removed or located
       );
+      linksIn = true;
     }
   }
 
-  return {
+  const self = {
     // Events
 
     /**
@@ -298,6 +310,7 @@ export function notebookIndex({
       closed = true;
       waiting = null;
       search.close();
+      for (const go of awaiting.splice(0)) go();
     },
 
     // Queries
@@ -324,6 +337,22 @@ export function notebookIndex({
     /** The Notebook's Tags, lower-cased, once each. */
     tags: () => search.tags(),
 
+    /**
+     * Resolves once the Link index holds every Note's Links: at once after the first reconcile has
+     * brought them in, else when the reconcile under way is done, or one started here. A rename or
+     * move waits for it, so one straight after launch rewrites every Link. When the one started here
+     * fails, it lets go anyway: the move goes ahead with what the index holds.
+     */
+    async linked(): Promise<void> {
+      while (!linksIn && !closed) {
+        const done = new Promise<void>((go) => awaiting.push(go));
+        const own = !walking && !running;
+        if (own) self.reconcile().catch(() => {});
+        await done;
+        if (own) return;
+      }
+    },
+
     /** The Notes whose Links resolve to one of `paths`. */
     linksTo: (paths: readonly string[]) => links.linksTo(paths),
 
@@ -342,6 +371,7 @@ export function notebookIndex({
       ...[...drawings.keys()].filter((path) => path.startsWith(`${dir}/`)),
     ],
   };
+  return self;
 }
 
 export type NotebookIndex = ReturnType<typeof notebookIndex>;
