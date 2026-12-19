@@ -75,12 +75,14 @@ Run on 2026-12-19, **on AC power** (80%, AC attached, not charging), on the same
 | Trash 1,000 Notes as one batch | 562.9 ms | new | 1 s |
 | Restore 1,000 Notes as one batch | 768.3 ms | new | 1 s |
 
+The fixes from #164's code review were run again the same day, under the same conditions. Every check was within noise of the numbers above. Memory measured 543 MB and still misses its budget.
+
 Raw runs show no outlier past these medians, other than these:
 - The 1,000-Note Move's undo took 263 to 312 ms, against the baseline's 205 to 221 ms. The check is not the same: [#170](https://github.com/startfromco/neuron/issues/170) made it wait for the Explorer to redraw, and on that check the code before #164 took 967 to 988 ms.
 - Open a Drawing had one run of 180.9 ms; the baseline had one of 180.5 ms.
 
 Other checks:
-- **Regression net:** 0 failed of 72, 1 skipped (the native Switch Notebook menu, [#178](https://github.com/startfromco/neuron/issues/178)).
+- **Regression net:** 0 failed of 75, 1 skipped (the native Switch Notebook menu, [#178](https://github.com/startfromco/neuron/issues/178)).
 - **Editor keys:** 32 of 32, the same output as the baseline.
 - **Screenshots:** they match the baseline, except for the title-bar Notebook name. That name is the temp folder's random suffix.
 - **Undo checksums:** after undo, the checksum equals the checksum before for rename, a batch Move, Archive, Trash and Restore of 1,000 Notes each.
@@ -93,7 +95,7 @@ Found and fixed during the run:
 - **A second zoom or Font size press within one save was lost.** The second press stepped from the Settings last saved. It now steps from the Settings last asked for.
 - **A Move or Rename that could not put an item back hid what stayed moved** ([#180](https://github.com/startfromco/neuron/issues/180)). It now says what stayed moved, and Search and Links follow it.
 - **Notes back from the Archive or Trash, new Notes and Conflicted copies were read again** to index them. The index now takes their text and Links from what it already has.
-- **After an action of Neuron's own, the watcher read every file the action moved.** A Note whose modified time is the one Neuron last saw is now skipped.
+- **After an action of Neuron's own, the watcher read every file the action moved.** On its first look after Neuron moves or writes a Note, the watcher now skips the Note when its modified time is the one Neuron last saw. Any later look reads it, so a file replaced from outside with its time kept is still seen.
 - **An online-only Note in the Archive was read for Search**, which downloads it. The Archive's online-only Notes are now marked, the same as the Notebook's.
 - **First open was 13 to 23% slower than the baseline.** At launch, the indexes started reading Notes before the listing was saved. The save then waited behind those reads. Now the listing is saved first: 543 ms against the baseline's 542 ms, where it was 668 ms.
 
