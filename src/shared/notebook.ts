@@ -60,6 +60,18 @@ export type Folder = {
 export type Item = Folder | Note | Drawing;
 
 /** Every Note and Drawing in `folder`, at any depth, in Explorer order. */
+/** The item at `path` in `tree`, found down its Folders alone; undefined when it is not listed. */
+export function itemAt(tree: Folder, path: string): Item | undefined {
+  let folder = tree;
+  for (;;) {
+    const at: Item | undefined = folder.children.find(
+      (c) => c.path === path || (c.kind === 'folder' && path.startsWith(`${c.path}/`)),
+    );
+    if (!at || at.path === path || at.kind !== 'folder') return at?.path === path ? at : undefined;
+    folder = at;
+  }
+}
+
 export const notesAndDrawingsIn = (folder: Folder): (Note | Drawing)[] =>
   folder.children.flatMap((item) => (item.kind === 'folder' ? notesAndDrawingsIn(item) : [item]));
 

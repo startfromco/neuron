@@ -5,6 +5,7 @@ import { linkablesIn, movedPath, targetsIn, through } from '../shared/links';
 import {
   isDrawing,
   isIn,
+  itemAt,
   kindOf,
   parentOf,
   titleOf,
@@ -56,7 +57,7 @@ export type Outside = {
 };
 
 /** The Note or Drawing at `path` as the listing holds it. */
-const itemAt = (path: string, modified: number): Note | Drawing => ({
+const leafAt = (path: string, modified: number): Note | Drawing => ({
   kind: isDrawing(path) ? 'drawing' : 'note',
   name: titleOf(path),
   path,
@@ -296,7 +297,7 @@ export function notebookIndex({
       if (when === null) return gone(path);
       if (kindOf(path)) {
         const online = notebook && onlineOnly.has(path);
-        changes.put.push(online ? { ...itemAt(path, when), online } : itemAt(path, when));
+        changes.put.push(online ? { ...leafAt(path, when), online } : leafAt(path, when));
         return;
       }
       if (empty.includes(path)) {
@@ -351,7 +352,7 @@ export function notebookIndex({
     onlineOnly.delete(path); // written, so on disk
     // The listing takes the new modified time, unwalked.
     const listed = await (specials ?? specialsNow()).then(listedIn, () => null);
-    if (listed?.(path)) follow({ removed: [], put: [itemAt(path, modified)] });
+    if (listed?.(path)) follow({ removed: [], put: [leafAt(path, modified)] });
     if (!specials) {
       drawings.set(path, contentHash(text));
       return;
@@ -844,7 +845,7 @@ export function notebookIndex({
           unlinked.push(path);
           continue;
         }
-        put.push(itemAt(path, modified));
+        put.push(leafAt(path, modified));
         if (isDrawing(path)) seen(path, text ?? null);
         else if (text !== undefined) indexed.push({ path, text, modified });
         else search.drop(path); // listed, but neither searched nor linked from until it reads
@@ -854,7 +855,7 @@ export function notebookIndex({
       for (const path of changes.online.filter(shown)) {
         const modified = await modifiedOf(path);
         if (modified === null) continue;
-        put.push({ ...itemAt(path, modified), online: true });
+        put.push({ ...leafAt(path, modified), online: true });
         onlineOnly.add(path);
         if (isDrawing(path)) seen(path, null);
         else search.drop(path);
@@ -962,7 +963,7 @@ export function notebookIndex({
      * when it cannot tell.
      */
     folder: (path: string): boolean | undefined =>
-      listing ? folderIn(listing, path) : under(path).length > 0 || undefined,
+      listing ? itemAt(listing, path)?.kind === 'folder' : under(path).length > 0 || undefined,
 
     /** The hashes of what Neuron is writing to the Note or Drawing at `path` now, not yet recorded by `hashOf`. */
     writing: (path: string): readonly string[] => writes.get(path) ?? [],
@@ -974,14 +975,6 @@ export function notebookIndex({
 }
 
 export type NotebookIndex = ReturnType<typeof notebookIndex>;
-
-/** Whether `tree` lists a Folder at `path`. */
-function folderIn(tree: Folder, path: string): boolean {
-  const child = tree.children.find(
-    (item) => item.kind === 'folder' && (item.path === path || path.startsWith(`${item.path}/`)),
-  ) as Folder | undefined;
-  return !!child && (child.path === path || folderIn(child, path));
-}
 
 /** `folder` as walked, with each Note and Drawing in `online` marked online-only, as a walk of the Notebook marks it. */
 function withOnline(folder: Folder, online: ReadonlySet<string>): Folder {

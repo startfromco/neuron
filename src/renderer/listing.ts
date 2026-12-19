@@ -12,8 +12,15 @@ import { useReducer } from 'react';
 import { movedPath } from '../shared/links';
 import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
 import { resolverOf } from '../shared/resolver';
-import type { Drawing, Files, Folder, Item, Note } from '../shared/notebook';
-import { bookmarkRows, itemAt, type Row } from './explorer';
+import {
+  itemAt,
+  type Drawing,
+  type Files,
+  type Folder,
+  type Item,
+  type Note,
+} from '../shared/notebook';
+import { bookmarkRows, type Row } from './explorer';
 import type { Links } from './links';
 import type { Entry } from './palette';
 

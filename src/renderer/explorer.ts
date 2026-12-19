@@ -2,7 +2,15 @@ import { matchesKeyboardEvent, type RegisterableHotkeyChord } from '@tanstack/re
 import { movedPath, notesIn } from '../shared/links';
 import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
-import { isIn, kindOf, outermost, parentOf, type Folder, type Item } from '../shared/notebook';
+import {
+  isIn,
+  itemAt,
+  kindOf,
+  outermost,
+  parentOf,
+  type Folder,
+  type Item,
+} from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
@@ -173,18 +181,6 @@ export function bookmarkRows(tree: Folder, bookmarks: ReadonlySet<string>): Row[
     if (item && item.kind !== 'folder') rows.push({ item, depth: 0 });
   }
   return rows.sort((a, b) => a.item.name.localeCompare(b.item.name));
-}
-
-/** The item at `path` in `tree`, found down its Folders alone; undefined when it is not listed. */
-export function itemAt(tree: Folder, path: string): Item | undefined {
-  let folder = tree;
-  for (;;) {
-    const at: Item | undefined = folder.children.find(
-      (c) => c.path === path || (c.kind === 'folder' && path.startsWith(`${c.path}/`)),
-    );
-    if (!at || at.path === path || at.kind !== 'folder') return at?.path === path ? at : undefined;
-    folder = at;
-  }
 }
 
 /** `unfolded` plus every Folder above `path`, so its row shows; the same set if nothing changes. */
