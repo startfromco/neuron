@@ -1,5 +1,15 @@
 import { expect, test } from 'vitest';
-import { accepts, family, isAvatar, readSettings, specialProblems, zoomed } from './settings';
+import {
+  DEFAULTS,
+  accepts,
+  family,
+  isAvatar,
+  readSettings,
+  specialProblems,
+  specialsDiffer,
+  zoomed,
+  type Settings,
+} from './settings';
 
 const defaults = {
   version: 1,
@@ -158,4 +168,14 @@ test('the Tab list is 240px wide unless the file gives 180 to 400, else it is re
       problem: null,
       ignored: ['tabListWidth'],
     });
+});
+
+test('only a change to a Special folder name makes the Special folders differ', () => {
+  const others: Settings = { ...DEFAULTS, zoom: 150, pinTabs: true, textSize: 20 };
+  expect(specialsDiffer(DEFAULTS, others)).toBe(false);
+  expect(specialsDiffer(DEFAULTS, { ...DEFAULTS, attachmentFolder: 'Files' })).toBe(true);
+  expect(specialsDiffer(DEFAULTS, { ...DEFAULTS, archiveFolder: 'Attic' })).toBe(true);
+  expect(specialsDiffer(DEFAULTS, { ...DEFAULTS, trashFolder: 'Bin' })).toBe(true);
+  // A change of case is a change: the listing compares names as written.
+  expect(specialsDiffer(DEFAULTS, { ...DEFAULTS, trashFolder: '.Trash' })).toBe(true);
 });

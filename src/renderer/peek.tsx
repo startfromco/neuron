@@ -2,7 +2,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import { titleOf } from '../shared/notebook';
-import { linkContext, type Context } from './links';
+import { linkContext, relink, type Context, type Links } from './links';
 import { livePreview, noteTextStyle, toggleReadMode } from './livePreview';
 import { finishParse, findIn, goCurrent, goSearch, searchInNote, setSearch } from './searchInNote';
 
@@ -31,19 +31,23 @@ export function peekState(doc: string, query: string, context: Context) {
  */
 export function Peek({
   path,
+  modified,
   query,
   links,
 }: {
   path: string;
+  /** When the Note last changed on disk, from the listing: a new time reads it again. */
+  modified: number | undefined;
   query: string;
   /** What Links and images resolve against, for any Note. */
-  links: Omit<Context, 'path'>;
+  links: Links;
 }) {
   const host = useRef<HTMLDivElement>(null);
   // One view for every Note shown: a new selection swaps in its state.
   const view = useRef<EditorView | null>(null);
-  // A new query re-highlights the shown view; only a new Note is read again.
+  // A new query re-highlights the shown view, and new links re-resolve it; only a new or changed Note is read again.
   const currentQuery = useRef(query);
+  const currentLinks = useRef(links);
 
   useEffect(() => {
     let current = true;
@@ -51,7 +55,7 @@ export function Peek({
     window.neuron.readNote(path).then(
       (doc) => {
         if (!current) return;
-        const state = peekState(doc, currentQuery.current, { ...links, path });
+        const state = peekState(doc, currentQuery.current, { ...currentLinks.current, path });
         if (view.current) view.current.setState(state);
         else view.current = new EditorView({ parent: el, state });
         goCurrent(view.current);
@@ -64,7 +68,15 @@ export function Peek({
       delete el.dataset.note;
       view.current?.setState(EditorState.create()); // blank until the next Note is read
     };
-  }, [path, links]);
+  }, [path, modified]);
+
+  // A Note added, removed or moved elsewhere: the shown Note's Links resolve afresh, unread.
+  useEffect(() => {
+    currentLinks.current = links;
+    const v = view.current;
+    const effect = v && host.current!.dataset.note === path && relink(v.state, path, links);
+    if (effect) v.dispatch({ effects: effect });
+  }, [links, path]);
 
   useEffect(
     () => () => {

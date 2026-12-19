@@ -1,3 +1,4 @@
+import type { ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
 
 /**
@@ -59,6 +60,18 @@ export type Folder = {
 export type Item = Folder | Note | Drawing;
 
 /** Every Note and Drawing in `folder`, at any depth, in Explorer order. */
+/** The item at `path` in `tree`, found down its Folders alone; undefined when it is not listed. */
+export function itemAt(tree: Folder, path: string): Item | undefined {
+  let folder = tree;
+  for (;;) {
+    const at: Item | undefined = folder.children.find(
+      (c) => c.path === path || (c.kind === 'folder' && path.startsWith(`${c.path}/`)),
+    );
+    if (!at || at.path === path || at.kind !== 'folder') return at?.path === path ? at : undefined;
+    folder = at;
+  }
+}
+
 export const notesAndDrawingsIn = (folder: Folder): (Note | Drawing)[] =>
   folder.children.flatMap((item) => (item.kind === 'folder' ? notesAndDrawingsIn(item) : [item]));
 
@@ -136,23 +149,46 @@ export type Moved = {
   to: string;
   /** The Notes that moved, by their paths before. */
   notes: string[];
-  /** The Notes whose Links were rewritten, by their paths now, with their new text. */
+  /** The Notes and Drawings Neuron rewrote (Links, Bookmarks, `trashed` dates), by their paths now, with their new text. */
   written: Record<string, string>;
   /** The Notes by their paths now, when a clash renamed some inside a Folder that merged. */
   after?: string[];
+  /** Archive, Trash and Restore: the Drawings that moved, by their paths now. */
+  drawings?: string[];
+  /** The same Drawings by their paths before, in the same order. */
+  drawingsBefore?: string[];
 };
-/** Notes and Settings changed outside Neuron, with the Notebook as now read. */
+/**
+ * Notes changed outside Neuron, and what that changed in the listing. After load the window is
+ * sent only this: never the whole listing (spec section 3).
+ */
 export type OutsideChanges = {
-  tree: Folder;
+  listing: ListingChanges;
+  /** What Neuron's own action in another window of this Notebook changed in the Archive and the Trash. */
+  specials?: Pick<Listings, 'archive' | 'trash'>;
   /** Notes added or changed. */
   changed: string[];
   removed: string[];
   /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
   moved: { from: string; to: string }[];
-  /** Settings and Theme files under `.neuron/` that changed. */
-  settings: string[];
+  /** Main could not follow what another window's action changed: the window reads its listings again. */
+  reread?: true;
 };
 export type Files = { root: string; files: string[] };
+
+/**
+ * What one of Neuron's own actions (spec section 3) did, as main answers it: what moved, what that
+ * changed in the listings, and, when it stopped part-way, why. The window reads no listing after it.
+ */
+export type Done = {
+  moved: Moved[];
+  listings: Listings;
+  error?: string;
+  /** Main could not follow what the action changed: the window reads its listings again instead. */
+  reread?: true;
+};
+/** A new Note, Drawing or Folder Neuron made at `path`, and what that changed in the listings. */
+export type Made = { path: string; listings: Listings };
 
 /** What Onboarding found in the chosen folder. */
 export type Survey = {
@@ -177,6 +213,18 @@ export type Choice = {
   copy: string | null;
 };
 
+/** The work main did on a Notebook since launch, as the bench counts it (NEURON_BENCH only). */
+export type Work = {
+  /** Notes and Drawings read by the Notebook index. */
+  reads: number;
+  /** Walks of the Notebook or one of its Folders by the index. */
+  walks: number;
+  /** Listings sent to a window: a rescan's answer, an outside change, or a read of the Archive, the Trash or the Attachments. */
+  listings: number;
+  /** When the last of these was done, in ms since the epoch; 0 for none. */
+  at: number;
+};
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -196,9 +244,9 @@ export type NeuronApi = {
    * it says; its path, or null when cancelled. Given `path` (a Broken link's), a blank Drawing there
    * with no panel.
    */
-  createDrawing: (at: { folder: string } | { path: string }) => Promise<string | null>;
-  /** Replaces a Drawing's file with `text` in one step; with `expected`, as `writeNote` does. */
-  writeDrawing: (path: string, text: string, expected?: string) => Promise<boolean>;
+  createDrawing: (at: { folder: string } | { path: string }) => Promise<Made | null>;
+  /** Replaces a Drawing's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
+  writeDrawing: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Notebook's Tags, lower-cased and once each, as the Search index knows them. */
@@ -207,32 +255,36 @@ export type NeuronApi = {
   bookmarks: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
-  /** Replaces a Note's file with `text` in one step. With `expected`, the text last read or written, it writes nothing and resolves false when the file changed on disk since. */
-  writeNote: (path: string, text: string, expected?: string) => Promise<boolean>;
+  /**
+   * Replaces a Note's file with `text` in one step. With `expected`, the `textHash` of the text last
+   * read or written, it writes nothing and resolves false when the file changed on disk since.
+   * Otherwise resolves to the time the file changed on disk, for its row in the Explorer.
+   */
+  writeNote: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** Saves `text` beside the Note or Drawing as its Conflicted copy and returns the copy's path. */
   writeConflictedCopy: (path: string, text: string) => Promise<string>;
   /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
   onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;
   /** Writes a new Note in `folder` and returns its path; a Title clash there gets " 2" appended. Never replaces a Note. */
-  createNote: (folder: string, title: string, text: string) => Promise<string>;
+  createNote: (folder: string, title: string, text: string) => Promise<Made>;
   /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
-  createFolder: (parent: string, name: string) => Promise<string>;
+  createFolder: (parent: string, name: string) => Promise<Made>;
   /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
-  rename: (path: string, name: string) => Promise<Moved | { error: string }>;
+  rename: (path: string, name: string) => Promise<Done>;
   /** Moves Notes and Folders into `folder` ('' is the Notebook root), all or none, and rewrites the Links they change; anything inside a moving Folder goes with it, and a clash gets " 2" appended. */
-  move: (paths: string[], folder: string) => Promise<Moved[] | { error: string }>;
+  move: (paths: string[], folder: string) => Promise<Done>;
   /** Moves Notes and Folders to the same place in the Archive, all or none; a clash gets " 2" appended, Links are left alone. */
-  archive: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  archive: (paths: string[]) => Promise<Done>;
   /** Moves Notes and Folders from the Archive back to their place, all or none, making their Folders again if they have gone. */
-  unarchive: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  unarchive: (paths: string[]) => Promise<Done>;
   /** The Archive folder as read now, or null when it does not exist. */
   archiveTree: () => Promise<Folder | null>;
   /** Moves Notes and Folders to the same place in the Trash, all or none, dating their Notes `trashed`. */
-  trash: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  trash: (paths: string[]) => Promise<Done>;
   /** Moves Notes and Folders from the Trash back to their place, all or none, without their `trashed` dates. */
-  restore: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  restore: (paths: string[]) => Promise<Done>;
   /** Bookmarks the Notes in a Selection of several (Folders cover theirs, Drawings are skipped), or removes their Bookmarks when all are; each Note comes back as a move to itself with its new text. */
-  bookmark: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  bookmark: (paths: string[]) => Promise<Done>;
   /** The trash folder as read after the launch review, or null when it does not exist. */
   trashTree: () => Promise<Folder | null>;
   /** The attachment folder's files as Note-shaped rows named with their extension, or null when there is none. */
@@ -240,7 +292,7 @@ export type NeuronApi = {
   /** Asks once, then sends the whole Trash to the macOS Trash; true when it did. */
   emptyTrash: () => Promise<boolean>;
   /** Undoes the last rename, move, archive or trash, a whole batch at once; null when there is nothing to undo. */
-  undo: () => Promise<Moved[] | { error: string } | null>;
+  undo: () => Promise<Done | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */
@@ -265,6 +317,8 @@ export type NeuronApi = {
   openWebAddress: (url: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** With NEURON_BENCH, the work main did on this window's Notebook, once its index has settled (bench/README.md). */
+  benchWork: () => Promise<Work>;
   /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
   paste: () => void;
   /** The newer released version the launch check found, once it has run; null when there is none or the check failed. */

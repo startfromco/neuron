@@ -9,26 +9,28 @@ import {
   shell,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
+  type WebContents,
 } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { linkablesIn, movedPath, webAddress } from '../shared/links';
+import { linkablesIn, webAddress } from '../shared/links';
 import {
   isDrawing,
   isIn,
-  onlineIn,
   type Choice,
-  type Folder,
+  type Made,
   type Moved,
   type OutsideChanges,
   type Survey,
+  type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import { linkIndex } from './links';
+import type { Listings } from '../shared/changes';
 import {
+  BLANK_DRAWING,
   createDrawing,
   createFolder,
   createNote,
@@ -48,16 +50,8 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import {
-  batch,
-  bookmarkAll,
-  mirror,
-  moveAll,
-  rename,
-  why,
-  type MovedAll,
-  type Renamed,
-} from './rename';
+import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
+import { actions, type Action } from './acting';
 import { notebookSettings } from './settings';
 import {
   accepts,
@@ -67,12 +61,13 @@ import {
   type Settings,
 } from '../shared/settings';
 import { confirm, survey } from './onboarding';
-import { searchIndex } from './search';
+import { notebookIndex, type NotebookIndex } from './notebook-index';
+import { toOthers, toOthersUnfollowed } from './others';
 import { notebookThemes } from './themes';
-import { restore, review, trash } from './trash';
+import { restoreAll, review, trashAll } from './trash';
 import { latestRelease } from './update';
 import { repository } from '../../package.json';
-import { changeDetector, contentHash } from './watch';
+import { changeDetector } from './watch';
 
 // `~/Library/Application Support/Neuron`; `--user-data-dir` moves it, as the bench does.
 const support = app.getPath('userData');
@@ -86,17 +81,6 @@ const shown = new Map<BrowserWindow, string | null>();
 let quitting = false;
 /** Stops each window's watch on its Notebook's settings and Theme files. */
 const unwatch = new Map<BrowserWindow, () => void>();
-/** Each open Notebook's link index: saves keep it current, and rename, move, archive, trash and restore rewrite Links from it. */
-const links = new Map<string, ReturnType<typeof linkIndex>>();
-const linksOf = (notebook: string) => {
-  if (!links.has(notebook))
-    links.set(
-      notebook,
-      linkIndex((path) => readNote(notebook, path)),
-    );
-  return links.get(notebook)!;
-};
-
 const notebookOf = (event: IpcMainInvokeEvent) =>
   shown.get(BrowserWindow.fromWebContents(event.sender)!) ?? null;
 /** The window's Notebook, for a handler that cannot work without one. */
@@ -112,12 +96,46 @@ const stateOf = (event: IpcMainInvokeEvent) => {
   return notebook ? explorerState(support, notebook) : undefined;
 };
 
-/** Each Notebook's Search index, opened the first time it is needed. */
-const indexes = new Map<string, ReturnType<typeof searchIndex>>();
+/**
+ * Each Notebook's index, opened the first time it is needed: all main knows of what the Notebook
+ * holds (Links, Search, Bookmarks, the hashes the change detector compares). Handlers and the watcher
+ * tell it what happened and ask it what it knows; see `notebook-index.ts`.
+ */
+const indexes = new Map<string, NotebookIndex>();
+/** With NEURON_BENCH, the work main did per Notebook, for the bench to tell work from none: see `bench:work`. */
+const work = new Map<string, Work>();
+/** No work yet. */
+const noWork = (): Work => ({ reads: 0, walks: 0, listings: 0, at: 0 });
+/** Counts one piece of `what` for the Notebook, with NEURON_BENCH; does nothing otherwise. */
+function worked(notebook: string, what: Exclude<keyof Work, 'at'>) {
+  if (!process.env.NEURON_BENCH) return;
+  const done = work.get(notebook) ?? noWork();
+  done[what]++;
+  done.at = Date.now();
+  work.set(notebook, done);
+}
 const indexOf = (notebook: string) => {
   let index = indexes.get(notebook);
   if (!index) {
-    index = searchIndex(join(stateDir(support, notebook), 'search.db'), notebook);
+    index = notebookIndex({
+      notebook,
+      database: join(stateDir(support, notebook), 'search.db'),
+      settings: () =>
+        notebookSettings(notebook)
+          .load()
+          .then(({ settings }) => settings),
+      read: (path) =>
+        (isDrawing(path) ? readDrawing : readNote)(notebook, path).finally(() =>
+          worked(notebook, 'reads'),
+        ),
+      walk: (hidden, path) =>
+        readTree(notebook, hidden, path).finally(() => worked(notebook, 'walks')),
+      searchChanged: () => searchChanged(notebook),
+      indexed: () => {
+        if (process.env.NEURON_BENCH)
+          console.log(`neuron:indexed ${Date.now() - process.getCreationTime()!}`);
+      },
+    });
     indexes.set(notebook, index);
   }
   return index;
@@ -127,60 +145,17 @@ const closeIndex = (notebook: string) => {
   indexes.get(notebook)?.close();
   indexes.delete(notebook);
 };
-const searchChanged = (notebook: string) => {
-  for (const [window, n] of shown) if (n === notebook) window.webContents.send('search:changed');
-};
-const syncing = new Set<string>();
-function indexInBackground(notebook: string, tree: Folder) {
-  if (syncing.has(notebook)) return;
-  syncing.add(notebook);
-  indexOf(notebook)
-    .sync(tree, () => searchChanged(notebook))
-    .then(() => {
-      if (process.env.NEURON_BENCH)
-        console.log(`neuron:indexed ${Date.now() - process.getCreationTime()!}`);
-    })
-    .catch(() => {}) // the index was closed mid-sync: its Notebook was removed or located
-    .finally(() => syncing.delete(notebook));
+/** Sends `channel` to each window showing the Notebook but `except`. */
+function sendTo(notebook: string, channel: string, message?: unknown, except?: WebContents) {
+  for (const [window, n] of shown)
+    if (n === notebook && window.webContents !== except) window.webContents.send(channel, message);
 }
-/** Keeps the index current after Neuron itself wrote, created or removed the Notes at `paths`, in one write; the change detector then knows them as Neuron's own. */
-const reindex = async (notebook: string, ...paths: string[]) => {
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  const index = indexOf(notebook);
-  // Trashed Notes are never indexed.
-  return Promise.resolve()
-    .then(() => index.drop(...paths.filter((p) => isIn(trashFolder, p))))
-    .then(() => index.update(...paths.filter((p) => !isIn(trashFolder, p))))
-    .then(() => searchChanged(notebook))
-    .catch(() => {}); // shortcut: a Note that failed to reindex is caught by the next launch's sync
-};
+const searchChanged = (notebook: string) => sendTo(notebook, 'search:changed');
 
-/**
- * The hash of each Drawing's contents as Neuron last read, wrote or saw them, by Notebook: what the
- * change detector compares a Drawing with, as the Search index's hashes are for Notes.
- */
-const drawingHashes = new Map<string, Map<string, string>>();
-const drawingsSeen = (notebook: string) =>
-  drawingHashes.get(notebook) ?? drawingHashes.set(notebook, new Map()).get(notebook)!;
-/** Records the Drawing at `path` as now holding `text`, or gone when null. */
-function sawDrawing(notebook: string, path: string, text: string | null) {
-  if (text === null) drawingsSeen(notebook).delete(path);
-  else drawingsSeen(notebook).set(path, contentHash(text));
-}
-
-/** The Notebook as the Explorer shows it, without the special folders Settings names. */
-async function explorerTree(notebook: string) {
-  const { settings } = await notebookSettings(notebook).load();
-  return readTree(notebook, [
-    settings.attachmentFolder,
-    settings.archiveFolder,
-    settings.trashFolder,
-  ]);
-}
 /** The Archive folder as read now, or null when it does not exist. */
 async function archiveTree(notebook: string) {
-  const { settings } = await notebookSettings(notebook).load();
-  return readTree(notebook, [], settings.archiveFolder).catch(() => null);
+  const { archiveFolder } = await indexOf(notebook).specials();
+  return readTree(notebook, [], archiveFolder).catch(() => null);
 }
 
 /** Each Notebook's retention review, run once per launch when it first shows (spec section 14). */
@@ -189,10 +164,9 @@ const reviewTrash = (notebook: string) => {
   if (!reviews.has(notebook))
     reviews.set(
       notebook,
-      notebookSettings(notebook)
-        .load()
-        .then(({ settings }) =>
-          review(notebook, settings.trashFolder, settings.trashRetentionDays, new Date(), (path) =>
+      Promise.all([notebookSettings(notebook).load(), indexOf(notebook).specials()])
+        .then(([{ settings }, { trashFolder }]) =>
+          review(notebook, trashFolder, settings.trashRetentionDays, new Date(), (path) =>
             shell.trashItem(path),
           ),
         )
@@ -203,8 +177,8 @@ const reviewTrash = (notebook: string) => {
 /** The trash folder as read after the review, or null when it does not exist. */
 async function trashTree(notebook: string) {
   await reviewTrash(notebook);
-  const { settings } = await notebookSettings(notebook).load();
-  return readTree(notebook, [], settings.trashFolder).catch(() => null);
+  const { trashFolder } = await indexOf(notebook).specials();
+  return readTree(notebook, [], trashFolder).catch(() => null);
 }
 
 /** Watches each shown Notebook for changes made outside Neuron (spec section 16). */
@@ -231,52 +205,41 @@ function watchNotebook(notebook: string) {
       linkablesUnder: (dir) =>
         readTree(notebook, [], dir).then(
           linkablesIn,
-          () => [], // not a Folder, or gone
+          () => null, // not a Folder, or gone
         ),
       online: (paths) => dataless(notebook, paths),
+      modified: (path) =>
+        stat(join(notebook, path)).then(
+          (file) => (file.isFile() ? file.mtimeMs : null),
+          () => null,
+        ),
     },
     {
-      hashOf: (path) =>
-        isDrawing(path) ? drawingsSeen(notebook).get(path) : indexOf(notebook).hashOf(path),
-      under: (dir) => [
-        ...indexOf(notebook).under(dir),
-        ...[...drawingsSeen(notebook).keys()].filter((path) => path.startsWith(`${dir}/`)),
-      ],
+      hashOf: (path) => indexOf(notebook).hashOf(path),
+      seenModified: (path) => indexOf(notebook).seenModified(path),
+      ownUnlooked: (path) => indexOf(notebook).ownUnlooked(path),
+      writing: (path) => indexOf(notebook).writing(path),
+      under: (dir) => indexOf(notebook).under(dir),
+      folder: (path) => indexOf(notebook).folder(path),
+      ownBegun: () => indexOf(notebook).actions().begun,
+      ownDone: () => indexOf(notebook).actions().done,
     },
-    async (changes) => {
+    async (changes, texts) => {
       if (!watchers.has(notebook)) return; // no longer shown
-      const tree = await explorerTree(notebook);
-      // Notes in the special folders stay out of Search and the Explorer, as at launch.
-      const listed = new Set(linkablesIn(tree));
-      const changed = changes.changed.filter((path) => listed.has(path));
-      const moved = changes.moved.filter(({ to }) => listed.has(to));
-      const removed = [
-        ...changes.removed,
-        ...changes.moved.filter(({ to }) => !listed.has(to)).map(({ from }) => from),
-      ];
-      for (const path of [...changed, ...removed, ...moved.flatMap((m) => [m.from, m.to])]) {
-        if (isDrawing(path)) {
-          sawDrawing(
-            notebook,
-            path,
-            await readFile(join(notebook, path), 'utf8').catch(() => null),
-          );
-          continue;
-        }
-        await indexOf(notebook).update(path);
-        // A Note gone from disk keeps no Links.
-        linksOf(notebook).saved(path, await readNote(notebook, path).catch(() => ''));
-      }
-      // Gone online-only: out of Search and link tracking until downloaded, and never read.
-      for (const path of changes.online) {
-        indexOf(notebook).drop(path);
-        linksOf(notebook).saved(path, '');
-      }
-      searchChanged(notebook);
-      await explorerState(support, notebook).saveTree(tree);
-      const message: OutsideChanges = { ...changes, changed, removed, moved, tree };
-      for (const [window, n] of shown)
-        if (n === notebook) window.webContents.send('notebook:changed', message);
+      // The epoch time main noticed the change, for the bench's outside-change check.
+      if (process.env.NEURON_BENCH)
+        console.log(`neuron:noticed ${performance.timeOrigin + performance.now()}`);
+      const { tree, listing, changed, removed, moved } = await indexOf(notebook).changedOutside(
+        changes,
+        texts,
+      );
+      // A path Neuron could not tell about may turn out to change nothing.
+      if (![listing.removed, listing.put, changed, removed, moved].some((list) => list.length))
+        return;
+      // Only what changed: never the whole listing, so `listings` counts none.
+      const message: OutsideChanges = { listing, changed, removed, moved };
+      sendTo(notebook, 'notebook:changed', message);
+      if (tree) await saveListing(notebook);
     },
   );
   const watcher = watch(notebook, { recursive: true }, (_type, file) => {
@@ -303,11 +266,16 @@ ipcMain.handle('explorer:load', async (event) => {
   }
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  // The Settings may have changed while no window showed the Notebook.
+  indexes.get(notebook)?.settingsChanged(loaded.settings);
   void reviewTrash(notebook);
   const themes = notebookThemes(notebook);
   unwatch.get(window)?.();
   const stops = [
-    settings.watch((loaded) => window.webContents.send('settings:changed', loaded)),
+    settings.watch((loaded) => {
+      indexes.get(notebook)?.settingsChanged(loaded.settings); // changed by hand, or in another window
+      window.webContents.send('settings:changed', loaded);
+    }),
     themes.watch((files) => window.webContents.send('themes:changed', files)),
   ];
   unwatch.set(window, () => stops.forEach((stop) => stop()));
@@ -318,32 +286,30 @@ ipcMain.handle('explorer:load', async (event) => {
     ...(await stateOf(event)!.load()),
   };
 });
-ipcMain.handle('settings:save', (event, changes: unknown) => {
+ipcMain.handle('settings:save', async (event, changes: unknown) => {
   const notebook = openNotebook(event);
   if (typeof changes !== 'object' || changes === null) throw badArguments();
   // Only the keys v1 knows; the file's other keys are kept by the save itself.
   const known = Object.entries(changes).filter(([key]) => key in DEFAULTS);
   // A value the file would ignore on reading never reaches it: the agent reads what Neuron shows.
   if (known.some(([key, value]) => !accepts(key as keyof Settings, value))) throw badArguments();
-  return notebookSettings(notebook).save(Object.fromEntries(known) as Partial<Settings>);
+  const loaded = await notebookSettings(notebook).save(
+    Object.fromEntries(known) as Partial<Settings>,
+  );
+  // Before the answer, so the window's rescan after renaming a Special folder walks with the new name.
+  indexes.get(notebook)?.settingsChanged(loaded.settings);
+  return loaded;
 });
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
-  // A rename while the tree is read would make it stale for the link index.
-  const readAt = linksOf(notebook).moves();
-  const tree = await explorerTree(notebook);
-  // The window may have switched Notebook while it read.
-  if (notebookOf(event) === notebook) {
-    await explorerState(support, notebook).saveTree(tree);
-    // Search keeps the Archive too, shown only on request.
-    const archive = await archiveTree(notebook);
-    indexInBackground(
-      notebook,
-      archive ? { ...tree, children: [...tree.children, archive] } : tree,
-    );
-  }
-  void linksOf(notebook).build(linkablesIn(tree), new Set(onlineIn(tree)), readAt); // in the background
+  // The window may have switched Notebook while it read: then the indexes are left as they are.
+  const showing = () => notebookOf(event) === notebook;
+  // The listing is saved before the indexes read a Note, so the save does not wait behind their reads.
+  const tree = await indexOf(notebook).reconcile(showing, (walked) =>
+    explorerState(support, notebook).saveTree(walked),
+  );
+  worked(notebook, 'listings');
   return tree;
 });
 ipcMain.handle('explorer:save-unfolded', async (event, paths: unknown) => {
@@ -369,7 +335,7 @@ ipcMain.handle('drawing:read', async (event, path: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string') throw badArguments();
   const text = await readDrawing(notebook, path);
-  sawDrawing(notebook, path, text);
+  indexOf(notebook).seen(path, text);
   return text;
 });
 ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expected: unknown) => {
@@ -380,9 +346,7 @@ ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expe
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  if (!(await writeDrawing(notebook, path, text, expected))) return false;
-  sawDrawing(notebook, path, text);
-  return true;
+  return indexOf(notebook).save(path, text, () => writeDrawing(notebook, path, text, expected));
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = openNotebook(event);
@@ -392,30 +356,30 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expecte
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  if (!(await writeNote(notebook, path, text, expected))) return false;
-  linksOf(notebook).saved(path, text);
-  void reindex(notebook, path);
-  return true;
+  return indexOf(notebook).save(path, text, () => writeNote(notebook, path, text, expected));
 });
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string' || typeof text !== 'string') throw badArguments();
-  const copy = await writeConflictedCopy(notebook, path, text);
-  if (!isDrawing(copy)) void reindex(notebook, copy); // Drawings stay out of Search
-  return copy;
+  const write = () => writeConflictedCopy(notebook, path, text);
+  // A Drawing's copy stays unseen, so the watcher reports it and the Explorer shows it.
+  if (isDrawing(path)) return write();
+  const copy = await indexOf(notebook).created(text, write);
+  tellOthers(notebook, copy.listings);
+  return copy.path;
 });
 ipcMain.handle('notebook:files', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
-  const { settings } = await notebookSettings(notebook).load();
-  return { root: notebook, files: await readFiles(notebook, settings.attachmentFolder) };
+  const { attachmentFolder } = await indexOf(notebook).specials();
+  return { root: notebook, files: await readFiles(notebook, attachmentFolder) };
 });
 ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, bytes: unknown) => {
   const notebook = openNotebook(event);
   if (typeof from !== 'string' || typeof name !== 'string' || !(bytes instanceof Uint8Array))
     throw badArguments();
-  const { settings } = await notebookSettings(notebook).load();
-  return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
+  const { attachmentFolder } = await indexOf(notebook).specials();
+  return saveAttachment(notebook, from, name, bytes, attachmentFolder);
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */
@@ -440,8 +404,9 @@ ipcMain.handle('web:open', (_event, url: unknown) => {
 ipcMain.handle('attachments:read', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
-  const { settings } = await notebookSettings(notebook).load();
-  return readAttachments(notebook, settings.attachmentFolder);
+  const { attachmentFolder } = await indexOf(notebook).specials();
+  worked(notebook, 'listings');
+  return readAttachments(notebook, attachmentFolder);
 });
 ipcMain.handle(
   'search:query',
@@ -449,13 +414,7 @@ ipcMain.handle(
     const notebook = notebookOf(event);
     if (!notebook || typeof query !== 'string' || !Number.isInteger(offset))
       return { hits: [], indexing: null, archived: 0 };
-    const { settings } = await notebookSettings(notebook).load();
-    return indexOf(notebook).search(
-      query,
-      offset as number,
-      settings.archiveFolder,
-      archived === true,
-    );
+    return indexOf(notebook).search(query, offset as number, archived === true);
   },
 );
 ipcMain.handle('search:tags', (event) => {
@@ -464,11 +423,15 @@ ipcMain.handle('search:tags', (event) => {
 });
 ipcMain.handle('archive:read', (event) => {
   const notebook = notebookOf(event);
-  return notebook ? archiveTree(notebook) : null;
+  if (!notebook) return null;
+  worked(notebook, 'listings');
+  return archiveTree(notebook);
 });
 ipcMain.handle('trash:read', (event) => {
   const notebook = notebookOf(event);
-  return notebook ? trashTree(notebook) : null;
+  if (!notebook) return null;
+  worked(notebook, 'listings');
+  return trashTree(notebook);
 });
 ipcMain.handle('trash:empty', async (event) => {
   const notebook = notebookOf(event);
@@ -482,9 +445,9 @@ ipcMain.handle('trash:empty', async (event) => {
     cancelId: 1,
   });
   if (response !== 0) return false;
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const { trashFolder } = await indexOf(notebook).specials();
   await shell.trashItem(join(notebook, trashFolder));
-  undos.delete(notebook); // a trash it would undo is gone
+  own.forget(notebook); // a trash it would undo is gone
   return true;
 });
 ipcMain.handle('bookmarks:list', (event) => {
@@ -495,10 +458,11 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   const notebook = openNotebook(event);
   if (typeof folder !== 'string' || typeof title !== 'string' || typeof text !== 'string')
     throw badArguments();
-  const path = await createNote(notebook, folder, title, text);
-  linksOf(notebook).saved(path, text);
-  void reindex(notebook, path);
-  return path;
+  return made(
+    event,
+    notebook,
+    await indexOf(notebook).created(text, () => createNote(notebook, folder, title, text)),
+  );
 });
 /**
  * New Drawing (spec section 26): the save panel in `folder`, then a blank Drawing where it says; or,
@@ -508,15 +472,15 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
   const notebook = openNotebook(event);
   const { path, folder } = (at ?? {}) as { path?: unknown; folder?: unknown };
   if (typeof path !== 'string' && typeof folder !== 'string') throw badArguments();
-  const { settings } = await notebookSettings(notebook).load();
+  const specials = await indexOf(notebook).specials();
   // A Broken link names its Drawing: no panel, but the panel's refusals (spec section 26).
   if (typeof path === 'string') {
-    const why = await drawingProblem(notebook, resolve(notebook, path), settings);
+    const why = await drawingProblem(notebook, resolve(notebook, path), specials);
     if (why) throw new Error(why);
-    return createDrawing(notebook, path);
+    return drawn(event, notebook, () => createDrawing(notebook, path));
   }
   const window = BrowserWindow.fromWebContents(event.sender)!;
-  let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), settings));
+  let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), specials));
   for (;;) {
     const { canceled, filePath } = await dialog.showSaveDialog(window, {
       defaultPath,
@@ -525,76 +489,80 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
       properties: ['createDirectory'],
     });
     if (canceled || !filePath) return null;
-    const why = await drawingProblem(notebook, filePath, settings);
+    const why = await drawingProblem(notebook, filePath, specials);
     // shortcut: Electron's panel cannot refuse and stay open, so it says why on a sheet and opens again where it was.
     if (why) {
       await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
       defaultPath = filePath;
       continue;
     }
-    return createDrawing(notebook, relative(notebook, filePath).split(sep).join('/'));
+    const chosen = relative(notebook, filePath).split(sep).join('/');
+    return drawn(event, notebook, () => createDrawing(notebook, chosen));
   }
 });
-ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
+/** A blank Drawing Neuron makes with `create`, known to the index as Neuron's own from before it is written. */
+const drawn = async (event: IpcMainInvokeEvent, notebook: string, create: () => Promise<string>) =>
+  made(event, notebook, await indexOf(notebook).created(BLANK_DRAWING, create));
+ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof parent !== 'string' || typeof name !== 'string') throw badArguments();
-  return createFolder(notebook, parent, name);
+  const path = await createFolder(notebook, parent, name);
+  return made(event, notebook, { path, listings: await indexOf(notebook).madeFolder(path) });
 });
-/** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
-const undos = new Map<string, () => Promise<Moved[]>>();
-/** Search follows the Notes that moved and those whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
-const reindexMoved = async (notebook: string, moved: Moved[]) => {
-  const pairs = moved.flatMap((done) =>
-    done.notes.map(
-      (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
-    ),
+/** Answers a new Note, Drawing or Folder with what it changed in the listings; other windows on the Notebook are told too. */
+function made(event: IpcMainInvokeEvent, notebook: string, done: Made): Made {
+  tellOthers(notebook, done.listings, event.sender);
+  return done;
+}
+/** Rename, move, archive, trash and their undo: other windows on the Notebook are told what each changed. */
+const own = actions<WebContents>((notebook, { listings, moved, reread }, by) =>
+  reread
+    ? sendTo(notebook, 'notebook:changed', toOthersUnfollowed(moved), by) // the listing is walked again
+    : tellOthers(notebook, listings, by, moved),
+);
+/** Runs one of Neuron's own actions that moves or writes, for the window that asked. */
+const acting = (event: IpcMainInvokeEvent, notebook: string, run: Action) =>
+  own.act(indexOf(notebook), notebook, event.sender, run);
+/**
+ * After Neuron's own change: the other windows on the Notebook are sent what it changed (`toOthers`),
+ * and the listing is saved for the next launch to draw at once.
+ */
+function tellOthers(notebook: string, listings: Listings, by?: WebContents, moved: Moved[] = []) {
+  sendTo(notebook, 'notebook:changed', toOthers(listings, moved), by);
+  void saveListing(notebook);
+}
+/** Each Notebook's save of its listing for the next launch, one after another. */
+const treeSaves = new Map<string, Promise<void>>();
+/** Saves the listing the index holds now, after any save before it; none while it holds none. */
+function saveListing(notebook: string) {
+  const next = (treeSaves.get(notebook) ?? Promise.resolve()).then(async () => {
+    const tree = indexOf(notebook).held();
+    if (tree) await explorerState(support, notebook).saveTree(tree);
+  });
+  treeSaves.set(
+    notebook,
+    next.catch(() => {}), // the launch walk corrects a listing not saved
   );
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
-  const index = indexOf(notebook);
-  try {
-    // Trashed Notes are never indexed.
-    index.drop(...pairs.flatMap(([from, to]) => (isIn(trashFolder, to) ? [from, to] : [])));
-    await index.moved(pairs.filter(([, to]) => !isIn(trashFolder, to)));
-  } catch {} // shortcut: as in reindex, the next launch's sync catches what failed
-  await reindex(notebook, ...moved.flatMap((done) => Object.keys(done.written)));
-};
-/** Runs a rename or move, keeping its undo; a failure comes back as the reason, for the quiet line. */
-async function moving(notebook: string, run: Promise<Renamed>) {
-  try {
-    const { undo, ...done } = await run;
-    undos.set(notebook, async () => [await undo()]);
-    await reindexMoved(notebook, [done]);
-    return done;
-  } catch (error) {
-    return { error: why(error) };
-  }
+  return next.catch(() => {});
 }
 ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string' || typeof name !== 'string') throw badArguments();
-  return moving(notebook, rename(notebook, path, name, linksOf(notebook)));
+  return acting(event, notebook, async (links) => {
+    const { undo, ...done } = await rename(notebook, path, name, links);
+    return { moved: [done], undo: async () => [await undo()] };
+  });
 });
 /** The paths of a Selection, as the renderer sent them. */
 function pathsOf(paths: unknown) {
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string')) throw badArguments();
   return paths as string[];
 }
-/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line. */
-async function batching(notebook: string, run: () => Promise<MovedAll>) {
-  try {
-    const { moved, undo } = await run();
-    undos.set(notebook, undo);
-    await reindexMoved(notebook, moved);
-    return moved;
-  } catch (error) {
-    return { error: why(error) };
-  }
-}
 ipcMain.handle('item:move', (event, paths: unknown, folder: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
   if (typeof folder !== 'string') throw badArguments();
-  return batching(notebook, () => moveAll(notebook, list, folder, linksOf(notebook)));
+  return acting(event, notebook, (links) => moveAll(notebook, list, folder, links));
 });
 for (const [channel, archiving] of [
   ['item:archive', true],
@@ -603,50 +571,35 @@ for (const [channel, archiving] of [
   ipcMain.handle(channel, async (event, paths: unknown) => {
     const notebook = openNotebook(event);
     const list = pathsOf(paths);
-    const { archiveFolder } = (await notebookSettings(notebook).load()).settings;
+    const { archiveFolder } = await indexOf(notebook).specials();
     const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
     if (!archiving && !list.every((p) => isIn(archiveFolder, p)))
       throw new Error('Not in the Archive');
-    return batching(notebook, () =>
-      batch(list, (p) => mirror(notebook, p, from, to, linksOf(notebook))),
-    );
+    return acting(event, notebook, () => batch(list, (p) => mirror(notebook, p, from, to)));
   });
 ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const { trashFolder } = await indexOf(notebook).specials();
   if (list.some((p) => isIn(trashFolder, p))) throw new Error('Already in the Trash');
   const now = new Date();
-  return batching(notebook, () =>
-    batch(list, (p) => trash(notebook, p, trashFolder, linksOf(notebook), now)),
-  );
+  return acting(event, notebook, (links) => trashAll(notebook, list, trashFolder, now, links.own));
 });
 ipcMain.handle('item:restore', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const { trashFolder } = await indexOf(notebook).specials();
   if (!list.every((p) => isIn(trashFolder, p))) throw new Error('Not in the Trash');
-  return batching(notebook, () =>
-    batch(list, (p) => restore(notebook, p, trashFolder, linksOf(notebook))),
-  );
+  return acting(event, notebook, (links) => restoreAll(notebook, list, trashFolder, links.own));
 });
 ipcMain.handle('item:bookmark', (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
-  return batching(notebook, () => bookmarkAll(notebook, list));
+  return acting(event, notebook, (links) => bookmarkAll(notebook, list, links.own));
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);
-  const undo = notebook && undos.get(notebook);
-  if (!undo) return null;
-  undos.delete(notebook);
-  try {
-    const done = await undo();
-    await reindexMoved(notebook, done);
-    return done;
-  } catch (error) {
-    return { error: why(error) };
-  }
+  return notebook ? own.undo(indexOf(notebook), notebook, event.sender) : null;
 });
 ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:add', async (event, choice: unknown) => {
@@ -672,6 +625,13 @@ ipcMain.handle('notebook:menu', (event, at: unknown) => {
   if (typeof x === 'number' && typeof y === 'number')
     void popup(BrowserWindow.fromWebContents(event.sender)!, { x, y });
 });
+// The bench's look at main's work on the window's Notebook, once its index has settled (bench/README.md).
+if (process.env.NEURON_BENCH)
+  ipcMain.handle('bench:work', async (event): Promise<Work> => {
+    const notebook = openNotebook(event);
+    await indexes.get(notebook)?.settled();
+    return work.get(notebook) ?? noWork();
+  });
 ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
     console.log(`neuron:usable ${Date.now() - process.getCreationTime()!}`);

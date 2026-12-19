@@ -7,6 +7,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -15,6 +17,10 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
+import { byName, type Item } from '../src/shared/notebook.ts';
+import { readSettings, type Settings } from '../src/shared/settings.ts';
+import { launch as drive } from './drive.ts';
+import { checksum } from './net-kit.ts';
 
 /** What a check gets: the packaged app's executable and the test Notebook folder. */
 export type Run = { app: string; notebook: string };
@@ -24,8 +30,11 @@ export type Check = {
   budgetMs: number;
   /** What `budgetMs` and the measure count, when not ms. */
   unit?: string;
-  /** Returns the measured time in ms, plus anything worth recording that never fails the run. */
-  measure: (run: Run) => Promise<{ ms: number; recorded?: string }>;
+  /**
+   * Returns the measured time in ms, plus anything worth recording that never fails the run, and
+   * `wrong`, why the check FAILs whatever the time, when what it measured did what it must not.
+   */
+  measure: (run: Run) => Promise<{ ms: number; recorded?: string; wrong?: string }>;
 };
 
 /** Missing a budget by up to 20% still passes (spec section 3, Enforcement). */
@@ -497,6 +506,160 @@ async function timeTyping(run: Run) {
 }
 
 /**
+ * Runs in the window: shows Tab 1, then 15 times types a character and presses Command+S, each
+ * timed from the keydown to main's answer to the save (the app's `neuron:save` measure ends there).
+ * Then 30 more saves, each 100 to 140 ms after the last: the change detector looks 100 ms after
+ * a file event, so these land while it looks at the save before. Returns the timings and every
+ * outside change main reported meanwhile.
+ */
+const SAVE = `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  const view = document.querySelector('.cm-content').cmTile.root.view;
+  view.focus();
+  view.dispatch({ selection: { anchor: 0 } });
+  const outside = [];
+  const stop = window.neuron.onOutsideChanges((c) =>
+    outside.push(...c.changed, ...c.removed, ...c.moved.map((m) => m.from + ' to ' + m.to)));
+  const answered = () => new Promise((done) => {
+    const observer = new PerformanceObserver((list) => {
+      const entry = list.getEntriesByName('neuron:save')[0];
+      if (entry) { observer.disconnect(); done(entry.startTime + entry.duration); }
+    });
+    observer.observe({ type: 'measure' });
+  });
+  const save = async () => {
+    document.execCommand('insertText', false, 'x');
+    const answer = answered();
+    const start = performance.now();
+    key('s', { metaKey: true });
+    return (await answer) - start;
+  };
+  const runs = [];
+  for (let i = 0; i < 15; i++) {
+    await frame();
+    runs.push(await save());
+  }
+  for (let i = 0; i < 30; i++) {
+    await new Promise((later) => setTimeout(later, 100 + (i % 5) * 10));
+    await save();
+  }
+  await new Promise((looked) => setTimeout(looked, 1000));
+  stop();
+  return { runs, outside };
+})()`;
+
+/**
+ * Saves a 100 KB Note written for the check, removed after. Fails if the file on disk does not hold
+ * every typed character, or if main took any of its own saves for a change made outside Neuron.
+ */
+async function timeSave(run: Run) {
+  const path = 'Bench save.md';
+  const file = join(run.notebook, path);
+  const line = 'Saving the Open note writes it once and reads nothing back.\n';
+  await writeFile(file, line.repeat(Math.ceil((100 * 1024) / line.length)));
+  try {
+    await restoreAtLaunch(run.notebook, [path], path);
+    const { runs, outside } = (await inPage(run, SAVE)) as { runs: number[]; outside: string[] };
+    const { ms, runs: all } = summary(runs);
+    if (!(await readFile(file, 'utf8')).startsWith(`${'x'.repeat(45)}${line}`))
+      throw new Error('the file does not hold the typed text');
+    if (outside.length)
+      throw new Error(
+        `main took its own save for an outside change: ${outside.join(', ')} (median ${ms} ms)`,
+      );
+    return {
+      ms,
+      recorded: `45 saves, 30 of them while the change detector looked; runs ${all} ms`,
+    };
+  } finally {
+    await rm(file, { force: true });
+  }
+}
+
+/**
+ * Runs in the window: shows Tab 1, a Note whose lines each hold a Link, then 20 times presses
+ * Down (onto the next Link's line) and types a character at the start of that line, each timed
+ * until CodeMirror has it and layout is done. First checks the Links in view show, `broken` of them
+ * as Broken links. Then Command+S.
+ */
+const AMONG_LINKS = (links: number, broken: number) => `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  await frame();
+  const shown = document.querySelectorAll('.editor .md-link').length;
+  const shownBroken = document.querySelectorAll('.editor .md-link-broken').length;
+  if (shown !== ${links} || shownBroken !== ${broken})
+    throw new Error(shown + ' Links in view, ' + shownBroken + ' broken; expected ${links}, ${broken}');
+  const content = document.querySelector('.cm-content');
+  // CodeMirror keeps its view on the content element's tile; EditorView.findFromDOM reads it the same way.
+  const view = content.cmTile.root.view;
+  view.focus();
+  const line = () => view.state.doc.lineAt(view.state.selection.main.head).number;
+  const moves = [], keys = [];
+  for (let i = 0; i < ${links}; i++) {
+    await frame();
+    const at = line();
+    let start = performance.now();
+    content.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true }));
+    await until(() => line() === at + 1);
+    document.body.getBoundingClientRect();
+    moves.push(performance.now() - start);
+    // Down lands after the hidden \`[[\`; type before it, so every Link stays whole.
+    view.dispatch({ selection: { anchor: view.state.doc.line(at + 1).from } });
+    await frame();
+    const length = view.state.doc.length;
+    start = performance.now();
+    document.execCommand('insertText', false, 'x');
+    await until(() => view.state.doc.length === length + 1);
+    document.body.getBoundingClientRect();
+    keys.push(performance.now() - start);
+  }
+  key('s', { metaKey: true });
+  await new Promise((saved) => setTimeout(saved, 500));
+  return { moves, keys };
+})()`;
+
+/**
+ * Moves the cursor and types in a Note of the test Notebook with 20 Links in view, half to Notes
+ * of the Notebook and half Broken links: deciding each is broken looks across the Notebook. Checks
+ * the typing was saved. The Note is removed afterwards.
+ */
+async function timeAmongLinks(run: Run) {
+  const path = 'Bench links.md';
+  const file = join(run.notebook, path);
+  const notes = notesBySize(run.notebook).filter((note) => !note.path.includes('/'));
+  const linked = Array.from({ length: 10 }, (_, i) => {
+    const note = notes[Math.floor((i * notes.length) / 10)]!.path;
+    return note.slice(0, -'.md'.length);
+  });
+  const targets = linked.flatMap((title, i) => [title, `Nowhere ${i}`]);
+  const lines = targets.map((target, i) => `[[${target}]] is Link ${i + 1} of the note.`);
+  await writeFile(file, `# Bench links\n${lines.join('\n')}\n`);
+  try {
+    await restoreAtLaunch(run.notebook, [path], path);
+    const { moves, keys } = (await inPage(run, AMONG_LINKS(targets.length, 10))) as {
+      moves: number[];
+      keys: number[];
+    };
+    const saved = (await readFile(file, 'utf8')).split('\n').slice(1, targets.length + 1);
+    const wrong = saved.findIndex((text, i) => text !== `x${lines[i]}`);
+    if (wrong !== -1)
+      throw new Error(`Command+S did not save the typing: line ${wrong + 2} is "${saved[wrong]}"`);
+    const all = summary([...moves, ...keys]);
+    const each = (list: number[]) => summary(list).ms;
+    return {
+      ms: all.ms,
+      recorded: `${targets.length} Links, 10 broken; Down median ${each(moves)} ms, keystroke median ${each(keys)} ms; runs ${all.runs} ms`,
+    };
+  } finally {
+    await rm(file, { force: true });
+  }
+}
+
+/**
  * Runs in the window: renames the selected Note in place, Plan to Goals and back, 11 times, each
  * timed from Enter until the quiet line says it was renamed: every Link to it is rewritten by then.
  */
@@ -540,51 +703,381 @@ async function timeRename(run: Run) {
 }
 
 /**
- * Runs in the window: moves `paths` into `Moved` as one batch Move, then undoes it, each timed to
- * main's answer, which comes once the files, the Link index and Search have followed.
+ * Runs in the window: in the Explorer, selects the Notes of `Batch` from `first` to `last` with a
+ * click and a Shift-click, moves them into `Moved` through the Move command, then undoes it with
+ * Command+Z, `times` times. Each is timed from the Enter (or Command+Z) until the quiet line says it
+ * is done and the Explorer shows it, laid out. Counts the walks and listings main did meanwhile.
  */
-const BATCH_MOVE = (paths: string[]) => `(async () => {
-  // shortcut: nothing signals that the Link index built after launch is done; 5 s is ample on the reference Mac.
+const BATCH_MOVE = (first: string, last: string, count: number, times: number) => `(async () => {
+  ${HELPERS}
+  // A move waits until the launch's reconcile has brought the Links in; waiting first keeps that out of the timing.
+  // shortcut: nothing in the window signals it; 5 s is ample on the reference Mac.
   await new Promise((r) => setTimeout(r, 5000));
-  let start = performance.now();
-  const moved = await window.neuron.move(${JSON.stringify(paths)}, 'Moved');
-  const move = performance.now() - start;
-  if (moved.error) throw new Error(moved.error);
-  start = performance.now();
-  const back = await window.neuron.undo();
-  if (!back || back.error) throw new Error(back?.error ?? 'nothing to undo');
-  return { move, undo: performance.now() - start, count: moved.length };
+  const tree = () => document.querySelector('[role=tree][aria-label=Explorer]');
+  const row = (path) => tree()?.querySelector('[data-path=' + JSON.stringify(path) + ']');
+  const label = (path) => row(path)?.getAttribute('aria-label') ?? '';
+  const quiet = () => [...document.querySelectorAll('.save-notice')].map((n) => n.textContent).join(' ');
+  const click = (path, mods = {}) =>
+    row(path).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...mods }));
+  /** Scrolls the Explorer until the row at \`path\` is drawn. */
+  const reveal = async (path) => {
+    const list = tree();
+    list.scrollTop = 0;
+    await frame();
+    while (!row(path)) {
+      if (list.scrollTop + list.clientHeight >= list.scrollHeight) throw new Error('no row ' + path);
+      list.scrollTop += list.clientHeight / 2;
+      await frame();
+    }
+  };
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const type = (text) => {
+    const field = document.activeElement;
+    setValue.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const chosen = () => document.querySelector('#palette-list [aria-selected=true]')?.textContent.trim() ?? '';
+  const palette = () => document.activeElement?.getAttribute('aria-label') === 'Command palette';
+  const drawn = (prefix) => [...tree().querySelectorAll('[data-path]')].some((r) => r.dataset.path.startsWith(prefix));
+  const items = '${count} items'; // as the Explorer's itemCount says it
+  const moved = ${JSON.stringify(last.replace(/^Batch\//, 'Moved/'))};
+  const quietWork = async () => {
+    let work = await window.neuron.benchWork();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 400));
+      const next = await window.neuron.benchWork();
+      if (next.walks === work.walks && next.listings === work.listings) return next;
+      work = next;
+    }
+  };
+  const runs = [];
+  const start = await quietWork();
+  for (let i = 0; i < ${times}; i++) {
+    key('E', { metaKey: true, shiftKey: true });
+    await until(explorer);
+    await reveal('Batch');
+    if (row('Batch').getAttribute('aria-expanded') !== 'true') {
+      click('Batch');
+      await until(() => row('Batch')?.getAttribute('aria-expanded') === 'true');
+    }
+    await reveal(${JSON.stringify(first)});
+    click(${JSON.stringify(first)});
+    await until(() => row(${JSON.stringify(first)})?.getAttribute('aria-selected') === 'true');
+    await reveal(${JSON.stringify(last)});
+    click(${JSON.stringify(last)}, { shiftKey: true });
+    await until(() => tree().querySelectorAll('[aria-selected=true]').length > 1);
+    tree().focus();
+    key('p', { metaKey: true });
+    await until(palette);
+    type('>Move');
+    await until(() => chosen().includes('Move'));
+    key('Enter');
+    await until(() => palette() && document.activeElement.value === '');
+    type('Moved');
+    await until(() => chosen() === 'Moved');
+    const move = await timed(
+      () => key('Enter'),
+      // The Selection follows the Notes, so the last of them shows in Moved.
+      () => quiet().includes('Moved ' + items + ' to Moved') && row(moved) && !drawn('Batch/'),
+    );
+    tree().focus();
+    const undo = await timed(
+      () => key('z', { metaKey: true }),
+      () => quiet().includes('Undone') && row(${JSON.stringify(last)}) && !drawn('Moved/'),
+    );
+    runs.push({ move, undo });
+  }
+  const end = await quietWork();
+  return { runs, walks: end.walks - start.walks, listings: end.listings - start.listings };
 })()`;
 
-/** Moves 1,000 Notes of a copy of the test Notebook into one Folder as one batch, and undoes it. */
+/**
+ * Runs in the window: saves each of `changes` in turn, as Neuron's own Settings saves do, and times
+ * each from the save until main has settled: its answer, or, if the save set off work (a Note read,
+ * a walk of the Notebook, a listing sent to the window), the end of that work. Main counts as
+ * settled once its work stays the same over 400 ms, past the settings watch's 50 ms and the change
+ * detector's 100 ms waits, and its index has settled.
+ */
+const SETTINGS_CHANGE = (changes: Partial<Settings>[]) => `(async () => {
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const now = () => performance.timeOrigin + performance.now();
+  const same = (a, b) => a.reads === b.reads && a.walks === b.walks && a.listings === b.listings;
+  const quiet = async () => {
+    let work = await window.neuron.benchWork();
+    for (;;) {
+      await sleep(400);
+      const next = await window.neuron.benchWork();
+      if (same(work, next)) return next;
+      work = next;
+    }
+  };
+  let before = await quiet(); // launch's reconcile done
+  const first = before;
+  const runs = [];
+  for (const change of ${JSON.stringify(changes)}) {
+    const start = now();
+    await window.neuron.saveSettings(change);
+    const answered = now();
+    const after = await quiet();
+    runs.push((same(before, after) ? answered : Math.max(answered, after.at)) - start);
+    before = after;
+  }
+  return { runs, reads: before.reads - first.reads, walks: before.walks - first.walks, listings: before.listings - first.listings };
+})()`;
+
+/**
+ * Pins the Tab list, zooms, changes the Font size and the Tab list's width, each to another value
+ * and back, timing each save to main settled; FAILs if any read a Note, walked the Notebook or sent
+ * a listing. The settings file is put back as it was.
+ */
+async function timeSettingsChange(run: Run) {
+  const file = join(run.notebook, '.neuron', 'settings.json');
+  const was = existsSync(file) ? readFileSync(file) : null;
+  const { settings } = readSettings(was?.toString('utf8'));
+  const changes: Partial<Settings>[] = [
+    { pinTabs: !settings.pinTabs },
+    { pinTabs: settings.pinTabs },
+    { zoom: settings.zoom === 110 ? 120 : 110 },
+    { zoom: settings.zoom },
+    { textSize: settings.textSize === 16 ? 17 : 16 },
+    { textSize: settings.textSize },
+    { tabListWidth: settings.tabListWidth === 300 ? 320 : 300 },
+    { tabListWidth: settings.tabListWidth },
+  ];
+  try {
+    const { runs, reads, walks, listings } = (await inPage(run, SETTINGS_CHANGE(changes))) as {
+      runs: number[];
+      reads: number;
+      walks: number;
+      listings: number;
+    };
+    const { ms, runs: all } = summary(runs);
+    const work = `${reads} Notes read, ${walks} walks, ${listings} listings sent`;
+    return {
+      ms,
+      recorded: `Pin the Tab list, Zoom, Font size, the Tab list's width, each there and back: ${work}; runs ${all} ms`,
+      wrong: reads || walks || listings ? work : undefined,
+    };
+  } finally {
+    if (was) writeFileSync(file, was);
+    else rmSync(file, { force: true });
+  }
+}
+
+/**
+ * Moves 1,000 Notes of a copy of the test Notebook into one Folder as one batch through the
+ * Explorer, and undoes it, 3 times. The Notes are put in a Folder `Batch` first, so one click and a
+ * Shift-click select them all. FAILs if main walked the Notebook or sent a whole listing meanwhile.
+ */
 async function timeBatchMove(run: Run) {
   const notebook = mkdtempSync(join(tmpdir(), 'neuron-move-'));
   // A clone on APFS: instant, and the test Notebook itself is never moved about.
   cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
   mkdirSync(join(notebook, 'Moved'));
+  mkdirSync(join(notebook, 'Batch'));
+  // The first 1,000 Notes by path, one per file name, so none clash in Batch.
+  const names = new Set<string>();
   const paths = notesBySize(notebook)
     .map((note) => note.path)
     .sort()
+    .filter((path) => {
+      const name = path.slice(path.lastIndexOf('/') + 1);
+      return !names.has(name) && names.add(name);
+    })
     .slice(0, 1000);
+  for (const path of paths)
+    renameSync(
+      join(notebook, path),
+      join(notebook, 'Batch', path.slice(path.lastIndexOf('/') + 1)),
+    );
+  const rows = paths
+    .map((path): Item => {
+      const name = path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+      return { kind: 'note', name, path: `Batch/${name}.md`, modified: 0 };
+    })
+    .sort(byName);
   try {
     await launch({ ...run, notebook }, 'indexed'); // Search is built, so the timed launch only syncs it
-    const runs = [];
-    for (let i = 0; i < 3; i++) {
-      const result = (await inPage({ ...run, notebook }, BATCH_MOVE(paths))) as {
-        move: number;
-        undo: number;
-        count: number;
-      };
-      if (result.count !== paths.length) throw new Error(`moved ${result.count} Notes`);
-      if (!existsSync(join(notebook, paths[0]!))) throw new Error('undo left the Notes moved');
-      runs.push(result);
-    }
-    const { ms, runs: all } = summary(runs.map((r) => r.move));
-    return { ms, recorded: `runs ${all} ms; undo ${summary(runs.map((r) => r.undo)).runs} ms` };
+    const result = (await inPage(
+      { ...run, notebook },
+      BATCH_MOVE(rows[0]!.path, rows.at(-1)!.path, rows.length, 3),
+    )) as { runs: { move: number; undo: number }[]; walks: number; listings: number };
+    if (!existsSync(join(notebook, rows[0]!.path))) throw new Error('undo left the Notes moved');
+    const { ms, runs: all } = summary(result.runs.map((r) => r.move));
+    const work = `${result.walks} walks, ${result.listings} listings sent`;
+    return {
+      ms,
+      recorded: `runs ${all} ms; undo ${summary(result.runs.map((r) => r.undo)).runs} ms; ${work}`,
+      wrong: result.walks || result.listings ? work : undefined,
+    };
   } finally {
     forget(notebook);
     rmSync(notebook, { recursive: true, force: true });
   }
+}
+
+/** The word every Note the outside-change check writes holds, and nothing else in the test Notebook. */
+const OUTSIDE_WORD = 'quokka';
+
+/**
+ * Runs in the window: resolves with the epoch time, up to layout, at which the Explorer lists
+ * `path` and Search, open on OUTSIDE_WORD, shows `count` results.
+ */
+const SHOWN = (path: string, count: number) => `(async () => {
+  ${HELPERS}
+  await until(() =>
+    document.querySelector('[role=tree] [data-path=' + CSS.escape(${JSON.stringify(path)}) + ']') &&
+    document.querySelectorAll('.search [role=option]').length === ${count});
+  document.body.getBoundingClientRect();
+  return performance.timeOrigin + performance.now();
+})()`;
+
+/**
+ * Adds one Note at a time to a copy of the test Notebook from outside the app, each timed from main
+ * noticing it (`neuron:noticed`, after the watcher's debounce) to the Explorer and Search showing it.
+ */
+async function timeOutsideChange(run: Run) {
+  const notebook = mkdtempSync(join(tmpdir(), 'neuron-outside-'));
+  cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
+  try {
+    await launch({ ...run, notebook }, 'indexed'); // Search is built, so the timed launch only syncs it
+    const app = await drive({ notebook, support: SUPPORT });
+    try {
+      const { page } = app;
+      await page.evaluate(`(async () => {
+        ${HELPERS}
+        await openSearch();
+        typeSearch(${JSON.stringify(OUTSIDE_WORD)});
+        await until(searched(${JSON.stringify(OUTSIDE_WORD)}));
+      })()`);
+      const noticed = () =>
+        [...app.output().matchAll(/neuron:noticed ([\d.]+)/g)].map((m) => Number(m[1]));
+      const runs = [];
+      for (let i = 0; i < 11; i++) {
+        // A digit first sorts it above every other Note at the root, so its row is in view.
+        const path = `0 Outside ${i}.md`;
+        const before = noticed().length;
+        const shown = page.evaluate<number>(SHOWN(path, i + 1));
+        await writeFile(join(notebook, path), `An outside ${OUTSIDE_WORD}, number ${i}.\n`);
+        const at = await shown;
+        const after = noticed();
+        if (after.length === before) throw new Error(`main never noticed ${path}`);
+        runs.push(at - after[before]!);
+      }
+      const { ms, runs: all } = summary(runs);
+      return { ms, recorded: `a new Note at the root, with Search open; runs ${all} ms` };
+    } finally {
+      await app.quit();
+    }
+  } finally {
+    forget(notebook);
+    rmSync(notebook, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Runs in the window: archives `paths` as one batch and undoes it, trashes them and undoes it, then
+ * trashes them again, restores them and undoes the restore, each timed to main's answer, which comes
+ * once the files, the Link index and Search have followed. It restores them once more, untimed, so
+ * the Notebook ends as it began. It counts the Notes in the Archive and the Trash after each step.
+ */
+const BATCHES = (paths: string[]) => `(async () => {
+  // shortcut: nothing signals that the Link index built after launch is done; 5 s is ample on the reference Mac.
+  await new Promise((r) => setTimeout(r, 5000));
+  const notes = (folder) => folder ? folder.children.reduce((n, item) =>
+    n + (item.kind === 'folder' ? notes(item) : item.kind === 'note' ? 1 : 0), 0) : 0;
+  const paths = ${JSON.stringify(paths)};
+  const timed = async (what, act) => {
+    const start = performance.now();
+    const done = await act();
+    const ms = performance.now() - start;
+    if (!done || done.error) throw new Error(what + ': ' + (done?.error ?? 'nothing to undo'));
+    return ms;
+  };
+  const count = async () => ({ archive: notes(await window.neuron.archiveTree()), trash: notes(await window.neuron.trashTree()) });
+  const at = {};
+  const archive = await timed('archive', () => window.neuron.archive(paths));
+  at.archived = await count();
+  const unarchive = await timed('undo of the archive', () => window.neuron.undo());
+  at.unarchived = await count();
+  const trash = await timed('trash', () => window.neuron.trash(paths));
+  at.trashed = await count();
+  const untrash = await timed('undo of the trash', () => window.neuron.undo());
+  at.untrashed = await count();
+  await timed('trash', () => window.neuron.trash(paths));
+  const trashed = paths.map((path) => '.trash/' + path);
+  const restore = await timed('restore', () => window.neuron.restore(trashed));
+  at.restored = await count();
+  const unrestore = await timed('undo of the restore', () => window.neuron.undo());
+  at.unrestored = await count();
+  await timed('restore', () => window.neuron.restore(trashed));
+  at.end = await count();
+  return { archive, unarchive, trash, untrash, restore, unrestore, at };
+})()`;
+
+type Batches = {
+  archive: number;
+  unarchive: number;
+  trash: number;
+  untrash: number;
+  restore: number;
+  unrestore: number;
+  at: Record<string, { archive: number; trash: number }>;
+};
+
+/**
+ * Archives, trashes and restores 1,000 Notes of a copy of the test Notebook as batches, and undoes
+ * each, 3 times. Fails if a step left other than 1,000 Notes in the Archive or the Trash, if an undo
+ * left any there, or if the Notebook's checksum at the end differs from before. Run once for the
+ * three checks that read it.
+ */
+let batches: Promise<Batches[]> | undefined;
+function timeBatches(run: Run) {
+  return (batches ??= (async () => {
+    const notebook = mkdtempSync(join(tmpdir(), 'neuron-batches-'));
+    cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
+    const paths = notesBySize(notebook)
+      .map((note) => note.path)
+      .sort()
+      .slice(0, 1000);
+    const want: Record<string, { archive: number; trash: number }> = {
+      archived: { archive: 1000, trash: 0 },
+      unarchived: { archive: 0, trash: 0 },
+      trashed: { archive: 0, trash: 1000 },
+      untrashed: { archive: 0, trash: 0 },
+      restored: { archive: 0, trash: 0 },
+      unrestored: { archive: 0, trash: 1000 },
+      end: { archive: 0, trash: 0 },
+    };
+    try {
+      await launch({ ...run, notebook }, 'indexed'); // Search is built, so the timed launch only syncs it
+      const before = await checksum(notebook);
+      const runs: Batches[] = [];
+      for (let i = 0; i < 3; i++) {
+        const result = (await inPage({ ...run, notebook }, BATCHES(paths))) as Batches;
+        for (const [step, counts] of Object.entries(want))
+          if (JSON.stringify(result.at[step]) !== JSON.stringify(counts))
+            throw new Error(
+              `${step}: ${JSON.stringify(result.at[step])} Notes in the Archive and Trash, not ${JSON.stringify(counts)}`,
+            );
+        if ((await checksum(notebook)) !== before)
+          throw new Error('the Notebook is not byte for byte what it was after each undo');
+        runs.push(result);
+      }
+      return runs;
+    } finally {
+      forget(notebook);
+      rmSync(notebook, { recursive: true, force: true });
+    }
+  })());
+}
+
+/** The median of `step`, and its runs with its undo's, from the batch runs. */
+async function batchTimes(run: Run, step: 'archive' | 'trash' | 'restore') {
+  const undo = ({ archive: 'unarchive', trash: 'untrash', restore: 'unrestore' } as const)[step];
+  const runs = await timeBatches(run);
+  const { ms, runs: all } = summary(runs.map((r) => r[step]));
+  return { ms, recorded: `runs ${all} ms; undo ${summary(runs.map((r) => r[undo])).runs} ms` };
 }
 
 /** The test Notebook's Drawing of 1,000 elements with an image, at its root. */
@@ -857,14 +1350,49 @@ export const checks: Check[] = [
     measure: timeTyping,
   },
   {
+    name: 'Save the Open note: Command+S to main’s answer',
+    budgetMs: 50,
+    measure: timeSave,
+  },
+  {
+    name: 'Cursor move or keystroke in a Note with 20 Links in view: Down or insertText to the line laid out',
+    budgetMs: 16,
+    measure: timeAmongLinks,
+  },
+  {
+    name: 'Change a Setting that does not affect the listing: save to main settled, no Note read',
+    budgetMs: 50,
+    measure: timeSettingsChange,
+  },
+  {
     name: 'Rename a Note 100 others link to: Enter to every Link rewritten',
     budgetMs: 200,
     measure: timeRename,
   },
   {
-    name: 'Move 1,000 Notes as one batch: Move to every file, Link and Search result following',
+    name: 'Move 1,000 Notes as one batch: Enter to every file, Link and Search result following and the Explorer redrawn',
     budgetMs: 1000,
     measure: timeBatchMove,
+  },
+  {
+    name: 'Outside change to one Note: main noticing it to the Explorer and Search showing it',
+    budgetMs: 100,
+    measure: timeOutsideChange,
+  },
+  {
+    name: 'Archive 1,000 Notes as one batch: Archive to every file, Link and Search result following',
+    budgetMs: 1000,
+    measure: (run) => batchTimes(run, 'archive'),
+  },
+  {
+    name: 'Trash 1,000 Notes as one batch: Trash to every file dated, Link and Search result following',
+    budgetMs: 1000,
+    measure: (run) => batchTimes(run, 'trash'),
+  },
+  {
+    name: 'Restore 1,000 Notes as one batch: Restore to every file undated, Link and Search result following',
+    budgetMs: 1000,
+    measure: (run) => batchTimes(run, 'restore'),
   },
   {
     name: 'Memory with the test Notebook, 10 Open notes and one Drawing showing, every process of the app',

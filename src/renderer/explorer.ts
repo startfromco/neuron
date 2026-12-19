@@ -3,12 +3,11 @@ import { movedPath, notesIn } from '../shared/links';
 import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
 import {
-  byName,
   isIn,
+  itemAt,
   kindOf,
   outermost,
   parentOf,
-  titleOf,
   type Folder,
   type Item,
 } from '../shared/notebook';
@@ -174,15 +173,13 @@ export function neighbour(before: Row[], after: Row[], path: string): string | n
 
 /** The Folder an item sits in, by path; `''` for the Notebook root. */
 
-/** Bookmarks (spec section 8): the bookmarked Notes in `tree`, flat and A to Z. */
+/** Bookmarks (spec section 8): the bookmarked Notes in `tree`, flat and A to Z, each found by its path. */
 export function bookmarkRows(tree: Folder, bookmarks: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
-  const walk = (folder: Folder) => {
-    for (const item of folder.children)
-      if (item.kind === 'folder') walk(item);
-      else if (bookmarks.has(item.path)) rows.push({ item, depth: 0 });
-  };
-  if (bookmarks.size) walk(tree);
+  for (const path of bookmarks) {
+    const item = itemAt(tree, path);
+    if (item && item.kind !== 'folder') rows.push({ item, depth: 0 });
+  }
   return rows.sort((a, b) => a.item.name.localeCompare(b.item.name));
 }
 
@@ -357,53 +354,6 @@ export function typeName(input: HTMLInputElement | HTMLTextAreaElement) {
   const at = input.selectionStart! - (input.value.length - clean.length);
   input.value = clean;
   input.setSelectionRange(at, at);
-}
-
-/** The tree after `from` was renamed to `to` in the same Folder, so the rename shows before the next read. */
-export function movedTree(tree: Folder, from: string, to: string): Folder {
-  const move = (item: Item): Item => {
-    const path = movedPath(item.path, from, to);
-    if (item.kind !== 'folder')
-      return path === item.path ? item : { ...item, path, name: titleOf(path) };
-    const children = item.children.map(move);
-    // Only the renamed item's own Folder needs sorting again.
-    if (children.some((c) => c.path === to)) children.sort(byName);
-    return {
-      ...item,
-      path,
-      name: path === item.path ? item.name : path.slice(path.lastIndexOf('/') + 1),
-      children,
-    };
-  };
-  const renamed = move(tree) as Folder;
-  const parent = parentOf(to);
-  if (parent === parentOf(from)) return renamed;
-  // A move: out of its old Folder, into its new one if that is listed (a rescan brings new Folders).
-  let moved: Item | undefined;
-  const out = (f: Folder): Folder => ({
-    ...f,
-    children: f.children.flatMap((c): Item[] =>
-      c.path === to ? ((moved = c), []) : c.kind === 'folder' ? [out(c)] : [c],
-    ),
-  });
-  const into = (f: Folder): Folder =>
-    f.path === parent
-      ? { ...f, children: [...f.children, moved!].sort(byName) }
-      : { ...f, children: f.children.map((c) => (c.kind === 'folder' ? into(c) : c)) };
-  const without = out(renamed);
-  return moved ? into(without) : without;
-}
-
-/** Wraps a read so a call overtaken by a later one resolves undefined: an older tree never replaces a newer one. */
-export function latestOnly<A extends unknown[], T>(
-  read: (...args: A) => Promise<T>,
-): (...args: A) => Promise<T | undefined> {
-  let latest = 0;
-  return async (...args) => {
-    const mine = ++latest;
-    const value = await read(...args);
-    return mine === latest ? value : undefined;
-  };
 }
 
 /** A Folder's count as its row shows and VoiceOver reads it: "3 items", "1 item", "empty". */

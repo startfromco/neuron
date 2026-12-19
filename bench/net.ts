@@ -1,0 +1,1934 @@
+// The regression net (spec #164): what Neuron promises, checked end to end on the packaged app.
+// Usage: pnpm net [scenario name ...]. Exits 1 when any check fails. See bench/README.md.
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { basename, join } from 'node:path';
+import { APP, launch, sleep, type Page } from './drive.ts';
+import type { Work } from '../src/shared/notebook.ts';
+import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
+
+if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
+
+// ---- Notebooks and app state, a fresh pair per scenario, gone at exit ----
+
+const temps: string[] = [];
+process.on('exit', () => {
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+});
+const temp = (name: string) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), `neuron-net-${name}-`)));
+  temps.push(dir);
+  return dir;
+};
+/** A Notebook folder holding `files`, and a support folder of its own for the app's state. */
+async function notebookOf(files: Record<string, string | Buffer>) {
+  const notebook = temp('notebook');
+  await writeNotebook(notebook, files);
+  return { notebook, support: temp('support') };
+}
+const read = (notebook: string, path: string) => readFileSync(join(notebook, path), 'utf8');
+/** Every file in the Notebook by its path, `.neuron` left out. */
+const filesIn = (notebook: string) =>
+  readdirSync(notebook, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name).slice(notebook.length + 1))
+    .filter((p) => !p.startsWith('.neuron/'))
+    .sort();
+/** Polls `ok` on the Node side until it holds; throws naming `what` after `ms`. */
+async function eventually(ok: () => boolean, what: string, ms = 4000) {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for ${what}`);
+    await sleep(25);
+  }
+}
+const equalTo = <T>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+function equal<T>(actual: T, expected: T, what: string) {
+  const [a, e] = [JSON.stringify(actual), JSON.stringify(expected)];
+  if (a !== e) throw new Error(`${what}: expected ${e}, got ${a}`);
+}
+
+// ---- What the page shows ----
+
+const VIEW = `document.querySelector('.editor .cm-content').cmTile.root.view`;
+const SHOWING = `(document.querySelector('.editor [data-note]')?.dataset.note ?? document.querySelector('[data-drawing]')?.dataset.drawing ?? null)`;
+type Tree = 'Explorer' | 'Archive' | 'Trash';
+/** The tree of the Explorer, the Archive or the Trash; a covered View stays in the page. */
+const TREE = (label: Tree) => `[role=tree][aria-label=${label}]`;
+/** The rows of a tree by path, as many as are drawn. */
+const ROWS = (label: Tree) =>
+  `[...document.querySelectorAll('${TREE(label)} [role=treeitem][data-path]')].map((r) => r.dataset.path)`;
+const TEXT = `${VIEW}.state.doc.toString()`;
+/** The quiet line's text after a rename, move, archive or trash. */
+const NOTICE = `[...document.querySelectorAll('.save-notice')].map((n) => n.textContent).join(' ')`;
+
+/** Search's results as `Folder/Title`, once `query` has its results and the index is complete. */
+async function search(page: Page, query: string) {
+  if (!(await page.evaluate<boolean>(`!!document.querySelector('.search:not([hidden])')`))) {
+    await page.key('p', { meta: true, shift: true });
+    await page.until(`document.activeElement?.classList.contains('search-field')`, 'Search');
+  }
+  await page.fill('.search-field', query);
+  return page.until<string[]>(
+    `(() => {
+      const search = document.querySelector('.search');
+      if (search.dataset.query !== ${JSON.stringify(query)} || 'indexing' in search.dataset) return null;
+      return [...search.querySelectorAll('[role=option]')].map((o) => {
+        const title = o.querySelector('[data-slot=item-title]');
+        if (!title) return o.textContent.trim();
+        const folder = o.querySelector('[data-slot=item-description]').textContent.trim();
+        return folder ? folder + '/' + title.textContent.trim() : title.textContent.trim();
+      });
+    })()`,
+    `Search for ${query}`,
+  );
+}
+/** Searches until `ok` holds for the results, as Search updates when the index changes. */
+async function searchUntil(
+  page: Page,
+  query: string,
+  ok: (hits: string[]) => boolean,
+  what: string,
+  ms = 4000,
+) {
+  const end = Date.now() + ms;
+  let hits = await search(page, query);
+  while (!ok(hits)) {
+    if (Date.now() > end)
+      throw new Error(`${what}: Search for ${query} shows ${JSON.stringify(hits)}`);
+    await sleep(100);
+    hits = await search(page, query);
+  }
+  return hits;
+}
+/** Esc out of Search back to where it was opened. */
+async function closeSearch(page: Page) {
+  await page.evaluate(`document.querySelector('.search-field').focus()`);
+  await page.key('Escape');
+  await page.until(`!document.querySelector('.search:not([hidden])')`, 'Search to close');
+}
+
+/** Opens a Note or Drawing through the Command palette, by its Title. */
+async function openByPalette(page: Page, title: string, path: string) {
+  await page.key('p', { meta: true });
+  await page.until(
+    `document.activeElement?.getAttribute('aria-label') === 'Command palette'`,
+    'the palette',
+  );
+  await page.type(title);
+  await page.until(
+    `[...document.querySelectorAll('#palette-list [aria-selected=true]')].some((r) => r.textContent.includes(${JSON.stringify(title)}))`,
+    `${title} in the palette`,
+  );
+  await page.key('Enter');
+  await page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path} open`);
+}
+/** Drags the mouse from one point of the window to another, as a hand on the trackpad does. */
+async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) {
+  const mouse = (type: string, x: number, y: number, buttons: number) =>
+    page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+  await mouse('mouseMoved', x0, y0, 0);
+  await mouse('mousePressed', x0, y0, 1);
+  for (let step = 1; step <= 5; step++)
+    await mouse('mouseMoved', x0 + ((x1 - x0) * step) / 5, y0 + ((y1 - y0) * step) / 5, 1);
+  await mouse('mouseReleased', x1, y1, 0);
+}
+/** Opens a Note or Drawing from its row in the Explorer with Enter. */
+async function openInExplorer(page: Page, path: string) {
+  await select(page, [path]);
+  await page.key('Enter');
+  await page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path} open`);
+}
+/** Puts the cursor at `at` (end of the Note when left out) in the Editor, focused. */
+const cursor = (page: Page, at?: number) =>
+  page.evaluate(
+    `(() => { const v = ${VIEW}; v.dispatch({ selection: { anchor: ${at ?? 'v.state.doc.length'} } }); v.focus(); })()`,
+  );
+/** The palette's rows for what is typed after `>`, or for a Note's Title. */
+async function paletteRun(page: Page, command: string) {
+  await page.key('p', { meta: true });
+  await page.until(
+    `document.activeElement?.getAttribute('aria-label') === 'Command palette'`,
+    'the palette',
+  );
+  await page.type(`>${command}`);
+  await page.until(
+    `document.querySelector('#palette-list [aria-selected=true]')?.textContent.includes(${JSON.stringify(command)})`,
+    `${command} in the palette`,
+  );
+  await page.key('Enter');
+}
+/** Shows the Explorer in the Pane with the tree focused. */
+async function explorer(page: Page) {
+  await page.key('e', { meta: true, shift: true });
+  await page.until(
+    `document.activeElement?.getAttribute('role') === 'tree'`,
+    'the Explorer focused',
+  );
+}
+/** Shows the Archive or the Trash in the Pane, every Folder in it unfolded, the tree focused. */
+async function place(page: Page, label: 'Archive' | 'Trash') {
+  await paletteRun(page, `Show ${label}`);
+  const folded = `${TREE(label)} [aria-expanded=false][data-path]`;
+  await page.until(`document.querySelector('${TREE(label)}')`, `the ${label}`);
+  for (
+    let i = 0;
+    i < 20 && (await page.evaluate<boolean>(`!!document.querySelector('${folded}')`));
+    i++
+  ) {
+    await page.click(folded);
+    await sleep(50);
+  }
+  await page.evaluate(`document.querySelector('${TREE(label)}').focus()`);
+}
+/** Selects these rows in the View shown (the Explorer when left out), the first by a click and the rest by Command-clicks. */
+async function select(page: Page, paths: string[], label: Tree = 'Explorer') {
+  if (label === 'Explorer') {
+    await explorer(page);
+    // Only when a row is folded away: unfolding a big Folder can push the rest out of the drawn rows.
+    const drawn = await rows(page);
+    if (paths.some((p) => !drawn.includes(p)))
+      await page.click('[aria-label="Expand all Folders"]');
+  }
+  for (const [i, path] of paths.entries())
+    await page.click(`${TREE(label)} [data-path=${JSON.stringify(path)}]`, { meta: i > 0 });
+  await page.until(
+    `JSON.stringify([...document.querySelectorAll('${TREE(label)} [aria-selected=true][data-path]')].map((r) => r.dataset.path).sort()) === ${JSON.stringify(JSON.stringify([...paths].sort()))}`,
+    `the Selection ${paths.join(', ')}`,
+  );
+  await page.evaluate(`document.querySelector('${TREE(label)}').focus()`);
+}
+/** The rows of the Explorer, the Archive or the Trash. */
+const rows = (page: Page, label: Tree = 'Explorer') => page.evaluate<string[]>(ROWS(label));
+
+// ---- Scenarios ----
+
+const save: Scenario = {
+  name: 'Save',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Inbox.md': '# Inbox\n\n',
+      'Other.md': 'nothing here\n',
+      'Easel.excalidraw': DRAWING,
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    try {
+      await page.evaluate(`window.net.mark = 'no reload'`);
+      await openByPalette(page, 'Inbox', 'Inbox.md');
+      await cursor(page);
+      await page.type('zebracorn #nettag');
+      await t.check('typed text is on disk after autosave', () =>
+        eventually(() => read(notebook, 'Inbox.md') === '# Inbox\n\nzebracorn #nettag', 'the save'),
+      );
+      await t.check('Search finds the typed text', async () => {
+        await searchUntil(page, 'zebracorn', (hits) => hits.includes('Inbox'), 'Inbox');
+      });
+      await t.check('a #tag typed in the body filters Search', async () => {
+        const hits = await searchUntil(page, '#nettag', (hits) => hits.length > 0, 'a hit');
+        equal(hits, ['Inbox'], 'hits for #nettag');
+      });
+      await closeSearch(page);
+      await page.until(`${SHOWING} === 'Inbox.md'`, 'Inbox back');
+      await t.check('setting the Bookmark Property adds the Note to Bookmarks', async () => {
+        await cursor(page, 0);
+        await page.type('---\nbookmark: true\n---\n');
+        await eventually(
+          () => read(notebook, 'Inbox.md').startsWith('---\nbookmark: true\n---\n'),
+          'the save',
+        );
+        await page.key('d', { meta: true, shift: true });
+        await page.until(
+          `document.querySelector('.bookmarks [data-path="Inbox.md"]')`,
+          'Inbox in Bookmarks',
+        );
+      });
+      await t.check(
+        'removing the Bookmark Property (Command+D) removes it from Bookmarks',
+        async () => {
+          await page.key('1', { meta: true });
+          await page.until(`${SHOWING} === 'Inbox.md'`, 'Inbox back');
+          // The Editor keeps the Frontmatter out of reach of typing: Toggle Bookmark removes the line.
+          await page.key('d', { meta: true });
+          await eventually(
+            () => read(notebook, 'Inbox.md') === '# Inbox\n\nzebracorn #nettag',
+            'the save',
+          );
+          await page.key('d', { meta: true, shift: true });
+          await page.until(
+            `document.querySelector('.bookmarks') && !document.querySelector('.bookmarks [data-path="Inbox.md"]')`,
+            'Inbox gone from Bookmarks',
+          );
+        },
+      );
+      await t.check('no Conflicted copy and no reload from its own saves', async () => {
+        equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
+        equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
+        equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
+        await page.key('1', { meta: true });
+        await page.until(`${SHOWING} === 'Inbox.md'`, 'Inbox back');
+        equal(await page.evaluate(TEXT), '# Inbox\n\nzebracorn #nettag', 'the Editor');
+      });
+      await t.check(
+        'saves one after another, the watcher looking between and during them, are never taken for outside changes',
+        async () => {
+          await cursor(page);
+          // Each save lands as the watcher's 100 ms quiet ends after the one before, or just after.
+          for (let i = 0; i < 30; i++) {
+            await page.type('q');
+            await page.key('s', { meta: true });
+            await sleep(80 + (i % 5) * 15);
+          }
+          const typed = `# Inbox\n\nzebracorn #nettag${'q'.repeat(30)}`;
+          await eventually(() => read(notebook, 'Inbox.md') === typed, 'every save on disk');
+          await sleep(1000); // time for the watcher to look at the last
+          equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
+          equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
+          equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
+          equal(await page.evaluate(TEXT), typed, 'the Editor');
+        },
+      );
+      await t.check(
+        'a Drawing’s saves are on disk and never taken for outside changes',
+        async () => {
+          await openByPalette(page, 'Easel', 'Easel.excalidraw');
+          const canvas = await page.until<{ x: number; y: number }>(
+            `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`,
+            'the canvas',
+          );
+          // A click on an empty spot, so the board has the keyboard before the first tool key.
+          await drag(page, canvas.x + 200, canvas.y + 200, canvas.x + 200, canvas.y + 200);
+          for (let i = 0; i < 4; i++) {
+            await page.press('r', 82); // the Rectangle tool
+            await drag(
+              page,
+              canvas.x - 200 + i * 60,
+              canvas.y - 40,
+              canvas.x - 160 + i * 60,
+              canvas.y,
+            );
+            await page.key('s', { meta: true });
+            await sleep(80 + i * 30);
+          }
+          await eventually(
+            () => JSON.parse(read(notebook, 'Easel.excalidraw')).elements.length === 4,
+            'four rectangles on disk',
+          );
+          await sleep(1500); // past autosave and the watcher's look
+          equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
+          equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
+          equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** A one-pixel PNG, for an Attachment an Embed can show. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const DRAWING = JSON.stringify({
+  type: 'excalidraw',
+  version: 2,
+  source: 'neuron-net',
+  elements: [],
+  appState: {},
+  files: {},
+});
+
+/** The Link spans in the Editor (or `within`) whose text is `text`: `broken` or `link`; null when there is none. */
+const linkState = (text: string, within = '.editor') =>
+  `(() => { const el = [...document.querySelectorAll('${within} .md-link')].find((l) => l.textContent === ${JSON.stringify(text)});
+    return el ? (el.classList.contains('md-link-broken') ? 'broken' : 'link') : null; })()`;
+/** Follows the Link whose text is `text` as a Command-click does. */
+const followLink = (page: Page, text: string, nth = 0) =>
+  page.click('.editor .md-link', { text, nth, meta: true });
+
+const links: Scenario = {
+  name: 'Links',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'A/Source.md': [
+        'Missing: [[Missing]]',
+        'Gone: [[Gone]]',
+        'Sketch: [[Sketch.excalidraw]]',
+        'Shared: [[Shared]]',
+        'Clash: [[Clash]]',
+        'Copy: [[Clash (conflicted copy 2026-12-06)]]',
+        '',
+        '![[Embedded]]',
+        '',
+        '![[pic.png]]',
+        '',
+        'end',
+      ].join('\n'),
+      'A/Sketch.md': 'a Note named like the Drawing\n',
+      'B/Sketch.excalidraw': DRAWING,
+      'Shared.md': 'root\n',
+      'A/Shared.md': 'beside\n',
+      'B/Shared.md': 'elsewhere\n',
+      'A/Clash (conflicted copy 2026-12-06).md': 'the copy\n',
+      'B/Clash.md': 'the original\n',
+      'Embedded.md': '# Embedded\n\nshown in place\n',
+      '.attachment/pic.png': PNG,
+      '.archive/Gone.md': 'archived\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const source = async () => {
+      await openByPalette(page, 'Source', 'A/Source.md');
+      await cursor(page);
+    };
+    try {
+      await source();
+      await t.check('a Link to a missing Note shows as a Broken link', async () => {
+        await page.until(`${linkState('Missing')} === 'broken'`, 'Missing broken');
+      });
+      await t.check('following a Broken link creates the Note and opens it', async () => {
+        await followLink(page, 'Missing');
+        await page.until(`${SHOWING} === 'A/Missing.md'`, 'A/Missing.md open');
+        await eventually(() => existsSync(join(notebook, 'A/Missing.md')), 'A/Missing.md on disk');
+        await source();
+        await page.until(`${linkState('Missing')} === 'link'`, 'Missing no longer broken');
+      });
+      await t.check('a Link to an archived Note does not show as broken', async () => {
+        await page.until(`${linkState('Gone')} === 'link'`, 'Gone resolved');
+      });
+      await t.check('following a Link to an archived Note opens it in the Archive', async () => {
+        await followLink(page, 'Gone');
+        await page.until(`${SHOWING} === '.archive/Gone.md'`, '.archive/Gone.md open');
+        await source();
+      });
+      await t.check('a Link to a Drawing with its extension opens the Drawing', async () => {
+        // The Link shows the Title, `Sketch`, though it spells the extension; A/Sketch.md sits beside.
+        await followLink(page, 'Sketch');
+        await page.until(`${SHOWING} === 'B/Sketch.excalidraw'`, 'the Drawing open', 15000);
+        await source();
+      });
+      await t.check('a shared Title opens the Note in the same Folder', async () => {
+        await followLink(page, 'Shared');
+        await page.until(`${SHOWING} === 'A/Shared.md'`, 'A/Shared.md open');
+        await source();
+      });
+      await t.check('a Conflicted copy is never opened by a Link', async () => {
+        await followLink(page, 'Clash');
+        await page.until(`${SHOWING} === 'B/Clash.md'`, 'B/Clash.md open');
+        await source();
+        await page.until(
+          `${linkState('Clash (conflicted copy 2026-12-06)')} === 'broken'`,
+          'the Link spelling the copy broken',
+        );
+      });
+      await t.check('an Embed of a Note shows it in place', async () => {
+        await page.until(
+          `[...document.querySelectorAll('.editor .md-embed:not(.md-embed-missing)')].some((e) => e.textContent.includes('shown in place'))`,
+          'the Note Embed',
+        );
+      });
+      await t.check('an Embed of an Attachment shows it', async () => {
+        await page.until(
+          `[...document.querySelectorAll('.editor img.md-image')].some((i) => i.complete && i.naturalWidth === 1)`,
+          'the image Embed',
+        );
+      });
+      await t.check('the Peek draws Links and Embeds as the Editor does', async () => {
+        await paletteRun(page, 'Split');
+        await search(page, 'Gone'); // only A/Source.md: the Archive is not searched
+        const peek = '.search-peek';
+        await page.until(
+          `document.querySelector('${peek} [data-note]')?.dataset.note === 'A/Source.md'`,
+          'the Peek of A/Source.md',
+        );
+        await page.until(
+          `${linkState('Gone', peek)} === 'link' && ${linkState('Sketch', peek)} === 'link' && ${linkState('Clash', peek)} === 'link' && ${linkState('Clash (conflicted copy 2026-12-06)', peek)} === 'broken'`,
+          "the Peek's Links resolved as in the Editor",
+        );
+        await page.until(
+          `[...document.querySelectorAll('${peek} img.md-image')].some((i) => i.complete && i.naturalWidth === 1)`,
+          'the image Embed in the Peek',
+        );
+        await closeSearch(page);
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** Command+Shift+R on the selected row, the new name typed, Enter; waits for the quiet line. */
+async function rename(page: Page, path: string, name: string) {
+  await select(page, [path]);
+  await page.key('r', { meta: true, shift: true });
+  const title = path
+    .split('/')
+    .pop()!
+    .replace(/\.(md|excalidraw)$/, '');
+  const field = `[aria-label=${JSON.stringify(`Rename ${title}`)}]`;
+  await page.until(`document.activeElement?.matches(${JSON.stringify(field)})`, 'the rename field');
+  await page.fill(field, name);
+  await page.key('Enter');
+  await page.until(`${NOTICE}.includes('Renamed')`, 'the Renamed line');
+}
+/** Command+Z in the Explorer, waiting for the quiet line to say it was undone. */
+async function undo(page: Page) {
+  await explorer(page);
+  await page.key('z', { meta: true });
+  await page.until(`${NOTICE}.includes('Undone')`, 'the Undone line');
+}
+/** Every file's bytes by its path, once the Notebook has settled. */
+async function snapshot(notebook: string) {
+  await settled(notebook);
+  return Object.fromEntries(
+    readdirSync(notebook, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => [
+        join(e.parentPath, e.name).slice(notebook.length + 1),
+        readFileSync(join(e.parentPath, e.name)).toString('base64'),
+      ]),
+  );
+}
+type Snapshot = Awaited<ReturnType<typeof snapshot>>;
+/** Throws naming each file added, removed or changed between two snapshots; files in `except` may differ in bytes but must still be there. */
+function sameFiles(now: Snapshot, then: Snapshot, what: string, except: readonly string[] = []) {
+  const paths = [...new Set([...Object.keys(now), ...Object.keys(then)])].sort();
+  const wrong = paths.flatMap((p) =>
+    !(p in now)
+      ? [`${p} missing`]
+      : !(p in then)
+        ? [`${p} added`]
+        : now[p] !== then[p] && !except.includes(p)
+          ? [`${p} changed`]
+          : [],
+  );
+  if (wrong.length) throw new Error(`${what}: ${wrong.join(', ')}`);
+}
+
+/** The Notebook's checksum once it has stopped changing. */
+async function settled(notebook: string) {
+  let last = '';
+  for (let sum = await checksum(notebook); sum !== last; sum = await checksum(notebook)) {
+    last = sum;
+    await sleep(300);
+  }
+  return last;
+}
+
+const renameAndMove: Scenario = {
+  name: 'Rename and move',
+  async run(t) {
+    const linking = (to: string, path: string) =>
+      [
+        `[[${to}]]`,
+        `[[${to}#Steps]]`,
+        `[[${to}|the plan]]`,
+        `[[${to}#Steps|the steps]]`,
+        `[the plan](${path})`,
+        '',
+      ].join('\n');
+    const { notebook, support } = await notebookOf({
+      'Projects/Plan.md': '---\nbookmark: true\n---\n# Plan\n\n## Steps\n\nstep one\n',
+      'Notes/Links.md': linking('Plan', '../Projects/Plan.md'),
+      'Notes/Path.md': 'by path: [[Projects/Plan]]\n',
+      'Work/Other.md': 'other\n',
+      // Shares the Title: once Projects moves deeper, a bare [[Plan]] would open this one instead.
+      'Elsewhere/Plan.md': 'another plan\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    try {
+      const before = await settled(notebook);
+      await t.check(
+        'renaming a Note rewrites every Link to it, with a heading and a label too',
+        async () => {
+          await rename(page, 'Projects/Plan.md', 'Roadmap');
+          await eventually(() => existsSync(join(notebook, 'Projects/Roadmap.md')), 'Roadmap.md');
+          equal(
+            read(notebook, 'Notes/Links.md'),
+            linking('Roadmap', '../Projects/Roadmap.md'),
+            'Notes/Links.md',
+          );
+          equal(
+            read(notebook, 'Notes/Path.md'),
+            'by path: [[Projects/Roadmap]]\n',
+            'Notes/Path.md',
+          );
+        },
+      );
+      await t.check('undo of a rename puts every file back byte for byte', async () => {
+        await undo(page);
+        equal(await settled(notebook), before, 'the checksum');
+      });
+      await openInExplorer(page, 'Projects/Plan.md');
+      await t.check('moving a Folder keeps Links, Tabs and Bookmarks following', async () => {
+        await select(page, ['Projects']);
+        await paletteRun(page, 'Move');
+        await page.until(
+          `document.activeElement?.getAttribute('aria-label') === 'Command palette'`,
+          'the Folder choice',
+        );
+        await page.type('Work');
+        await page.until(
+          `document.querySelector('#palette-list [aria-selected=true]')?.textContent.trim() === 'Work'`,
+          'Work chosen',
+        );
+        await page.key('Enter');
+        await page.until(`${NOTICE}.includes('Moved')`, 'the Moved line');
+        await eventually(
+          () => existsSync(join(notebook, 'Work/Projects/Plan.md')),
+          'the moved Note',
+        );
+        // Rewritten where a bare Title would now open Elsewhere/Plan.md; a path still ending in
+        // Projects/Plan opens the moved Note as written, so it is left alone.
+        equal(
+          read(notebook, 'Notes/Links.md'),
+          [
+            '[[Work/Projects/Plan|Plan]]',
+            '[[Work/Projects/Plan#Steps|Plan]]',
+            '[[Work/Projects/Plan|the plan]]',
+            '[[Work/Projects/Plan#Steps|the steps]]',
+            '[the plan](../Projects/Plan.md)',
+            '',
+          ].join('\n'),
+          'Notes/Links.md',
+        );
+        equal(read(notebook, 'Notes/Path.md'), 'by path: [[Projects/Plan]]\n', 'Notes/Path.md');
+        await page.key('1', { meta: true });
+        await page.until(`${SHOWING} === 'Work/Projects/Plan.md'`, 'the Tab on the moved Note');
+        await page.key('d', { meta: true, shift: true });
+        await page.until(
+          `document.querySelector('.bookmarks [data-path="Work/Projects/Plan.md"]')`,
+          'the Bookmark on the moved Note',
+        );
+        for (const [path, links] of [
+          [
+            'Notes/Links.md',
+            [
+              ['Plan', 0],
+              ['Plan', 1],
+              ['the plan', 0],
+              ['the steps', 0],
+              ['the plan', 1],
+            ],
+          ],
+          ['Notes/Path.md', [['Projects/Plan', 0]]],
+        ] as const)
+          for (const [text, nth] of links) {
+            await openInExplorer(page, path);
+            await cursor(page);
+            await followLink(page, text, nth);
+            await page.until(
+              `${SHOWING} === 'Work/Projects/Plan.md'`,
+              `${text} in ${path} opening the moved Note`,
+            );
+          }
+      });
+      await t.check('undo of a move puts every file back byte for byte', async () => {
+        await undo(page);
+        equal(await settled(notebook), before, 'the checksum');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const archiveTrashRestore: Scenario = {
+  name: 'Archive, trash, restore',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Work/One.md': 'apple one\n',
+      'Work/Two.md': 'apple two\n',
+      'Work/Board.excalidraw': DRAWING,
+      'Old/Three.md': 'pear three\n',
+      'Old/Four.md': 'pear four\n',
+      'Old/Sketch.excalidraw': DRAWING,
+      'Keep.md': 'apple pear keep\n',
+      'Free/Plum.md': 'plum free\n',
+      'Locked/Plum.md': 'plum locked\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const archived = ['Work/One.md', 'Work/Two.md', 'Work/Board.excalidraw'];
+    const trashed = ['Old/Three.md', 'Old/Four.md', 'Old/Sketch.excalidraw'];
+    const under = (folder: string, paths: string[]) => paths.map((p) => `${folder}/${p}`).sort();
+    /** Search's Note hits, without the offer of Archive matches. */
+    const hits = async (query: string, ok: (hits: string[]) => boolean, what: string) => {
+      const found = await searchUntil(
+        page,
+        query,
+        (h) => ok(h.filter((x) => !x.startsWith('Show '))),
+        what,
+      );
+      await closeSearch(page);
+      return found.filter((x) => !x.startsWith('Show '));
+    };
+    const inExplorer = async (paths: string[], shown: boolean) => {
+      await explorer(page);
+      await page.click('[aria-label="Expand all Folders"]');
+      const present = await rows(page);
+      const wrong = paths.filter((p) => present.includes(p) !== shown);
+      if (wrong.length)
+        throw new Error(`${shown ? 'missing from' : 'still in'} the Explorer: ${wrong.join(', ')}`);
+    };
+    const inPlace = async (label: 'Archive' | 'Trash', paths: string[]) => {
+      await place(page, label);
+      const present = await rows(page, label);
+      const missing = paths.filter((p) => !present.includes(p));
+      if (missing.length) throw new Error(`missing from the ${label}: ${missing.join(', ')}`);
+    };
+    try {
+      const before = await settled(notebook);
+      await hits('apple', (h) => h.length === 3, 'every Note indexed');
+      await t.check(
+        'archiving several Notes and a Drawing takes them out of the Explorer and Search, into the Archive',
+        async () => {
+          await select(page, archived);
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Archived 3')`, 'the Archived line');
+          await inExplorer(archived, false);
+          await hits('apple', (h) => h.length === 1, 'only Keep');
+          await inPlace('Archive', under('.archive', archived));
+        },
+      );
+      await t.check('undo of the archive puts every file back byte for byte', async () => {
+        await undo(page);
+        equal(await settled(notebook), before, 'the checksum');
+        await inExplorer(archived, true);
+      });
+      await t.check(
+        'unarchive puts each back in its Folder, and its undo restores the checksum',
+        async () => {
+          await select(page, archived);
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Archived 3')`, 'the Archived line');
+          const inArchive = await settled(notebook);
+          await inPlace('Archive', under('.archive', archived));
+          await select(page, under('.archive', archived), 'Archive');
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Unarchived 3')`, 'the Unarchived line');
+          equal(await settled(notebook), before, 'the checksum after unarchive');
+          await inExplorer(archived, true);
+          await hits('apple', (h) => h.length === 3, 'the unarchived Notes found again');
+          await undo(page);
+          equal(await settled(notebook), inArchive, 'the checksum after undo of unarchive');
+        },
+      );
+      // A trashed Drawing gets a `trashed` entry in its JSON (ADR 0004): the rest of it keeps its bytes (#176).
+      const sketch = 'Old/Sketch.excalidraw';
+      const beforeTrash = await snapshot(notebook);
+      const sketchBack = (when: Snapshot) => async () => {
+        if (when[sketch] !== beforeTrash[sketch])
+          throw new Error(`${sketch} is not byte for byte what it was`);
+      };
+      await t.check(
+        'trashing several Notes and a Drawing takes them out of the Explorer and Search, into the Trash',
+        async () => {
+          await hits('pear', (h) => h.length === 3, 'every pear Note indexed');
+          await select(page, trashed);
+          await page.key('Backspace', { meta: true });
+          await page.until(`${NOTICE}.includes('Trashed 3')`, 'the Trashed line');
+          await inExplorer(trashed, false);
+          await hits('pear', (h) => h.length === 1, 'only Keep');
+          await inPlace('Trash', under('.trash', trashed));
+        },
+      );
+      let afterUndo: Snapshot = {};
+      await t.check('undo of the trash puts every file back, each Note byte for byte', async () => {
+        await undo(page);
+        afterUndo = await snapshot(notebook);
+        sameFiles(afterUndo, beforeTrash, 'after undo', [sketch]);
+        await inExplorer(trashed, true);
+      });
+      await t.check('undo of the trash puts the Drawing back byte for byte', sketchBack(afterUndo));
+      let afterRestore: Snapshot = {};
+      await t.check(
+        'restore puts each back in its Folder, each Note byte for byte, and its undo puts the Trash back',
+        async () => {
+          await select(page, trashed);
+          await page.key('Backspace', { meta: true });
+          await page.until(`${NOTICE}.includes('Trashed 3')`, 'the Trashed line');
+          const inTrash = await snapshot(notebook);
+          await inPlace('Trash', under('.trash', trashed));
+          await select(page, under('.trash', trashed), 'Trash');
+          await paletteRun(page, 'Restore');
+          await page.until(`${NOTICE}.includes('Restored 3')`, 'the Restored line');
+          afterRestore = await snapshot(notebook);
+          sameFiles(afterRestore, beforeTrash, 'after restore', [sketch]);
+          await inExplorer(trashed, true);
+          await hits('pear', (h) => h.length === 3, 'the restored Notes found again');
+          await undo(page);
+          sameFiles(await snapshot(notebook), inTrash, 'after undo of restore');
+        },
+      );
+      await t.check('restore puts the Drawing back byte for byte', sketchBack(afterRestore));
+      await t.check(
+        'a trash that fails part-way puts back what it moved and says why; the Explorer and Search stay as they were',
+        async () => {
+          const plums = ['Free/Plum.md', 'Locked/Plum.md'];
+          const then = await snapshot(notebook);
+          await hits('plum', (h) => h.length === 2, 'both plum Notes indexed');
+          chmodSync(join(notebook, 'Locked'), 0o555); // Free/Plum.md moves, Locked/Plum.md cannot
+          try {
+            await select(page, plums);
+            await page.key('Backspace', { meta: true });
+            await page.until(`${NOTICE}.includes('locked by another app')`, 'the reason');
+          } finally {
+            chmodSync(join(notebook, 'Locked'), 0o755);
+          }
+          sameFiles(await snapshot(notebook), then, 'after the failed trash');
+          await inExplorer(plums, true);
+          await hits('plum', (h) => h.length === 2, 'both plum Notes still found');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** The Tab list's Titles, newest first. */
+const TABS = `[...document.querySelectorAll('nav[aria-label=Tabs] button .text-ellipsis')].map((s) => s.textContent)`;
+/** The palette's rows for `query`; Esc closes it again. */
+async function paletteRows(page: Page, query: string) {
+  await page.key('p', { meta: true });
+  await page.until(
+    `document.activeElement?.getAttribute('aria-label') === 'Command palette'`,
+    'the palette',
+  );
+  await page.type(query);
+  await sleep(300);
+  const found = await page.evaluate<string[]>(
+    `[...document.querySelectorAll('#palette-list [role=option]')].map((o) => o.textContent)`,
+  );
+  await page.key('Escape');
+  return found;
+}
+/** The promise for outside changes is about a second (spec section 16); the net allows this much. */
+const OUTSIDE_MS = 2000;
+/** Waits for `expression` after an outside change made at `since`, and prints how long it took. */
+async function seen(page: Page, since: number, expression: string, what: string) {
+  await page.until(expression, what, OUTSIDE_MS);
+  console.log(`  ${what}: ${Date.now() - since} ms`);
+}
+
+const outsideChanges: Scenario = {
+  name: 'Outside changes',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Hub.md': 'See [[Later]] and [[Plan]]\n',
+      'Board.md': 'Draw on [[Easel.excalidraw]]\n',
+      'Plan.md': 'plan text\n',
+      'Spare.md': 'spare\n',
+      'Work/Keep.md': 'keep\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const file = (path: string) => join(notebook, path);
+    const inExplorer = async (path: string, shown: boolean) => {
+      await explorer(page);
+      await page.click('[aria-label="Expand all Folders"]');
+      if ((await rows(page)).includes(path) !== shown)
+        throw new Error(`${path} ${shown ? 'missing from' : 'still in'} the Explorer`);
+    };
+    const inPalette = async (title: string, shown: boolean, folder = '') => {
+      // Its row reads the Title, then its Folder; "Create Note '…'" and "Search Notes for '…'" always show.
+      const found = (await paletteRows(page, title)).includes(title + folder);
+      if (found !== shown)
+        throw new Error(`${title} ${shown ? 'missing from' : 'still in'} the palette`);
+    };
+    try {
+      await openByPalette(page, 'Hub', 'Hub.md');
+      await page.until(`${linkState('Later')} === 'broken'`, 'Later broken');
+      await t.check(
+        'a Note written outside shows in the Explorer, palette and Search, and its Link resolves',
+        async () => {
+          const since = Date.now();
+          writeFileSync(file('Later.md'), 'kiwi later\n');
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Later.md')`,
+            'a written Note in the Explorer',
+          );
+          await seen(page, since, `${linkState('Later')} === 'link'`, 'its Link resolved');
+          await inPalette('Later', true);
+          equal(
+            await searchUntil(page, 'kiwi', (h) => h.length > 0, 'a hit'),
+            ['Later'],
+            'hits for kiwi',
+          );
+          await closeSearch(page);
+        },
+      );
+      await t.check(
+        'a Drawing written outside is linked at once: renaming it rewrites the Link, and Search leaves it out',
+        async () => {
+          const since = Date.now();
+          writeFileSync(file('Easel.excalidraw'), DRAWING.replace('neuron-net', 'zebra'));
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Easel.excalidraw')`,
+            'a written Drawing in the Explorer',
+          );
+          await rename(page, 'Easel.excalidraw', 'Canvas');
+          await eventually(() => existsSync(file('Canvas.excalidraw')), 'Canvas.excalidraw');
+          await eventually(
+            () => read(notebook, 'Board.md') === 'Draw on [[Canvas.excalidraw]]\n',
+            'the Link in Board.md rewritten',
+          );
+          await sleep(1000); // time for a renamed Drawing to reach Search, were it going to
+          equal(await search(page, 'zebra'), [], 'hits for zebra');
+          await closeSearch(page);
+        },
+      );
+      await openByPalette(page, 'Plan', 'Plan.md');
+      await t.check(
+        'a Note changed outside reloads in its Tab and Search finds its new text',
+        async () => {
+          const since = Date.now();
+          writeFileSync(file('Plan.md'), 'plan mango\n');
+          await seen(page, since, `${TEXT} === 'plan mango\\n'`, 'a changed Note in its Tab');
+          equal(
+            await searchUntil(page, 'mango', (h) => h.length > 0, 'a hit'),
+            ['Plan'],
+            'hits for mango',
+          );
+          await closeSearch(page);
+        },
+      );
+      await t.check(
+        'a Note renamed outside moves in the Explorer, palette, Search and its Tab; its Link breaks',
+        async () => {
+          await page.until(`${SHOWING} === 'Plan.md'`, 'Plan showing');
+          const since = Date.now();
+          renameSync(file('Plan.md'), file('Roadmap.md'));
+          await seen(
+            page,
+            since,
+            `${SHOWING} === 'Roadmap.md'`,
+            'the Tab following an outside rename',
+          );
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Roadmap.md') && !${ROWS('Explorer')}.includes('Plan.md')`,
+            'a renamed Note in the Explorer',
+          );
+          equal(await page.evaluate(TABS), ['Roadmap', 'Hub'], 'the Tabs');
+          await inPalette('Roadmap', true);
+          equal(
+            await searchUntil(page, 'mango', (h) => h.includes('Roadmap'), 'Roadmap'),
+            ['Roadmap'],
+            'hits for mango',
+          );
+          await closeSearch(page);
+          await openByPalette(page, 'Hub', 'Hub.md');
+          await page.until(`${linkState('Plan')} === 'broken'`, 'the Link to Plan broken');
+          await openByPalette(page, 'Roadmap', 'Roadmap.md');
+        },
+      );
+      await t.check('a Note moved outside moves in the Explorer, Search and its Tab', async () => {
+        const since = Date.now();
+        renameSync(file('Roadmap.md'), file('Work/Roadmap.md'));
+        await seen(
+          page,
+          since,
+          `${SHOWING} === 'Work/Roadmap.md'`,
+          'the Tab following an outside move',
+        );
+        await inExplorer('Work/Roadmap.md', true);
+        await inExplorer('Roadmap.md', false);
+        equal(
+          await searchUntil(page, 'mango', (h) => h.includes('Work/Roadmap'), 'Work/Roadmap'),
+          ['Work/Roadmap'],
+          'hits for mango',
+        );
+        await closeSearch(page);
+      });
+      await t.check(
+        'a Note removed outside leaves the Explorer, palette, Search and the Tabs',
+        async () => {
+          await openByPalette(page, 'Roadmap', 'Work/Roadmap.md');
+          const since = Date.now();
+          rmSync(file('Work/Roadmap.md'));
+          await seen(
+            page,
+            since,
+            `!${TABS}.includes('Roadmap')`,
+            'the Tab closing on an outside delete',
+          );
+          await inExplorer('Work/Roadmap.md', false);
+          await inPalette('Roadmap', false);
+          await searchUntil(page, 'mango', (h) => h.length === 0, 'no hits');
+          await closeSearch(page);
+        },
+      );
+      await t.check(
+        'an outside change to the Open note with unsaved typing keeps both versions',
+        async () => {
+          await openByPalette(page, 'Spare', 'Spare.md');
+          await cursor(page);
+          await page.type('typed');
+          const since = Date.now();
+          writeFileSync(file('Spare.md'), 'spare disk\n');
+          await seen(page, since, `${TEXT} === 'spare disk\\n'`, 'the disk version in the Editor');
+          await eventually(
+            () => filesIn(notebook).some((p) => p.startsWith('Spare (conflicted copy ')),
+            'the Conflicted copy',
+          );
+          const copy = filesIn(notebook).find((p) => p.startsWith('Spare (conflicted copy '))!;
+          equal(read(notebook, copy), 'spare\ntyped', copy);
+          await sleep(1500); // past autosave: the typing must not come back over the disk version
+          equal(read(notebook, 'Spare.md'), 'spare disk\n', 'Spare.md');
+        },
+      );
+      await t.check(
+        'Folders added, renamed or removed outside, empty or not, follow in the Explorer',
+        async () => {
+          let since = Date.now();
+          mkdirSync(file('Fresh'));
+          mkdirSync(file('Deep/Inner'), { recursive: true });
+          writeFileSync(file('Deep/Inner/Buried.md'), 'buried\n');
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Fresh')`,
+            'an empty Folder made outside in the Explorer',
+          );
+          await inExplorer('Deep/Inner/Buried.md', true);
+          await inPalette('Buried', true, 'Deep/Inner');
+
+          since = Date.now();
+          renameSync(file('Work'), file('Done'));
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Done') && !${ROWS('Explorer')}.includes('Work')`,
+            'a Folder renamed outside in the Explorer',
+          );
+          await inExplorer('Done/Keep.md', true);
+          await inExplorer('Work/Keep.md', false);
+
+          since = Date.now();
+          rmSync(file('Deep'), { recursive: true });
+          rmSync(file('Fresh'), { recursive: true });
+          await seen(
+            page,
+            since,
+            `!${ROWS('Explorer')}.includes('Deep') && !${ROWS('Explorer')}.includes('Fresh')`,
+            'Folders removed outside leave the Explorer',
+          );
+          await inPalette('Buried', false, 'Deep/Inner');
+        },
+      );
+      await t.check(
+        'after load, no outside change sends the window the whole listing',
+        async () => {
+          const keys = (await page.evaluate(
+            `window.net.outside.map((m) => m.keys.join(' '))`,
+          )) as string[];
+          if (!keys.length) throw new Error('no outside change heard');
+          equal(
+            [...new Set(keys)],
+            ['listing changed removed moved'],
+            'what each outside change held',
+          );
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
+const SCHEME = `document.documentElement.style.colorScheme`;
+const PINNED = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
+const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
+/** Runs a palette Command that asks for a choice, and picks `label`. */
+async function choose(page: Page, command: string, label: string) {
+  await paletteRun(page, command);
+  await page.until(
+    `[...document.querySelectorAll('#palette-list [role=option]')].some((o) => o.textContent === ${JSON.stringify(label)})`,
+    `${label} offered`,
+  );
+  await page.type(label);
+  await page.until(
+    `document.querySelector('#palette-list [aria-selected=true]')?.textContent === ${JSON.stringify(label)}`,
+    `${label} chosen`,
+  );
+  await page.key('Enter');
+}
+
+const settingsScenario: Scenario = {
+  name: 'Settings',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'apple note\n',
+      'Attic/Old.md': 'apple attic\n',
+      '.archive/Kept.md': 'kept\n',
+    });
+    const settingsFile = join(notebook, '.neuron/settings.json');
+    const saved = () =>
+      existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, 'utf8')) : {};
+    let app = await launch({ notebook, support });
+    let page = app.page;
+    try {
+      const ratio = await page.evaluate<number>('devicePixelRatio');
+      const scheme = (await page.evaluate<string>(SCHEME)) === 'dark' ? 'light' : 'dark';
+      await t.check('Zoom in (Command+=) applies and is saved', async () => {
+        await page.key('=', { meta: true });
+        await page.until(ZOOMED(ratio * 1.1), 'the page zoomed to 110%');
+        await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
+      });
+      await t.check('two zoom presses before the first save answers step twice', async () => {
+        await page.key('=', { meta: true });
+        await page.key('=', { meta: true });
+        await page.until(ZOOMED(ratio * 1.3), 'the page zoomed to 130%');
+        await eventually(() => saved().zoom === 130, 'zoom 130 in the settings file');
+        await page.key('-', { meta: true });
+        await page.key('-', { meta: true });
+        await page.until(ZOOMED(ratio * 1.1), 'the page back at 110%');
+        await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
+      });
+      await t.check('Font size from Settings applies and is saved', async () => {
+        await page.key(',', { meta: true });
+        await page.evaluate(
+          `document.querySelector('[role=slider][aria-labelledby=font-size-label]').focus()`,
+        );
+        await page.press('ArrowRight', 39);
+        await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
+        await eventually(() => saved().textSize === 16, 'textSize 16 in the settings file');
+        await explorer(page);
+      });
+      await t.check('Appearance from the palette applies and is saved', async () => {
+        await choose(page, 'Switch appearance', scheme === 'dark' ? 'Dark' : 'Light');
+        await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
+        await eventually(
+          () => saved().appearance === scheme,
+          `appearance ${scheme} in the settings file`,
+        );
+      });
+      await t.check('pinning the Tab list from the palette applies and is saved', async () => {
+        await paletteRun(page, 'Pin / unpin Tab list');
+        await page.until(PINNED, 'the Tab list shown');
+        await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
+      });
+      await t.check(
+        'Zoom, Font size, Appearance and the pinned Tab list persist after a relaunch',
+        async () => {
+          await app.quit();
+          app = await launch({ notebook, support });
+          page = app.page;
+          await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
+          await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
+          await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
+          await page.until(PINNED, 'the Tab list pinned');
+        },
+      );
+      await t.check('a hand edit of the settings file applies on save', async () => {
+        const since = Date.now();
+        writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 21 }, null, 2));
+        await seen(page, since, `${TEXT_SIZE} === '21px'`, 'a hand-edited Font size');
+      });
+      await t.check(
+        'a Setting that does not change the listing reads no Note and sends no listing',
+        async () => {
+          await sleep(1000); // the hand edit's echoes, and anything launch set off
+          const work = () => page.evaluate<Work>('window.neuron.benchWork()');
+          const before = await work();
+          // The window takes a zoom once the save answers, so each press waits for the page.
+          await page.key('-', { meta: true });
+          await page.until(ZOOMED(ratio), 'the page at 100%');
+          await eventually(() => saved().zoom === 100, 'zoom 100 in the settings file');
+          await page.key('=', { meta: true });
+          await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
+          await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
+          const since = Date.now();
+          writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 20 }, null, 2));
+          await seen(page, since, `${TEXT_SIZE} === '20px'`, 'a hand-edited Font size');
+          await sleep(1000); // whatever the changes set off in main and the window
+          const after = await work();
+          equal(
+            [after.reads, after.walks, after.listings],
+            [before.reads, before.walks, before.listings],
+            'Notes read, walks and listings sent',
+          );
+        },
+      );
+      await t.check(
+        'renaming a Special folder takes it out of the Explorer and Search, into its View',
+        async () => {
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Attic')`, 'Attic in the Explorer');
+          await searchUntil(page, 'apple', (h) => h.includes('Attic/Old'), 'Attic/Old');
+          await closeSearch(page);
+          const since = Date.now();
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), archiveFolder: 'Attic' }, null, 2),
+          );
+          await seen(
+            page,
+            since,
+            `!${ROWS('Explorer')}.includes('Attic')`,
+            'a Special folder leaving the Explorer',
+          );
+          await searchUntil(
+            page,
+            'apple',
+            (h) =>
+              equalTo(
+                h.filter((x) => !x.startsWith('Show ')),
+                ['Note'],
+              ),
+            'only Note',
+          );
+          await closeSearch(page);
+          await place(page, 'Archive');
+          await page.until(
+            `${ROWS('Archive')}.includes('Attic/Old.md')`,
+            'Attic/Old.md in the Archive',
+          );
+        },
+      );
+      await t.check(
+        "renaming a Special folder in Settings brings the old one's Notes back to the Explorer and Search",
+        async () => {
+          await page.key(',', { meta: true });
+          const field = `[...document.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === 'Archive')?.querySelector('input')`;
+          await page.until(`${field}?.value === 'Attic'`, 'the Archive field showing Attic');
+          await page.evaluate(`(${field}).focus(), (${field}).select()`);
+          await page.type('.archive');
+          await page.key('Enter');
+          await eventually(
+            () => saved().archiveFolder === '.archive',
+            'archiveFolder .archive in the settings file',
+          );
+          await page.key('Escape');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Attic')`, 'Attic back in the Explorer');
+          await searchUntil(
+            page,
+            'apple',
+            (h) => h.includes('Attic/Old') && h.includes('Note'),
+            'Attic/Old and Note',
+          );
+          await closeSearch(page);
+          await place(page, 'Archive');
+          await page.until(
+            `${ROWS('Archive')}.includes('.archive/Kept.md') && !${ROWS('Archive')}.includes('Attic/Old.md')`,
+            'the Archive back to .archive, without Attic/Old.md',
+          );
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** Rows the Explorer shows as selected. */
+const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
+
+const launchScenario: Scenario = {
+  name: 'Launch',
+  async run(t) {
+    // As many Notes as the bench Notebook, so the link index is still being built when the first rename comes.
+    const filler: Record<string, string> = {};
+    for (let i = 0; i < 10000; i++)
+      filler[`Filler/${i}.md`] = i % 100 === 0 ? `filler ${i} links [[Plan]]\n` : `filler ${i}\n`;
+    const { notebook, support } = await notebookOf({
+      ...filler,
+      'Hub.md': 'See [[Plan]] and [[Plan#Goal]]\n',
+      'Other.md': '[[Plan|the plan]] and [the plan](Plan.md)\n',
+      'Plan.md': '# Goal\nplan\n',
+      'Later.md': 'old text\n',
+      'Work/Sibling.md': 'sibling\n',
+      'Work/Deep/Note.md': 'deep\n',
+      // Read after the filler, so the first open has not read it when the first rename comes.
+      'Target.md': 'target\n',
+      'Zz/Linker.md': 'to [[Target]]\n',
+    });
+    const state = join(support, 'Notebooks');
+    const stateFile = (name: string) => {
+      const [dir] = existsSync(state) ? readdirSync(state) : [];
+      const path = dir && join(state, dir, name);
+      return path && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+    };
+    let app = await launch({ notebook, support });
+    try {
+      let page = app.page;
+      // No stored index yet: the rename waits for the first open to read the Notebook.
+      await t.check('a rename straight after a first open rewrites every Link', async () => {
+        const since = Date.now();
+        await rename(page, 'Target.md', 'Aim');
+        console.log(
+          `  rename straight after a first open of 10,000 Notes: ${Date.now() - since} ms`,
+        );
+        await settled(notebook);
+        equal(read(notebook, 'Zz/Linker.md'), 'to [[Aim]]\n', 'Zz/Linker.md');
+      });
+      await openByPalette(page, 'Hub', 'Hub.md');
+      await openByPalette(page, 'Plan', 'Plan.md');
+      await explorer(page);
+      await page.click(`${TREE('Explorer')} [data-path="Work"]`);
+      await page.until(`${ROWS('Explorer')}.includes('Work/Sibling.md')`, 'Work unfolded');
+      await page.click(`${TREE('Explorer')} [data-path="Work/Sibling.md"]`);
+      await page.until(`${SELECTED}.join() === 'Work/Sibling.md'`, 'the Selection');
+      // Quit once the state is written, as a person would some time after.
+      await eventually(
+        () =>
+          equalTo(stateFile('tabs.json'), {
+            tabs: ['Hub.md', 'Plan.md'],
+            selected: 'Work/Sibling.md',
+          }) && equalTo(stateFile('unfolded.json'), ['Work']),
+        'the launch state written',
+      );
+      await app.quit();
+      writeFileSync(join(notebook, 'Later.md'), 'new banana\n');
+      app = await launch({ notebook, support });
+      page = app.page;
+      await t.check('Tabs, unfolded Folders and the Selection are restored', async () => {
+        equal(await page.evaluate(TABS), ['Plan', 'Hub'], 'the Tabs');
+        // The Explorer was showing at quit. Not Command+Shift+E: on the Explorer it clears the Selection.
+        await page.until(`${ROWS('Explorer')}.includes('Work/Sibling.md')`, 'Work unfolded');
+        if ((await rows(page)).includes('Work/Deep/Note.md')) throw new Error('Work/Deep unfolded');
+        equal(await page.evaluate(SELECTED), ['Work/Sibling.md'], 'the Selection');
+      });
+      await t.check(
+        'a Note changed while the app was closed is found by Search with its new text',
+        async () => {
+          equal(
+            await searchUntil(page, 'banana', (h) => h.length > 0, 'a hit'),
+            ['Later'],
+            'hits for banana',
+          );
+          await searchUntil(page, 'old text', (h) => h.length === 0, 'no hits for the old text');
+          await closeSearch(page);
+        },
+      );
+      await app.quit();
+      // A Link added while the app was closed: the stored Links lack it until the launch reads the Note.
+      writeFileSync(join(notebook, 'Zz/Later link.md'), 'new [[Plan]]\n');
+      app = await launch({ notebook, support });
+      page = app.page;
+      // The Links of a reopened Notebook come from the stored index, and a rename waits for them (#177).
+      await t.check('a rename straight after launch rewrites every Link', async () => {
+        await rename(page, 'Plan.md', 'Roadmap');
+        await settled(notebook);
+        equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
+        equal(
+          read(notebook, 'Other.md'),
+          '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
+          'Other.md',
+        );
+        const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
+        if (missed.length)
+          throw new Error(
+            `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
+          );
+      });
+      await t.check(
+        'a Link added while the app was closed is rewritten by a rename straight after launch',
+        async () => equal(read(notebook, 'Zz/Later link.md'), 'new [[Roadmap]]\n', 'the Note'),
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** Runs AppleScript or, with `js`, JavaScript for Automation; the result, or null when it fails. */
+function osascript(script: string, js = false) {
+  try {
+    return execFileSync('osascript', [...(js ? ['-l', 'JavaScript'] : []), '-e', script], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+const twoWindows: Scenario = {
+  name: 'Two windows',
+  async run(t) {
+    const one = await notebookOf({ 'Alpha.md': 'alpha\n' });
+    const two = await notebookOf({ 'Beta.md': 'beta\n' });
+    const three = await notebookOf({ 'Gamma.md': 'gamma\n' });
+    const support = one.support;
+    // Launched with no Notebook, the app reopens every Notebook that was open.
+    writeFileSync(
+      join(support, 'notebooks.json'),
+      JSON.stringify({
+        notebooks: [one.notebook, two.notebook, three.notebook],
+        open: [one.notebook, two.notebook],
+      }),
+    );
+    const app = await launch({ support });
+    try {
+      const windows = await app.pages(2);
+      const rootOf = (page: Page) =>
+        page.evaluate<string>(`window.neuron.files().then((f) => f.root)`);
+      const roots = await Promise.all(windows.map(rootOf));
+      const a = windows[roots.indexOf(one.notebook)]!;
+      const b = windows[roots.indexOf(two.notebook)]!;
+      await t.check('both Notebooks open, each in its own window', async () => {
+        equal([...roots].sort(), [one.notebook, two.notebook].sort(), 'the windows’ Notebooks');
+        await a.until(`${ROWS('Explorer')}.join() === 'Alpha.md'`, 'Alpha alone in the first');
+        await b.until(`${ROWS('Explorer')}.join() === 'Beta.md'`, 'Beta alone in the second');
+      });
+      await t.check(
+        'a change in one window, or to its Notebook from outside, changes nothing in the other',
+        async () => {
+          const before = await settled(two.notebook);
+          await openByPalette(a, 'Alpha', 'Alpha.md');
+          await cursor(a);
+          await a.type('quokka');
+          await eventually(() => read(one.notebook, 'Alpha.md') === 'alpha\nquokka', 'the save');
+          await rename(a, 'Alpha.md', 'Alpha 2');
+          writeFileSync(join(one.notebook, 'Outside.md'), 'quokka outside\n');
+          await a.until(
+            `${ROWS('Explorer')}.includes('Outside.md')`,
+            'the outside Note in the first',
+          );
+          await sleep(500);
+          equal(await b.evaluate(`window.net.outside`), [], 'outside changes seen in the second');
+          equal(await b.evaluate(ROWS('Explorer')), ['Beta.md'], 'the second’s rows');
+          await searchUntil(b, 'quokka', (h) => h.length === 0, 'no hits in the second');
+          await closeSearch(b);
+          equal(await settled(two.notebook), before, 'the second Notebook’s checksum');
+        },
+      );
+      await t.check(
+        'switching Notebook in a window shows only the new Notebook’s Notes',
+        async () => {
+          // Switch Notebook offers only a native menu, reached through Accessibility. macOS lets a
+          // background session neither bring the app forward nor reach the menu, so there it is skipped (#178).
+          osascript(
+            `ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${app.pid}).activateWithOptions(3)`,
+            true,
+          );
+          const app_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
+          if (osascript(`${app_} to get frontmost`) !== 'true')
+            skip(
+              'the app cannot be brought forward here, so its native Switch Notebook menu cannot be driven',
+            );
+          await a.evaluate(`window.focus()`);
+          await a.key('o', { meta: true });
+          const label = basename(three.notebook);
+          let clicked = null;
+          for (let i = 0; i < 40 && clicked === null; i++, await sleep(100))
+            clicked = osascript(`${app_} to click menu item ${JSON.stringify(label)} of menu 1`);
+          if (clicked === null) throw new Error(`no menu item ${label} to click`);
+          await a.until(
+            `window.neuron.files().then((f) => f.root === ${JSON.stringify(three.notebook)})`,
+            'the third Notebook shown',
+            10000,
+          );
+          await a.until(`${ROWS('Explorer')}.join() === 'Gamma.md'`, 'Gamma alone');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const oneNotebookTwoWindows: Scenario = {
+  name: 'One Notebook in two windows',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Plan.md': 'plan\n',
+      'Ideas.md': 'ideas\n',
+      'Later.md': 'later\n',
+    });
+    // Neuron opens a Notebook in one window; a list of open Notebooks naming it twice opens two.
+    writeFileSync(
+      join(support, 'notebooks.json'),
+      JSON.stringify({ notebooks: [notebook], open: [notebook, notebook] }),
+    );
+    const app = await launch({ support });
+    try {
+      const [a, b] = (await app.pages(2)) as [Page, Page];
+      for (const page of [a, b])
+        await page.until(`${ROWS('Explorer')}.includes('Plan.md')`, 'the Explorer');
+      await t.check(
+        'a Note trashed in one window while the other has unsaved typing in it: the typing never goes into the Trash',
+        async () => {
+          await openByPalette(b, 'Plan', 'Plan.md');
+          await select(a, ['Plan.md']);
+          await cursor(b);
+          await b.type('quokka');
+          await a.key('Backspace', { meta: true });
+          await a.until(`${NOTICE}.includes('Trashed Plan')`, 'the Trashed line');
+          // Past the other window's autosave.
+          await sleep(2000);
+          const showing = await b.evaluate<string | null>(SHOWING);
+          if (showing?.startsWith('.trash/'))
+            throw new Error(`the other window followed the Note to ${showing}`);
+          if (read(notebook, '.trash/Plan.md').includes('quokka'))
+            throw new Error('the other window saved its typing into the Trash');
+          // As for a Note deleted outside Neuron: the Tab stays, and its save puts the file back.
+          await eventually(
+            () =>
+              existsSync(join(notebook, 'Plan.md')) && read(notebook, 'Plan.md').includes('quokka'),
+            'the typing saved back in the Notebook',
+          );
+        },
+      );
+      await t.check('a Note archived in one window closes in the other', async () => {
+        await openByPalette(b, 'Ideas', 'Ideas.md');
+        await select(a, ['Ideas.md']);
+        await a.key('a', { meta: true, shift: true });
+        await a.until(`${NOTICE}.includes('Archived Ideas')`, 'the Archived line');
+        await b.until(`!${TABS}.includes('Ideas')`, 'the Tab closed in the other');
+        await b.until(`!${ROWS('Explorer')}.includes('Ideas.md')`, 'out of the other’s Explorer');
+      });
+      await t.check('a Note restored in one window comes back in the other', async () => {
+        await select(a, ['Later.md']);
+        await a.key('Backspace', { meta: true });
+        await a.until(`${NOTICE}.includes('Trashed Later')`, 'the Trashed line');
+        await b.until(`!${ROWS('Explorer')}.includes('Later.md')`, 'out of the other’s Explorer');
+        await place(a, 'Trash');
+        await select(a, ['.trash/Later.md'], 'Trash');
+        await paletteRun(a, 'Restore');
+        await a.until(`${NOTICE}.includes('Restored')`, 'the Restored line');
+        await b.until(`${ROWS('Explorer')}.includes('Later.md')`, 'back in the other’s Explorer');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** The Peek's view, as `VIEW` is the Editor's. */
+const PEEK_VIEW = `document.querySelector('.search-peek .cm-content').cmTile.root.view`;
+const EXPANDED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-expanded=true][data-path]')].map((r) => r.dataset.path)`;
+const SCROLL = `document.querySelector('${TREE('Explorer')}').scrollTop`;
+
+/** The listing changing under the window: only what read the changed part redraws (#172). */
+const listingUpdate: Scenario = {
+  name: 'Listing update',
+  async run(t) {
+    const many: Record<string, string> = {};
+    for (let i = 10; i < 70; i++) many[`Many/${i}.md`] = `many ${i}\n`;
+    const { notebook, support } = await notebookOf({
+      ...many,
+      'Hub.md': 'See [[Plan]] and [[Other]]\n',
+      'Plan.md': 'plan\n',
+      'Other.md': 'other\n',
+      'Peeked.md': 'peekme and [[Missing]]\n',
+      'Deep/Inner/Note.md': 'deep\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const file = (path: string) => join(notebook, path);
+    // Counts each outside-changes message as the window hears it, beside the app's own handler.
+    await page.evaluate(
+      `window.netOutside = 0; window.neuron.onOutsideChanges(() => window.netOutside++)`,
+    );
+    /** Writes outside, then waits until the window has heard it and has drawn what followed. */
+    const outside = async (write: () => void) => {
+      const was = await page.evaluate<number>('window.netOutside');
+      write();
+      await page.until(`window.netOutside > ${was}`, 'the outside change heard', OUTSIDE_MS);
+      await sleep(500); // the app's rescan of the pushed tree, and a frame or two
+    };
+    try {
+      await openByPalette(page, 'Hub', 'Hub.md');
+      await page.until(`${linkState('Plan')} === 'link'`, 'the Link to Plan');
+      // Every link context the Editor's view takes from now on is counted.
+      await page.evaluate(`(() => {
+        const v = ${VIEW};
+        window.netRelinks = 0;
+        const update = v.update.bind(v);
+        v.update = (trs) => {
+          for (const tr of trs)
+            for (const e of tr.effects)
+              if (e.value && typeof e.value === 'object' && 'resolver' in e.value) window.netRelinks++;
+          return update(trs);
+        };
+      })()`);
+      await t.check(
+        "an outside change to another Note leaves the Open note's decorations as they were",
+        async () => {
+          await outside(() => writeFileSync(file('Other.md'), 'other changed\n'));
+          equal(await page.evaluate(`window.netRelinks`), 0, 'link contexts taken');
+          equal(await page.evaluate(SHOWING), 'Hub.md', 'the Note showing');
+        },
+      );
+      await t.check(
+        "changing a Setting leaves the Open note's decorations as they were",
+        async () => {
+          const zoom = () => {
+            const path = join(notebook, '.neuron/settings.json');
+            return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).zoom : undefined;
+          };
+          // The window takes a zoom once the save answers, so each press waits for the page.
+          const ratio = await page.evaluate<number>('devicePixelRatio');
+          await page.key('=', { meta: true });
+          await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
+          await eventually(() => zoom() === 110, 'zoom 110 in the settings file');
+          await page.key('-', { meta: true });
+          await page.until(ZOOMED(ratio), 'the page at 100%');
+          await eventually(() => zoom() === 100, 'zoom 100 in the settings file');
+          await sleep(1000); // whatever a Settings change sets off in the window
+          equal(await page.evaluate(`window.netRelinks`), 0, 'link contexts taken');
+        },
+      );
+      await t.check(
+        'a Note added outside gives the Open note its new link context once',
+        async () => {
+          await outside(() => writeFileSync(file('Later.md'), 'later\n'));
+          equal(await page.evaluate(`window.netRelinks`), 1, 'link contexts taken');
+        },
+      );
+
+      await t.check(
+        'unfolded Folders, the Selection and the scroll position survive an outside change',
+        async () => {
+          await explorer(page);
+          for (const folder of ['Many', 'Deep', 'Deep/Inner']) {
+            await page.click(`${TREE('Explorer')} [data-path=${JSON.stringify(folder)}]`);
+            await page.until(
+              `${EXPANDED}.includes(${JSON.stringify(folder)})`,
+              `${folder} unfolded`,
+            );
+          }
+          await page.click(`${TREE('Explorer')} [data-path="Deep/Inner/Note.md"]`);
+          await page.until(`${SELECTED}.join() === 'Deep/Inner/Note.md'`, 'the Selection');
+          // The Explorer draws only the rows in view: the unfolded and selected rows are read at the top of the list.
+          const top = async () => {
+            await page.evaluate(`document.querySelector('${TREE('Explorer')}').scrollTop = 0`);
+            await page.until(
+              `${ROWS('Explorer')}.includes('Deep/Inner/Note.md')`,
+              'the top of the list',
+            );
+            await sleep(100);
+            return {
+              unfolded: (await page.evaluate<string[]>(EXPANDED)).sort(),
+              selected: await page.evaluate<string[]>(SELECTED),
+            };
+          };
+          const state = await top();
+          equal(
+            state,
+            { unfolded: ['Deep', 'Deep/Inner', 'Many'], selected: ['Deep/Inner/Note.md'] },
+            'the Explorer before the change',
+          );
+          // The selected row scrolled out of sight, to the end of the list.
+          await page.evaluate(`document.querySelector('${TREE('Explorer')}').scrollTop = 1e6`);
+          await page.until(`${ROWS('Explorer')}.includes('Many/69.md')`, 'the end of the list');
+          await sleep(300);
+          const scroll = await page.evaluate<number>(SCROLL);
+          if (scroll < 100) throw new Error(`the list scrolled only ${scroll} px`);
+          await outside(() => {
+            writeFileSync(file('Many/40.md'), 'many 40 changed\n');
+            writeFileSync(file('Many/71.md'), 'added\n');
+          });
+          equal(
+            await page.evaluate<number>(SCROLL),
+            scroll,
+            'the scroll position after the change',
+          );
+          await page.until(`${ROWS('Explorer')}.includes('Many/71.md')`, 'the added row');
+          equal(await top(), state, 'the unfolded Folders and the Selection after the change');
+        },
+      );
+
+      await t.check(
+        'the Peek reads its Note again only when that Note changes; Links in it follow the Notebook',
+        async () => {
+          await paletteRun(page, 'Split');
+          await search(page, 'peekme');
+          const peek = '.search-peek';
+          await page.until(
+            `document.querySelector('${peek} [data-note]')?.dataset.note === 'Peeked.md'`,
+            'the Peek of Peeked.md',
+          );
+          await page.until(`${linkState('Missing', peek)} === 'broken'`, 'Missing broken');
+          await page.evaluate(`window.netPeekDoc = ${PEEK_VIEW}.state.doc`);
+          await outside(() => writeFileSync(file('Plan.md'), 'plan changed\n'));
+          equal(
+            await page.evaluate(`${PEEK_VIEW}.state.doc === window.netPeekDoc`),
+            true,
+            'the Peek kept its read of the Note when another Note changed',
+          );
+          await outside(() => writeFileSync(file('Missing.md'), 'here now\n'));
+          await page.until(`${linkState('Missing', peek)} === 'link'`, 'Missing resolved');
+          equal(
+            await page.evaluate(`${PEEK_VIEW}.state.doc === window.netPeekDoc`),
+            true,
+            'the Peek kept its read of the Note when a Note was added',
+          );
+          await outside(() => writeFileSync(file('Peeked.md'), 'peekme changed [[Missing]]\n'));
+          await page.until(
+            `${PEEK_VIEW}.state.doc.toString() === 'peekme changed [[Missing]]\\n'`,
+            'the Peek showing the changed Note',
+            OUTSIDE_MS,
+          );
+          await closeSearch(page);
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** What a Notebook holds on disk, as the Views list it: its own Folders, Notes and Drawings, and those in its Archive and Trash. */
+function onDisk(notebook: string) {
+  const all = readdirSync(notebook, { recursive: true, withFileTypes: true }).map((e) => ({
+    path: join(e.parentPath, e.name).slice(notebook.length + 1),
+    folder: e.isDirectory(),
+  }));
+  const listed = ({ path, folder }: { path: string; folder: boolean }) =>
+    folder || /\.(md|excalidraw)$/.test(path);
+  const hidden = (path: string) => path.split('/').some((part) => part.startsWith('.'));
+  const inside = (special: string) =>
+    all
+      .filter((e) => e.path.startsWith(`${special}/`) && listed(e))
+      .filter((e) => !hidden(e.path.slice(special.length + 1)))
+      .map((e) => e.path)
+      .sort();
+  const notebookItems = all.filter((e) => !hidden(e.path) && listed(e));
+  return {
+    explorer: notebookItems.map((e) => e.path).sort(),
+    archive: inside('.archive'),
+    trash: inside('.trash'),
+    bookmarks: notebookItems
+      .filter((e) => e.path.endsWith('.md') && /^bookmark: true$/m.test(read(notebook, e.path)))
+      .map((e) => e.path)
+      .sort(),
+  };
+}
+
+/** Neuron's own actions: each shows at once from what main answered, with no listing read again (#170). */
+const ownActions: Scenario = {
+  name: 'Own actions',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Hub.md': 'See [[Fresh]] and [[Sketch.excalidraw]]\n',
+      'Inbox.md': 'inbox words\n',
+      'Work/Plan.md': '---\nbookmark: true\n---\nplan words\n',
+      'Work/Other.md': 'other words\n',
+      'Free/Loose.md': 'loose words\n',
+      'Locked/Stuck.md': 'stuck words\n',
+      'Old/Gone.md': 'gone words\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const work = () => page.evaluate<Work>('window.neuron.benchWork()');
+    /** Waits until each View lists what is on disk; Explorer rows with every Folder unfolded. */
+    const agree = async () => {
+      const disk = onDisk(notebook);
+      await explorer(page);
+      await page.click('[aria-label="Expand all Folders"]');
+      await page.until(
+        `JSON.stringify(${ROWS('Explorer')}.sort()) === ${JSON.stringify(JSON.stringify(disk.explorer))}`,
+        `the Explorer listing ${disk.explorer.join(', ')} (it lists ${(await rows(page)).sort().join(', ')})`,
+        2000,
+      );
+      for (const label of ['Archive', 'Trash'] as const) {
+        const want = disk[label === 'Archive' ? 'archive' : 'trash'];
+        // An empty Archive or Trash draws no tree.
+        if (want.length) await place(page, label);
+        else await paletteRun(page, `Show ${label}`);
+        await page.until(
+          `JSON.stringify(${ROWS(label)}.sort()) === ${JSON.stringify(JSON.stringify(want))}`,
+          `the ${label} listing ${want.join(', ') || 'nothing'} (it lists ${(await rows(page, label)).sort().join(', ')})`,
+          2000,
+        );
+      }
+      await page.key('d', { meta: true, shift: true });
+      await page.until(
+        `JSON.stringify([...document.querySelectorAll('.bookmarks [data-path]')].map((r) => r.dataset.path).sort()) === ${JSON.stringify(JSON.stringify(disk.bookmarks))}`,
+        `the Bookmarks listing ${disk.bookmarks.join(', ')}`,
+        2000,
+      );
+    };
+    /** Runs `act`, then checks every View agrees with the disk and main sent no listing and walked at most `folders` Folders. */
+    const own = async (act: () => Promise<void>, folders = 0) => {
+      const before = await work();
+      await act();
+      await settled(notebook);
+      const after = await work();
+      await agree();
+      const listings = after.listings - before.listings;
+      const walks = after.walks - before.walks;
+      if (listings || walks > folders)
+        throw new Error(`main sent ${listings} listings and walked ${walks} times`);
+    };
+    const moveTo = async (paths: string[], folder: string) => {
+      await select(page, paths);
+      await paletteRun(page, 'Move');
+      await page.until(
+        `document.activeElement?.getAttribute('aria-label') === 'Command palette'`,
+        'the Folder choice',
+      );
+      await page.type(folder);
+      await page.until(
+        `document.querySelector('#palette-list [aria-selected=true]')?.textContent.trim() === ${JSON.stringify(folder)}`,
+        `${folder} chosen`,
+      );
+      await page.key('Enter');
+    };
+    try {
+      await agree();
+      await t.check('a new Note shows once it is written, with no listing read', () =>
+        own(async () => {
+          await select(page, ['Hub.md']); // new items go beside the selected row
+          await paletteRun(page, 'New Note');
+          await page.until(`${SHOWING}?.startsWith('Untitled')`, 'the new Note');
+          await cursor(page);
+          await page.type('typed words');
+          await eventually(() => existsSync(join(notebook, 'Untitled.md')), 'Untitled.md');
+        }),
+      );
+      await t.check('a new Folder shows, with no listing read', () =>
+        own(async () => {
+          await select(page, ['Hub.md']);
+          await paletteRun(page, 'New Folder');
+          const field = '[aria-label="New Folder name"]';
+          await page.until(`document.activeElement?.matches('${field}')`, 'the name field');
+          await page.fill(field, 'Made');
+          await page.key('Enter');
+          await eventually(() => existsSync(join(notebook, 'Made')), 'Made');
+        }),
+      );
+      await t.check(
+        'a Note and a Drawing made by following Broken links show, with no listing read',
+        () =>
+          own(async () => {
+            await openInExplorer(page, 'Hub.md');
+            await cursor(page, 0);
+            await followLink(page, 'Fresh');
+            await page.until(`${SHOWING} === 'Fresh.md'`, 'Fresh.md open');
+            await openInExplorer(page, 'Hub.md');
+            await cursor(page, 0);
+            const sketch = await page.until<string>(
+              `[...document.querySelectorAll('.editor .md-link')].map((l) => l.textContent.trim()).find((t) => t.includes('Sketch'))`,
+              'the Link to the Drawing',
+            );
+            await followLink(page, sketch);
+            await page.until(`${SHOWING} === 'Sketch.excalidraw'`, 'Sketch.excalidraw open');
+          }),
+      );
+      await t.check('a rename and its undo show, with no listing read', async () => {
+        await own(() => rename(page, 'Work/Plan.md', 'Roadmap'));
+        await own(() => undo(page));
+      });
+      await t.check(
+        'a move of a Note and a Folder and its undo show, with no listing read',
+        async () => {
+          await own(async () => {
+            await moveTo(['Inbox.md', 'Free'], 'Made');
+            await page.until(`${NOTICE}.includes('Moved 2')`, 'the Moved line');
+          }, 1);
+          await own(() => undo(page), 1);
+        },
+      );
+      await t.check('Bookmarking several Notes shows, with no listing read', () =>
+        own(async () => {
+          await select(page, ['Inbox.md', 'Work/Other.md']);
+          await page.key('d', { meta: true });
+          await page.until(`${NOTICE}.includes('Bookmarked')`, 'the Bookmarked line');
+        }),
+      );
+      await t.check('archive, unarchive and their undo show, with no listing read', async () => {
+        await own(async () => {
+          await select(page, ['Work/Other.md', 'Old']);
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Archived 2')`, 'the Archived line');
+        }, 1);
+        await own(async () => {
+          await place(page, 'Archive');
+          await select(page, ['.archive/Work/Other.md'], 'Archive');
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Unarchived')`, 'the Unarchived line');
+        });
+        await own(() => undo(page));
+      });
+      await t.check('trash, restore and their undo show, with no listing read', async () => {
+        await own(async () => {
+          await select(page, ['Inbox.md', 'Sketch.excalidraw']);
+          await page.key('Backspace', { meta: true });
+          await page.until(`${NOTICE}.includes('Trashed 2')`, 'the Trashed line');
+        });
+        await own(() => undo(page));
+        await own(async () => {
+          await select(page, ['Inbox.md']);
+          await page.key('Backspace', { meta: true });
+          await page.until(`${NOTICE}.includes('Trashed')`, 'the Trashed line');
+        });
+        await own(async () => {
+          await place(page, 'Trash');
+          await select(page, ['.trash/Inbox.md'], 'Trash');
+          await paletteRun(page, 'Restore');
+          await page.until(`${NOTICE}.includes('Restored')`, 'the Restored line');
+        });
+      });
+      await t.check(
+        'a move that stops part-way shows what stayed moved and says why, with no listing read',
+        () =>
+          own(async () => {
+            chmodSync(join(notebook, 'Locked'), 0o555); // Free/Loose.md moves, Locked/Stuck.md cannot
+            try {
+              await moveTo(['Free/Loose.md', 'Locked/Stuck.md'], 'Made');
+              await page.until(`${NOTICE}.includes('Couldn’t move')`, 'the reason');
+            } finally {
+              chmodSync(join(notebook, 'Locked'), 0o755);
+            }
+          }),
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const scenarios = [
+  save,
+  links,
+  renameAndMove,
+  archiveTrashRestore,
+  ownActions,
+  outsideChanges,
+  listingUpdate,
+  settingsScenario,
+  launchScenario,
+  twoWindows,
+  oneNotebookTwoWindows,
+];
+const only = process.argv.slice(2).map((name) => name.toLowerCase());
+const unknown = only.filter((name) => !scenarios.some((s) => s.name.toLowerCase() === name));
+if (unknown.length) {
+  console.error(
+    `No scenario ${unknown.join(', ')}; there are ${scenarios.map((s) => s.name).join(', ')}`,
+  );
+  process.exit(1);
+}
+const failed = await runNet(
+  scenarios.filter((s) => only.length === 0 || only.includes(s.name.toLowerCase())),
+  (line) => console.log(line),
+);
+process.exit(failed ? 1 : 0);

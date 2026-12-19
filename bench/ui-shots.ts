@@ -4,11 +4,10 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { APP as app, sleep } from './drive.ts';
 
-const app = resolve('out/Neuron-darwin-arm64/Neuron.app/Contents/MacOS/Neuron');
 const shots = resolve(process.argv[2] ?? join(tmpdir(), 'neuron-ui-shots'));
 mkdirSync(shots, { recursive: true });
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const temps: string[] = [];
 const temp = (name: string) => {
   const dir = mkdtempSync(join(tmpdir(), `neuron-ui-${name}-`));
