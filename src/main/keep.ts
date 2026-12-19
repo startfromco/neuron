@@ -151,7 +151,20 @@ export function keeper(
   /** When each file was last fetched in the background, for `AGAIN`. */
   const fetched = new Map<string, number[]>();
   let retry: ReturnType<typeof setTimeout> | undefined;
+  /** Opens waiting on a download that failed, each let go at the next try. */
+  const retried: (() => void)[] = [];
   let closed = false;
+
+  /** Sets the next try of what failed, unless one is already set. */
+  function tryLater() {
+    retry ??= setTimeout(() => {
+      retry = undefined;
+      const again = [...failed];
+      failed.clear();
+      again.forEach((path) => void download(path));
+      for (const go of retried.splice(0)) go();
+    }, retryMs);
+  }
 
   /** Copies the Note or Drawing that arrived, and says whether a copy kept before differs from it. */
   async function arrive(path: string) {
@@ -181,21 +194,17 @@ export function keeper(
     if (stale !== null) tell.arrived(path, stale);
     else {
       fetched.get(path)?.pop(); // a fetch that failed is not the Mac taking a download away
-      if (!gone) failed.add(path);
+      if (!gone) {
+        // Offline, most likely: what failed waits for the next try, rather than fail over and over.
+        failed.add(path);
+        tryLater();
+      }
     }
     job.settle(stale !== null);
     if (running || waiting.length) tell.progress({ ...run });
     else {
       run = { done: 0, total: 0 };
       tell.progress(null);
-      // Offline, most likely: what failed waits for the next try, rather than fail over and over.
-      if (failed.size)
-        retry ??= setTimeout(() => {
-          retry = undefined;
-          const again = [...failed];
-          failed.clear();
-          again.forEach((path) => void download(path));
-        }, retryMs);
     }
     pump();
   }
@@ -206,6 +215,7 @@ export function keeper(
 
   /** Resolves once `path` is on this Mac, or false when it could not be downloaded. `first` for one an open waits on. */
   function download(path: string, first = false): Promise<boolean> {
+    if (closed) return Promise.resolve(false);
     const queued = jobs.get(path);
     if (queued && !first) return queued.done;
     if (first) failed.delete(path);
@@ -253,7 +263,8 @@ export function keeper(
   return {
     /**
      * The text of the Note or Drawing at `path`, for opening it. Never waits on the cloud unless
-     * Neuron has not had the text yet: then its download goes ahead of every other.
+     * Neuron has not had the text yet: then its download goes ahead of every other, and the open
+     * waits through each try that fails (offline, most likely) until the file is here or gone.
      */
     async read(path: string): Promise<string> {
       const stamp = await disk.stat(path);
@@ -269,8 +280,33 @@ export function keeper(
         void download(path, true);
         return kept.text;
       }
-      if (!(await download(path, true))) throw new Error(`Not downloaded: ${path}`);
+      while (!(await download(path, true))) {
+        // A try that failed is not an unreadable Note: only one that is gone ends the wait.
+        if (closed || !(await disk.stat(path).catch(() => null)))
+          throw new Error(`Not downloaded: ${path}`);
+        tryLater();
+        await new Promise<void>((again) => retried.push(again));
+        if (closed) throw new Error(`Not downloaded: ${path}`);
+      }
       return disk.read(path);
+    },
+
+    /**
+     * What the file at `path` holds now, for a save to compare with what it expects, without
+     * main reading an online-only file: one on this Mac is read; an online-only one unchanged
+     * since its copy was taken (the same date and size) holds what the copy does; any other is
+     * downloaded first, ahead of every other, and the save fails when it cannot be. Null when the
+     * file is gone or cannot be read.
+     */
+    async current(path: string): Promise<string | null> {
+      const stamp = await disk.stat(path);
+      if (!stamp) return null;
+      if (stamp.online) {
+        const kept = copies.get(path);
+        if (kept && kept.modified === stamp.modified && kept.size === stamp.size) return kept.text;
+        if (!(await download(path, true))) throw new Error(`Not downloaded: ${path}`);
+      }
+      return disk.read(path).catch(() => null);
     },
 
     /** Whether Neuron has a copy of the text at `path`, to open or read in place of an online-only file. */
@@ -336,6 +372,9 @@ export function keeper(
     close() {
       closed = true;
       clearTimeout(retry);
+      // Nothing is left waiting: an open or a save on a download ends here.
+      for (const job of jobs.values()) job.settle(false);
+      for (const go of retried.splice(0)) go();
       copies.close();
     },
   };

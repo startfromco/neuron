@@ -488,7 +488,9 @@ ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expe
     notebook,
     path,
     text,
-    await indexOf(notebook).save(path, text, () => writeDrawing(notebook, path, text, expected)),
+    await indexOf(notebook).save(path, text, () =>
+      writeDrawing(notebook, path, text, expected, () => keeperOf(notebook).current(path)),
+    ),
   );
 });
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
@@ -503,7 +505,9 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expecte
     notebook,
     path,
     text,
-    await indexOf(notebook).save(path, text, () => writeNote(notebook, path, text, expected)),
+    await indexOf(notebook).save(path, text, () =>
+      writeNote(notebook, path, text, expected, () => keeperOf(notebook).current(path)),
+    ),
   );
 });
 /** Answers a save with when the file was modified, or false when it was refused; the kept copy takes what was written. */

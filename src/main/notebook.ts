@@ -158,13 +158,24 @@ export function datalessIn(
  * takes, and Node has four threads for all of main's file work, so a few such reads in main would
  * hold up every open.
  */
-export function download(file: string): Promise<boolean> {
+export async function download(file: string): Promise<boolean> {
+  const size = await stat(file).then(
+    (found) => found.size,
+    () => 0,
+  );
   return new Promise((done) => {
-    const child = spawn('/bin/cat', [file], { stdio: 'ignore', timeout: 120_000 });
+    const child = spawn('/bin/cat', [file], { stdio: 'ignore', timeout: downloadLimit(size) });
     child.once('error', () => done(false));
     child.once('exit', (code) => done(code === 0));
   });
 }
+
+/**
+ * How long, in ms, a download of `size` bytes may take before it is given up as stuck and tried
+ * again later: two minutes, and a second more for every 64 KB, so a large Attachment on a slow
+ * link is never cut off part way.
+ */
+export const downloadLimit = (size: number) => 120_000 + Math.ceil(size / 64);
 
 /** How a file is on disk, without reading it: `online` when cloud sync holds its contents and this Mac none. */
 export async function stamp(file: string) {
@@ -213,16 +224,25 @@ export async function writeDrawing(
   path: string,
   text: string,
   expected?: string,
+  current?: () => Promise<string | null>,
 ): Promise<number | false> {
   const file = drawingFile(notebook, path);
-  if (!(await unchanged(file, expected))) return false;
+  if (!(await unchanged(file, expected, current))) return false;
   return replace(file, text);
 }
 
-/** Whether `file` still holds the text `expected` is the `textHash` of (any line breaks), is gone, or nothing is expected. */
-async function unchanged(file: string, expected: string | undefined) {
+/**
+ * Whether `file` still holds the text `expected` is the `textHash` of (any line breaks), is gone, or
+ * nothing is expected. `current` gives what it holds now, null when gone, for a caller that can say
+ * without reading it here: reading an online-only file waits on the cloud (spec section 16).
+ */
+async function unchanged(
+  file: string,
+  expected: string | undefined,
+  current: () => Promise<string | null> = () => readFile(file, 'utf8').catch(() => null),
+) {
   if (expected === undefined) return true;
-  const disk = await readFile(file, 'utf8').catch(() => null);
+  const disk = await current();
   // shortcut: a change landing between this read and the rename is still replaced; a window of microseconds.
   return disk === null || (await textHash(disk)) === expected;
 }
@@ -339,9 +359,10 @@ export async function writeNote(
   path: string,
   text: string,
   expected?: string,
+  current?: () => Promise<string | null>,
 ): Promise<number | false> {
   const file = noteFile(notebook, path);
-  if (!(await unchanged(file, expected))) return false;
+  if (!(await unchanged(file, expected, current))) return false;
   return replace(file, text);
 }
 

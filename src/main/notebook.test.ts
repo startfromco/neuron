@@ -19,6 +19,7 @@ import {
   dataless,
   datalessIn,
   download,
+  downloadLimit,
   drawingProblem,
   freeDrawing,
   inNotebook,
@@ -281,6 +282,41 @@ test('writeNote with the hash of the text last read refuses to replace a change 
     await modifiedOf('Plan.md'),
   );
   expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+});
+
+test('a save told what the file holds compares with that, and reads nothing', async () => {
+  // The file here stands for an online-only one: what it holds comes from the caller, never a read.
+  await put('Plan.md', 'not read');
+  await put('Map.excalidraw', 'not read');
+  const expected = await textHash('kept');
+  const holds = (text: string | null) => async () => text;
+  expect(await writeNote(notebook, 'Plan.md', 'mine', expected, holds('theirs'))).toBe(false);
+  expect(await writeDrawing(notebook, 'Map.excalidraw', '{}', expected, holds('theirs'))).toBe(
+    false,
+  );
+  expect(await readNote(notebook, 'Plan.md')).toBe('not read');
+  expect(await writeNote(notebook, 'Plan.md', 'mine', expected, holds('kept'))).toBe(
+    await modifiedOf('Plan.md'),
+  );
+  expect(await writeDrawing(notebook, 'Map.excalidraw', '{}', expected, holds('kept'))).toBe(
+    await modifiedOf('Map.excalidraw'),
+  );
+  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+  // What it holds cannot be told (offline): the save fails, rather than replace a change unseen.
+  const offline = async () => {
+    throw new Error('Not downloaded');
+  };
+  await expect(writeNote(notebook, 'Plan.md', 'again', expected, offline)).rejects.toThrow(
+    'Not downloaded',
+  );
+  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+});
+
+test('a download gets two minutes, and longer the larger the file', () => {
+  expect(downloadLimit(0)).toBe(120_000);
+  expect(downloadLimit(2 * 1024)).toBe(120_032);
+  // 500 MB at 64 KB a second is a little over two hours.
+  expect(downloadLimit(500 * 1024 * 1024)).toBe(120_000 + 8_192_000);
 });
 
 test('writeNote returns the modified time a walk of the Notebook then reads, so Search need not read the Note again', async () => {

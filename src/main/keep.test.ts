@@ -205,15 +205,17 @@ test('Notes that swap places keep their own copies', async () => {
   expect(copies.get('B.md')?.text).toBe('was A');
 });
 
-test('a download that fails is tried again later, and an open waiting on it fails', async () => {
+test('a download that fails is tried again later, and an open waiting on it shows once it arrives', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const wait = () => vi.advanceTimersByTimeAsync(5);
   evict('Plan.md', 'Steps.');
-  const read = keep.read('Plan.md').catch((error: Error) => error.message);
+  let opened: string | undefined;
+  const read = keep.read('Plan.md').then((text) => (opened = text));
   await wait();
   fetching.get('Plan.md')!(false); // offline
   fetching.delete('Plan.md');
-  expect(await read).toContain('Plan.md');
+  await wait();
+  expect(opened).toBeUndefined(); // still waiting: a failed try is not an unreadable Note
   keep.fetch(['Plan.md']); // a rescan meanwhile asks again: it waits for the next try
   expect(fetching.size).toBe(0);
   await vi.advanceTimersByTimeAsync(1000);
@@ -221,7 +223,47 @@ test('a download that fails is tried again later, and an open waiting on it fail
   online.delete('Plan.md');
   fetching.get('Plan.md')!(true);
   await wait();
+  expect(await read).toBe('Steps.');
   expect(copies.get('Plan.md')?.text).toBe('Steps.');
+});
+
+test('an open waiting on a download ends when the Note is gone, or its Notebook closes', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const wait = () => vi.advanceTimersByTimeAsync(5);
+  evict('Plan.md', 'Steps.');
+  evict('Gone.md', 'Was here.');
+  const gone = keep.read('Gone.md').catch((error: Error) => error.message);
+  const closed = keep.read('Plan.md').catch((error: Error) => error.message);
+  await wait();
+  files.delete('Gone.md');
+  for (const path of ['Gone.md', 'Plan.md']) fetching.get(path)!(false);
+  fetching.clear();
+  expect(await gone).toContain('Gone.md');
+  await wait();
+  keep.close();
+  expect(await closed).toContain('Plan.md');
+  open(); // for afterEach to close
+});
+
+test('a save compares with what the file holds without reading an online-only file', async () => {
+  put('Plan.md', 'Steps.');
+  await keep.read('Plan.md'); // opened, so its copy is kept
+  expect(await keep.current('Plan.md')).toBe('Steps.'); // on this Mac: read
+  expect(await keep.current('Gone.md')).toBeNull();
+
+  // Cloud sync took the download away: the same date and size, so the copy is what the file holds.
+  evict('Plan.md');
+  reads = [];
+  expect(await keep.current('Plan.md')).toBe('Steps.');
+  expect([reads, fetching.size]).toEqual([[], 0]);
+
+  // Another Mac changed it meanwhile: only its download can say what it holds now.
+  evict('Plan.md', 'Steps, revised.', 2);
+  const current = keep.current('Plan.md');
+  await settled();
+  expect([...fetching.keys()]).toEqual(['Plan.md']);
+  await arrive('Plan.md');
+  expect(await current).toBe('Steps, revised.');
 });
 
 test('a Note removed is forgotten', async () => {

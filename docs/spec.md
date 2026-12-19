@@ -541,10 +541,11 @@ From [External changes, autosave and sync conflicts](https://github.com/startfro
 - Neuron keeps its own copy of every Note's and Drawing's text on this Mac, beside the Search index and never synced. A Note or Drawing that is online-only when opened shows from that copy at once, while its download is fetched again. It stays in Search, and its Links stay tracked, as last read.
 - If what arrives differs from the copy, it is a change made elsewhere: the Open note follows by the rule above.
 - A Note or Drawing changed outside Neuron says so on the quiet line: "Changed elsewhere: “Plan” is up to date.", or how many when several. One that is new says nothing.
-- The one open that waits is a Note whose text Neuron has never had: new from another Mac, or opened in the first minute after its Notebook was added. Its download goes ahead of every other, and its Pane shows the Title over an empty page until it arrives. Still no loading line.
+- The one open that waits is a Note whose text Neuron has never had: new from another Mac, or opened in the first minute after its Notebook was added. Its download goes ahead of every other, and its Pane shows the Title over an empty page until it arrives, through any try that fails: only a Note that is gone ends the wait. Still no loading line.
 - While ten or more files are being downloaded, the quiet line counts them: "Downloading your Notebook: 312 of 756". A few files fetched again say nothing.
-- A download that fails (offline) is tried again every minute. A file fetched three times in ten minutes is left online-only until it is opened: a Mac short of room takes downloads away as fast as they arrive.
+- A download that fails (offline) is tried again every minute. One that takes too long is given up as stuck and tried again: after two minutes, and a second more for every 64 KB of the file, so a large Attachment on a slow link is not cut off. A file fetched three times in ten minutes is left online-only until it is opened: a Mac short of room takes downloads away as fast as they arrive.
 - The downloads run outside Neuron's own file reading, so a Notebook still arriving never slows opening a Note that is here.
+- Saving a Note or Drawing opened from its copy does not wait either. While the file is online-only with the date and size it had when the copy was taken, the copy is what it holds, and the save compares with that. If they differ, another Mac changed it: the save waits for the download and follows the rule above, and fails, keeping the text, when the download cannot be had.
 
 **Drawings** follow this section too, with the differences in section 26.
 
