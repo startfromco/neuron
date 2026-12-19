@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { autosave, drawingChanges } from '../renderer/autosave';
 import { drawingDiskChanged, leftDrawingChanged } from '../renderer/outside';
 import { readDrawing, writeConflictedCopy, writeDrawing } from './notebook';
-import { changeDetector, contentHash, type Changes } from './watch';
+import { changeDetector, contentHash, ONLINE_ONLY, type Changes } from './watch';
 
 // The Notebook on disk, and the contents Neuron last saw (what the Search index holds).
 let files: Map<string, string>;
@@ -206,7 +206,7 @@ test('Notes in other dot folders are never looked at', async () => {
   expect(reports).toEqual([]);
 });
 
-test('a Note that went online-only is reported without being read; downloaded again, it is changed', async () => {
+test('a Note that goes or appears online-only is reported without being read; deleted, it is removed; downloaded again, it is changed', async () => {
   const read: string[] = [];
   const online = new Set<string>();
   files.set('Projects/new.md', 'x');
@@ -221,19 +221,24 @@ test('a Note that went online-only is reported without being read; downloaded ag
     { hashOf: (path) => known.get(path), under: () => [], folder: (path) => path === 'Projects' },
     async (changes) => {
       reports.push(changes);
-      for (const path of changes.online) known.delete(path); // main takes it out of Search
+      for (const path of changes.online) known.set(path, ONLINE_ONLY); // main takes it out of Search
     },
   );
   online.add('a.md');
   online.add('Projects/new.md');
   await play('a.md', 'Projects');
-  await play('a.md');
+  await play('a.md', 'Projects/new.md');
   expect(read).toEqual([]);
-  expect(reports).toEqual([{ ...none, online: ['a.md'] }]);
+  expect(reports).toEqual([{ ...none, online: ['a.md', 'Projects/new.md'] }]);
+
+  files.delete('Projects/new.md');
+  online.delete('Projects/new.md');
+  await play('Projects/new.md');
+  expect(reports[1]).toEqual({ ...none, removed: ['Projects/new.md'] });
 
   online.clear();
   await play('a.md');
-  expect(reports[1]).toEqual({ ...none, changed: ['a.md'] });
+  expect(reports[2]).toEqual({ ...none, changed: ['a.md'] });
 });
 
 describe('an Open drawing changed outside, on a temp Notebook', () => {

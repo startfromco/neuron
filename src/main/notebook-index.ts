@@ -20,7 +20,7 @@ import type { Settings } from '../shared/settings';
 import { linkIndex } from './links';
 import { readTree } from './notebook';
 import { searchIndex } from './search';
-import { contentHash, type Changes } from './watch';
+import { contentHash, ONLINE_ONLY, type Changes } from './watch';
 
 /** The Special folders, as a Notebook's Settings name them. */
 type Specials = Pick<Settings, 'attachmentFolder' | 'archiveFolder' | 'trashFolder'>;
@@ -89,6 +89,8 @@ export function notebookIndex({
   const search = searchIndex(database, notebook, read);
   /** The hash of each Drawing's contents as Neuron last read, wrote or saw them: what the Search index's hashes are for Notes. */
   const drawings = new Map<string, string>();
+  /** The Notes and Drawings known to be online-only: never read, so they have no hash. */
+  let onlineOnly = new Set<string>();
   /** The Notebook as last walked; null until walked, or since Neuron changed what it holds. */
   let listing: Folder | null = null;
   /** Neuron's changes so far, so a walk from before one is not kept as the listing. */
@@ -133,7 +135,10 @@ export function notebookIndex({
       specials.archiveFolder,
       specials.trashFolder,
     ]);
-    if (!closed && at === edits) listing = tree;
+    if (!closed && at === edits) {
+      listing = tree;
+      onlineOnly = new Set(onlineIn(tree));
+    }
     return { tree, specials };
   }
   /** Neuron changed what the Notebook holds: the listing is walked again when next asked for. */
@@ -226,6 +231,7 @@ export function notebookIndex({
     /** Neuron wrote `text` to the Note or Drawing at `path`: saved, created, or a Conflicted copy. */
     saved(path: string, text: string): Promise<void> {
       edited(); // a new file, or a new modified time
+      onlineOnly.delete(path); // written, so on disk
       if (isDrawing(path)) {
         drawings.set(path, contentHash(text));
         return Promise.resolve();
@@ -250,6 +256,12 @@ export function notebookIndex({
       const specials = await settings();
       const listed = listedIn(specials);
       const pairs: [string, string][] = [];
+      for (const done of real)
+        for (const path of [...onlineOnly])
+          if (path === done.from || isIn(done.from, path)) {
+            onlineOnly.delete(path);
+            onlineOnly.add(movedPath(path, done.from, done.to));
+          }
       for (const done of real) {
         if (listed(done.from) && listed(done.to)) pairs.push([done.from, done.to]);
         else if (listed(done.from)) links.gone(done.from);
@@ -317,6 +329,7 @@ export function notebookIndex({
         // Gone only when there is no file: one that cannot be read now keeps its place, unlinked.
         if (modified === null) {
           gone.push(path);
+          onlineOnly.delete(path);
           if (isDrawing(path)) seen(path, null);
           else search.drop(path);
           links.gone(path);
@@ -326,6 +339,7 @@ export function notebookIndex({
         }
       }
       for (const path of [...changed, ...moved.map(({ to }) => to)]) {
+        onlineOnly.delete(path); // read: so downloaded, or never online-only
         const modified = await modifiedOf(path);
         const text =
           texts.get(path) ??
@@ -347,7 +361,9 @@ export function notebookIndex({
         const modified = await modifiedOf(path);
         if (modified === null) continue;
         put.push({ ...itemAt(path, modified), online: true });
-        search.drop(path);
+        onlineOnly.add(path);
+        if (isDrawing(path)) seen(path, null);
+        else search.drop(path);
         links.saved(path, '');
       }
       try {
@@ -401,8 +417,13 @@ export function notebookIndex({
     /** The Link resolver over every Note and Drawing in the Notebook: the same one until they change. */
     resolver: () => links.resolver(),
 
-    /** The hash of a Note's or Drawing's contents as Neuron last saw them, or undefined for one it has not seen. */
-    hashOf: (path: string) => (isDrawing(path) ? drawings.get(path) : search.hashOf(path)),
+    /** The hash of a Note's or Drawing's contents as Neuron last saw them, `ONLINE_ONLY` for one known to be online-only, or undefined for one it has not seen. */
+    hashOf: (path: string) =>
+      onlineOnly.has(path)
+        ? ONLINE_ONLY
+        : isDrawing(path)
+          ? drawings.get(path)
+          : search.hashOf(path),
 
     /** Whether the listing holds a Folder at `path`; before the Notebook is walked, or since Neuron changed it, whether anything was seen under it. */
     folder: (path: string) =>
@@ -414,7 +435,7 @@ export function notebookIndex({
     /** The Notes and Drawings Neuron has seen anywhere under the Folder `dir`. */
     under: (dir: string) => [
       ...search.under(dir),
-      ...[...drawings.keys()].filter((path) => path.startsWith(`${dir}/`)),
+      ...[...drawings.keys(), ...onlineOnly].filter((path) => path.startsWith(`${dir}/`)),
     ],
   };
 }

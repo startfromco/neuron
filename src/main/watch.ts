@@ -8,13 +8,16 @@ export type Changes = {
   removed: string[];
   /** Notes and Drawings that disappeared as a file with identical contents appeared (spec section 23). */
   moved: { from: string; to: string }[];
-  /** Notes and Drawings Neuron knew that went online-only (spec section 16): out of Search, never read. */
+  /** Notes and Drawings that went or appeared online-only (spec section 16): out of Search, never read. */
   online: string[];
   /** Settings and Theme files under `.neuron/` whose contents changed. */
   settings: string[];
   /** Folders that appeared or disappeared (a rename is both), empty or not. */
   folders: string[];
 };
+
+/** What `Known.hashOf` gives for a Note or Drawing Neuron knows as online-only: no hash equals it. */
+export const ONLINE_ONLY = 'online-only';
 
 /** What a Note's or Drawing's contents are compared by. */
 export const contentHash = (text: string) => createHash('sha1').update(text).digest('base64');
@@ -31,7 +34,7 @@ type Disk = {
   online: (paths: string[]) => Promise<Set<string>>;
 };
 type Known = {
-  /** The hash of a Note's or Drawing's contents as Neuron last saw them, or undefined for one it has not seen. */
+  /** The hash of a Note's or Drawing's contents as Neuron last saw them, `ONLINE_ONLY` for one it knows is online-only, or undefined for one it has not seen. */
   hashOf: (path: string) => string | undefined;
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
@@ -86,7 +89,7 @@ export function changeDetector(
     for (const path of linkables) {
       const was = known.hashOf(path);
       if (online.has(path)) {
-        if (was !== undefined) changes.online.push(path);
+        if (was !== ONLINE_ONLY) changes.online.push(path);
         continue;
       }
       const text = await disk.read(path);

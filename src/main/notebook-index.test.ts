@@ -24,7 +24,7 @@ import {
 } from './notebook-index';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { restore, trash } from './trash';
-import { changeDetector, contentHash, type Changes } from './watch';
+import { changeDetector, contentHash, ONLINE_ONLY, type Changes } from './watch';
 
 let notebook: string;
 let support: string;
@@ -428,7 +428,7 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   await index.settled();
   expect(reads).not.toContain('Cloud.md');
   expect(await found('harbour')).toEqual(['Local.md']);
-  expect(index.hashOf('Cloud.md')).toBeUndefined();
+  expect(index.hashOf('Cloud.md')).toBe(ONLINE_ONLY); // so the watcher reports it once, and its deletion
   expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
   expect(index.linksTo(['Local.md'])).toEqual([]); // its Links are unknown until it is downloaded
   expect(linkablesIn(await index.listing())).toContain('Cloud.md');
@@ -441,6 +441,16 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   await index.settled();
   expect(reads).toEqual(['Local.md', 'Local.md']); // once for Links, once for Search
   expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
+  expect(index.hashOf('Cloud.md')).toBe(ONLINE_ONLY);
+  // Moved by Neuron, it stays known as online-only, and as under its new Folder.
+  const move = (from: string, to: string) => ({ from, to, notes: [from], written: {} });
+  await index.moved([move('Cloud.md', 'Sky/Cloud.md')]);
+  expect([index.hashOf('Cloud.md'), index.hashOf('Sky/Cloud.md')]).toEqual([
+    undefined,
+    ONLINE_ONLY,
+  ]);
+  expect(index.under('Sky')).toEqual(['Sky/Cloud.md']);
+  await index.moved([move('Sky/Cloud.md', 'Cloud.md')]);
 
   // Downloaded again: searched and linked from once more.
   online.length = 0;
@@ -448,6 +458,7 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   await index.settled();
   expect(await found('harbour')).toEqual(['Cloud.md', 'Local.md']);
   expect(index.linksTo(['Local.md'])).toEqual(['Cloud.md']);
+  expect(index.hashOf('Cloud.md')).toBe(contentHash('harbour [[Local]]'));
 });
 
 test('a reconcile that read the Notebook before a move does not undo it: it walks the Notebook again', async () => {
