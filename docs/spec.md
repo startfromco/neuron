@@ -52,7 +52,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | First open of a Notebook: Explorer usable | 2 s |
 | First open of a Notebook: Search complete | 10 s |
 | Rename: shown at once; up to 100 linking Notes rewritten in the background | 200 ms |
-| Move a Selection of 1,000 Notes as one batch, every Link and Search result following | 1 s |
+| Move a Selection of 1,000 Notes as one batch, every Link and Search result following, to the Explorer redrawn | 1 s |
 | Archive, Trash or Restore a Selection of 1,000 Notes as one batch, every Link and Search result following | 1 s each |
 | Change a Setting that does not affect the listing, from the save to main settled; no Note read | 50 ms |
 | Memory with the test Notebook, 10 Open notes and one Drawing showing, as Activity Monitor shows it (a ceiling) | 300 MB |
@@ -81,6 +81,8 @@ Rules that follow:
 - Only a renamed Special folder changes which Notes Neuron lists. Any other Setting reads no Note, walks no Folder and sends no listing, and Neuron's own `.neuron` files are never Notebook changes.
 - During first-time indexing the app is never blocked: a quiet progress line shows and Search returns what it has so far.
 - After load the window is sent only what changed in the listing, never the whole listing. One Note changed outside reads that one file and walks no Folder; a Folder that appears outside is walked alone.
+- Neuron's own actions (rename, move, archive, trash, restore, Bookmark, undo, new Note, Folder or Drawing) answer with what they changed in the Notebook, the Archive and the Trash, and the window applies that alone. None walks the Notebook or sends a listing, so none is followed by a rescan; only a moved Folder is walked, alone. A save answers with the Note's new modified time. Other windows on the Notebook are sent the same changes.
+- What Neuron writes in a batch (Links rewritten by a rename or move, `trashed` dates, Bookmarks) is marked as its own before the write, as a save is, so the watcher never takes it for an outside change. The watcher looks only once none of Neuron's own actions is under way, and looks again when one began while it looked, so a file an action is moving is never reported either.
 
 ## 4. Notebook on disk
 

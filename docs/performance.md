@@ -128,7 +128,7 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a 
 
 **Fix.** The detector hands the index the text it read. The index stats each changed path once, walks only a Folder that appeared, writes Search in one transaction, keeps its own listing current, and answers with listing changes: the paths removed and the items put (`ListingChanges`, `src/shared/changes.ts`). Main sends only those, and nothing when there are none. The window applies them (`applyChanges`), so every Folder the change leaves alone keeps its identity and nothing derived from it is rebuilt. Online-only Notes now stay known to the index, so one deleted, moved or arriving outside is shown, which before it was not.
 
-**Still costly:** the window still derives the palette rows, paths and online set by walking its whole listing on each change (O(Notes)); Neuron's own actions still send the whole listing (#170).
+**Since fixed (#170):** the window derived the palette rows, paths and online set by walking its whole listing on each change (O(Notes)), and Neuron's own actions sent the whole listing. Both now go by changes; see the finding on Neuron's own actions below.
 
 ### Save of the Open note: read nothing back, never taken for an outside change (December 2026)
 
@@ -151,6 +151,29 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Co
 
 **Then slower, and fixed.** With all of that, a save answered in 20.1 ms: the Search write, about 4 ms for a 100 KB Note in FTS5, now ran before the answer instead of after. It waits until just after the answer now, and every call that reads Search writes it first, so nothing finds Search behind.
 
+### Neuron's own actions: answered with what changed, 1,076 ms to 356 ms for a batch Move to the Explorer redrawn (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook: 1,000 Notes moved into one Folder through the window (click, Shift-click, the palette's Move), from Enter to the notice, the last Note's row in the new Folder and no row left in the old one, the median of 3, each followed by its undo.
+
+| Batch Move of 1,000 Notes, through the window           | Before                  | After             |
+| ------------------------------------------------------- | ----------------------- | ----------------- |
+| Notebook walks over 3 moves and their undos             | 12                      | 0                 |
+| Whole listings sent to the window                       | 6                       | 0                 |
+| Window applying 1,000 moves (`applyChanges`, 10k Notes) | 26.8 ms                 | 2.1 ms            |
+| Outside changes reported in 12 moves and undos          | not measured            | 0 (8 before the watcher fix) |
+| **Enter to the Explorer redrawn**                       | **1,076.3 ms (FAIL)**   | **356.3 ms**      |
+| Undo                                                    | 967.5–988.1 ms          | 282.8–305.8 ms    |
+
+**Cause.** Every action of Neuron's own (rename, move, archive, trash, restore, Bookmark, undo, a new Note, Folder or Drawing) answered with a bare result, and the window then asked for the whole listing again (`refresh`): a Notebook walk in main, 10,000 items sent, and the window comparing them Folder by Folder and walking its whole listing for the palette rows, paths and online set. Applying a batch of moves one at a time was also O(moves × Notebook).
+
+**Fixes:**
+
+- The index answers each action with what it changed in the Notebook, the Archive and the Trash (`Listings`), looking only at the moved paths and walking only a moved Folder; a new Folder is put with nothing walked. Main answers with that (`Done`, `Made`) and sends it to the other windows; the window applies it (the `listings` action) and reads nothing again. A save answers with the Note's new modified time.
+- `applyChanges` applies a whole batch in one pass, keeping every Folder it leaves alone; the window keeps each Folder's flat lists (palette rows, paths, online) and walks again only the Folders a change touched.
+- What a batch writes (rewritten Links, `trashed` dates, Bookmarks) is marked as Neuron's own before the write.
+
+**Then spiky, and fixed.** With all of that, the moves measured 350 ms or 1.0–1.3 s and the undos 300 ms or 1.6–1.8 s, at random. The watcher's look at one action's file events ran into the next action, read files it was moving before the index knew of them, and reported Neuron's own moves as outside changes (8 in 12 moves and undos). The detector now looks only once no action of Neuron's own is under way (`actions` on the index, from `ownWrites` to its `end`), and looks again when one began while it compared. Six moves back to back then measured 350–391 ms, and their undos 260–307 ms.
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
@@ -159,3 +182,4 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Co
 - **Answer first, index after, never stale.** Work the user is not waiting for runs after main answers, as long as every query takes it in first.
 - **Derived values keep their identity.** A listing read again equal to the last must leave every derived value the same object, or everything that holds one redraws. Derive from the listing in `listing.ts`, never in a component, and test identity there.
 - **Undo should cost what the action cost.** Measure it alongside.
+- **Answer an action with what it changed.** Never follow Neuron's own action with a rescan; and time actions back to back, since the watcher's look at one can land in the next.
