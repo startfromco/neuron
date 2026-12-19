@@ -671,23 +671,37 @@ test('a batch Archive, Trash or Restore answers as its items done one at a time,
   await agreesWithDisk(words);
 });
 
-test('Notes coming back from the Archive are read once, and from the Trash not at all: Neuron just wrote them', async () => {
+test('Notes coming back from the Archive or the Trash are not read: Search kept them, or Neuron just wrote them', async () => {
   await put({
     'Plan.md': 'The harbour plan. [[Daily]]',
     'Work/Daily.md': 'Daily harbour. [[Plan]]',
     'Work/Deep.md': '---\nbookmark: true\n---\nDeep harbour. #boats',
+    'Work/Near.md': 'Near harbour, see [the plan](../Plan.md).',
   });
   open();
   await index.reconcile();
   await index.settled();
-  const words = ['harbour', 'plan', 'daily', 'deep'];
+  const words = ['harbour', 'plan', 'daily', 'deep', 'near'];
   const paths = ['Plan.md', 'Work'];
 
   const archived = await batch(paths, (p) => mirror(notebook, p, '', '.archive'));
   await index.moved(archived.moved);
   reads = [];
   await index.moved(await archived.undo());
-  expect(reads.sort()).toEqual(['Plan.md', 'Work/Daily.md', 'Work/Deep.md']); // for Links: Search kept them
+  expect(reads).toEqual([]); // their Links come from what Search stored
+  await agreesWithDisk(words);
+
+  // Indexed while archived, a relative Link was read at the Archive path: it resolves from the Note's place now.
+  const again = await batch(paths, (p) => mirror(notebook, p, '', '.archive'));
+  await index.moved(again.moved);
+  index.close();
+  open({ database: join(support, 'archived.db') });
+  await index.reconcile();
+  await index.settled();
+  reads = [];
+  await index.moved(await again.undo());
+  expect(reads).toEqual([]);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Work/Daily.md', 'Work/Near.md']);
   await agreesWithDisk(words);
 
   const now = new Date(2026, 11, 6);
@@ -700,6 +714,37 @@ test('Notes coming back from the Archive are read once, and from the Trash not a
   await index.moved(restored.moved);
   expect(reads).toEqual([]);
   await agreesWithDisk(words);
+});
+
+test('a Note coming back from the Archive is read only when Search cannot give its Links, and never when online-only', async () => {
+  await put({
+    'Plan.md': 'The harbour plan.',
+    'Work/Daily.md': 'Daily harbour.',
+    'Work/Up.md': '---\nup: "[[Plan]]"\n---\nUp harbour.',
+    'Work/Cloud.md': 'Cloud harbour. [[Plan]]',
+  });
+  const online = new Set<string>();
+  open({ online: async (paths) => new Set(paths.filter((p) => online.has(p))) });
+  await index.reconcile();
+  await index.settled();
+  const archived = await batch(['Work'], (p) => mirror(notebook, p, '', '.archive'));
+  await index.moved(archived.moved);
+  // Daily is edited while archived, where no watcher looks; Cloud, unchanged, goes online-only.
+  await writeFile(join(notebook, '.archive/Work/Daily.md'), 'Daily harbour, revised. [[Plan]]');
+  const later = new Date(Date.now() + 60_000);
+  await utimes(join(notebook, '.archive/Work/Daily.md'), later, later);
+  online.add('Work/Cloud.md');
+
+  reads = [];
+  await index.moved(await archived.undo());
+  // Daily changed since Search read it; Up has a Link in its Frontmatter, which Search does not keep.
+  expect(reads.sort()).toEqual(['Work/Daily.md', 'Work/Up.md']);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Work/Daily.md', 'Work/Up.md']);
+  expect(index.hashOf('Work/Cloud.md')).toBe(ONLINE_ONLY);
+  expect((await index.search('revised', 0, false)).hits.map((hit) => hit.path)).toEqual([
+    'Work/Daily.md',
+  ]);
+  expect((await index.search('cloud', 0, false)).hits).toEqual([]);
 });
 
 test('a batch that fails part-way and cannot put everything back says what stayed moved, and the index follows it', async () => {

@@ -100,6 +100,9 @@ export function searchIndex(
   const selectTags = db.prepare('SELECT DISTINCT tag FROM tags ORDER BY tag');
   const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
   const selectLinks = db.prepare('SELECT path, links FROM files');
+  const selectStored = db.prepare(
+    'SELECT files.modified, files.links, notes.body FROM files JOIN notes ON notes.rowid = files.id WHERE files.path = ?',
+  );
   // Every path that starts with `dir/`: those sort from `dir/` up to `dir0`, as `0` follows `/`.
   const selectUnder = db.prepare('SELECT path FROM files WHERE path > ? AND path < ?');
   const removeFile = db.prepare('DELETE FROM files WHERE path = ? RETURNING id');
@@ -363,6 +366,17 @@ export function searchIndex(
           JSON.parse(row.links) as string[],
         ]),
       ),
+
+    /**
+     * What Search keeps of the Note at `path`: when it was modified as read, its Link targets as read
+     * there, and its text after the Frontmatter. Undefined when it is not indexed.
+     */
+    stored(path: string) {
+      const row = selectStored.get(path) as
+        | { modified: number; links: string; body: string }
+        | undefined;
+      return row && { ...row, links: JSON.parse(row.links) as string[] };
+    },
 
     /** The bookmarked Notes, by path, as indexed so far. */
     bookmarks: () => (selectBookmarks.all() as { path: string }[]).map((row) => row.path),

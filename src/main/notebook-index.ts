@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyChanges, type ListingChanges, type Listings } from '../shared/changes';
-import { linkablesIn, movedPath } from '../shared/links';
+import { linkablesIn, movedPath, targetsIn } from '../shared/links';
 import {
   isDrawing,
   isIn,
@@ -19,7 +19,7 @@ import {
 } from '../shared/notebook';
 import { specialsDiffer, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
-import { readTree } from './notebook';
+import { dataless, readTree } from './notebook';
 import { searchIndex } from './search';
 import { contentHash, ONLINE_ONLY, type Changes } from './watch';
 
@@ -36,6 +36,8 @@ export type NotebookIndexOptions = {
   walk?: (hidden: string[], path?: string) => Promise<Folder>;
   /** When the file at `path` last changed, as `stat` gives it; null when there is none. Never reads it. */
   modifiedOf?: (path: string) => Promise<number | null>;
+  /** Which of `paths` are online-only, as `dataless` tells them. Never reads them. */
+  online?: (paths: readonly string[]) => Promise<Set<string>>;
   /** Called whenever Search may answer differently. */
   searchChanged?: () => void;
   /** Called each time a reconcile has brought Search in line with the files. */
@@ -83,6 +85,7 @@ export function notebookIndex({
       ({ mtimeMs }) => mtimeMs,
       (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : Promise.reject(error)),
     ),
+  online = (paths) => dataless(notebook, paths),
   searchChanged = () => {},
   indexed = () => {},
 }: NotebookIndexOptions) {
@@ -556,10 +559,12 @@ export function notebookIndex({
     /**
      * Neuron moved Notes, Drawings and Folders and rewrote Links (rename, move, archive, unarchive,
      * trash, restore, bookmark, and the undo of each), as `moved` says. An item that left the Notebook
-     * for a Special folder no longer links or resolves; one that came back is read again, unless
-     * Neuron just wrote it (`written`); Search follows each Note without reading it. However many
-     * items, it is one pass over the Links and one Search write. Answers with what it all changed in
-     * the listings, from a look at each moved and written path alone.
+     * for a Special folder no longer links or resolves; a Note that came back takes its Links from
+     * what Neuron just wrote (`written`), or from what Search kept of it, and is read only when
+     * Search has not kept them (changed since, or Links in its Frontmatter), never when online-only.
+     * Search follows each Note without reading it. However many items, it is one pass over the Links
+     * and one Search write. Answers with what it all changed in the listings, from a look at each
+     * moved and written path alone.
      */
     async moved(list: readonly Moved[]): Promise<Listings> {
       const real = list.filter((done) => done.from !== done.to);
@@ -575,33 +580,64 @@ export function notebookIndex({
             onlineOnly.delete(path);
             onlineOnly.add(movedPath(path, done.from, done.to));
           }
-      const looking = look(
-        real.map((done) => done.from),
-        [...real.map((done) => done.to), ...written.keys()],
-      );
       for (const [path, text] of written) if (isDrawing(path)) seen(path, text);
       const gone: string[] = [];
-      const back: string[] = [];
+      /** The Notes that came back from a Special folder, each [path before, path now]. */
+      const back: [string, string][] = [];
       for (const done of real) {
         if (listed(done.from) && listed(done.to)) pairs.push([done.from, done.to]);
         else if (listed(done.from)) gone.push(done.from);
         else if (listed(done.to)) {
-          back.push(...(done.after ?? done.notes));
+          done.notes.forEach((note, i) =>
+            back.push([note, done.after?.[i] ?? movedPath(note, done.from, done.to)]),
+          );
           for (const path of done.drawings ?? []) links.saved(path, ''); // Links resolve to a Drawing; it holds none
         }
       }
       links.gone(...gone);
-      // The Notes that came back, read at once unless Neuron just wrote them.
-      const unread = back.filter((path) => !written.has(path));
+      // Each Note that came back takes its Links from what Neuron just wrote, else from what Search
+      // kept of it: its text after the Frontmatter, as long as it is unchanged since and no Link sits
+      // in the Frontmatter, which Search does not keep. Taken from its path now, as a read would be.
       const texts = new Map(written);
-      for (let i = 0; i < unread.length; i += AT_ONCE) {
-        const some = unread.slice(i, i + AT_ONCE);
-        const got = await Promise.all(some.map((path) => read(path).catch(() => '')));
-        some.forEach((path, j) => texts.set(path, got[j]!));
+      // An online-only one is never read, as reading downloads it (spec section 16): it links nowhere.
+      const unwritten = back.filter(([, now]) => !written.has(now) && !isDrawing(now));
+      const [modifiedNow, cloud] = await Promise.all([
+        Promise.all(unwritten.map(([, now]) => modifiedOf(now).catch(() => undefined))),
+        unwritten.length ? online(unwritten.map(([, now]) => now)) : new Set<string>(),
+      ]);
+      const fromSearch = new Map<string, string>();
+      const toRead: string[] = [];
+      unwritten.forEach(([before, now], i) => {
+        if (cloud.has(now)) return void onlineOnly.add(now);
+        const kept = search.stored(before);
+        if (
+          kept &&
+          kept.modified === modifiedNow[i] &&
+          targetsIn(kept.body, before).length === kept.links.length
+        )
+          fromSearch.set(now, kept.body);
+        else toRead.push(now);
+      });
+      const reread: string[] = [];
+      for (let i = 0; i < toRead.length; i += AT_ONCE) {
+        const some = toRead.slice(i, i + AT_ONCE);
+        const got = await Promise.all(some.map((path) => read(path).catch(() => null)));
+        some.forEach((path, j) => {
+          const text = got[j];
+          if (text == null) return;
+          texts.set(path, text);
+          reread.push(path);
+        });
       }
-      for (const path of back) links.saved(path, texts.get(path)!);
+      const looking = look(
+        real.map((done) => done.from),
+        [...real.map((done) => done.to), ...written.keys()],
+      );
+      for (const [, now] of back)
+        if (isDrawing(now)) links.saved(now, '');
+        else links.saved(now, texts.get(now) ?? fromSearch.get(now) ?? ''); // online-only or unreadable: links nowhere
       if (pairs.length) links.moved(pairs);
-      const came = new Set(back);
+      const came = new Set(back.map(([, now]) => now));
       for (const [path, text] of written)
         if (listed(path) && !came.has(path)) links.saved(path, isDrawing(path) ? '' : text);
 
@@ -614,15 +650,17 @@ export function notebookIndex({
         )
         .filter(([from]) => kindOf(from) === 'note'); // Drawings stay out of Search
       const trashed = (path: string) => isIn(trashFolder, path);
-      // Trashed Notes are never indexed.
+      // Trashed Notes are never indexed, nor online-only ones.
+      const out = ([, to]: readonly [string, string]) => trashed(to) || cloud.has(to);
       const dropped = [
-        ...notes.flatMap(([from, to]) => (trashed(to) ? [from, to] : [])),
+        ...notes.filter(out).flat(),
         ...[...written.keys()].filter((path) => trashed(path) && !isDrawing(path)),
       ];
-      const moved = notes.filter(([, to]) => !trashed(to));
-      const changed = [...written.keys()].filter(
-        (path) => !trashed(path) && kindOf(path) === 'note',
-      );
+      const moved = notes.filter((pair) => !out(pair));
+      const changed = [
+        ...[...written.keys()].filter((path) => !trashed(path) && kindOf(path) === 'note'),
+        ...reread,
+      ];
       if (dropped.length || moved.length || changed.length)
         await search
           .apply({ dropped, moved, changed, texts })
