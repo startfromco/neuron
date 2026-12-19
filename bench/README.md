@@ -60,7 +60,7 @@ Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab
 
 ## Cursor move or keystroke among Links
 
-Writes `Bench links.md` into the test Notebook: a heading, then 20 lines that each start with a Link, 10 to Notes at the Notebook's root and 10 Broken links. Deciding whether a Link is broken looks it up among every Note and Drawing, so this is the check that a Notebook's size does not reach the cursor. It restores the Note as the only Tab, shows it with Command+1, and fails unless the window shows 20 Links, 10 of them broken. Then, 20 times, it presses Down onto the next Link's line, timed until the cursor is there and layout is done, puts the cursor at the start of that line, and types one character with `document.execCommand('insertText')`, timed until CodeMirror's state holds it and layout is done. It reports the median of all 40 and records each median. Then Command+S, and the check fails unless the file has each typed character at the start of its Link's line. The Note is removed afterwards.
+Writes `Bench links.md` into the test Notebook: a heading, then 20 lines that each start with a Link, 10 to Notes at the Notebook's root and 10 Broken links. Every Link drawn asks the Link resolver whether it is broken, so this is the check that a Notebook's size does not reach the cursor: before the resolver, each Link scanned every Note and Drawing path. It restores the Note as the only Tab, shows it with Command+1, and fails unless the window shows 20 Links, 10 of them broken. Then, 20 times, it presses Down onto the next Link's line, timed until the cursor is there and layout is done, puts the cursor at the start of that line, and types one character with `document.execCommand('insertText')`, timed until CodeMirror's state holds it and layout is done. It reports the median of all 40 and records each median. Then Command+S, and the check fails unless the file has each typed character at the start of its Link's line. The Note is removed afterwards.
 
 ## Rename
 
@@ -105,7 +105,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 `net.ts` drives the packaged app through what a person does and checks the result on disk and on screen. It checks behaviour, not timing. Each scenario gets its own Notebook and support folder in the OS temp dir, which are removed at exit:
 
 - **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy.
-- **Links**: Broken links, archived targets, Drawings, shared Titles, Conflicted copies, Embeds.
+- **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
 - **Rename and move**: every Link form rewritten, the Tab and Bookmark following, undo byte for byte.
 - **Archive, trash, restore**: several items and a Drawing, each with its undo.
 - **Outside changes**: a file written, changed, renamed, moved or removed from outside, and an outside change over unsaved typing.

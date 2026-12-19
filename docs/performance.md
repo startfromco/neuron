@@ -30,15 +30,32 @@ Measured in the 10,000-Note test Notebook, moving 1,000 Notes into one Folder.
 
 **Fixes:**
 
-- `namesOf(paths)` groups paths by lower-cased file name once; `resolve` and `resolveFile` accept it and look only at paths that can match. Pass it whenever you resolve many Links against the same paths.
+- `namesOf(paths)` grouped paths by lower-cased file name once, so `resolve` looked only at paths that can match. The Link resolver (`src/shared/resolver.ts`, below) has since replaced it everywhere.
 - `linkIndex.moved(pairs)` follows a whole batch in one pass over the index, using `through(pairs)`.
 - `searchIndex.moved(pairs)` updates paths in place in one transaction and reads only Notes it never had; a move never changes a Note's text. `update(...paths)` and `drop(...paths)` take many Notes in one write, and `main.ts` sends one `search:changed` per batch.
 
 **Still costly:** when the moved Notes' names clash and every Link to them is rewritten, the cost is writing and re-indexing those Notes. 1,000 clashing Notes rewrite 2,874 others in about 2.2 s, linear in the Notes touched.
 
+### Links in view: 15.2 ms to 0.9 ms per cursor move or keystroke (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a Note with 20 Links in view (10 broken), Down onto each Link's line and one character typed there, the median of 40.
+
+| Phase                                            | Before      | After      |
+| ------------------------------------------------ | ----------- | ---------- |
+| Resolve one Link (spec measurement, direct call) | 1.14 ms     | 0.0008 ms  |
+| Down, to the line laid out                       | 15.1 ms     | 0.8 ms     |
+| Keystroke, to the line laid out                  | 15.3 ms     | 1.0 ms     |
+| **Cursor move or keystroke, median of both**     | **15.2 ms** | **0.9 ms** |
+
+**Cause.** Live preview redraws a Note's Links on every cursor move and keystroke, and decides for each whether it is a Broken link with `resolve(target, from, paths)`, which scanned and lower-cased all 10,000 Note and Drawing paths, then again the Archive's. That was about 14 ms of the 15.2 ms, the difference the fix made, a hair under the 16 ms frame. Embeds did the same over the Notebook's other files, and the Peek over both.
+
+**Fix.** `resolverOf(paths, { archived, files })` builds a Link resolver once per listing: a map from lower-cased file name to the paths that end in it, built on first use. Callers hold the resolver, never a path array; the array form is gone, so the slow path cannot come back. The renderer makes one per Notebook, Archive and files listing and the Editor, the Peek and following a Link share it; main's Link index keeps one until a path is added, moved or removed.
+
+**Also faster**, against the #174 baseline run: opening a Note 11.7 to 6.8 ms, a 1 MB Note 12.8 to 7.8 ms, Switch Tab 7 to 3.3 ms, and Down through Search results to the Peek 16.8 to 5.2 ms, since each draws Links on open.
+
 ## Rules of thumb
 
-- **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop.
+- **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
 - **Batch actions update indexes once.** One pass over the Link index, one SQLite transaction, one message to the renderer, not one per item.
 - **Don't re-read what didn't change.** A move changes paths, not text.
 - **Undo should cost what the action cost.** Measure it alongside.
