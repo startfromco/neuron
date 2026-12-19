@@ -212,7 +212,7 @@ async function replace(file: string, text: string): Promise<number> {
 }
 
 /** Excalidraw's empty file, as it writes one (spec section 26). */
-const BLANK_DRAWING = `${JSON.stringify(
+export const BLANK_DRAWING = `${JSON.stringify(
   {
     type: 'excalidraw',
     version: 2,

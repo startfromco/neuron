@@ -692,6 +692,9 @@ export function notebookIndex({
       return listing ?? (await walkListing()).tree;
     },
 
+    /** The Notebook as the index holds it now, never walked for this; null when it holds none. */
+    held: (): Folder | null => listing,
+
     /** Resolves once the reconciles started so far, those still walking included, have brought the indexes in line. */
     settled: async () => {
       while (reconciling.size || running) {

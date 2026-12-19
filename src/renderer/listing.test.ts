@@ -185,39 +185,111 @@ test("a new Attachment changes the resolver; the Notebook's root alone changes t
   expect(moved.links.root).toBe('/elsewhere');
 });
 
-test("Neuron's own rename or batch Move shows before the next read, Bookmarks following", () => {
+test("Neuron's own action shows at once from what it changed, Bookmarks following its moves", () => {
   const before = loaded();
   const after = reduceListing(before, {
-    type: 'moved',
+    type: 'listings',
+    listings: {
+      notebook: {
+        removed: ['Inbox.md', 'Map.excalidraw', 'Work/Ideas.md'],
+        put: [note('Work/Inbox', 7), drawing('Work/Map')],
+      },
+      archive: { folder: 'Archive', removed: [], put: [note('Archive/Work/Ideas', 6)] },
+      trash: { folder: 'Trash', removed: ['Trash/Gone.md'], put: [] },
+    },
     moves: [
       { from: 'Inbox.md', to: 'Work/Inbox.md' },
       { from: 'Map.excalidraw', to: 'Work/Map.excalidraw' },
+      { from: 'Work/Ideas.md', to: 'Archive/Work/Ideas.md' },
     ],
   });
-  expect(after.paths).toEqual([
-    'Work/Ideas.md',
-    'Work/Inbox.md',
-    'Work/Map.excalidraw',
-    'Work/Plan.md',
-  ]);
+  expect(after.paths).toEqual(['Work/Inbox.md', 'Work/Map.excalidraw', 'Work/Plan.md']);
+  expect(after.archived).toEqual(['Archive/Work/Ideas.md', 'Archive/Old.md']);
+  expect(after.trash).toEqual(folder('Trash'));
   expect([...after.bookmarked]).toEqual(['Work/Inbox.md']);
   expect(after.bookmarks.map((r) => r.item.path)).toEqual(['Work/Inbox.md']);
   expect(after.links.resolver.link('Inbox', 'Work/Plan.md')).toBe('Work/Inbox.md');
-  // The next read finds what the move already shows: nothing changes again.
-  const read = reduceListing(after, {
+  expect(after.attachments).toBe(before.attachments);
+  // The next read finds what the action already shows: nothing changes again.
+  let read = reduceListing(after, {
     type: 'notebook',
     tree: folder(
       '',
-      folder(
-        'Work',
-        note('Work/Ideas', 6, true),
-        note('Work/Inbox', 7),
-        drawing('Work/Map'),
-        note('Work/Plan', 5),
-      ),
+      folder('Work', note('Work/Inbox', 7), drawing('Work/Map'), note('Work/Plan', 5)),
     ),
   });
+  read = reduceListing(read, {
+    type: 'archive',
+    tree: folder(
+      'Archive',
+      folder('Archive/Work', note('Archive/Work/Ideas', 6)),
+      note('Archive/Old'),
+    ),
+  });
+  read = reduceListing(read, { type: 'trash', tree: folder('Trash') });
   expect(read).toBe(after);
+});
+
+test('an action that changed nothing leaves the listing as it was', () => {
+  const before = loaded();
+  const none = { removed: [], put: [] };
+  const after = reduceListing(before, {
+    type: 'listings',
+    listings: {
+      notebook: none,
+      archive: { folder: 'Archive', ...none },
+      trash: { folder: 'Trash', ...none },
+    },
+    moves: [{ from: 'Inbox.md', to: 'Inbox.md' }], // a Bookmark written in place
+  });
+  expect(after).toBe(before);
+});
+
+test("a save shows the Note's new modified time in its row alone", () => {
+  const before = loaded();
+  const after = reduceListing(before, { type: 'saved', path: 'Work/Plan.md', modified: 9 });
+  expect(modifiedOf(after, 'Work/Plan.md')).toBe(9);
+  for (const key of DERIVED) expect(after[key]).toBe(before[key]);
+  expect(after.tree!.children[1]).toBe(before.tree!.children[1]);
+  expect(reduceListing(after, { type: 'saved', path: 'Work/Plan.md', modified: 9 })).toBe(after);
+  // One not listed (not read yet, or in the Archive) waits for its listing.
+  expect(reduceListing(after, { type: 'saved', path: 'Archive/Old.md', modified: 9 })).toBe(after);
+});
+
+test('a change in one Folder derives the flat lists without walking the other Folders', () => {
+  let looked = 0;
+  /** A Folder that counts each look at its children. */
+  const watched = (path: string, ...children: Item[]): Folder => {
+    const at = folder(path, ...children);
+    return {
+      ...at,
+      get children() {
+        looked++;
+        return at.children;
+      },
+    };
+  };
+  const tree = folder(
+    '',
+    watched('Big', ...Array.from({ length: 100 }, (_, i) => note(`Big/N${i}`, i))),
+    folder('Work', note('Work/Plan', 5), note('Work/Ideas', 6, true)),
+  );
+  let l = reduceListing(listingOf(tree), { type: 'bookmarks', paths: ['Work/Plan.md'] });
+  looked = 0;
+  l = reduceListing(l, {
+    type: 'changes',
+    changes: { removed: ['Work/Ideas.md'], put: [note('Work/Agenda', 9, true)] },
+  });
+  expect(looked).toBe(0);
+  expect(l.paths.slice(-2)).toEqual(['Work/Agenda.md', 'Work/Plan.md']);
+  expect(l.entries.at(-2)).toEqual({
+    title: 'Agenda',
+    path: 'Work/Agenda.md',
+    folder: 'Work',
+    key: 'agenda',
+  });
+  expect([...l.online]).toEqual(['Work/Agenda.md']);
+  expect(l.bookmarks.map((r) => r.item.path)).toEqual(['Work/Plan.md']);
 });
 
 test("a Note's modified time is found by its path, so the Peek can tell when its Note changed", () => {

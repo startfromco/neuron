@@ -9,13 +9,13 @@
  * Editor does not rebuild its decorations for a Note's new text. Pure apart from `useListing`.
  */
 import { useReducer } from 'react';
-import { linkablesIn, movedPath } from '../shared/links';
-import { applyChanges, type ListingChanges } from '../shared/changes';
+import { movedPath } from '../shared/links';
+import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
 import { resolverOf } from '../shared/resolver';
-import { onlineIn, type Files, type Folder, type Item } from '../shared/notebook';
-import { bookmarkRows, movedTree, type Row } from './explorer';
+import type { Drawing, Files, Folder, Item, Note } from '../shared/notebook';
+import { bookmarkRows, itemAt, type Row } from './explorer';
 import type { Links } from './links';
-import { entriesOf, type Entry } from './palette';
+import type { Entry } from './palette';
 
 export type Listing = {
   /** The Notebook's Folders, Notes and Drawings; null before the first read. */
@@ -56,8 +56,13 @@ export type ListingAction =
   | { type: 'bookmarks'; paths: Iterable<string> }
   /** Neuron itself bookmarked `paths`, or removed their Bookmarks. */
   | { type: 'bookmarked'; paths: readonly string[]; on: boolean }
-  /** Neuron renamed or moved each `from` to its `to`, in order, before the next read shows it. */
-  | { type: 'moved'; moves: readonly { from: string; to: string }[] }
+  /**
+   * What one of Neuron's own actions changed in the Notebook, the Archive and the Trash, as main
+   * answered it; Bookmarks follow its `moves` (each `from` to its `to`, in order).
+   */
+  | { type: 'listings'; listings: Listings; moves: readonly { from: string; to: string }[] }
+  /** Neuron saved the Note or Drawing at `path`, which changed on disk at `modified`. */
+  | { type: 'saved'; path: string; modified: number }
   /** What changed in the Notebook since the listing main last sent, as main sends it after load. */
   | { type: 'changes'; changes: ListingChanges };
 
@@ -107,35 +112,42 @@ export function reduceListing(listing: Listing, action: ListingAction): Listing 
       return listing.tree
         ? with_(listing, 'tree', shared(listing.tree, applyChanges(listing.tree, action.changes)))
         : listing;
-    case 'moved': {
-      const { tree } = listing;
-      // A Bookmark written in place moves nothing.
-      const moves = action.moves.filter((m) => m.from !== m.to);
-      if (!tree || !moves.length) return listing;
-      const moved = moves.reduce((t, m) => movedTree(t, m.from, m.to), tree);
+    case 'listings': {
+      const { notebook, archive, trash } = action.listings;
+      const tree = listing.tree && shared(listing.tree, applyChanges(listing.tree, notebook));
+      const moves = action.moves.filter((m) => m.from !== m.to); // a Bookmark written in place moves nothing
       const bookmarked = new Set(
         [...listing.bookmarked].map((p) => moves.reduce((q, m) => movedPath(q, m.from, m.to), p)),
       );
-      return derive(listing, {
+      const next: Sources = {
         ...sources(listing),
-        tree: shared(tree, moved),
+        tree,
+        archive: special(listing.archive, archive),
+        trash: special(listing.trash, trash),
         bookmarked: sameSet(listing.bookmarked, bookmarked) ? listing.bookmarked : bookmarked,
-      });
+      };
+      const same = (Object.keys(next) as (keyof Sources)[]).every((k) => next[k] === listing[k]);
+      return same ? listing : derive(listing, next);
+    }
+    case 'saved': {
+      const at = listing.tree && itemAt(listing.tree, action.path);
+      if (!at || at.kind === 'folder' || at.modified === action.modified) return listing;
+      const changes = { removed: [], put: [{ ...at, modified: action.modified }] };
+      return with_(listing, 'tree', shared(listing.tree, applyChanges(listing.tree!, changes)));
     }
   }
 }
 
+/** A Special folder's listing after `changes`, keeping each part that stayed equal. */
+function special(was: Folder | null, changes: Listings['archive']) {
+  const next = applySpecial(was, changes);
+  return next && shared(was, next);
+}
+
 /** When the Note or Drawing at `path` in the Notebook last changed on disk; undefined when it is not listed. */
 export function modifiedOf({ tree }: Listing, path: string): number | undefined {
-  let folder = tree;
-  while (folder) {
-    const at: Item | undefined = folder.children.find(
-      (c) => c.path === path || (c.kind === 'folder' && path.startsWith(`${c.path}/`)),
-    );
-    if (!at || at.kind !== 'folder') return at?.path === path ? at.modified : undefined;
-    folder = at;
-  }
-  return undefined;
+  const at = tree ? itemAt(tree, path) : undefined;
+  return at && at.kind !== 'folder' ? at.modified : undefined;
 }
 
 /** The window's listing, and how to change it. */
@@ -155,26 +167,60 @@ function with_<K extends keyof Sources>(listing: Listing, key: K, value: Sources
   return listing[key] === value ? listing : derive(listing, { ...sources(listing), [key]: value });
 }
 
+/** A Folder's Notes and Drawings at any depth, in Explorer order, and what the listing derives from them. */
+type Flat = {
+  items: (Note | Drawing)[];
+  paths: string[];
+  entries: Entry[];
+  online: string[];
+};
+/**
+ * Each Folder's flat lists, kept while the Folder object lives: a change keeps every Folder it does
+ * not touch (`shared`), so only the Folders on its path are listed again, never the whole Notebook.
+ */
+const flats = new WeakMap<Folder, Flat>();
+function flatOf(folder: Folder): Flat {
+  let flat = flats.get(folder);
+  if (flat) return flat;
+  flat = { items: [], paths: [], entries: [], online: [] };
+  for (const item of folder.children) {
+    if (item.kind === 'folder') {
+      const inner = flatOf(item);
+      for (const key of ['items', 'paths', 'entries', 'online'] as const)
+        for (const x of inner[key]) (flat[key] as unknown[]).push(x);
+      continue;
+    }
+    flat.items.push(item);
+    flat.paths.push(item.path);
+    flat.entries.push(entryOf(item));
+    if (item.online) flat.online.push(item.path);
+  }
+  flats.set(folder, flat);
+  return flat;
+}
+/** A Note's or Drawing's row in the Command palette. */
+const entryOf = (item: Note | Drawing): Entry => ({
+  title: item.name,
+  path: item.path,
+  folder: item.path.slice(0, Math.max(0, item.path.lastIndexOf('/'))),
+  key: item.name.toLowerCase(),
+});
+
 /** The listing over `next`, keeping each of `was`'s derived values that `next` leaves equal. */
 function derive(was: Listing | null, next: Sources): Listing {
   const keep = <T>(value: T, old: T | undefined, same: (a: T, b: T) => boolean) =>
     old !== undefined && same(old, value) ? old : value;
   const treeSame = was?.tree === next.tree;
-  const paths = treeSame
-    ? was!.paths
-    : keep(next.tree ? linkablesIn(next.tree) : [], was?.paths, equal);
+  const flat = next.tree ? flatOf(next.tree) : null;
+  const paths = treeSame ? was!.paths : keep(flat?.paths ?? [], was?.paths, equal);
   const entries = treeSame
     ? was!.entries
-    : keep(next.tree ? entriesOf(next.tree) : [], was?.entries, (a, b) =>
+    : keep(flat?.entries ?? [], was?.entries, (a, b) =>
         equal(a, b, (x, y) => x.path === y.path && x.title === y.title),
       );
   const online = treeSame
     ? was!.online
-    : keep<ReadonlySet<string>>(
-        new Set(next.tree ? onlineIn(next.tree) : []),
-        was?.online,
-        sameSet,
-      );
+    : keep<ReadonlySet<string>>(new Set(flat?.online), was?.online, sameSet);
   const bookmarks =
     treeSame && was!.bookmarked === next.bookmarked
       ? was!.bookmarks
@@ -184,7 +230,7 @@ function derive(was: Listing | null, next: Sources): Listing {
   const archived =
     was?.archive === next.archive
       ? was.archived
-      : keep(next.archive ? linkablesIn(next.archive) : [], was?.archived, equal);
+      : keep(next.archive ? flatOf(next.archive).paths : [], was?.archived, equal);
   const old = was?.links;
   const resolverSame =
     old !== undefined &&
@@ -204,7 +250,7 @@ function derive(was: Listing | null, next: Sources): Listing {
  * own object: an equal listing comes back as `was` itself, and the Explorer redraws only what moved.
  */
 function shared<T extends Item>(was: T | null, next: T): T {
-  if (!was) return next;
+  if (!was || was === next) return next;
   if (was.kind !== next.kind || was.path !== next.path || was.name !== next.name) return next;
   if (next.kind !== 'folder')
     return (was as Item & { kind: 'note' }).modified === next.modified &&

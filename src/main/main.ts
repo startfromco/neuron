@@ -9,6 +9,7 @@ import {
   shell,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
+  type WebContents,
 } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
@@ -20,13 +21,17 @@ import {
   isDrawing,
   isIn,
   type Choice,
+  type Done,
+  type Made,
   type Moved,
   type OutsideChanges,
   type Survey,
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
+import type { Listings } from '../shared/changes';
 import {
+  BLANK_DRAWING,
   createDrawing,
   createFolder,
   createNote,
@@ -46,17 +51,7 @@ import {
   writeNote,
 } from './notebook';
 import { labels, registry } from './registry';
-import {
-  batch,
-  bookmarkAll,
-  mirror,
-  moveAll,
-  rename,
-  stillMoved,
-  why,
-  type MovedAll,
-  type Renamed,
-} from './rename';
+import { batch, bookmarkAll, mirror, moveAll, rename, stillMoved, why, type Links } from './rename';
 import { notebookSettings } from './settings';
 import {
   accepts,
@@ -231,8 +226,7 @@ function watchNotebook(notebook: string) {
       const message: OutsideChanges = { listing, changed, removed, moved };
       for (const [window, n] of shown)
         if (n === notebook) window.webContents.send('notebook:changed', message);
-      // Saved for the next launch to draw at once; none while Neuron's own change awaits a walk.
-      if (tree) await explorerState(support, notebook).saveTree(tree);
+      if (tree) await saveListing(notebook);
     },
   );
   const watcher = watch(notebook, { recursive: true }, (_type, file) => {
@@ -354,7 +348,10 @@ ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   if (typeof path !== 'string' || typeof text !== 'string') throw badArguments();
   const copy = await writeConflictedCopy(notebook, path, text);
   // A Drawing's copy stays unseen, so the watcher reports it and the Explorer shows it.
-  if (!isDrawing(copy)) void indexOf(notebook).saved(copy, text);
+  if (!isDrawing(copy))
+    void indexOf(notebook)
+      .saved(copy, text)
+      .then((listings) => told(notebook, listings));
   return copy;
 });
 ipcMain.handle('notebook:files', async (event) => {
@@ -443,8 +440,7 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   if (typeof folder !== 'string' || typeof title !== 'string' || typeof text !== 'string')
     throw badArguments();
   const path = await createNote(notebook, folder, title, text);
-  void indexOf(notebook).saved(path, text);
-  return path;
+  return made(event, notebook, path, indexOf(notebook).saved(path, text));
 });
 /**
  * New Drawing (spec section 26): the save panel in `folder`, then a blank Drawing where it says; or,
@@ -459,7 +455,7 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
   if (typeof path === 'string') {
     const why = await drawingProblem(notebook, resolve(notebook, path), settings);
     if (why) throw new Error(why);
-    return createDrawing(notebook, path);
+    return drawn(event, notebook, await createDrawing(notebook, path));
   }
   const window = BrowserWindow.fromWebContents(event.sender)!;
   let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), settings));
@@ -478,56 +474,123 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
       defaultPath = filePath;
       continue;
     }
-    return createDrawing(notebook, relative(notebook, filePath).split(sep).join('/'));
+    const made = await createDrawing(notebook, relative(notebook, filePath).split(sep).join('/'));
+    return drawn(event, notebook, made);
   }
 });
-ipcMain.handle('folder:create', (event, parent: unknown, name: unknown) => {
+/** A blank Drawing Neuron made at `path`, told to the index as Neuron's own. */
+const drawn = (event: IpcMainInvokeEvent, notebook: string, path: string) =>
+  made(event, notebook, path, indexOf(notebook).saved(path, BLANK_DRAWING));
+ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof parent !== 'string' || typeof name !== 'string') throw badArguments();
-  return createFolder(notebook, parent, name);
+  const path = await createFolder(notebook, parent, name);
+  return made(event, notebook, path, indexOf(notebook).madeFolder(path));
 });
-/** Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once. */
-const undos = new Map<string, () => Promise<Moved[]>>();
-/** The index follows what moved and the Notes whose Links were rewritten; awaited, so the change detector knows them as Neuron's own. */
-const reindexMoved = (notebook: string, moved: Moved[]) => indexOf(notebook).moved(moved);
-/** Runs a rename or move, keeping its undo; a failure comes back as the reason, for the quiet line. */
-async function moving(notebook: string, run: Promise<Renamed>) {
+/** Answers a new Note, Drawing or Folder with what it changed in the listings; other windows on the Notebook are told too. */
+async function made(
+  event: IpcMainInvokeEvent,
+  notebook: string,
+  path: string,
+  changed: Promise<Listings>,
+): Promise<Made> {
+  const listings = await changed;
+  told(notebook, listings, event.sender);
+  return { path, listings };
+}
+/**
+ * Each Notebook's last rename, move, archive or trash: Command+Z in the Explorer undoes it, once.
+ * Its writes are marked as Neuron's own from before each is written, as the action's were.
+ */
+const undos = new Map<string, { run: () => Promise<Moved[]>; marks: OwnWrites }>();
+type OwnWrites = ReturnType<NotebookIndex['ownWrites']>;
+/**
+ * Runs one of Neuron's own actions that moves or writes (spec section 3), keeping its undo. The
+ * index follows what moved and what was written, each write known as Neuron's own from before it
+ * reached the disk; the answer is what that changed in the listings, so the window walks nothing.
+ * A failure answers with what stayed moved and the reason, for the quiet line.
+ */
+async function acting(
+  event: IpcMainInvokeEvent,
+  notebook: string,
+  run: (links: Links) => Promise<{ moved: Moved[]; undo: () => Promise<Moved[]> }>,
+): Promise<Done> {
+  const marks = indexOf(notebook).ownWrites();
   try {
-    const { undo, ...done } = await run;
-    undos.set(notebook, async () => [await undo()]);
-    await reindexMoved(notebook, [done]);
-    return done;
+    const { moved, undo } = await run({ ...indexOf(notebook), own: marks.mark });
+    undos.set(notebook, { run: undo, marks });
+    return await answer(event, notebook, moved, marks);
   } catch (error) {
-    return { error: why(error) };
+    return { ...(await answer(event, notebook, stillMoved(error), marks)), error: why(error) };
   }
+}
+/** Tells the index what moved and was written, ending the marks once it knows; answers with what that changed. */
+async function answer(
+  event: IpcMainInvokeEvent,
+  notebook: string,
+  moved: Moved[],
+  marks: OwnWrites,
+): Promise<Done> {
+  let listings: Listings;
+  try {
+    listings = await indexOf(notebook).moved(moved);
+  } finally {
+    marks.end();
+  }
+  told(notebook, listings, event.sender, moved);
+  return { moved, listings };
+}
+/**
+ * After Neuron's own change: the other windows on the Notebook are sent what it changed (their Tabs
+ * follow its moves and check the Notes it wrote), and the listing is saved for the next launch to
+ * draw at once.
+ */
+function told(notebook: string, listings: Listings, by?: WebContents, moved: Moved[] = []) {
+  const { notebook: listing, archive, trash } = listings;
+  const message: OutsideChanges = {
+    listing,
+    specials: { archive, trash },
+    changed: moved.flatMap((m) => Object.keys(m.written)),
+    removed: [],
+    moved: moved.filter((m) => m.from !== m.to).map(({ from, to }) => ({ from, to })),
+  };
+  for (const [window, n] of shown)
+    if (n === notebook && window.webContents !== by)
+      window.webContents.send('notebook:changed', message);
+  void saveListing(notebook);
+}
+/** Each Notebook's save of its listing for the next launch, one after another. */
+const treeSaves = new Map<string, Promise<void>>();
+/** Saves the listing the index holds now, after any save before it; none while it holds none. */
+function saveListing(notebook: string) {
+  const next = (treeSaves.get(notebook) ?? Promise.resolve()).then(async () => {
+    const tree = indexOf(notebook).held();
+    if (tree) await explorerState(support, notebook).saveTree(tree);
+  });
+  treeSaves.set(
+    notebook,
+    next.catch(() => {}), // the launch walk corrects a listing not saved
+  );
+  return next.catch(() => {});
 }
 ipcMain.handle('item:rename', (event, path: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string' || typeof name !== 'string') throw badArguments();
-  return moving(notebook, rename(notebook, path, name, indexOf(notebook)));
+  return acting(event, notebook, async (links) => {
+    const { undo, ...done } = await rename(notebook, path, name, links);
+    return { moved: [done], undo: async () => [await undo()] };
+  });
 });
 /** The paths of a Selection, as the renderer sent them. */
 function pathsOf(paths: unknown) {
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string')) throw badArguments();
   return paths as string[];
 }
-/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line, the index told what stayed moved. */
-async function batching(notebook: string, run: () => Promise<MovedAll>) {
-  try {
-    const { moved, undo } = await run();
-    undos.set(notebook, undo);
-    await reindexMoved(notebook, moved);
-    return moved;
-  } catch (error) {
-    await reindexMoved(notebook, stillMoved(error));
-    return { error: why(error) };
-  }
-}
 ipcMain.handle('item:move', (event, paths: unknown, folder: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
   if (typeof folder !== 'string') throw badArguments();
-  return batching(notebook, () => moveAll(notebook, list, folder, indexOf(notebook)));
+  return acting(event, notebook, (links) => moveAll(notebook, list, folder, links));
 });
 for (const [channel, archiving] of [
   ['item:archive', true],
@@ -540,7 +603,7 @@ for (const [channel, archiving] of [
     const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
     if (!archiving && !list.every((p) => isIn(archiveFolder, p)))
       throw new Error('Not in the Archive');
-    return batching(notebook, () => batch(list, (p) => mirror(notebook, p, from, to)));
+    return acting(event, notebook, () => batch(list, (p) => mirror(notebook, p, from, to)));
   });
 ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
@@ -548,19 +611,19 @@ ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (list.some((p) => isIn(trashFolder, p))) throw new Error('Already in the Trash');
   const now = new Date();
-  return batching(notebook, () => trashAll(notebook, list, trashFolder, now));
+  return acting(event, notebook, (links) => trashAll(notebook, list, trashFolder, now, links.own));
 });
 ipcMain.handle('item:restore', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (!list.every((p) => isIn(trashFolder, p))) throw new Error('Not in the Trash');
-  return batching(notebook, () => restoreAll(notebook, list, trashFolder));
+  return acting(event, notebook, (links) => restoreAll(notebook, list, trashFolder, links.own));
 });
 ipcMain.handle('item:bookmark', (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
-  return batching(notebook, () => bookmarkAll(notebook, list));
+  return acting(event, notebook, (links) => bookmarkAll(notebook, list, links.own));
 });
 ipcMain.handle('explorer:undo', async (event) => {
   const notebook = notebookOf(event);
@@ -568,12 +631,10 @@ ipcMain.handle('explorer:undo', async (event) => {
   if (!undo) return null;
   undos.delete(notebook);
   try {
-    const done = await undo();
-    await reindexMoved(notebook, done);
-    return done;
+    return await answer(event, notebook, await undo.run(), undo.marks);
   } catch (error) {
-    await reindexMoved(notebook, stillMoved(error)); // what an undo partly done moved back
-    return { error: why(error) };
+    // What an undo partly done moved back.
+    return { ...(await answer(event, notebook, stillMoved(error), undo.marks)), error: why(error) };
   }
 });
 ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));

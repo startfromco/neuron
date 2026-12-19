@@ -43,8 +43,9 @@ import {
   kindOf,
   parentOf,
   titleOf,
+  type Done,
   type Folder,
-  type Moved,
+  type Made,
   type Opened,
 } from '../shared/notebook';
 import { Button } from '@/components/ui/button';
@@ -249,6 +250,8 @@ export function App({ saved }: { saved: Opened }) {
   const [failed, setFailed] = useState(false);
   /** Takes a Note whose file changed on disk to the conflict path; set by the outside-changes effect. */
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
+  /** What the Notebook and its Special folders hold, and everything the Views derive from that. */
+  const [listing, changeListing] = useListing(saved.tree);
   const [saver] = useState(() =>
     autosave(
       async (path, text, expected) => {
@@ -259,7 +262,10 @@ export function App({ saved }: { saved: Opened }) {
           ? window.neuron.writeDrawing(path, text, hash)
           : window.neuron.writeNote(path, text, hash);
         // The bench times a save to main's answer by this measure (bench/README.md).
-        return written.finally(() => performance.measure('neuron:save', { start }));
+        const modified = await written.finally(() => performance.measure('neuron:save', { start }));
+        // Its row shows the new modified time; main answered it, so nothing is read again.
+        if (modified !== false) changeListing({ type: 'saved', path, modified });
+        return modified !== false;
       },
       setFailed,
       (path) => changedOnDisk.forEach((check) => check(path)),
@@ -273,8 +279,6 @@ export function App({ saved }: { saved: Opened }) {
   );
   const [width, setWidth] = useState(saved.width);
   const [conflicted, setConflicted] = useState<string | null>(null);
-  /** What the Notebook and its Special folders hold, and everything the Views derive from that. */
-  const [listing, changeListing] = useListing(saved.tree);
   const {
     tree,
     archive,
@@ -399,6 +403,17 @@ export function App({ saved }: { saved: Opened }) {
     changeListing({ type: 'trash', tree: inTrash });
     changeListing({ type: 'attachments', tree: files });
   }, [changeListing]);
+  /**
+   * Shows what one of Neuron's own actions changed, as main answered it (spec section 3): the
+   * Explorer, Archive, Trash and Bookmarks follow without reading any listing again.
+   */
+  const acted = useCallback(
+    ({ listings, moved }: Pick<Done, 'listings'> & { moved?: Done['moved'] }) => {
+      wholeRead.heard(listings.notebook); // a whole read out now walked before it
+      changeListing({ type: 'listings', listings, moves: moved ?? [] });
+    },
+    [changeListing],
+  );
 
   /** The Settings last applied, to tell a renamed Special folder from any other change. */
   const applied = useRef(saved.settings.settings);
@@ -497,19 +512,20 @@ export function App({ saved }: { saved: Opened }) {
       const head = created(new Date());
       const done = (async () => {
         const text = head + states.get(from)!.doc.toString();
-        let to: string;
+        let made: Made;
         try {
-          to = await window.neuron.createNote(parentOf(from), title, text);
+          made = await window.neuron.createNote(parentOf(from), title, text);
         } catch {
           setFailed(true); // the text stays in the Tab; the next edit tries again
           return;
         } finally {
           writing.delete(from);
         }
+        const to = made.path;
         unwritten.delete(from);
         setFailed(false);
         dispatch({ type: 'created', from, to });
-        void refresh();
+        acted(made);
         const kept = states.get(from);
         if (!kept) return; // its Tab was closed meanwhile
         // The Editor kept the latest state, typing included; the Frontmatter goes in above it.
@@ -527,7 +543,7 @@ export function App({ saved }: { saved: Opened }) {
       })();
       writing.set(from, done);
     },
-    [states, unwritten, writing, saver, refresh],
+    [states, unwritten, writing, saver, acted],
   );
 
   const onEdit = useCallback(
@@ -539,7 +555,8 @@ export function App({ saved }: { saved: Opened }) {
   );
   /** Main renamed `from` to `to`, or undid that, for each item of a batch in order: Tabs, editor states, autosave and the tree follow, and Open notes show their rewritten Links. */
   const followMove = useCallback(
-    (list: Moved[]) => {
+    (done: Done) => {
+      const list = done.moved;
       // A rewritten Note is named by its path now; every item of the batch may have moved it.
       const back = (path: string) =>
         list.reduce((p, m) => (p === path ? movedPath(path, m.to, m.from) : p), path);
@@ -571,12 +588,10 @@ export function App({ saved }: { saved: Opened }) {
         dispatch({ type: 'moved', from: m.from, to: m.to });
         setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
       }
-      const moves = list.map(({ from, to }) => ({ from, to }));
-      changeListing({ type: 'moved', moves });
-      setMoved(moves);
-      void refresh();
+      acted(done);
+      setMoved(list.map(({ from, to }) => ({ from, to })));
     },
-    [states, unwritten, saver, refresh, liveOf, changeListing],
+    [states, unwritten, saver, liveOf, acted],
   );
 
   /**
@@ -592,22 +607,22 @@ export function App({ saved }: { saved: Opened }) {
         const done = await saver.exclusive(async () => {
           const done =
             verb === 'rename'
-              ? await window.neuron.rename(paths[0]!, name!).then((d) => ('error' in d ? d : [d]))
+              ? await window.neuron.rename(paths[0]!, name!)
               : await window.neuron.move(paths, folder);
-          if (!('error' in done)) {
-            followMove(done);
-            if (done.length === 1) dispatch({ type: 'select', path: done[0]!.to });
-          }
+          followMove(done); // what stayed moved, when it stopped part-way
+          if (!done.error && done.moved.length === 1)
+            dispatch({ type: 'select', path: done.moved[0]!.to });
           return done;
         });
         const what = paths.length === 1 ? titleOf(paths[0]!) : itemCount(paths.length);
-        if ('error' in done) setQuiet({ text: `Couldn’t ${verb} ${what}: ${done.error}` });
+        const { moved, error } = done;
+        if (error) setQuiet({ text: `Couldn’t ${verb} ${what}: ${error}` });
         else
           setQuiet({
             text:
               verb === 'rename'
-                ? `Renamed ${titleOf(done[0]!.to)}`
-                : `Moved ${done.length === 1 ? titleOf(done[0]!.to) : itemCount(done.length)} to ${folder || 'Notebook root'}`,
+                ? `Renamed ${titleOf(moved[0]!.to)}`
+                : `Moved ${moved.length === 1 ? titleOf(moved[0]!.to) : itemCount(moved.length)} to ${folder || 'Notebook root'}`,
             undo: true,
           });
       } finally {
@@ -630,11 +645,11 @@ export function App({ saved }: { saved: Opened }) {
     try {
       const done = await saver.exclusive(async () => {
         const done = await window.neuron.undo();
-        if (done && !('error' in done)) followMove(done);
+        if (done) followMove(done); // what an undo partly done moved back, too
         return done;
       });
       if (!done) setQuiet({ text: 'Nothing to undo' });
-      else if ('error' in done) setQuiet({ text: `Couldn’t undo: ${done.error}` });
+      else if (done.error) setQuiet({ text: `Couldn’t undo: ${done.error}` });
       else setQuiet({ text: 'Undone' });
     } finally {
       moving.current = false;
@@ -653,32 +668,33 @@ export function App({ saved }: { saved: Opened }) {
       try {
         const done = await saver.exclusive(async () => {
           const done = await window.neuron[op](paths);
-          if (!('error' in done))
-            for (const d of done) {
-              dispatch({ type: 'gone', path: d.from });
-              saver.moved(d.from, d.to);
-            }
+          // What stayed moved too, when it stopped part-way.
+          for (const d of done.moved) {
+            dispatch({ type: 'gone', path: d.from });
+            saver.moved(d.from, d.to);
+          }
+          acted(done);
           return done;
         });
         const what = paths.length === 1 ? titleOf(paths[0]!) : itemCount(paths.length);
-        if ('error' in done) return setQuiet({ text: `Couldn’t ${op} ${what}: ${done.error}` });
-        const folder = parentOf(done[0]!.to) || 'Notebook root';
+        const { moved, error } = done;
+        if (error) return setQuiet({ text: `Couldn’t ${op} ${what}: ${error}` });
+        const folder = parentOf(moved[0]!.to) || 'Notebook root';
         const said =
-          done.length > 1
-            ? `${{ archive: 'Archived', unarchive: 'Unarchived', trash: 'Trashed', restore: 'Restored' }[op]} ${itemCount(done.length)}`
+          moved.length > 1
+            ? `${{ archive: 'Archived', unarchive: 'Unarchived', trash: 'Trashed', restore: 'Restored' }[op]} ${itemCount(moved.length)}`
             : {
                 archive: `Archived ${what}`,
-                unarchive: `Unarchived ${titleOf(done[0]!.to)} to ${folder}`,
+                unarchive: `Unarchived ${titleOf(moved[0]!.to)} to ${folder}`,
                 trash: `Trashed ${what}`,
                 restore: `Restored to ${folder}`,
               }[op];
         setQuiet({ text: said, undo: true });
-        await refresh();
       } finally {
         moving.current = false;
       }
     },
-    [saver, refresh],
+    [saver, acted],
   );
 
   const onTitle = useCallback(
@@ -706,13 +722,13 @@ export function App({ saved }: { saved: Opened }) {
   /** New Drawing (spec section 26): main shows the save panel where New Note would write; a confirmed Drawing opens on the Drawing board. */
   const newDrawing = useCallback(async () => {
     const { tree } = latest.current;
-    const path = await window.neuron.createDrawing({
+    const made = await window.neuron.createDrawing({
       folder: tree ? newPlace(tree, latest.current.nav) : '',
     });
-    if (!path) return;
-    await refresh();
-    dispatch({ type: 'open', path });
-  }, [refresh]);
+    if (!made) return;
+    acted(made);
+    dispatch({ type: 'open', path: made.path });
+  }, [acted]);
 
   /**
    * A new row in the Explorer with its name ready to type: New Folder's, or New Note's or New
@@ -741,15 +757,15 @@ export function App({ saved }: { saved: Opened }) {
       if (name === null || draft === null) return setDraft(null);
       const { parent, kind } = draft;
       if (kind === 'folder') {
-        const path = await window.neuron.createFolder(parent, name);
-        await refresh();
-        dispatch({ type: 'select', path });
+        const made = await window.neuron.createFolder(parent, name);
+        acted(made);
+        dispatch({ type: 'select', path: made.path });
         return setDraft(null);
       }
       creating.current = true;
-      let path: string;
+      let made: Made;
       try {
-        path =
+        made =
           kind === 'note'
             ? await window.neuron.createNote(parent, name, created(new Date()))
             : (await window.neuron.createDrawing({
@@ -761,14 +777,14 @@ export function App({ saved }: { saved: Opened }) {
         return setQuiet({ text: `Couldn’t create ${name}: ${whyNot(e)}` });
       }
       try {
-        await refresh();
-        dispatch({ type: 'open', path });
+        acted(made);
+        dispatch({ type: 'open', path: made.path });
       } finally {
         creating.current = false;
         setDraft(null);
       }
     },
-    [draft, refresh],
+    [draft, acted],
   );
 
   useEffect(() => {
@@ -831,38 +847,45 @@ export function App({ saved }: { saved: Opened }) {
     };
     const refused = (path: string) => void check(path);
     changedOnDisk.add(refused);
-    const stop = window.neuron.onOutsideChanges(async ({ listing, changed, removed, moved }) => {
-      wholeRead.heard(listing);
-      changeListing({ type: 'changes', changes: listing });
-      // An Embed in a showing Note follows its Note's file.
-      for (const live of lives) {
-        const shown = live.current;
-        const embedded = shown ? embedsIn(shown.view.state) : [];
-        for (const path of changed.filter((p) => embedded.includes(p)))
-          void window.neuron.readNote(path).then(
-            (text) =>
-              live.current === shown &&
-              shown!.view.dispatch({ effects: setEmbeds.of(new Map([[path, text]])) }),
-            () => {},
-          );
-      }
-      for (const { from, to } of moved) {
-        const state = stateOf(from);
-        if (state) states.set(to, state);
-        saver.moved(from, to);
-        dispatch({ type: 'moved', from, to });
-      }
-      for (const path of removed) {
-        const state = stateOf(path);
-        const saved = saver.saved(path);
-        // Unsaved typing, or an unsaved Drawing, keeps the Tab; its next save puts the file back.
-        const unsaved = isDrawing(path)
-          ? saver.pending(path)
-          : state && saved && !state.doc.eq(saved);
-        if (!unsaved) dispatch({ type: 'closeTab', path });
-      }
-      for (const path of changed) await check(path);
-    });
+    const stop = window.neuron.onOutsideChanges(
+      async ({ listing, specials, changed, removed, moved }) => {
+        wholeRead.heard(listing);
+        // Another window's own action tells its Archive and Trash changes too.
+        changeListing(
+          specials
+            ? { type: 'listings', listings: { notebook: listing, ...specials }, moves: [] }
+            : { type: 'changes', changes: listing },
+        );
+        // An Embed in a showing Note follows its Note's file.
+        for (const live of lives) {
+          const shown = live.current;
+          const embedded = shown ? embedsIn(shown.view.state) : [];
+          for (const path of changed.filter((p) => embedded.includes(p)))
+            void window.neuron.readNote(path).then(
+              (text) =>
+                live.current === shown &&
+                shown!.view.dispatch({ effects: setEmbeds.of(new Map([[path, text]])) }),
+              () => {},
+            );
+        }
+        for (const { from, to } of moved) {
+          const state = stateOf(from);
+          if (state) states.set(to, state);
+          saver.moved(from, to);
+          dispatch({ type: 'moved', from, to });
+        }
+        for (const path of removed) {
+          const state = stateOf(path);
+          const saved = saver.saved(path);
+          // Unsaved typing, or an unsaved Drawing, keeps the Tab; its next save puts the file back.
+          const unsaved = isDrawing(path)
+            ? saver.pending(path)
+            : state && saved && !state.doc.eq(saved);
+          if (!unsaved) dispatch({ type: 'closeTab', path });
+        }
+        for (const path of changed) await check(path);
+      },
+    );
     return () => {
       stop();
       changedOnDisk.delete(refused);
@@ -901,17 +924,18 @@ export function App({ saved }: { saved: Opened }) {
     try {
       const done = await saver.exclusive(async () => {
         const done = await window.neuron.bookmark(paths);
-        if (!('error' in done)) followMove(done);
+        followMove(done);
         return done;
       });
-      if ('error' in done)
+      const { moved, error } = done;
+      if (error)
         return setQuiet({
-          text: `Couldn’t change the Bookmarks on ${itemCount(paths.length)}: ${done.error}`,
+          text: `Couldn’t change the Bookmarks on ${itemCount(paths.length)}: ${error}`,
         });
-      if (!done.length) return;
-      const on = isBookmarked(Object.values(done[0]!.written)[0]!);
-      changeListing({ type: 'bookmarked', paths: done.map((d) => d.from), on });
-      const noun = done.length === 1 ? titleOf(done[0]!.from) : itemCount(done.length);
+      if (!moved.length) return;
+      const on = isBookmarked(Object.values(moved[0]!.written)[0]!);
+      changeListing({ type: 'bookmarked', paths: moved.map((d) => d.from), on });
+      const noun = moved.length === 1 ? titleOf(moved[0]!.from) : itemCount(moved.length);
       setQuiet({ text: on ? `Bookmarked ${noun}` : `Removed Bookmark from ${noun}`, undo: true });
     } finally {
       moving.current = false;
@@ -944,8 +968,9 @@ export function App({ saved }: { saved: Opened }) {
       try {
         const read = await window.neuron.readNote(path);
         const text = toggleBookmark(read);
-        if (!(await window.neuron.writeNote(path, text, await textHash(read))))
-          throw new Error('changed on disk');
+        const modified = await window.neuron.writeNote(path, text, await textHash(read));
+        if (modified === false) throw new Error('changed on disk');
+        changeListing({ type: 'saved', path, modified });
         on = isBookmarked(text);
       } catch {
         return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
@@ -1011,7 +1036,7 @@ export function App({ saved }: { saved: Opened }) {
       void window.neuron.emptyTrash().then((emptied) => {
         if (!emptied) return;
         setQuiet({ text: 'Emptied the Trash' });
-        void refresh();
+        changeListing({ type: 'trash', tree: null }); // the whole folder went to the macOS Trash
       }),
     choose: setPalette,
     toggleBookmark: () => void bookmark(),
@@ -1215,22 +1240,23 @@ export function App({ saved }: { saved: Opened }) {
         const broken = brokenPath(link.target, from);
         try {
           // Main refuses a Drawing where New Drawing would (spec section 26), and either an unusable name.
-          path = isDrawing(broken)
+          const made = isDrawing(broken)
             ? (await window.neuron.createDrawing({ path: broken }))!
             : await window.neuron.createNote(
                 parentOf(broken),
                 titleOf(broken),
                 created(new Date()),
               );
+          acted(made);
+          path = made.path;
         } catch (e) {
           return setQuiet({ text: `Couldn’t create ${titleOf(broken)}: ${whyNot(e)}` });
         }
-        await refresh();
       }
       setJump({ path, heading: link.heading });
       dispatch({ type: 'in', pane, action: { type: 'open', path } });
     },
-    [refresh],
+    [acted],
   );
 
   /** Drag the line between Panes: each keeps at least a quarter of the window. */
@@ -1827,9 +1853,9 @@ export function App({ saved }: { saved: Opened }) {
           onCreate={(title) => {
             setPalette(false);
             void window.neuron.createNote('', title, created(new Date())).then(
-              async (path) => {
-                await refresh();
-                dispatch({ type: 'open', path });
+              (made) => {
+                acted(made);
+                dispatch({ type: 'open', path: made.path });
               },
               (e: unknown) =>
                 setQuiet({
@@ -1869,7 +1895,10 @@ export function App({ saved }: { saved: Opened }) {
                     onCreate: (name) => {
                       setPalette(false);
                       void window.neuron.createFolder('', name).then(
-                        (folder) => relocate(palette.move, 'move', folder),
+                        (made) => {
+                          acted(made);
+                          return relocate(palette.move, 'move', made.path);
+                        },
                         () => setQuiet({ text: `Couldn’t create ${name}` }),
                       );
                     },

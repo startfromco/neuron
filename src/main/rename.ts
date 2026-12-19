@@ -25,7 +25,7 @@ export type Own = (path: string, text: string) => void;
 const unowned: Own = () => {};
 
 /** What a move asks the Notebook index: that it holds every Note's Links, where Links resolve now, and which Notes a move would change; and `own`, which marks each Link rewrite as Neuron's own before it is written. It tells the index what moved through `moved`, once done. */
-type Links = Pick<NotebookIndex, 'linked' | 'resolver' | 'changedBy'> & { own?: Own };
+export type Links = Pick<NotebookIndex, 'linked' | 'resolver' | 'changedBy'> & { own?: Own };
 
 /** One item of a move: the Note, Drawing or Folder at `path`, to go to `folder` as `name`. */
 type Item = { path: string; folder: string; name: string };

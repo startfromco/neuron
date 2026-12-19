@@ -526,6 +526,7 @@ test('each of Neuron’s own actions answers with what it changed in the Noteboo
   expect(modified).toBe((await stat(join(notebook, 'Plan.md'))).mtimeMs);
 
   expect(await index.listing()).toEqual(await walked());
+  expect(index.held()).toEqual(await walked()); // what main saves for the next launch, unwalked
   expect(notebookWalks).toEqual([]);
   await agreesWithDisk(['harbour', 'plan', 'new']);
 });

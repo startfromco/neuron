@@ -2,16 +2,7 @@ import { matchesKeyboardEvent, type RegisterableHotkeyChord } from '@tanstack/re
 import { movedPath, notesIn } from '../shared/links';
 import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
-import {
-  byName,
-  isIn,
-  kindOf,
-  outermost,
-  parentOf,
-  titleOf,
-  type Folder,
-  type Item,
-} from '../shared/notebook';
+import { isIn, kindOf, outermost, parentOf, type Folder, type Item } from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
 export type Row = { item: Item; depth: number };
@@ -174,16 +165,26 @@ export function neighbour(before: Row[], after: Row[], path: string): string | n
 
 /** The Folder an item sits in, by path; `''` for the Notebook root. */
 
-/** Bookmarks (spec section 8): the bookmarked Notes in `tree`, flat and A to Z. */
+/** Bookmarks (spec section 8): the bookmarked Notes in `tree`, flat and A to Z, each found by its path. */
 export function bookmarkRows(tree: Folder, bookmarks: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
-  const walk = (folder: Folder) => {
-    for (const item of folder.children)
-      if (item.kind === 'folder') walk(item);
-      else if (bookmarks.has(item.path)) rows.push({ item, depth: 0 });
-  };
-  if (bookmarks.size) walk(tree);
+  for (const path of bookmarks) {
+    const item = itemAt(tree, path);
+    if (item && item.kind !== 'folder') rows.push({ item, depth: 0 });
+  }
   return rows.sort((a, b) => a.item.name.localeCompare(b.item.name));
+}
+
+/** The item at `path` in `tree`, found down its Folders alone; undefined when it is not listed. */
+export function itemAt(tree: Folder, path: string): Item | undefined {
+  let folder = tree;
+  for (;;) {
+    const at: Item | undefined = folder.children.find(
+      (c) => c.path === path || (c.kind === 'folder' && path.startsWith(`${c.path}/`)),
+    );
+    if (!at || at.path === path || at.kind !== 'folder') return at?.path === path ? at : undefined;
+    folder = at;
+  }
 }
 
 /** `unfolded` plus every Folder above `path`, so its row shows; the same set if nothing changes. */
@@ -357,41 +358,6 @@ export function typeName(input: HTMLInputElement | HTMLTextAreaElement) {
   const at = input.selectionStart! - (input.value.length - clean.length);
   input.value = clean;
   input.setSelectionRange(at, at);
-}
-
-/** The tree after `from` was renamed to `to` in the same Folder, so the rename shows before the next read. */
-export function movedTree(tree: Folder, from: string, to: string): Folder {
-  const move = (item: Item): Item => {
-    const path = movedPath(item.path, from, to);
-    if (item.kind !== 'folder')
-      return path === item.path ? item : { ...item, path, name: titleOf(path) };
-    const children = item.children.map(move);
-    // Only the renamed item's own Folder needs sorting again.
-    if (children.some((c) => c.path === to)) children.sort(byName);
-    return {
-      ...item,
-      path,
-      name: path === item.path ? item.name : path.slice(path.lastIndexOf('/') + 1),
-      children,
-    };
-  };
-  const renamed = move(tree) as Folder;
-  const parent = parentOf(to);
-  if (parent === parentOf(from)) return renamed;
-  // A move: out of its old Folder, into its new one if that is listed (a rescan brings new Folders).
-  let moved: Item | undefined;
-  const out = (f: Folder): Folder => ({
-    ...f,
-    children: f.children.flatMap((c): Item[] =>
-      c.path === to ? ((moved = c), []) : c.kind === 'folder' ? [out(c)] : [c],
-    ),
-  });
-  const into = (f: Folder): Folder =>
-    f.path === parent
-      ? { ...f, children: [...f.children, moved!].sort(byName) }
-      : { ...f, children: f.children.map((c) => (c.kind === 'folder' ? into(c) : c)) };
-  const without = out(renamed);
-  return moved ? into(without) : without;
 }
 
 /** A Folder's count as its row shows and VoiceOver reads it: "3 items", "1 item", "empty". */

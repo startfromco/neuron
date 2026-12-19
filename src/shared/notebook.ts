@@ -1,4 +1,4 @@
-import type { ListingChanges } from './changes';
+import type { ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
 
 /**
@@ -150,6 +150,8 @@ export type Moved = {
  */
 export type OutsideChanges = {
   listing: ListingChanges;
+  /** What Neuron's own action in another window of this Notebook changed in the Archive and the Trash. */
+  specials?: Pick<Listings, 'archive' | 'trash'>;
   /** Notes added or changed. */
   changed: string[];
   removed: string[];
@@ -157,6 +159,14 @@ export type OutsideChanges = {
   moved: { from: string; to: string }[];
 };
 export type Files = { root: string; files: string[] };
+
+/**
+ * What one of Neuron's own actions (spec section 3) did, as main answers it: what moved, what that
+ * changed in the listings, and, when it stopped part-way, why. The window reads no listing after it.
+ */
+export type Done = { moved: Moved[]; listings: Listings; error?: string };
+/** A new Note, Drawing or Folder Neuron made at `path`, and what that changed in the listings. */
+export type Made = { path: string; listings: Listings };
 
 /** What Onboarding found in the chosen folder. */
 export type Survey = {
@@ -212,9 +222,9 @@ export type NeuronApi = {
    * it says; its path, or null when cancelled. Given `path` (a Broken link's), a blank Drawing there
    * with no panel.
    */
-  createDrawing: (at: { folder: string } | { path: string }) => Promise<string | null>;
+  createDrawing: (at: { folder: string } | { path: string }) => Promise<Made | null>;
   /** Replaces a Drawing's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
-  writeDrawing: (path: string, text: string, expected?: string) => Promise<boolean>;
+  writeDrawing: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Notebook's Tags, lower-cased and once each, as the Search index knows them. */
@@ -226,32 +236,33 @@ export type NeuronApi = {
   /**
    * Replaces a Note's file with `text` in one step. With `expected`, the `textHash` of the text last
    * read or written, it writes nothing and resolves false when the file changed on disk since.
+   * Otherwise resolves to the time the file changed on disk, for its row in the Explorer.
    */
-  writeNote: (path: string, text: string, expected?: string) => Promise<boolean>;
+  writeNote: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** Saves `text` beside the Note or Drawing as its Conflicted copy and returns the copy's path. */
   writeConflictedCopy: (path: string, text: string) => Promise<string>;
   /** Calls `listener` when Notes or Settings change outside Neuron. Returns a function that stops it. */
   onOutsideChanges: (listener: (changes: OutsideChanges) => void) => () => void;
   /** Writes a new Note in `folder` and returns its path; a Title clash there gets " 2" appended. Never replaces a Note. */
-  createNote: (folder: string, title: string, text: string) => Promise<string>;
+  createNote: (folder: string, title: string, text: string) => Promise<Made>;
   /** Makes a new Folder in `parent` and returns its path; a clash gets " 2" appended. */
-  createFolder: (parent: string, name: string) => Promise<string>;
+  createFolder: (parent: string, name: string) => Promise<Made>;
   /** Renames a Note or Folder in its Folder and rewrites every Link to it; a clash gets " 2" appended. */
-  rename: (path: string, name: string) => Promise<Moved | { error: string }>;
+  rename: (path: string, name: string) => Promise<Done>;
   /** Moves Notes and Folders into `folder` ('' is the Notebook root), all or none, and rewrites the Links they change; anything inside a moving Folder goes with it, and a clash gets " 2" appended. */
-  move: (paths: string[], folder: string) => Promise<Moved[] | { error: string }>;
+  move: (paths: string[], folder: string) => Promise<Done>;
   /** Moves Notes and Folders to the same place in the Archive, all or none; a clash gets " 2" appended, Links are left alone. */
-  archive: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  archive: (paths: string[]) => Promise<Done>;
   /** Moves Notes and Folders from the Archive back to their place, all or none, making their Folders again if they have gone. */
-  unarchive: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  unarchive: (paths: string[]) => Promise<Done>;
   /** The Archive folder as read now, or null when it does not exist. */
   archiveTree: () => Promise<Folder | null>;
   /** Moves Notes and Folders to the same place in the Trash, all or none, dating their Notes `trashed`. */
-  trash: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  trash: (paths: string[]) => Promise<Done>;
   /** Moves Notes and Folders from the Trash back to their place, all or none, without their `trashed` dates. */
-  restore: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  restore: (paths: string[]) => Promise<Done>;
   /** Bookmarks the Notes in a Selection of several (Folders cover theirs, Drawings are skipped), or removes their Bookmarks when all are; each Note comes back as a move to itself with its new text. */
-  bookmark: (paths: string[]) => Promise<Moved[] | { error: string }>;
+  bookmark: (paths: string[]) => Promise<Done>;
   /** The trash folder as read after the launch review, or null when it does not exist. */
   trashTree: () => Promise<Folder | null>;
   /** The attachment folder's files as Note-shaped rows named with their extension, or null when there is none. */
@@ -259,7 +270,7 @@ export type NeuronApi = {
   /** Asks once, then sends the whole Trash to the macOS Trash; true when it did. */
   emptyTrash: () => Promise<boolean>;
   /** Undoes the last rename, move, archive or trash, a whole batch at once; null when there is nothing to undo. */
-  undo: () => Promise<Moved[] | { error: string } | null>;
+  undo: () => Promise<Done | null>;
   /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
   onClosing: (save: () => Promise<boolean>) => () => void;
   /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */
