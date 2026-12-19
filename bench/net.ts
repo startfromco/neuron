@@ -1099,6 +1099,16 @@ const settingsScenario: Scenario = {
         await page.until(ZOOMED(ratio * 1.1), 'the page zoomed to 110%');
         await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
       });
+      await t.check('two zoom presses before the first save answers step twice', async () => {
+        await page.key('=', { meta: true });
+        await page.key('=', { meta: true });
+        await page.until(ZOOMED(ratio * 1.3), 'the page zoomed to 130%');
+        await eventually(() => saved().zoom === 130, 'zoom 130 in the settings file');
+        await page.key('-', { meta: true });
+        await page.key('-', { meta: true });
+        await page.until(ZOOMED(ratio * 1.1), 'the page back at 110%');
+        await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
+      });
       await t.check('Font size from Settings applies and is saved', async () => {
         await page.key(',', { meta: true });
         await page.evaluate(

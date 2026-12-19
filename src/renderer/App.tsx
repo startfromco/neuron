@@ -109,6 +109,7 @@ import { diskChanged, leftDrawingChanged } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf } from './palette';
 import { modifiedOf, useListing, wholeReads } from './listing';
+import { settingsRequests } from './settingsRequests';
 import { Palette } from './PaletteView';
 import { Search } from './SearchView';
 import { Peek } from './peek';
@@ -433,13 +434,31 @@ export function App({ saved }: { saved: Opened }) {
     },
     [refresh, loadFiles],
   );
+  /** What this window last asked for, so a step (zoom, Font size) pressed again before main answers steps twice. */
+  const [requests] = useState(() => settingsRequests(saved.settings.settings));
   // The settings file applies the moment it is saved; a renamed special folder leaves the Explorer.
-  useEffect(() => window.neuron.onSettings(applySettings), [applySettings]);
+  useEffect(
+    () =>
+      window.neuron.onSettings((next) => {
+        requests.loaded(next.settings);
+        applySettings(next);
+      }),
+    [requests, applySettings],
+  );
 
+  /** Saves `changes`, or what a step makes of the latest Settings asked for, and applies main's answer. */
   const saveSettings = useCallback(
-    (changes: Partial<Settings>) =>
-      void window.neuron.saveSettings(changes).then(applySettings, () => {}), // a refused save leaves the notice up
-    [applySettings],
+    (changes: Partial<Settings> | ((latest: Settings) => Partial<Settings>)) => {
+      const request = requests.ask(typeof changes === 'function' ? changes : () => changes);
+      return window.neuron.saveSettings(request.changes).then(
+        (next) => {
+          request.answered(next.settings);
+          applySettings(next);
+        },
+        () => request.answered(null), // a refused save leaves the notice up
+      );
+    },
+    [requests, applySettings],
   );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
@@ -462,13 +481,13 @@ export function App({ saved }: { saved: Opened }) {
       // A mouse notch is one step; a pinch's small deltas add up to one.
       travelled += Math.max(-10, Math.min(10, e.deltaY));
       if (Math.abs(travelled) < 10) return;
-      const size = settings.textSize - Math.sign(travelled);
+      const size = requests.latest().textSize - Math.sign(travelled);
       travelled = 0;
-      if (size >= FONT_SIZE.min && size <= FONT_SIZE.max) saveSettings({ textSize: size });
+      if (size >= FONT_SIZE.min && size <= FONT_SIZE.max) void saveSettings({ textSize: size });
     };
     window.addEventListener('wheel', onWheel, { passive: false });
     return () => window.removeEventListener('wheel', onWheel);
-  }, [settings.quickFontSize, settings.textSize, saveSettings]);
+  }, [settings.quickFontSize, requests, saveSettings]);
 
   // Search in Note for the Search result just opened; dropped once that Note stops showing.
   const [find, setFind] = useState<{ path: string; query: string }>();
@@ -1051,8 +1070,8 @@ export function App({ saved }: { saved: Opened }) {
       const paths = several ? nav.paths : [showing ?? picked];
       if (paths[0] != null) setPalette({ move: paths as string[] });
     },
-    zoom: (step) => saveSettings({ zoom: zoomed(settings.zoom, step) }),
-    pinTabs: () => saveSettings({ pinTabs: !settings.pinTabs }),
+    zoom: (step) => void saveSettings((s) => ({ zoom: zoomed(s.zoom, step) })),
+    pinTabs: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
     addNotebook,
     checkForUpdates: () => {
       dispatch({ type: 'settings' });
@@ -1291,10 +1310,9 @@ export function App({ saved }: { saved: Opened }) {
         if (!dragged || last === from) return done();
         // Held until the save lands, so the list does not flick back to the old width; a newer
         // drag's width is its own to let go.
-        void window.neuron
-          .saveSettings({ tabListWidth: widthToSave(settings.tabListWidth, from, last) })
-          .then(applySettings, () => {})
-          .finally(done);
+        void saveSettings((s) => ({
+          tabListWidth: widthToSave(s.tabListWidth, from, last),
+        })).finally(done);
       },
     );
   };
@@ -1911,10 +1929,7 @@ export function App({ saved }: { saved: Opened }) {
                       onPick: (value) => {
                         setPalette(false);
                         // The preview stays until the saved file says the same, so nothing flickers.
-                        void window.neuron
-                          .saveSettings({ [palette]: value })
-                          .then(applySettings, () => {})
-                          .finally(() => setPreview({}));
+                        void saveSettings({ [palette]: value }).finally(() => setPreview({}));
                       },
                     }
                   : undefined
