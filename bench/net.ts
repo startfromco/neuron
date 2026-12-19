@@ -15,12 +15,11 @@ import {
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { basename, join } from 'node:path';
-import { APP, launch, type Page } from './drive.ts';
+import { APP, launch, sleep, type Page } from './drive.ts';
 import type { Work } from '../src/shared/notebook.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
 if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 // ---- Notebooks and app state, a fresh pair per scenario, gone at exit ----
 

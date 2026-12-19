@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export const APP = resolve('out/Neuron-darwin-arm64/Neuron.app/Contents/MacOS/Neuron');
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+export const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 /**
  * Runs in every page, before the app's own code: records the outside changes the window is told
