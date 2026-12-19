@@ -497,6 +497,87 @@ async function timeTyping(run: Run) {
 }
 
 /**
+ * Runs in the window: shows Tab 1, a Note whose lines each hold a Link, then 20 times presses
+ * Down (onto the next Link's line) and types a character at the start of that line, each timed
+ * until CodeMirror has it and layout is done. First checks the Links in view show, `broken` of them
+ * as Broken links. Then Command+S.
+ */
+const AMONG_LINKS = (links: number, broken: number) => `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  await frame();
+  const shown = document.querySelectorAll('.editor .md-link').length;
+  const shownBroken = document.querySelectorAll('.editor .md-link-broken').length;
+  if (shown !== ${links} || shownBroken !== ${broken})
+    throw new Error(shown + ' Links in view, ' + shownBroken + ' broken; expected ${links}, ${broken}');
+  const content = document.querySelector('.cm-content');
+  // CodeMirror keeps its view on the content element's tile; EditorView.findFromDOM reads it the same way.
+  const view = content.cmTile.root.view;
+  view.focus();
+  const line = () => view.state.doc.lineAt(view.state.selection.main.head).number;
+  const moves = [], keys = [];
+  for (let i = 0; i < ${links}; i++) {
+    await frame();
+    const at = line();
+    let start = performance.now();
+    content.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true }));
+    await until(() => line() === at + 1);
+    document.body.getBoundingClientRect();
+    moves.push(performance.now() - start);
+    // Down lands after the hidden \`[[\`; type before it, so every Link stays whole.
+    view.dispatch({ selection: { anchor: view.state.doc.line(at + 1).from } });
+    await frame();
+    const length = view.state.doc.length;
+    start = performance.now();
+    document.execCommand('insertText', false, 'x');
+    await until(() => view.state.doc.length === length + 1);
+    document.body.getBoundingClientRect();
+    keys.push(performance.now() - start);
+  }
+  key('s', { metaKey: true });
+  await new Promise((saved) => setTimeout(saved, 500));
+  return { moves, keys };
+})()`;
+
+/**
+ * Moves the cursor and types in a Note of the test Notebook with 20 Links in view, half to Notes
+ * of the Notebook and half Broken links: deciding each is broken looks across the Notebook. Checks
+ * the typing was saved. The Note is removed afterwards.
+ */
+async function timeAmongLinks(run: Run) {
+  const path = 'Bench links.md';
+  const file = join(run.notebook, path);
+  const notes = notesBySize(run.notebook).filter((note) => !note.path.includes('/'));
+  const linked = Array.from({ length: 10 }, (_, i) => {
+    const note = notes[Math.floor((i * notes.length) / 10)]!.path;
+    return note.slice(0, -'.md'.length);
+  });
+  const targets = linked.flatMap((title, i) => [title, `Nowhere ${i}`]);
+  const lines = targets.map((target, i) => `[[${target}]] is Link ${i + 1} of the note.`);
+  await writeFile(file, `# Bench links\n${lines.join('\n')}\n`);
+  try {
+    await restoreAtLaunch(run.notebook, [path], path);
+    const { moves, keys } = (await inPage(run, AMONG_LINKS(targets.length, 10))) as {
+      moves: number[];
+      keys: number[];
+    };
+    const saved = (await readFile(file, 'utf8')).split('\n').slice(1, targets.length + 1);
+    const wrong = saved.findIndex((text, i) => text !== `x${lines[i]}`);
+    if (wrong !== -1)
+      throw new Error(`Command+S did not save the typing: line ${wrong + 2} is "${saved[wrong]}"`);
+    const all = summary([...moves, ...keys]);
+    const each = (list: number[]) => summary(list).ms;
+    return {
+      ms: all.ms,
+      recorded: `${targets.length} Links, 10 broken; Down median ${each(moves)} ms, keystroke median ${each(keys)} ms; runs ${all.runs} ms`,
+    };
+  } finally {
+    await rm(file, { force: true });
+  }
+}
+
+/**
  * Runs in the window: renames the selected Note in place, Plan to Goals and back, 11 times, each
  * timed from Enter until the quiet line says it was renamed: every Link to it is rewritten by then.
  */
@@ -855,6 +936,11 @@ export const checks: Check[] = [
     name: 'Type in a 100 KB Note: keystroke to the text on screen',
     budgetMs: 16,
     measure: timeTyping,
+  },
+  {
+    name: 'Cursor move or keystroke in a Note with 20 Links in view: Down or insertText to the line laid out',
+    budgetMs: 16,
+    measure: timeAmongLinks,
   },
   {
     name: 'Rename a Note 100 others link to: Enter to every Link rewritten',
