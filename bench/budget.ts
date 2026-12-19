@@ -112,7 +112,15 @@ export function inPage(
       const ask = (expression: string) =>
         new Promise<unknown>((answer, refuse) => {
           const id = answers.size + 1;
-          answers.set(id, [answer, refuse]);
+          // Each step has its own 30 s: the first one's answer ends the wait on the launch.
+          const late = setTimeout(
+            () => refuse(new Error('the window did not answer within 30 s')),
+            30_000,
+          );
+          answers.set(id, [
+            (value) => (clearTimeout(late), answer(value)),
+            (error) => (clearTimeout(late), refuse(error)),
+          ]);
           socket.send(
             JSON.stringify({
               id,
