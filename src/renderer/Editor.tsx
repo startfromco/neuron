@@ -62,6 +62,32 @@ const create = (doc: string) =>
     extensions: [extensions, linkContext, listen.of([])],
   });
 
+/**
+ * Draws a small Note off screen and drops it, so the session's first open does not pay for the
+ * Editor's first draw: its styles, the Markdown parser and the browser's first layout of a Note.
+ */
+export function warm() {
+  const parent = document.createElement('div');
+  parent.inert = true;
+  parent.style.cssText =
+    'position:absolute;visibility:hidden;width:40rem;height:20rem;overflow:hidden';
+  parent.className = 'font-note';
+  document.body.append(parent);
+  const view = new EditorView({
+    parent,
+    state: create(
+      '---\ntags: [warm]\n---\n# Warm\n\nA [[Link]], **bold**, `code` and a #tag.\n\n- [ ] one\n',
+    ),
+  });
+  view.requestMeasure({
+    read: () => {},
+    write: () => {
+      view.destroy();
+      parent.remove();
+    },
+  });
+}
+
 /** The view showing each Note: the same Note in both Panes is two views of one Tab, kept in step. */
 const shownIn = new Map<EditorView, string>();
 const mirrored = Annotation.define<boolean>();

@@ -64,7 +64,7 @@ import {
   type Context,
   type OpenNote,
 } from './commands';
-import { Editor, type Jump } from './Editor';
+import { Editor, warm, type Jump } from './Editor';
 import { itemCount, placeOf, rowMenu, selectionNotes, untitled, type Draft } from './explorer';
 import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
@@ -128,6 +128,8 @@ const DrawingBoard = lazy(() => import('./DrawingBoard'));
 
 const SAVE_PAUSE = 300;
 const QUIET = 5000;
+/** Whether the Editor's first draw has been paid for ahead of the first open. */
+let warmed = false;
 /** Downloads at once that the quiet line counts: a Notebook just added, not a file or two fetched again. */
 const MANY_DOWNLOADS = 10;
 
@@ -534,7 +536,14 @@ export function App({ saved }: { saved: Opened }) {
       if (!next) return;
       changeListing({ type: 'notebook', tree: next });
       // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
-      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          window.neuron.usable();
+          // Once, when nothing else is going on: the first Note then opens as fast as any other.
+          if (!warmed) requestIdleCallback(warm, { timeout: 2000 });
+          warmed = true;
+        }),
+      );
     };
     draw(saved.tree);
     void rescan().then((t) => draw(t ?? null));
