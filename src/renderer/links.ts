@@ -30,12 +30,25 @@ export type Context = {
 
 /** Where a Note sits and what else is in the Notebook, which Links resolve against. Give it with `linkContext.init`. */
 export const setLinkContext = StateEffect.define<Context>();
+/** What Links and Embeds open, for any Note: a Context without its path. */
+export type Links = Omit<Context, 'path'>;
 /** No Notebook yet: every Link is a Broken link. */
 export const NO_LINKS: Context = { path: '', resolver: resolverOf([]) };
 export const linkContext = StateField.define<Context>({
   create: () => NO_LINKS,
   update: (c, tr) => tr.effects.reduce((v, e) => (e.is(setLinkContext) ? e.value : v), c),
 });
+/**
+ * The effect that gives `state`, the Note at `path`, the link context `links`; null when it has it
+ * already. A new context rebuilds the Note's decorations, so a listing that kept its resolver must
+ * not cause one.
+ */
+export function relink(state: EditorState, path: string, links: Links) {
+  const c = state.field(linkContext, false);
+  return c?.resolver === links.resolver && c.root === links.root && c.path === path
+    ? null
+    : setLinkContext.of({ ...links, path });
+}
 
 export type Followed = { target: string; heading: string | null };
 

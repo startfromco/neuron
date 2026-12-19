@@ -18,9 +18,9 @@ import {
   openWebAddress,
   linkContext,
   links,
-  setLinkContext,
-  type Context,
+  relink,
   type Followed,
+  type Links,
 } from './links';
 import {
   bodyStart,
@@ -113,13 +113,6 @@ type Props = {
   onCommand: (name: string) => void;
   /** The Shortcut of the Command `name` as shown to the user, for the Toolbar's tooltips. */
   shortcutOf: (name: string) => string | undefined;
-};
-
-type Links = Omit<Context, 'path'>;
-const contextOf = (path: string, links: Links): Context => ({ ...links, path });
-const stale = (state: EditorState, path: string, { resolver, root }: Links) => {
-  const c = state.field(linkContext, false);
-  return c?.resolver !== resolver || c.root !== root || c.path !== path;
 };
 
 /** A followed Link's Note, opened at its heading, or at the top. */
@@ -289,8 +282,8 @@ export function Editor({
     };
     const show = (state: EditorState) => {
       const { links } = latest.current;
-      if (stale(state, path, links))
-        state = state.update({ effects: setLinkContext.of(contextOf(path, links)) }).state;
+      const effect = relink(state, path, links);
+      if (effect) state = state.update({ effects: effect }).state;
       v.setState(state);
       shownIn.set(v, path);
       liveRef.current = { path, view: v, find: () => openSearch(v, field), readOnly };
@@ -357,8 +350,8 @@ export function Editor({
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
     const v = view.current!;
-    if (host.current!.dataset.note === path && stale(v.state, path, links))
-      v.dispatch({ effects: setLinkContext.of(contextOf(path, links)) });
+    const effect = host.current!.dataset.note === path && relink(v.state, path, links);
+    if (effect) v.dispatch({ effects: effect });
   }, [links, path]);
 
   // A Link to a heading in the Note that already shows.
