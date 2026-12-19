@@ -238,14 +238,14 @@ export function notebookIndex({
    * emptied away is removed whole, and the Notebook's part is applied to the listing as well.
    * Folders in `empty` were just made, so they are put as they are, with nothing walked.
    */
-  async function look(
+  async function listingsAt(
     left: readonly string[],
     now: readonly string[],
     empty: readonly string[] = [],
   ): Promise<Listings> {
     const specials = await specialsNow();
     const { archiveFolder, trashFolder, attachmentFolder } = specials;
-    const answer: Listings = {
+    const listings: Listings = {
       notebook: { removed: [], put: [] },
       archive: { folder: archiveFolder, removed: [], put: [] },
       trash: { folder: trashFolder, removed: [], put: [] },
@@ -253,12 +253,12 @@ export function notebookIndex({
     /** The listing `path` is in and its root; none for the Attachments. */
     const partOf = (path: string) =>
       path === archiveFolder || isIn(archiveFolder, path)
-        ? ([answer.archive, archiveFolder] as const)
+        ? ([listings.archive, archiveFolder] as const)
         : path === trashFolder || isIn(trashFolder, path)
-          ? ([answer.trash, trashFolder] as const)
+          ? ([listings.trash, trashFolder] as const)
           : path === attachmentFolder || isIn(attachmentFolder, path)
             ? null
-            : ([answer.notebook, ''] as const);
+            : ([listings.notebook, ''] as const);
     const stats = new Map<string, Promise<number | null | undefined>>();
     /** When `path` last changed, null when it is gone, undefined when it cannot tell; asked once. */
     const modified = (path: string) => {
@@ -278,14 +278,14 @@ export function notebookIndex({
       if (done.has(top)) return;
       done.add(top);
       changes.removed.push(top);
-      if (changes === answer.notebook) onlineOnly.delete(top);
+      if (changes === listings.notebook) onlineOnly.delete(top);
     };
     const there = async (path: string) => {
       const part = partOf(path);
       if (!part || done.has(path)) return;
       done.add(path);
       const [changes] = part;
-      const notebook = changes === answer.notebook;
+      const notebook = changes === listings.notebook;
       const when = await modified(path);
       if (when === undefined) return; // cannot tell: it keeps its place
       if (when === null) return gone(path);
@@ -311,8 +311,8 @@ export function notebookIndex({
     };
     await Promise.all([...new Set(left)].filter((p) => !now.includes(p)).map(folderLeft));
     await Promise.all([...new Set(now)].map(there));
-    follow(answer.notebook);
-    return answer;
+    follow(listings.notebook);
+    return listings;
   }
 
   /** The Notes and Drawings Neuron has seen anywhere under the Folder `dir`. */
@@ -469,11 +469,11 @@ export function notebookIndex({
    * Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. Answers
    * with what that changed in the listings.
    */
-  async function saved(path: string, text: string): Promise<Listings> {
+  async function wroteNew(path: string, text: string): Promise<Listings> {
     const done = writing(path, text);
     try {
       onlineOnly.delete(path); // written, so on disk
-      const listings = look([], [path]);
+      const listings = listingsAt([], [path]);
       if (isDrawing(path)) {
         drawings.set(path, contentHash(text));
         links.saved(path, ''); // Links resolve to a Drawing; it holds none
@@ -572,14 +572,14 @@ export function notebookIndex({
       const own = self.ownWrites();
       try {
         const path = await write();
-        return { path, listings: await saved(path, text) };
+        return { path, listings: await wroteNew(path, text) };
       } finally {
         own.end();
       }
     },
 
     /** Neuron made the empty Folder at `path`. Answers with what that changed in the listings. */
-    madeFolder: (path: string): Promise<Listings> => look([], [path], [path]),
+    madeFolder: (path: string): Promise<Listings> => listingsAt([], [path], [path]),
 
     /**
      * Neuron changed the Notebook in a way the index could not follow (an action whose `moved`
@@ -726,7 +726,7 @@ export function notebookIndex({
           reread.push(path);
         });
       }
-      const looking = look(
+      const looking = listingsAt(
         real.map((done) => done.from),
         [...real.map((done) => done.to), ...written.keys()],
       );

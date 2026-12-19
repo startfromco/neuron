@@ -365,7 +365,7 @@ ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   // A Drawing's copy stays unseen, so the watcher reports it and the Explorer shows it.
   if (isDrawing(path)) return write();
   const copy = await indexOf(notebook).created(text, write);
-  told(notebook, copy.listings);
+  tellOthers(notebook, copy.listings);
   return copy.path;
 });
 ipcMain.handle('notebook:files', async (event) => {
@@ -511,14 +511,14 @@ ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) =>
 });
 /** Answers a new Note, Drawing or Folder with what it changed in the listings; other windows on the Notebook are told too. */
 function made(event: IpcMainInvokeEvent, notebook: string, done: Made): Made {
-  told(notebook, done.listings, event.sender);
+  tellOthers(notebook, done.listings, event.sender);
   return done;
 }
 /** Rename, move, archive, trash and their undo: other windows on the Notebook are told what each changed. */
 const own = actions<WebContents>((notebook, { listings, moved, reread }, by) =>
   reread
     ? sendTo(notebook, 'notebook:changed', toOthersUnfollowed(moved), by) // the listing is walked again
-    : told(notebook, listings, by, moved),
+    : tellOthers(notebook, listings, by, moved),
 );
 /** Runs one of Neuron's own actions that moves or writes, for the window that asked. */
 const acting = (event: IpcMainInvokeEvent, notebook: string, run: Action) =>
@@ -527,7 +527,7 @@ const acting = (event: IpcMainInvokeEvent, notebook: string, run: Action) =>
  * After Neuron's own change: the other windows on the Notebook are sent what it changed (`toOthers`),
  * and the listing is saved for the next launch to draw at once.
  */
-function told(notebook: string, listings: Listings, by?: WebContents, moved: Moved[] = []) {
+function tellOthers(notebook: string, listings: Listings, by?: WebContents, moved: Moved[] = []) {
   sendTo(notebook, 'notebook:changed', toOthers(listings, moved), by);
   void saveListing(notebook);
 }
