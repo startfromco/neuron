@@ -240,6 +240,54 @@ test('trashing a Drawing writes `trashed` into its JSON; restore removes it; und
   expect(await json('.trash/Projects/Plan.excalidraw')).toHaveProperty('trashed', stamp(6));
 });
 
+test('undo of a trash and a restore give a Drawing back byte for byte, however its JSON is laid out', async () => {
+  const compact =
+    '{"type":"excalidraw","version":2,"elements":[{"id":"a","text":"}\\"trashed\\""}]}';
+  const pretty = drawing({ appState: { trashed: 'not the top level' } });
+  const crlf = `${pretty.replace(/\n/g, '\r\n')}\r\n`;
+  const empty = '{ }';
+  const files = {
+    'Compact.excalidraw': compact,
+    'Pretty.excalidraw': pretty,
+    'Crlf.excalidraw': crlf,
+    'Empty.excalidraw': empty,
+  };
+  await notebookOf(files);
+  const paths = Object.keys(files);
+  const trashed = await batch(paths, (p) => trash(notebook, p, '.trash', day(6)));
+  for (const path of paths)
+    expect(await json(`.trash/${path}`)).toEqual({
+      ...(JSON.parse(files[path as keyof typeof files]) as object),
+      trashed: stamp(6),
+    });
+  const inTrash = Object.fromEntries(
+    await Promise.all(paths.map(async (p) => [p, await read(`.trash/${p}`)] as const)),
+  );
+  await trashed.undo();
+  for (const [path, text] of Object.entries(files)) expect(await read(path)).toBe(text);
+
+  await batch(paths, (p) => trash(notebook, p, '.trash', day(6)));
+  const restored = await batch(
+    paths.map((p) => `.trash/${p}`),
+    (p) => restore(notebook, p, '.trash'),
+  );
+  for (const [path, text] of Object.entries(files)) expect(await read(path)).toBe(text);
+  await restored.undo();
+  for (const path of paths) expect(await read(`.trash/${path}`)).toBe(inTrash[path]);
+});
+
+test('restore takes out a `trashed` entry another app moved, leaving the rest of the JSON as it was', async () => {
+  await notebookOf({
+    '.trash/First.excalidraw': `{"trashed":"${stamp(1)}", "type":"excalidraw","elements":[]}`,
+    '.trash/Middle.excalidraw': `{\n  "type": "excalidraw",\n  "trashed": "${stamp(1)}",\n  "elements": []\n}`,
+  });
+  await batch(['.trash/First.excalidraw', '.trash/Middle.excalidraw'], (p) =>
+    restore(notebook, p, '.trash'),
+  );
+  expect(await read('First.excalidraw')).toBe('{"type":"excalidraw","elements":[]}');
+  expect(await read('Middle.excalidraw')).toBe('{\n  "type": "excalidraw",\n  "elements": []\n}');
+});
+
 test('a trashed Folder dates its Drawings too', async () => {
   await notebookOf({ 'Work/A.md': 'A', 'Work/Sub/B.excalidraw': drawing() });
   await trash(notebook, 'Work', '.trash', day(6));

@@ -30,13 +30,94 @@ async function mark(
   );
 }
 
-/** A Drawing's JSON object, or null when it cannot be read or is not a JSON object. */
-async function sceneOf(notebook: string, path: string): Promise<DrawingJson | null> {
+/** A Drawing's text and its JSON object, or null when it cannot be read or is not a JSON object. */
+async function sceneOf(notebook: string, path: string) {
   const text = await readDrawing(notebook, path).catch(() => null);
-  return text === null ? null : objectOf(text);
+  const scene = text === null ? null : objectOf(text);
+  return scene && { text: text!, scene: scene as DrawingJson };
 }
 
-/** Rewrites each Drawing's top-level `trashed` entry (ADR 0004): `date(i)` sets it, undefined removes it. Unreadable ones are left as they are. */
+/** One top-level entry of a JSON object as text: its key, where it starts, where its value starts, and where it ends. */
+type Entry = { key: string; start: number; value: number; end: number };
+
+/** The top-level entries of `text`, which must be a JSON object, and where its braces are. */
+function entriesOf(text: string) {
+  let i = text.indexOf('{') + 1;
+  const open = i;
+  const space = () => {
+    while (/\s/.test(text[i] ?? '')) i++;
+  };
+  const string = () => {
+    for (i++; text[i] !== '"'; i++) if (text[i] === '\\') i++;
+    i++;
+  };
+  const value = () => {
+    let depth = 0;
+    for (;;) {
+      const c = text[i]!;
+      if (c === '"') {
+        string();
+        if (!depth) return;
+        continue;
+      }
+      if (c === '{' || c === '[') depth++;
+      else if (c === '}' || c === ']') {
+        if (!depth) return;
+        if (!--depth) return void i++;
+      } else if (!depth && (c === ',' || /\s/.test(c))) return;
+      i++;
+    }
+  };
+  const entries: Entry[] = [];
+  space();
+  while (text[i] === '"') {
+    const start = i;
+    string();
+    const key = JSON.parse(text.slice(start, i)) as string;
+    space();
+    i++; // the colon
+    space();
+    const at = i;
+    value();
+    entries.push({ key, start, value: at, end: i });
+    space();
+    if (text[i] === ',') i++;
+    space();
+  }
+  return { open, entries };
+}
+
+/**
+ * Sets (or, with undefined, removes) the top-level `key` of the JSON object in `text` as text, so the
+ * rest keeps its bytes: an entry added goes last, laid out like the one before it, and removing it
+ * again gives back the text it was added to.
+ */
+function setEntry(text: string, key: string, to: string | undefined) {
+  const { open, entries } = entriesOf(text);
+  const at = entries.findLastIndex((e) => e.key === key);
+  const entry = entries[at];
+  if (entry && to !== undefined)
+    return text.slice(0, entry.value) + JSON.stringify(to) + text.slice(entry.end);
+  if (entry) {
+    const [before, after] = [entries[at - 1], entries[at + 1]];
+    if (before) return text.slice(0, before.end) + text.slice(entry.end);
+    return text.slice(0, entry.start) + text.slice(after ? after.start : entry.end);
+  }
+  if (to === undefined) return text;
+  const last = entries.at(-1);
+  if (!last)
+    return `${text.slice(0, open)}${JSON.stringify(key)}:${JSON.stringify(to)}${text.slice(open)}`;
+  const first = entries[0]!;
+  const colon = text.slice(first.start + JSON.stringify(first.key).length, first.value);
+  const comma = entries.length > 1 ? text.indexOf(',', entries.at(-2)!.end) + 1 : open;
+  const gap = text.slice(comma, last.start);
+  return `${text.slice(0, last.end)},${gap}${JSON.stringify(key)}${colon}${JSON.stringify(to)}${text.slice(last.end)}`;
+}
+
+/**
+ * Rewrites each Drawing's top-level `trashed` entry (ADR 0004) as text, so the rest of its JSON keeps
+ * its bytes: `date(i)` sets it, undefined removes it. Unreadable ones are left as they are.
+ */
 async function markDrawings(
   notebook: string,
   paths: readonly string[],
@@ -44,13 +125,11 @@ async function markDrawings(
 ) {
   await Promise.all(
     paths.map(async (path, i) => {
-      const scene = await sceneOf(notebook, path);
-      if (!scene) return;
-      const { trashed, ...rest } = scene;
-      const next = date(scene, i);
-      if (next === trashed) return;
-      const text = JSON.stringify(next === undefined ? rest : { ...rest, trashed: next }, null, 2);
-      await writeDrawing(notebook, path, text).catch(() => {});
+      const read = await sceneOf(notebook, path);
+      if (!read) return;
+      const next = date(read.scene, i);
+      if (next === read.scene.trashed) return;
+      await writeDrawing(notebook, path, setEntry(read.text, 'trashed', next)).catch(() => {});
     }),
   );
 }
@@ -140,8 +219,8 @@ export async function review(
   }
   for (const path of drawings) {
     if (online.has(path)) continue;
-    const scene = await sceneOf(notebook, path);
-    if (scene) check(path, scene.trashed, undatedDrawings); // unreadable JSON stays until Empty Trash
+    const read = await sceneOf(notebook, path);
+    if (read) check(path, read.scene.trashed, undatedDrawings); // unreadable JSON stays until Empty Trash
   }
   for (const path of [...notes, ...drawings]) if (expired.has(originalOf(path))) expired.add(path);
   await mark(
