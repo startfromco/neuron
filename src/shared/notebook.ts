@@ -137,7 +137,7 @@ export type Moved = {
   to: string;
   /** The Notes that moved, by their paths before. */
   notes: string[];
-  /** The Notes Neuron rewrote (Links, Bookmarks, `trashed` dates), by their paths now, with their new text. */
+  /** The Notes and Drawings Neuron rewrote (Links, Bookmarks, `trashed` dates), by their paths now, with their new text. */
   written: Record<string, string>;
   /** The Notes by their paths now, when a clash renamed some inside a Folder that merged. */
   after?: string[];

@@ -7,7 +7,7 @@ import { property, removeProperty, setProperty, stamp } from '../shared/frontmat
 import { objectOf, type Folder, type Moved } from '../shared/notebook';
 import { drawingsIn, linkablesIn, notesIn } from '../shared/links';
 import { dataless, readDrawing, readNote, readTree, writeDrawing, writeNote } from './notebook';
-import { batch, mirror, PartlyDone, type MovedAll } from './rename';
+import { batch, mirror, PartlyDone, type MovedAll, type Own } from './rename';
 
 type DrawingJson = Record<string, unknown>;
 const DAY = 24 * 60 * 60 * 1000;
@@ -34,6 +34,7 @@ async function mark(
   notebook: string,
   paths: readonly string[],
   change: (text: string, i: number) => string,
+  own?: Own,
 ) {
   const written: Record<string, string> = {};
   await each(paths, async (path, i) => {
@@ -43,6 +44,7 @@ async function mark(
     let next = change(text.replace(/\r\n/g, '\n'), i);
     if (crlf) next = next.replace(/\n/g, '\r\n');
     if (next === text) return;
+    own?.(path, next);
     await writeNote(notebook, path, next).then(
       () => void (written[path] = next),
       () => {},
@@ -137,20 +139,29 @@ function setEntry(text: string, key: string, to: string | undefined) {
 
 /**
  * Rewrites each Drawing's top-level `trashed` entry (ADR 0004) as text, so the rest of its JSON keeps
- * its bytes: `date(i)` sets it, undefined removes it. Unreadable ones are left as they are.
+ * its bytes: `date(i)` sets it, undefined removes it. Returns the texts written by path. Unreadable
+ * ones are left as they are.
  */
 async function markDrawings(
   notebook: string,
   paths: readonly string[],
   date: (scene: DrawingJson, i: number) => string | undefined,
+  own?: Own,
 ) {
+  const written: Record<string, string> = {};
   await each(paths, async (path, i) => {
     const read = await sceneOf(notebook, path);
     if (!read) return;
     const next = date(read.scene, i);
     if (next === read.scene.trashed) return;
-    await writeDrawing(notebook, path, setEntry(read.text, 'trashed', next)).catch(() => {});
+    const text = setEntry(read.text, 'trashed', next);
+    own?.(path, text);
+    await writeDrawing(notebook, path, text).then(
+      () => void (written[path] = text),
+      () => {},
+    );
   });
+  return written;
 }
 
 /** The Notes and Drawings, by their paths now, that a batch moved. */
@@ -159,14 +170,19 @@ const movedIn = (list: readonly Moved[]) => ({
   drawings: list.flatMap((done) => done.drawings ?? []),
 });
 
-/** Each of `list` with the texts of its Notes in `written`, so the Notebook index need not read them again. */
+/**
+ * Each of `list` with the texts of its Notes and Drawings in `written`, so the Notebook index need
+ * not read them again and knows them as Neuron's own.
+ */
 const withWritten = (list: readonly Moved[], written: Record<string, string>) =>
   list.map((done) => ({
     ...done,
     written: {
       ...done.written,
       ...Object.fromEntries(
-        (done.after ?? []).flatMap((path) => (path in written ? [[path, written[path]!]] : [])),
+        [...(done.after ?? []), ...(done.drawings ?? [])].flatMap((path) =>
+          path in written ? [[path, written[path]!]] : [],
+        ),
       ),
     },
   }));
@@ -196,15 +212,21 @@ export async function trashAll(
   paths: string[],
   folder: string,
   now: Date,
+  own?: Own,
 ): Promise<MovedAll> {
   let done: MovedAll;
   const moved = await settle(
     async () => (done = await batch(paths, (path) => mirror(notebook, path, '', folder))).moved,
     async (list) => {
       const { notes, drawings } = movedIn(list);
-      await mark(notebook, notes, (t) => setProperty(t, 'trashed', stamp(now)));
-      await markDrawings(notebook, drawings, () => stamp(now));
-      return list;
+      const written = await mark(
+        notebook,
+        notes,
+        (t) => setProperty(t, 'trashed', stamp(now)),
+        own,
+      );
+      const scenes = await markDrawings(notebook, drawings, () => stamp(now), own);
+      return withWritten(list, { ...written, ...scenes });
     },
   );
   return {
@@ -212,9 +234,9 @@ export async function trashAll(
     undo: () =>
       settle(done!.undo, async (back) => {
         const { notes, drawings } = movedIn(back);
-        const written = await mark(notebook, notes, (t) => removeProperty(t, 'trashed'));
-        await markDrawings(notebook, drawings, () => undefined);
-        return withWritten(back, written);
+        const written = await mark(notebook, notes, (t) => removeProperty(t, 'trashed'), own);
+        const scenes = await markDrawings(notebook, drawings, () => undefined, own);
+        return withWritten(back, { ...written, ...scenes });
       }),
   };
 }
@@ -227,6 +249,7 @@ export async function restoreAll(
   notebook: string,
   paths: string[],
   folder: string,
+  own?: Own,
 ): Promise<MovedAll> {
   let done: MovedAll;
   /** Each Note's and Drawing's date, by its path restored to. */
@@ -235,15 +258,25 @@ export async function restoreAll(
     async () => (done = await batch(paths, (path) => mirror(notebook, path, folder, ''))).moved,
     async (list) => {
       const { notes, drawings } = movedIn(list);
-      const written = await mark(notebook, notes, (t, i) => {
-        dates.set(notes[i]!, property(t, 'trashed'));
-        return removeProperty(t, 'trashed');
-      });
-      await markDrawings(notebook, drawings, (scene, i) => {
-        dates.set(drawings[i]!, scene.trashed);
-        return undefined;
-      });
-      return withWritten(list, written);
+      const written = await mark(
+        notebook,
+        notes,
+        (t, i) => {
+          dates.set(notes[i]!, property(t, 'trashed'));
+          return removeProperty(t, 'trashed');
+        },
+        own,
+      );
+      const scenes = await markDrawings(
+        notebook,
+        drawings,
+        (scene, i) => {
+          dates.set(drawings[i]!, scene.trashed);
+          return undefined;
+        },
+        own,
+      );
+      return withWritten(list, { ...written, ...scenes });
     },
   );
   /** Each item restored, by where it went: its undo comes back from there. */
@@ -257,15 +290,25 @@ export async function restoreAll(
           back.flatMap((m) => list(items.get(m.from)!) ?? []).map((p) => dates.get(p));
         const [noteDates, sceneDates] = [was((m) => m.after), was((m) => m.drawings)];
         const { notes, drawings } = movedIn(back);
-        await mark(notebook, notes, (t, i) => {
-          const date = noteDates[i];
-          return typeof date === 'string' ? setProperty(t, 'trashed', date) : t;
-        });
-        await markDrawings(notebook, drawings, (_, i) => {
-          const date = sceneDates[i];
-          return typeof date === 'string' ? date : undefined;
-        });
-        return back;
+        const written = await mark(
+          notebook,
+          notes,
+          (t, i) => {
+            const date = noteDates[i];
+            return typeof date === 'string' ? setProperty(t, 'trashed', date) : t;
+          },
+          own,
+        );
+        const scenes = await markDrawings(
+          notebook,
+          drawings,
+          (_, i) => {
+            const date = sceneDates[i];
+            return typeof date === 'string' ? date : undefined;
+          },
+          own,
+        );
+        return withWritten(back, { ...written, ...scenes });
       }),
   };
 }

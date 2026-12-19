@@ -1,11 +1,12 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { applyChanges, type ListingChanges } from '../shared/changes';
+import { applyChanges, type ListingChanges, type Listings } from '../shared/changes';
 import { linkablesIn, movedPath } from '../shared/links';
 import {
   isDrawing,
   isIn,
   kindOf,
+  parentOf,
   titleOf,
   notesAndDrawingsIn,
   onlineIn,
@@ -194,10 +195,85 @@ export function notebookIndex({
     }
     return { tree, specials };
   }
-  /** Neuron changed what the Notebook holds: the listing is walked again when next asked for. */
+  /** Neuron changed what the Notebook holds in a way it cannot follow: the listing is walked again when next asked for. */
   function edited() {
     edits++;
     listing = null;
+  }
+
+  /**
+   * What the Notebook, the Archive and the Trash hold now where Neuron just changed them: each path
+   * in `left` is gone unless a Folder is still there (a move's old place), and each in `now` is as
+   * it is on disk. Each is looked at once (a Folder walked alone, never the Notebook), a Folder
+   * emptied away is removed whole, and the Notebook's part is applied to the listing as well.
+   */
+  async function look(left: readonly string[], now: readonly string[]): Promise<Listings> {
+    edits++; // a walk running now may have read the Notebook before this change
+    const specials = await specialsNow();
+    const { archiveFolder, trashFolder, attachmentFolder } = specials;
+    const answer: Listings = {
+      notebook: { removed: [], put: [] },
+      archive: { folder: archiveFolder, removed: [], put: [] },
+      trash: { folder: trashFolder, removed: [], put: [] },
+    };
+    /** The listing `path` is in and its root; none for the Attachments. */
+    const partOf = (path: string) =>
+      path === archiveFolder || isIn(archiveFolder, path)
+        ? ([answer.archive, archiveFolder] as const)
+        : path === trashFolder || isIn(trashFolder, path)
+          ? ([answer.trash, trashFolder] as const)
+          : path === attachmentFolder || isIn(attachmentFolder, path)
+            ? null
+            : ([answer.notebook, ''] as const);
+    const stats = new Map<string, Promise<number | null | undefined>>();
+    /** When `path` last changed, null when it is gone, undefined when it cannot tell; asked once. */
+    const modified = (path: string) => {
+      let at = stats.get(path);
+      if (!at) stats.set(path, (at = modifiedOf(path).catch(() => undefined)));
+      return at;
+    };
+    const done = new Set<string>();
+    const gone = async (path: string) => {
+      const part = partOf(path);
+      if (!part) return;
+      const [changes, root] = part;
+      let top = path;
+      // A Folder the move emptied and took away goes whole, never past the listing's own root.
+      while (top !== root && parentOf(top) !== '' && (await modified(parentOf(top))) === null)
+        top = parentOf(top);
+      if (done.has(top)) return;
+      done.add(top);
+      changes.removed.push(top);
+      if (changes === answer.notebook) onlineOnly.delete(top);
+    };
+    const there = async (path: string) => {
+      const part = partOf(path);
+      if (!part || done.has(path)) return;
+      done.add(path);
+      const [changes] = part;
+      const notebook = changes === answer.notebook;
+      const when = await modified(path);
+      if (when === undefined) return; // cannot tell: it keeps its place
+      if (when === null) return gone(path);
+      if (kindOf(path)) {
+        const online = notebook && onlineOnly.has(path);
+        changes.put.push(online ? { ...itemAt(path, when), online } : itemAt(path, when));
+        return;
+      }
+      const folder = await walk([], path).catch(() => null);
+      if (!folder) return gone(path);
+      changes.put.push(notebook ? withOnline(folder, onlineOnly) : folder);
+    };
+    const folderLeft = async (path: string) => {
+      // A case-only rename leaves the same Folder: only a Folder still there under its old name stays.
+      const stays =
+        !kindOf(path) && !now.some((p) => p !== path && p.toLowerCase() === path.toLowerCase());
+      return stays && (await modified(path)) !== null ? there(path) : gone(path);
+    };
+    await Promise.all([...new Set(left)].filter((p) => !now.includes(p)).map(folderLeft));
+    await Promise.all([...new Set(now)].map(there));
+    if (listing) listing = applyChanges(listing, answer.notebook);
+    return answer;
   }
 
   /** The Notes and Drawings Neuron has seen anywhere under the Folder `dir`. */
@@ -228,8 +304,12 @@ export function notebookIndex({
     modified: number,
     specials: Promise<Specials> | null,
   ) {
-    edited(); // a new modified time
+    edits++; // a walk running now may have read the file before this write
     onlineOnly.delete(path); // written, so on disk
+    // The listing takes the new modified time, unwalked.
+    const listed = await (specials ?? specialsNow()).then(listedIn, () => null);
+    if (listing && listed?.(path))
+      listing = applyChanges(listing, { removed: [], put: [itemAt(path, modified)] });
     if (!specials) {
       drawings.set(path, contentHash(text));
       return;
@@ -367,10 +447,14 @@ export function notebookIndex({
      * Saves the Open note or Drawing at `path` as `text`: `write` writes the file and resolves to its
      * modified time, or false when it refused (an outside change since). From before the write until
      * the indexes hold `text`, the change detector knows it as Neuron's own; then Search, Links, Tags,
-     * the Bookmark and the hash are brought in line from `text`, with no file read. Resolves to whether
-     * it was written.
+     * the Bookmark and the hash are brought in line from `text`, with no file read, and the listing
+     * takes the new modified time. Resolves to that time, or false when it was not written.
      */
-    async save(path: string, text: string, write: () => Promise<number | false>): Promise<boolean> {
+    async save(
+      path: string,
+      text: string,
+      write: () => Promise<number | false>,
+    ): Promise<number | false> {
       const done = writing(path, text);
       // A Note's Settings are loaded while the file is written, not after; Drawings stay out of Search.
       const specials = isDrawing(path) ? null : specialsNow();
@@ -379,27 +463,51 @@ export function notebookIndex({
         const modified = await write();
         if (modified === false) return false;
         await wrote(path, text, modified, specials);
-        return true;
+        return modified;
       } finally {
         done();
       }
     },
 
-    /** Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. */
-    async saved(path: string, text: string): Promise<void> {
+    /**
+     * Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. Answers
+     * with what that changed in the listings.
+     */
+    async saved(path: string, text: string): Promise<Listings> {
       const done = writing(path, text);
       try {
-        edited(); // a new file
         onlineOnly.delete(path); // written, so on disk
+        const listings = look([], [path]);
         if (isDrawing(path)) {
           drawings.set(path, contentHash(text));
-          return;
+          links.saved(path, ''); // Links resolve to a Drawing; it holds none
+        } else {
+          links.saved(path, text);
+          await reindex(path);
         }
-        links.saved(path, text);
-        await reindex(path);
+        return await listings;
       } finally {
         done();
       }
+    },
+
+    /** Neuron made the empty Folder at `path`. Answers with what that changed in the listings. */
+    madeFolder: (path: string): Promise<Listings> => look([], [path]),
+
+    /**
+     * Neuron's own writes in one action, and in its undo, that the index is told of only once done
+     * (`moved`): `mark` each before it is written, so the change detector knows it as Neuron's own
+     * from then, and `end` the marks once `moved` has taken them in. Marks made after an `end` wait
+     * for the next.
+     */
+    ownWrites() {
+      const ends: (() => void)[] = [];
+      return {
+        mark: (path: string, text: string) => void ends.push(writing(path, text)),
+        end: () => {
+          for (const end of ends.splice(0)) end();
+        },
+      };
     },
 
     /** Neuron read `text` from the Drawing at `path`, or found it gone (null). */
@@ -410,12 +518,13 @@ export function notebookIndex({
      * trash, restore, bookmark, and the undo of each), as `moved` says. An item that left the Notebook
      * for a Special folder no longer links or resolves; one that came back is read again, unless
      * Neuron just wrote it (`written`); Search follows each Note without reading it. However many
-     * items, it is one pass over the Links and one Search write.
+     * items, it is one pass over the Links and one Search write. Answers with what it all changed in
+     * the listings, from a look at each moved and written path alone.
      */
-    async moved(list: readonly Moved[]) {
+    async moved(list: readonly Moved[]): Promise<Listings> {
       const real = list.filter((done) => done.from !== done.to);
       if (real.length) moves++; // before any wait, so a reconcile reading now is stale
-      if (list.length) edited();
+      if (list.length) edits++; // likewise for a walk of the listing
       const specials = await specialsNow();
       const listed = listedIn(specials);
       const written = new Map(list.flatMap((done) => Object.entries(done.written)));
@@ -426,6 +535,11 @@ export function notebookIndex({
             onlineOnly.delete(path);
             onlineOnly.add(movedPath(path, done.from, done.to));
           }
+      const looking = look(
+        real.map((done) => done.from),
+        [...real.map((done) => done.to), ...written.keys()],
+      );
+      for (const [path, text] of written) if (isDrawing(path)) seen(path, text);
       const gone: string[] = [];
       const back: string[] = [];
       for (const done of real) {
@@ -449,7 +563,7 @@ export function notebookIndex({
       if (pairs.length) links.moved(pairs);
       const came = new Set(back);
       for (const [path, text] of written)
-        if (listed(path) && !came.has(path)) links.saved(path, text);
+        if (listed(path) && !came.has(path)) links.saved(path, isDrawing(path) ? '' : text);
 
       const { trashFolder } = specials;
       const notes = list
@@ -463,17 +577,18 @@ export function notebookIndex({
       // Trashed Notes are never indexed.
       const dropped = [
         ...notes.flatMap(([from, to]) => (trashed(to) ? [from, to] : [])),
-        ...[...written.keys()].filter(trashed),
+        ...[...written.keys()].filter((path) => trashed(path) && !isDrawing(path)),
       ];
       const moved = notes.filter(([, to]) => !trashed(to));
       const changed = [...written.keys()].filter(
         (path) => !trashed(path) && kindOf(path) === 'note',
       );
-      if (!dropped.length && !moved.length && !changed.length) return;
-      await search
-        .apply({ dropped, moved, changed, texts })
-        .then(searchChanged)
-        .catch(() => {}); // shortcut: as in reindex, the next reconcile catches what failed
+      if (dropped.length || moved.length || changed.length)
+        await search
+          .apply({ dropped, moved, changed, texts })
+          .then(searchChanged)
+          .catch(() => {}); // shortcut: as in reindex, the next reconcile catches what failed
+      return looking;
     },
 
     /**
@@ -655,4 +770,19 @@ function folderIn(tree: Folder, path: string): boolean {
     (item) => item.kind === 'folder' && (item.path === path || path.startsWith(`${item.path}/`)),
   ) as Folder | undefined;
   return !!child && (child.path === path || folderIn(child, path));
+}
+
+/** `folder` as walked, with each Note and Drawing in `online` marked online-only, as a walk of the Notebook marks it. */
+function withOnline(folder: Folder, online: ReadonlySet<string>): Folder {
+  if (!online.size) return folder;
+  return {
+    ...folder,
+    children: folder.children.map((item) =>
+      item.kind === 'folder'
+        ? withOnline(item, online)
+        : online.has(item.path)
+          ? { ...item, online: true }
+          : item,
+    ),
+  };
 }

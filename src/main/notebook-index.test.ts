@@ -13,9 +13,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { applyChanges } from '../shared/changes';
+import { applyChanges, applySpecial, type Listings } from '../shared/changes';
 import { linkablesIn } from '../shared/links';
-import type { Folder } from '../shared/notebook';
+import type { Folder, Moved } from '../shared/notebook';
 import { textHash } from '../shared/hash';
 import { DEFAULTS, type Settings } from '../shared/settings';
 import { readTree, writeConflictedCopy, writeDrawing, writeNote } from './notebook';
@@ -240,10 +240,12 @@ test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks
   const plan = '---\nbookmark: true\n---\nreview #boats [[Inbox]]';
   const created = 'review [[Board.excalidraw]]';
   const board = '{"elements":["harbour"]}';
-  expect(await index.save('Plan.md', plan, writing('Plan.md', plan, 'meeting'))).toBe(true);
+  expect(await index.save('Plan.md', plan, writing('Plan.md', plan, 'meeting'))).toBe(
+    (await stat(join(notebook, 'Plan.md'))).mtimeMs,
+  );
   expect(
     await index.save('Board.excalidraw', board, writing('Board.excalidraw', board, '{}')),
-  ).toBe(true);
+  ).toEqual(expect.any(Number)); // written, at its modified time
   expect(reads).toEqual([]); // a save reads nothing back: the index takes the text it was given
   await put({ 'New.md': created });
   await index.saved('New.md', created);
@@ -269,7 +271,7 @@ test('a save into the Trash folder leaves the Note out of Search', async () => {
   await index.settled();
   expect(
     await index.save('.trash/Old.md', 'harbour again', writing('.trash/Old.md', 'harbour again')),
-  ).toBe(true);
+  ).toEqual(expect.any(Number)); // written, at its modified time
   expect(await found('harbour')).toEqual([]);
   expect(await found('harbour', true)).toEqual([]);
 });
@@ -308,18 +310,18 @@ for (const [path, before, after, outside] of [
           await save(async (step) => {
             if (step === at) looked = await detect(path);
           }),
-        ).toBe(true);
+        ).toEqual(expect.any(Number)); // written, at its modified time
         expect(looked).toBeNull();
       }
       // A look that took its hash before the save and read the file after it.
       const late = gatedLook(path);
       await late.reading;
-      expect(await save(async () => {})).toBe(true);
+      expect(await save(async () => {})).toEqual(expect.any(Number)); // written, at its modified time
       expect(await late.done()).toBeNull();
       // A look that read the file before the save and compares after it.
       const early = gatedLook(path, 'after');
       await early.reading;
-      expect(await save(async () => {})).toBe(true);
+      expect(await save(async () => {})).toEqual(expect.any(Number)); // written, at its modified time
       expect(await early.done()).toBeNull();
       // A look that read the file mid-save, after the rename, and compares once it is answered.
       let mid: ReturnType<typeof gatedLook> | undefined;
@@ -329,7 +331,7 @@ for (const [path, before, after, outside] of [
           mid = gatedLook(path, 'after');
           await mid.reading;
         }),
-      ).toBe(true);
+      ).toEqual(expect.any(Number)); // written, at its modified time
       expect(await mid!.done()).toBeNull();
       // After it.
       expect(await detect(path)).toBeNull();
@@ -421,6 +423,171 @@ test('rename, move, archive, trash, restore, bookmark and each undo leave the in
   await agreesWithDisk(words);
   await index.moved(await bookmarked.undo());
   await agreesWithDisk(words);
+});
+
+/** The Notebook, the Archive and the Trash as the window reads them. */
+const views = async () => ({
+  notebook: await walked(),
+  archive: await readTree(notebook, [], DEFAULTS.archiveFolder).catch(() => null),
+  trash: await readTree(notebook, [], DEFAULTS.trashFolder).catch(() => null),
+});
+
+test('each of Neuron’s own actions answers with what it changed in the Notebook, the Archive and the Trash, and never walks the Notebook', async () => {
+  await put({
+    'Plan.md': 'The harbour plan. [[Work/Daily]]',
+    'Inbox.md': 'See [[Plan]] and [[Board.excalidraw]].',
+    'Work/Daily.md': 'Daily harbour. #boats [[Plan]]',
+    'Work/Sub/Deep.md': 'Deep harbour.',
+    'Board.excalidraw': '{"elements":["harbour"]}',
+    'Dest/Other.md': 'Other harbour.',
+  });
+  const notebookWalks: string[] = [];
+  open({
+    walk: (hidden, path) => {
+      if (!path) notebookWalks.push('walk');
+      return readTree(notebook, hidden, path);
+    },
+  });
+  await index.reconcile();
+  await index.settled();
+  notebookWalks.length = 0;
+  let held = await views();
+  /** Applies an answer to the trees the window holds, which must then be what a read finds. */
+  const follow = async (answer: Listings) => {
+    held = {
+      notebook: applyChanges(held.notebook, answer.notebook),
+      archive: applySpecial(held.archive, answer.archive),
+      trash: applySpecial(held.trash, answer.trash),
+    };
+    expect(held).toEqual(await views());
+  };
+
+  const renamed = await rename(notebook, 'Plan.md', 'Roadmap', index);
+  await follow(await index.moved([renamed]));
+  await follow(await index.moved([await renamed.undo()]));
+  const folder = await rename(notebook, 'Work', 'Job', index);
+  await follow(await index.moved([folder]));
+  await follow(await index.moved([await folder.undo()]));
+  const drawing = await rename(notebook, 'Board.excalidraw', 'Sketch.excalidraw', index);
+  await follow(await index.moved([drawing]));
+  await follow(await index.moved([await drawing.undo()]));
+
+  const moved = await moveAll(notebook, ['Work', 'Plan.md'], 'Dest', index);
+  await follow(await index.moved(moved.moved));
+  await follow(await index.moved(await moved.undo()));
+
+  const archived = await batch(['Work', 'Board.excalidraw'], (p) =>
+    mirror(notebook, p, '', '.archive'),
+  );
+  await follow(await index.moved(archived.moved));
+  const unarchived = await batch(['.archive/Work/Sub'], (p) => mirror(notebook, p, '.archive', ''));
+  await follow(await index.moved(unarchived.moved));
+  await follow(await index.moved(await unarchived.undo()));
+  await follow(await index.moved(await archived.undo()));
+
+  const now = new Date(2026, 11, 6);
+  const trashed = await trashAll(
+    notebook,
+    ['Plan.md', 'Work/Sub', 'Board.excalidraw'],
+    '.trash',
+    now,
+  );
+  await follow(await index.moved(trashed.moved));
+  const restored = await restoreAll(notebook, ['.trash/Plan.md'], '.trash');
+  await follow(await index.moved(restored.moved));
+  await follow(await index.moved(await restored.undo()));
+  await follow(await index.moved(await trashed.undo()));
+
+  const bookmarked = await bookmarkAll(notebook, ['Inbox.md', 'Work']);
+  await follow(await index.moved(bookmarked.moved));
+  await follow(await index.moved(await bookmarked.undo()));
+
+  // Part-way: Inbox stays archived, Daily never moved.
+  const locked = Object.assign(new Error('locked'), { code: 'EACCES' });
+  const failed = await batch(['Inbox.md', 'Work/Daily.md'], async (path) => {
+    if (path === 'Work/Daily.md') throw locked;
+    return {
+      ...(await mirror(notebook, path, '', '.archive')),
+      undo: () => Promise.reject(locked),
+    };
+  }).catch((error: unknown) => error);
+  await follow(await index.moved(stillMoved(failed)));
+
+  const created = 'New [[Plan]]';
+  await put({ 'Work/New.md': created });
+  await follow(await index.saved('Work/New.md', created));
+  await put({ 'Sketch.excalidraw': '{}' });
+  await follow(await index.saved('Sketch.excalidraw', '{}'));
+  await mkdir(join(notebook, 'Work/Empty'));
+  await follow(await index.madeFolder('Work/Empty'));
+
+  const plan = 'The harbour plan, saved.';
+  const modified = await index.save('Plan.md', plan, writing('Plan.md', plan));
+  expect(modified).toBe((await stat(join(notebook, 'Plan.md'))).mtimeMs);
+
+  expect(await index.listing()).toEqual(await walked());
+  expect(notebookWalks).toEqual([]);
+  await agreesWithDisk(['harbour', 'plan', 'new']);
+});
+
+test('what a rename, Move, Trash, Restore or Bookmark writes, and its undo, is never reported by a watcher look before the index is told of it', async () => {
+  await put({
+    'Plan.md': 'The plan. [[Inbox]]',
+    'Inbox.md': 'See [[Plan]].',
+    'Board.excalidraw': '{"elements":[]}',
+    'Work/Daily.md': 'Daily.',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const own = index.ownWrites();
+  const links = { ...index, own: own.mark };
+  /** Looks at `paths` once written and before the index is told, then tells it and looks again. */
+  const unreported = async (done: readonly Moved[], ...paths: string[]) => {
+    expect(await detect(...paths)).toBeNull();
+    await index.moved(done);
+    own.end();
+    expect(await detect(...paths)).toBeNull();
+  };
+
+  const renamed = await rename(notebook, 'Plan.md', 'Roadmap', links);
+  expect(Object.keys(renamed.written)).toEqual(['Inbox.md']);
+  await unreported([renamed], 'Inbox.md');
+  await unreported([await renamed.undo()], 'Inbox.md');
+  const moved = await moveAll(notebook, ['Plan.md'], 'Work', links);
+  await unreported(moved.moved, 'Inbox.md');
+  await unreported(await moved.undo(), 'Inbox.md');
+
+  const bookmarked = await bookmarkAll(notebook, ['Inbox.md'], own.mark);
+  await unreported(bookmarked.moved, 'Inbox.md');
+  await unreported(await bookmarked.undo(), 'Inbox.md');
+
+  const now = new Date(2026, 11, 6);
+  const trashed = await trashAll(
+    notebook,
+    ['Inbox.md', 'Board.excalidraw'],
+    '.trash',
+    now,
+    own.mark,
+  );
+  await unreported(trashed.moved, '.trash/Inbox.md', '.trash/Board.excalidraw');
+  await unreported(await trashed.undo(), 'Inbox.md', 'Board.excalidraw');
+  const again = await trashAll(notebook, ['Inbox.md', 'Board.excalidraw'], '.trash', now);
+  await index.moved(again.moved);
+  const restored = await restoreAll(
+    notebook,
+    ['.trash/Inbox.md', '.trash/Board.excalidraw'],
+    '.trash',
+    own.mark,
+  );
+  await unreported(restored.moved, 'Inbox.md', 'Board.excalidraw');
+  await unreported(await restored.undo(), '.trash/Inbox.md', '.trash/Board.excalidraw');
+
+  // The marks all ended, so a change made outside is still reported.
+  for (const path of ['Inbox.md', 'Board.excalidraw', '.trash/Inbox.md', '.trash/Board.excalidraw'])
+    expect(index.writing(path)).toEqual([]);
+  await put({ 'Work/Daily.md': 'theirs' });
+  expect((await detect('Work/Daily.md'))?.changed).toEqual(['Work/Daily.md']);
 });
 
 test('a batch Archive, Trash or Restore answers as its items done one at a time, and its undo as before', async () => {
@@ -888,7 +1055,7 @@ test('a save while a reconcile reads the Note is not undone by the reconcile’s
   hold = false;
   expect(
     await index.save('a.md', 'new, no links', writing('a.md', 'new, no links', 'old [[b]]')),
-  ).toBe(true);
+  ).toEqual(expect.any(Number)); // written, at its modified time
   release();
   await index.settled();
 

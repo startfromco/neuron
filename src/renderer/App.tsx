@@ -544,6 +544,7 @@ export function App({ saved }: { saved: Opened }) {
       const back = (path: string) =>
         list.reduce((p, m) => (p === path ? movedPath(path, m.to, m.from) : p), path);
       for (const [now, text] of list.flatMap((m) => Object.entries(m.written))) {
+        if (isDrawing(now)) continue; // its open Tab reads it again from disk
         const path = back(now);
         saver.opened(path, Text.of(text.split('\n')));
         const kept = states.get(path);

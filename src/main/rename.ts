@@ -16,8 +16,16 @@ import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared
 import type { NotebookIndex } from './notebook-index';
 import { readNote, readTree, renameItem, writeNote } from './notebook';
 
-/** What a move asks the Notebook index: that it holds every Note's Links, where Links resolve now, and which Notes a move would change. It tells the index what moved through `moved`, once done. */
-type Links = Pick<NotebookIndex, 'linked' | 'resolver' | 'changedBy'>;
+/**
+ * Marks `text` as about to be written to `path` by Neuron, before it is: the change detector then
+ * never takes the write for an outside change, though the index is told of it only once the whole
+ * action is done (`ownWrites` in `notebook-index.ts`).
+ */
+export type Own = (path: string, text: string) => void;
+const unowned: Own = () => {};
+
+/** What a move asks the Notebook index: that it holds every Note's Links, where Links resolve now, and which Notes a move would change; and `own`, which marks each Link rewrite as Neuron's own before it is written. It tells the index what moved through `moved`, once done. */
+type Links = Pick<NotebookIndex, 'linked' | 'resolver' | 'changedBy'> & { own?: Own };
 
 /** One item of a move: the Note, Drawing or Folder at `path`, to go to `folder` as `name`. */
 type Item = { path: string; folder: string; name: string };
@@ -32,7 +40,12 @@ async function moveAndWrite(
   items: Item[],
   sources: (move: (p: string) => string) => string[],
   rewrite: (at: string, text: string, move: (p: string) => string) => string,
+  own: Own,
 ) {
+  const write = (path: string, text: string) => {
+    own(path, text);
+    return writeNote(notebook, path, text);
+  };
   const done: [string, string][] = [];
   const back = async () => {
     for (const [from, to] of done.toReversed())
@@ -55,14 +68,12 @@ async function moveAndWrite(
   );
   const next = list.map((s, i) => rewrite(s, texts[i]!, move));
   const changed = list.flatMap((s, i) => (next[i] === texts[i] ? [] : [i]));
-  const writes = await Promise.allSettled(
-    changed.map((i) => writeNote(notebook, move(list[i]!), next[i]!)),
-  );
+  const writes = await Promise.allSettled(changed.map((i) => write(move(list[i]!), next[i]!)));
   const failed = writes.find((w) => w.status === 'rejected');
   if (failed) {
     await Promise.allSettled(
       changed.map((i, k) =>
-        writes[k]!.status === 'fulfilled' ? writeNote(notebook, move(list[i]!), texts[i]!) : null,
+        writes[k]!.status === 'fulfilled' ? write(move(list[i]!), texts[i]!) : null,
       ),
     );
     await back();
@@ -100,6 +111,7 @@ async function moveItems(notebook: string, items: Item[], links: Links): Promise
       edits.set(move(at), result.edits);
       return result.text;
     },
+    links.own ?? unowned,
   );
   // The Notes each item held, by its path before: one pass over the Notebook, not one per item.
   const held = new Map(done.map(([from]) => [from, [] as string[]]));
@@ -119,6 +131,7 @@ async function moveItems(notebook: string, items: Item[], links: Links): Promise
         undone.map(([from, to]) => ({ path: to, folder: parentOf(from), name: nameOf(from) })),
         () => Object.keys(written),
         (at, text) => undoRewrites(text, edits.get(at)!),
+        links.own ?? unowned,
       );
       return back.done.map(([from, to], i) => ({
         from,
@@ -215,9 +228,14 @@ export async function batch(
 /**
  * Bookmarking a Selection: the Notes in `paths`, a Folder covering its own, Drawings skipped, all
  * bookmarked if any is not a Bookmark yet, else every Bookmark removed. All or none; undo puts back only
- * each Note's `bookmark` line. Each Note comes back as a move to itself with its new text written.
+ * each Note's `bookmark` line. Each Note comes back as a move to itself with its new text written,
+ * each write marked with `own` before it is made.
  */
-export async function bookmarkAll(notebook: string, paths: string[]): Promise<MovedAll> {
+export async function bookmarkAll(
+  notebook: string,
+  paths: string[],
+  own: Own = unowned,
+): Promise<MovedAll> {
   const notes = new Set<string>();
   for (const path of outermost(paths))
     if (!kindOf(path)) for (const n of notesIn(await readTree(notebook, [], path))) notes.add(n);
@@ -234,13 +252,17 @@ export async function bookmarkAll(notebook: string, paths: string[]): Promise<Mo
       for (const [i, path] of at.entries()) {
         const text = next(now[i]!, i);
         if (text === now[i]) continue;
+        own(path, text);
         if ((await writeNote(notebook, path, text, await textHash(now[i]!))) === false)
           throw Object.assign(new Error('changed on disk'), { code: 'EBUSY' });
         done.push({ from: path, to: path, notes: [], written: { [path]: text } });
       }
     } catch (error) {
-      for (const d of done)
-        await writeNote(notebook, d.from, now[at.indexOf(d.from)]!).catch(() => {});
+      for (const d of done) {
+        const was = now[at.indexOf(d.from)]!;
+        own(d.from, was);
+        await writeNote(notebook, d.from, was).catch(() => {});
+      }
       throw error;
     }
     return done;
