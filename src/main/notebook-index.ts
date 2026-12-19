@@ -463,6 +463,28 @@ export function notebookIndex({
     }
   }
 
+  /**
+   * Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. Answers
+   * with what that changed in the listings.
+   */
+  async function saved(path: string, text: string): Promise<Listings> {
+    const done = writing(path, text);
+    try {
+      onlineOnly.delete(path); // written, so on disk
+      const listings = look([], [path]);
+      if (isDrawing(path)) {
+        drawings.set(path, contentHash(text));
+        links.saved(path, ''); // Links resolve to a Drawing; it holds none
+      } else {
+        links.saved(path, text);
+        await reindex([path], new Map([[path, text]]));
+      }
+      return await listings;
+    } finally {
+      done();
+    }
+  }
+
   const self = {
     // Events
 
@@ -529,24 +551,21 @@ export function notebookIndex({
     },
 
     /**
-     * Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. Answers
-     * with what that changed in the listings.
+     * Neuron writes a new Note or Drawing, or a Conflicted copy, holding `text`: `write` writes it
+     * and resolves to the path it chose. The change detector waits from before the write until the
+     * indexes hold `text`, so it never reads the file. Answers with the path and what it changed in
+     * the listings.
      */
-    async saved(path: string, text: string): Promise<Listings> {
-      const done = writing(path, text);
+    async created(
+      text: string,
+      write: () => Promise<string>,
+    ): Promise<{ path: string; listings: Listings }> {
+      const own = self.ownWrites();
       try {
-        onlineOnly.delete(path); // written, so on disk
-        const listings = look([], [path]);
-        if (isDrawing(path)) {
-          drawings.set(path, contentHash(text));
-          links.saved(path, ''); // Links resolve to a Drawing; it holds none
-        } else {
-          links.saved(path, text);
-          await reindex([path], new Map([[path, text]]));
-        }
-        return await listings;
+        const path = await write();
+        return { path, listings: await saved(path, text) };
       } finally {
-        done();
+        own.end();
       }
     },
 

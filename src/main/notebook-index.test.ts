@@ -287,8 +287,7 @@ test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks
     await index.save('Board.excalidraw', board, writing('Board.excalidraw', board, '{}')),
   ).toEqual(expect.any(Number)); // written, at its modified time
   expect(reads).toEqual([]); // a save reads nothing back: the index takes the text it was given
-  await put({ 'New.md': created });
-  await index.saved('New.md', created);
+  await index.created(created, async () => (await put({ 'New.md': created }), 'New.md'));
   expect(reads).toEqual([]); // nor does creating a Note
 
   expect(await found('review')).toEqual(['New.md', 'Plan.md']);
@@ -303,6 +302,46 @@ test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks
   expect(index.hashOf('Board.excalidraw')).toBe(contentHash(board));
   expect(await detect('Plan.md', 'New.md', 'Board.excalidraw')).toBeNull();
   await agreesWithDisk(['review', 'meeting', 'harbour']);
+});
+
+test('a new Note, Drawing or Conflicted copy is Neuron’s own from before its write: a look meanwhile reports nothing', async () => {
+  await put({ 'Plan.md': 'meeting' });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const reported: Changes[] = [];
+  // Wired as main wires it: it looks once none of Neuron's own actions is under way.
+  const detector = changeDetector(
+    {
+      read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
+      linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
+      online: async () => new Set(),
+    },
+    {
+      ...index,
+      ownBegun: () => index.actions().begun,
+      ownDone: () => index.actions().done,
+    },
+    async (changes) => void reported.push(changes),
+  );
+  for (const [path, text] of [
+    ['New.md', 'review [[Plan]]'],
+    ['Sketch.excalidraw', '{}'],
+    ['Plan (Conflicted copy).md', 'meeting, typed'],
+  ] as const) {
+    let looked: Promise<void> | undefined;
+    const made = await index.created(text, async () => {
+      await put({ [path]: text });
+      detector.event(path); // the watcher hears the write and looks before the index is told
+      looked = detector.flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return path;
+    });
+    expect(made.path).toBe(path);
+    expect(made.listings.notebook.put.map((item) => item.path)).toEqual([path]);
+    await looked;
+  }
+  expect(reported).toEqual([]);
 });
 
 test('a save into the Trash folder leaves the Note out of Search', async () => {
@@ -389,9 +428,10 @@ for (const [path, before, after, outside] of [
       expect(index.hashOf(path)).toBe(contentHash(before)); // not taken for Neuron's own
       expect((await detect(path))?.changed).toEqual([path]);
 
-      const copy = await writeConflictedCopy(notebook, path, after, new Date(2026, 11, 11));
       reads.length = 0;
-      await index.saved(copy, after);
+      const { path: copy } = await index.created(after, () =>
+        writeConflictedCopy(notebook, path, after, new Date(2026, 11, 11)),
+      );
       expect(reads).toEqual([]); // the copy is not read back
       expect(await readFile(join(notebook, copy), 'utf8')).toBe(after);
       expect(await readFile(join(notebook, path), 'utf8')).toBe(outside);
@@ -559,10 +599,10 @@ test('each of Neuron’s own actions answers with what it changed in the Noteboo
   await follow(await index.moved(stillMoved(failed)));
 
   const created = 'New [[Plan]]';
-  await put({ 'Work/New.md': created });
-  await follow(await index.saved('Work/New.md', created));
-  await put({ 'Sketch.excalidraw': '{}' });
-  await follow(await index.saved('Sketch.excalidraw', '{}'));
+  const make = (path: string, text: string) =>
+    index.created(text, async () => (await put({ [path]: text }), path));
+  await follow((await make('Work/New.md', created)).listings);
+  await follow((await make('Sketch.excalidraw', '{}')).listings);
   await mkdir(join(notebook, 'Work/Empty'));
   folderWalks.length = 0;
   await follow(await index.madeFolder('Work/Empty'));
@@ -1063,7 +1103,7 @@ test('Folders added, renamed or removed outside, empty or not, change the listin
 
   // Neuron's own save leaves the index no listing until the next walk: an empty Folder removed
   // outside meanwhile still leaves the window's listing.
-  await index.saved('Inbox.md', '');
+  await index.created('', async () => 'Inbox.md');
   await rm(join(notebook, 'Later'), { recursive: true });
   expect((await outsideChange(['Later']))?.listing).toEqual({ removed: ['Later'], put: [] });
 });
@@ -1534,7 +1574,7 @@ test('the index loads the Settings once, not for each Search or listing', async 
   await index.settled();
   await found('harbour');
   await found('harbour', true);
-  await index.saved('Plan.md', 'The harbour plan, changed.');
+  await index.created('The harbour plan, changed.', async () => 'Plan.md');
   await index.listing();
   await index.moved([]);
 

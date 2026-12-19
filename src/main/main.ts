@@ -359,13 +359,12 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expecte
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string' || typeof text !== 'string') throw badArguments();
-  const copy = await writeConflictedCopy(notebook, path, text);
+  const write = () => writeConflictedCopy(notebook, path, text);
   // A Drawing's copy stays unseen, so the watcher reports it and the Explorer shows it.
-  if (!isDrawing(copy))
-    void indexOf(notebook)
-      .saved(copy, text)
-      .then((listings) => told(notebook, listings));
-  return copy;
+  if (isDrawing(path)) return write();
+  const copy = await indexOf(notebook).created(text, write);
+  told(notebook, copy.listings);
+  return copy.path;
 });
 ipcMain.handle('notebook:files', async (event) => {
   const notebook = notebookOf(event);
@@ -457,8 +456,11 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   const notebook = openNotebook(event);
   if (typeof folder !== 'string' || typeof title !== 'string' || typeof text !== 'string')
     throw badArguments();
-  const path = await createNote(notebook, folder, title, text);
-  return made(event, notebook, path, indexOf(notebook).saved(path, text));
+  return made(
+    event,
+    notebook,
+    await indexOf(notebook).created(text, () => createNote(notebook, folder, title, text)),
+  );
 });
 /**
  * New Drawing (spec section 26): the save panel in `folder`, then a blank Drawing where it says; or,
@@ -473,7 +475,7 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
   if (typeof path === 'string') {
     const why = await drawingProblem(notebook, resolve(notebook, path), settings);
     if (why) throw new Error(why);
-    return drawn(event, notebook, await createDrawing(notebook, path));
+    return drawn(event, notebook, () => createDrawing(notebook, path));
   }
   const window = BrowserWindow.fromWebContents(event.sender)!;
   let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), settings));
@@ -492,29 +494,23 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
       defaultPath = filePath;
       continue;
     }
-    const made = await createDrawing(notebook, relative(notebook, filePath).split(sep).join('/'));
-    return drawn(event, notebook, made);
+    const chosen = relative(notebook, filePath).split(sep).join('/');
+    return drawn(event, notebook, () => createDrawing(notebook, chosen));
   }
 });
-/** A blank Drawing Neuron made at `path`, told to the index as Neuron's own. */
-const drawn = (event: IpcMainInvokeEvent, notebook: string, path: string) =>
-  made(event, notebook, path, indexOf(notebook).saved(path, BLANK_DRAWING));
+/** A blank Drawing Neuron makes with `create`, known to the index as Neuron's own from before it is written. */
+const drawn = async (event: IpcMainInvokeEvent, notebook: string, create: () => Promise<string>) =>
+  made(event, notebook, await indexOf(notebook).created(BLANK_DRAWING, create));
 ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof parent !== 'string' || typeof name !== 'string') throw badArguments();
   const path = await createFolder(notebook, parent, name);
-  return made(event, notebook, path, indexOf(notebook).madeFolder(path));
+  return made(event, notebook, { path, listings: await indexOf(notebook).madeFolder(path) });
 });
 /** Answers a new Note, Drawing or Folder with what it changed in the listings; other windows on the Notebook are told too. */
-async function made(
-  event: IpcMainInvokeEvent,
-  notebook: string,
-  path: string,
-  changed: Promise<Listings>,
-): Promise<Made> {
-  const listings = await changed;
-  told(notebook, listings, event.sender);
-  return { path, listings };
+function made(event: IpcMainInvokeEvent, notebook: string, done: Made): Made {
+  told(notebook, done.listings, event.sender);
+  return done;
 }
 /** Rename, move, archive, trash and their undo: other windows on the Notebook are told what each changed. */
 const own = actions<WebContents>((notebook, { listings, moved, reread }, by) =>
