@@ -730,6 +730,15 @@ test('Notes coming back from the Archive or the Trash are not read: Search kept 
   await agreesWithDisk(words);
 });
 
+test('an online-only Note in the Archive is never read, and stays out of Search', async () => {
+  await put({ 'Plan.md': 'The harbour plan.', '.archive/Old.md': 'An old harbour.' });
+  open({ online: async (paths) => new Set(paths.filter((p) => p === '.archive/Old.md')) });
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual(['Plan.md']);
+  expect((await index.search('harbour', 0, true)).hits).toEqual([]);
+});
+
 test('a Note coming back from the Archive is read only when Search cannot give its Links, and never when online-only', async () => {
   await put({
     'Plan.md': 'The harbour plan.',

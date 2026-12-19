@@ -364,8 +364,16 @@ export function notebookIndex({
   async function walkPass(): Promise<Pass & { specials: Specials }> {
     const readAt = moves;
     const { tree, specials } = await walkListing();
-    const archive = await walk([], specials.archiveFolder).catch(() => null);
+    const archive = await walkArchive(specials);
     return { tree, archive, readAt, specials };
+  }
+
+  /** Walks the Archive, its online-only Notes marked as the Notebook's are, so Search never reads them; null when there is none. */
+  async function walkArchive(specials: Specials): Promise<Folder | null> {
+    const archive = await walk([], specials.archiveFolder).catch(() => null);
+    if (!archive) return null;
+    const paths = notesAndDrawingsIn(archive).map((item) => item.path);
+    return withOnline(archive, await online(paths).catch(() => new Set(paths)));
   }
 
   /**
@@ -415,7 +423,8 @@ export function notebookIndex({
       const readAt = moves;
       const { tree, specials } = await walkListing();
       if (closed || !wanted()) return tree;
-      const archive = await walk([], specials.archiveFolder).catch(() => null);
+      const archive = await walkArchive(specials);
+      if (closed || !wanted()) return tree;
       waiting = { tree, archive, readAt };
       // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
       running ??= drain().finally(() => {
