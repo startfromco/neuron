@@ -335,19 +335,15 @@ export function notebookIndex({
   /**
    * Records `text` as what the Note or Drawing at `path` holds since Neuron wrote it at `modified`,
    * from the text alone: Search, Tags, the Bookmark, Links and the hash, with nothing read back.
-   * `specials` are the Note's Settings, or null for a Drawing.
+   * `specials` are the Special folders as they were when the write began.
    */
-  async function wrote(
-    path: string,
-    text: string,
-    modified: number,
-    specials: Promise<Specials> | null,
-  ) {
+  async function wrote(path: string, text: string, modified: number, specials: Promise<Specials>) {
     onlineOnly.delete(path); // written, so on disk
     // The listing takes the new modified time, unwalked.
-    const listed = await (specials ?? specialsNow()).then(listedIn, () => null);
+    const listed = await specials.then(listedIn, () => null);
     if (listed?.(path)) follow({ removed: [], put: [leafAt(path, modified)] });
-    if (!specials) {
+    if (isDrawing(path)) {
+      // Drawings stay out of Search, and hold no Links.
       drawings.set(path, contentHash(text));
       return;
     }
@@ -550,9 +546,9 @@ export function notebookIndex({
       write: () => Promise<number | false>,
     ): Promise<number | false> {
       const done = writing(path, text);
-      // A Note's Settings are loaded while the file is written, not after; Drawings stay out of Search.
-      const specials = isDrawing(path) ? null : specialsNow();
-      specials?.catch(() => {}); // a refused write never asks
+      // The Special folders are loaded while the file is written, not after.
+      const specials = specialsNow();
+      specials.catch(() => {}); // a refused write never asks
       try {
         const modified = await write();
         if (modified === false) return false;
