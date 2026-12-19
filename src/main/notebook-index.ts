@@ -63,7 +63,32 @@ export function notebookIndex({
   indexed = () => {},
 }: NotebookIndexOptions) {
   const links = linkIndex(read);
-  const search = searchIndex(database, notebook, read);
+  /** Saves whose Search write waits until just after main has answered: path to what was written. */
+  const unsearched = new Map<string, { modified: number; text: string; trashed: boolean }>();
+  const store = searchIndex(database, notebook, read);
+  /** Writes the saves still waiting into Search, so nothing that asks Search finds it behind. */
+  function searched() {
+    if (!unsearched.size) return;
+    const saves = [...unsearched];
+    unsearched.clear();
+    for (const [path, { modified, text, trashed }] of saves)
+      try {
+        // Trashed Notes are never indexed.
+        if (trashed) store.drop(path);
+        else store.saved(path, modified, text);
+      } catch {} // shortcut: as in reindex, the next reconcile catches what failed
+    searchChanged();
+  }
+  /** The Search index as the Notebook index uses it: every call first takes in the saves still waiting. */
+  const search = Object.fromEntries(
+    Object.entries(store).map(([name, call]) => [
+      name,
+      (...args: unknown[]) => {
+        searched();
+        return (call as (...args: unknown[]) => unknown)(...args);
+      },
+    ]),
+  ) as typeof store;
   /** The hash of each Drawing's contents as Neuron last read, wrote or saw them: what the Search index's hashes are for Notes. */
   const drawings = new Map<string, string>();
   /** The hashes of what Neuron is writing to each path now, so the watcher never takes a save for an outside change. */
@@ -149,13 +174,16 @@ export function notebookIndex({
       return;
     }
     links.saved(path, text);
+    let trashed: boolean;
     try {
-      const { trashFolder } = await specials;
-      // Trashed Notes are never indexed.
-      if (isIn(trashFolder, path)) search.drop(path);
-      else search.saved(path, modified, text);
-      searchChanged();
-    } catch {} // shortcut: as in reindex, the next reconcile catches what failed
+      trashed = isIn((await specials).trashFolder, path);
+    } catch {
+      return; // shortcut: as in reindex, the next reconcile catches what failed
+    }
+    // Search takes the text just after main answers, or sooner when anything asks it.
+    unsearched.delete(path); // so the latest save of a Note is written last
+    unsearched.set(path, { modified, text, trashed });
+    setImmediate(searched);
   }
 
   /** Records the Drawing at `path` as now holding `text`, or gone when null. */
