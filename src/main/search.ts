@@ -159,8 +159,11 @@ export function searchIndex(
     `SELECT count(*) AS n FROM files WHERE files.id IN (${withTags}) AND ${inArchive}`,
   );
   let indexing: SearchResults['indexing'] = null;
-  /** The Notes saved, moved or dropped while a sync reads: its older reads must not undo them. */
-  const writtenDuringSync = new Set<string>();
+  /** How many writes Neuron has made to Search so far; `mark` gives it, to tell a sync what came after its walk. */
+  let version = 0;
+  /** Each Note saved, moved or dropped by Neuron, at its write's `version`: a sync's older walk and reads must not undo it. */
+  const writtenAt = new Map<string, number>();
+  const written = (path: string) => void writtenAt.set(path, ++version);
 
   function write(change: () => void) {
     db.exec('BEGIN');
@@ -239,11 +242,12 @@ export function searchIndex(
     const late: string[] = [];
     write(() => {
       for (const path of dropped) {
-        writtenDuringSync.add(path);
+        written(path);
         drop(path);
       }
       for (const [from, to] of real) {
-        writtenDuringSync.add(from).add(to);
+        written(from);
+        written(to);
         drop(to); // a row left at `to` would block the move
         const row = movePath.get(to, from) as { id: number } | undefined;
         if (!row) {
@@ -252,7 +256,7 @@ export function searchIndex(
           retitle.run(basename(to, '.md'), row.id);
       }
       paths.forEach((path, i) => {
-        writtenDuringSync.add(path);
+        written(path);
         const note = notes[i];
         if (note === 'gone') drop(path);
         else if (note) put(path, note.mtimeMs, note.text);
@@ -265,7 +269,7 @@ export function searchIndex(
   function updateWith(notes: readonly { path: string; text: string; modified: number }[]) {
     write(() =>
       notes.forEach(({ path, text, modified }) => {
-        writtenDuringSync.add(path);
+        written(path);
         put(path, modified, text);
       }),
     );
@@ -286,8 +290,16 @@ export function searchIndex(
   }
 
   return {
-    /** Brings the index in line with the Notebook as just read: new and changed Notes in, gone ones out. */
-    async sync(tree: Folder, onProgress?: () => void) {
+    /** Neuron's writes so far: a walk takes it before it reads the Notebook, for its `sync`. */
+    mark: () => version,
+
+    /**
+     * Brings the index in line with the Notebook as just read: new and changed Notes in, gone ones
+     * out. `since` is the `mark` taken before `tree` was read: a Note Neuron wrote after it is newer
+     * than the walk and is left as Neuron wrote it.
+     */
+    async sync(tree: Folder, onProgress?: () => void, since = version) {
+      const newer = (path: string) => (writtenAt.get(path) ?? 0) > since;
       // Reading an online-only Note downloads it: it stays out until Dropbox has it (spec section 16).
       const notes = notesIn(tree).filter((note) => !note.online);
       const known = new Map(
@@ -298,12 +310,13 @@ export function searchIndex(
           }[]
         ).map((row) => [row.path, row.modified]),
       );
-      writtenDuringSync.clear();
       const live = new Set(notes.map((note) => note.path));
       write(() => {
-        for (const path of known.keys()) if (!live.has(path)) drop(path);
+        for (const path of known.keys()) if (!live.has(path) && !newer(path)) drop(path);
       });
-      const stale = notes.filter((note) => known.get(note.path) !== note.modified);
+      const stale = notes.filter(
+        (note) => known.get(note.path) !== note.modified && !newer(note.path),
+      );
       indexing = { done: 0, total: stale.length };
       for (let i = 0; i < stale.length; i += BATCH) {
         const batch = stale.slice(i, i + BATCH);
@@ -311,7 +324,7 @@ export function searchIndex(
         write(() =>
           batch.forEach((note, j) => {
             const text = texts[j];
-            if (writtenDuringSync.has(note.path)) return; // newer than this read
+            if (newer(note.path)) return; // written since the walk: newer than this read
             if (text == null) drop(note.path); // gone since the tree was read
             else put(note.path, note.modified, text);
           }),
@@ -321,7 +334,8 @@ export function searchIndex(
         await new Promise(setImmediate);
       }
       indexing = null;
-      writtenDuringSync.clear();
+      // Older writes no longer matter to any sync: each walks after this one's mark.
+      for (const [path, at] of writtenAt) if (at <= since) writtenAt.delete(path);
       onProgress?.();
     },
 
@@ -340,7 +354,7 @@ export function searchIndex(
     /** Indexes a Note Neuron just wrote as `text`, modified at `modified`, without reading it back. */
     saved: (path: string, modified: number, text: string) =>
       write(() => {
-        writtenDuringSync.add(path);
+        written(path);
         put(path, modified, text);
       }),
 
@@ -348,7 +362,7 @@ export function searchIndex(
     drop: (...paths: string[]) =>
       write(() =>
         paths.forEach((path) => {
-          writtenDuringSync.add(path);
+          written(path);
           drop(path);
         }),
       ),

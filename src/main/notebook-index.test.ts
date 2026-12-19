@@ -1330,6 +1330,27 @@ test('a Note reported changed or gone but still on disk is searched and linked f
   }
 });
 
+test('what Neuron writes after a reconcile’s walk, before its pass reaches Search, is not undone by the pass', async () => {
+  await put({ 'Plan.md': 'meeting', 'Inbox.md': '[[Plan]]' });
+  await utimes(join(notebook, 'Plan.md'), new Date(2026, 0, 1), new Date(2026, 0, 1)); // the walk's time, older than the save's
+  open();
+  const plan = 'review the meeting';
+  const created = 'review [[Plan]]';
+  let saved: number | false = false;
+  // `before` runs once the walk is done, before the pass syncs Search with it.
+  await index.reconcile(undefined, async () => {
+    saved = await index.save('Plan.md', plan, writing('Plan.md', plan, 'meeting'));
+    await index.created(created, async () => (await put({ 'New.md': created }), 'New.md'));
+  });
+  await index.settled();
+  expect(await found('review')).toEqual(['New.md', 'Plan.md']);
+  // Kept at the save's time, not the walk's, so the change detector does not read the Note again.
+  expect(index.seenModified('Plan.md')).toBe(saved);
+  detectorReads = [];
+  expect(await detect('Plan.md')).toBeNull();
+  expect(detectorReads).not.toContain('Plan.md');
+});
+
 test('a save while a reconcile reads the Note is not undone by the reconcile’s older read', async () => {
   await put({ 'a.md': 'old [[b]]', 'b.md': '' });
   let hold = true;
