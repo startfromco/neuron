@@ -1097,6 +1097,33 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   expect(index.hashOf('Cloud.md')).toBe(contentHash('harbour [[Local]]'));
 });
 
+test('a save while the launch walk reads the Notebook still leaves the listing held, the save in it', async () => {
+  await put({ 'Plan.md': 'The plan.', 'Inbox.md': '[[Plan]]' });
+  await utimes(join(notebook, 'Plan.md'), 1, 1); // so the save gives it a new modified time
+  let onWalk = () => {};
+  let release = () => {};
+  open({
+    walk: async (hidden, path) => {
+      const tree = await readTree(notebook, hidden, path);
+      if (!path) {
+        onWalk();
+        await new Promise<void>((done) => (release = done));
+      }
+      return tree;
+    },
+  });
+  const wasWalked = new Promise<void>((done) => (onWalk = done));
+  const launch = index.reconcile(); // reads Plan.md before the save
+  await wasWalked;
+  const plan = 'The plan, typed in at launch.';
+  await index.save('Plan.md', plan, writing('Plan.md', plan));
+  release();
+  await launch;
+  await index.settled();
+
+  expect(index.held()).toEqual(await walked()); // what main saves for the next launch
+});
+
 test('a reconcile that read the Notebook before a move does not undo it: it walks the Notebook again', async () => {
   await put({ 'Plan.md': 'The plan.', 'Inbox.md': '[[Plan]]' });
   let walked = () => {};

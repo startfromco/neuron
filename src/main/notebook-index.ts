@@ -124,8 +124,13 @@ export function notebookIndex({
   const writes = new Map<string, string[]>();
   /** The Notebook as last walked; null until walked, or since Neuron changed what it holds. */
   let listing: Folder | null = null;
-  /** Neuron's changes so far, so a walk from before one is not kept as the listing. */
-  let edits = 0;
+  /**
+   * The changes to the listing made while each walk of the Notebook is out: kept with what it read,
+   * they make it the listing, whatever changed meanwhile.
+   */
+  const journals = new Set<ListingChanges[]>();
+  /** Changes Neuron could not follow (`edited`), so a walk from before one is not kept as the listing. */
+  let lost = 0;
   let closed = false;
   /** Moves so far, so a reconcile from a tree read before one is dropped. */
   let moves = 0;
@@ -192,22 +197,35 @@ export function notebookIndex({
 
   /** Walks the Notebook as the Explorer shows it, without the Special folders, and keeps it as the listing unless Neuron changed it meanwhile. */
   async function walkListing() {
-    const at = edits;
-    const specials = await specialsNow();
-    const tree = await walk([
-      specials.attachmentFolder,
-      specials.archiveFolder,
-      specials.trashFolder,
-    ]);
-    if (!closed && at === edits) {
-      listing = tree;
-      onlineOnly = new Set(onlineIn(tree));
+    const at = lost;
+    const journal: ListingChanges[] = [];
+    journals.add(journal);
+    try {
+      const specials = await specialsNow();
+      let tree = await walk([
+        specials.attachmentFolder,
+        specials.archiveFolder,
+        specials.trashFolder,
+      ]);
+      // What changed while it walked, each as it is now, so whether the walk read it before or after.
+      for (const changes of journal) tree = applyChanges(tree, changes);
+      if (!closed && at === lost) {
+        listing = tree;
+        onlineOnly = new Set(onlineIn(tree));
+      }
+      return { tree, specials };
+    } finally {
+      journals.delete(journal);
     }
-    return { tree, specials };
+  }
+  /** The listing takes `changes`, and so does each walk out now when it comes back. */
+  function follow(changes: ListingChanges) {
+    if (listing) listing = applyChanges(listing, changes);
+    for (const journal of journals) journal.push(changes);
   }
   /** Neuron changed what the Notebook holds in a way it cannot follow: the listing is walked again when next asked for. */
   function edited() {
-    edits++;
+    lost++;
     listing = null;
   }
 
@@ -223,7 +241,6 @@ export function notebookIndex({
     now: readonly string[],
     empty: readonly string[] = [],
   ): Promise<Listings> {
-    edits++; // a walk running now may have read the Notebook before this change
     const specials = await specialsNow();
     const { archiveFolder, trashFolder, attachmentFolder } = specials;
     const answer: Listings = {
@@ -292,7 +309,7 @@ export function notebookIndex({
     };
     await Promise.all([...new Set(left)].filter((p) => !now.includes(p)).map(folderLeft));
     await Promise.all([...new Set(now)].map(there));
-    if (listing) listing = applyChanges(listing, answer.notebook);
+    follow(answer.notebook);
     return answer;
   }
 
@@ -324,12 +341,10 @@ export function notebookIndex({
     modified: number,
     specials: Promise<Specials> | null,
   ) {
-    edits++; // a walk running now may have read the file before this write
     onlineOnly.delete(path); // written, so on disk
     // The listing takes the new modified time, unwalked.
     const listed = await (specials ?? specialsNow()).then(listedIn, () => null);
-    if (listing && listed?.(path))
-      listing = applyChanges(listing, { removed: [], put: [itemAt(path, modified)] });
+    if (listed?.(path)) follow({ removed: [], put: [itemAt(path, modified)] });
     if (!specials) {
       drawings.set(path, contentHash(text));
       return;
@@ -596,7 +611,6 @@ export function notebookIndex({
     async moved(list: readonly Moved[]): Promise<Listings> {
       const real = list.filter((done) => done.from !== done.to);
       if (real.length) moves++; // before any wait, so a reconcile reading now is stale
-      if (list.length) edits++; // likewise for a walk of the listing
       const specials = await specialsNow();
       const listed = listedIn(specials);
       const written = new Map(list.flatMap((done) => Object.entries(done.written)));
@@ -707,7 +721,6 @@ export function notebookIndex({
       changes: Changes,
       texts: ReadonlyMap<string, string> = new Map(),
     ): Promise<Outside> {
-      edits++; // a walk running now may have read the Notebook before these changes
       const specials = await specialsNow();
       const listed = listedIn(specials);
       const special = [specials.attachmentFolder, specials.archiveFolder, specials.trashFolder];
@@ -776,7 +789,7 @@ export function notebookIndex({
       } catch {} // shortcut: as in reindex, the next reconcile catches what failed
 
       const outside: ListingChanges = { removed: gone, put };
-      if (listing) listing = applyChanges(listing, outside);
+      follow(outside);
       searchChanged();
       return { listing: outside, tree: listing, changed, removed, moved };
     },
