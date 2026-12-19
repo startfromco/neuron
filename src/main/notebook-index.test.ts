@@ -1744,3 +1744,42 @@ test('a reconcile that walked with the old Special folders walks again once one 
   expect(index.linksTo(['Shelf/Box.md'])).toEqual([]);
   expect(linkablesIn(await index.listing()).sort()).toEqual(['Attic/Kept.md', 'Inbox.md']);
 });
+
+test('a Note created after a reconcile’s walk, before its pass takes in the Links, still links and resolves', async () => {
+  await put({ 'Inbox.md': '[[New]]' });
+  open();
+  const created = 'review [[Inbox]]';
+  // `before` runs once the walk is done, before the pass builds the Link index from it.
+  await index.reconcile(undefined, async () => {
+    await index.created(created, async () => (await put({ 'New.md': created }), 'New.md'));
+  });
+  await index.settled();
+  expect(index.resolver().paths).toContain('New.md');
+  expect(index.linksTo(['New.md'])).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Inbox.md'])).toEqual(['New.md']);
+  await agreesWithDisk(['review']);
+});
+
+test('a Note or Folder removed outside after a reconcile’s walk, before its pass takes in the Links, stays gone', async () => {
+  await put({
+    'Inbox.md': '[[Old]] [[Deep]]',
+    'Old.md': 'harbour [[Inbox]]',
+    'W/Deep.md': '[[Inbox]]',
+  });
+  open();
+  await index.reconcile(undefined, async () => {
+    await rm(join(notebook, 'Old.md'));
+    await rm(join(notebook, 'W'), { recursive: true });
+    await index.changedOutside({
+      changed: [],
+      moved: [],
+      online: [],
+      removed: ['Old.md', 'W/Deep.md'],
+      folders: ['W'],
+    });
+  });
+  await index.settled();
+  expect(index.resolver().paths).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Inbox.md'])).toEqual([]);
+  await agreesWithDisk(['harbour']);
+});

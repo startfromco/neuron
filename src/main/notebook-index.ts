@@ -64,8 +64,14 @@ const leafAt = (path: string, modified: number): Note | Drawing => ({
   modified,
 });
 
-/** A walk for a pass: `readAt` the moves and `since` Search's `mark` from before it read the Notebook. */
-type Pass = { tree: Folder; archive: Folder | null; readAt: number; since: number };
+/** A walk for a pass: `readAt` the moves, `since` Search's `mark` and `linksAt` the Link index's, all from before it read the Notebook. */
+type Pass = {
+  tree: Folder;
+  archive: Folder | null;
+  readAt: number;
+  since: number;
+  linksAt: number;
+};
 
 /** How many Notes the index reads at once. */
 const READS_AT_ONCE = 200;
@@ -378,9 +384,10 @@ export function notebookIndex({
   async function walkPass(): Promise<Pass & { specials: Specials }> {
     const readAt = moves;
     const since = search.mark();
+    const linksAt = links.mark();
     const { tree, specials } = await walkListing();
     const archive = await walkArchive(specials);
-    return { tree, archive, readAt, since, specials };
+    return { tree, archive, readAt, since, linksAt, specials };
   }
 
   /** Walks the Archive, its online-only Notes marked as the Notebook's are, so Search never reads them; null when there is none. */
@@ -410,7 +417,7 @@ export function notebookIndex({
       const same = signature(pass);
       if (same === last) continue;
       last = same;
-      const { tree, archive, since } = pass;
+      const { tree, archive, since, linksAt } = pass;
       // One read per changed Note brings Search and the stored Links in line; the Link index takes them from there.
       await links.build(
         linkablesIn(tree),
@@ -427,6 +434,7 @@ export function notebookIndex({
               return search.links();
             })
             .catch(() => null), // closed mid-sync: its Notebook was removed or located
+        linksAt,
       );
       linksIn = true;
     }
@@ -441,6 +449,7 @@ export function notebookIndex({
     try {
       const readAt = moves;
       const since = search.mark();
+      const linksAt = links.mark();
       const { tree, specials } = await walkListing();
       if (closed || !wanted()) return tree;
       const archive = await walkArchive(specials);
@@ -450,7 +459,7 @@ export function notebookIndex({
       } finally {
         // A failed `before` still starts the pass: the indexes do not depend on it.
         if (!closed && wanted()) {
-          waiting = { tree, archive, readAt, since };
+          waiting = { tree, archive, readAt, since, linksAt };
           // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
           running ??= drain().finally(() => {
             running = null;
