@@ -1,6 +1,15 @@
 // The regression net (spec #164): what Neuron promises, checked end to end on the packaged app.
 // Usage: pnpm net [scenario name ...]. Exits 1 when any check fails. See bench/README.md.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APP, launch, type Page } from './drive.ts';
@@ -42,6 +51,7 @@ async function eventually(ok: () => boolean, what: string, ms = 4000) {
     await sleep(25);
   }
 }
+const equalTo = <T>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
 function equal<T>(actual: T, expected: T, what: string) {
   const [a, e] = [JSON.stringify(actual), JSON.stringify(expected)];
   if (a !== e) throw new Error(`${what}: expected ${e}, got ${a}`);
@@ -683,7 +693,310 @@ const archiveTrashRestore: Scenario = {
   },
 };
 
-const scenarios = [save, links, renameAndMove, archiveTrashRestore];
+/** The Tab list's Titles, newest first. */
+const TABS = `[...document.querySelectorAll('nav[aria-label=Tabs] button .text-ellipsis')].map((s) => s.textContent)`;
+/** The palette's rows for `query`; Esc closes it again. */
+async function paletteRows(page: Page, query: string) {
+  await page.key('p', { meta: true });
+  await page.until(
+    `document.activeElement?.getAttribute('aria-label') === 'Command palette'`,
+    'the palette',
+  );
+  await page.type(query);
+  await sleep(300);
+  const found = await page.evaluate<string[]>(
+    `[...document.querySelectorAll('#palette-list [role=option]')].map((o) => o.textContent)`,
+  );
+  await page.key('Escape');
+  return found;
+}
+/** The promise for outside changes is about a second (spec section 16); the net allows this much. */
+const OUTSIDE_MS = 2000;
+/** Waits for `expression` after an outside change made at `since`, and prints how long it took. */
+async function seen(page: Page, since: number, expression: string, what: string) {
+  await page.until(expression, what, OUTSIDE_MS);
+  console.log(`  ${what}: ${Date.now() - since} ms`);
+}
+
+const outsideChanges: Scenario = {
+  name: 'Outside changes',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Hub.md': 'See [[Later]] and [[Plan]]\n',
+      'Plan.md': 'plan text\n',
+      'Spare.md': 'spare\n',
+      'Work/Keep.md': 'keep\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const file = (path: string) => join(notebook, path);
+    const inExplorer = async (path: string, shown: boolean) => {
+      await explorer(page);
+      await page.click('[aria-label="Expand all Folders"]');
+      if ((await rows(page)).includes(path) !== shown)
+        throw new Error(`${path} ${shown ? 'missing from' : 'still in'} the Explorer`);
+    };
+    const inPalette = async (title: string, shown: boolean) => {
+      // Its row reads the Title alone; "Create Note '…'" and "Search Notes for '…'" always show.
+      const found = (await paletteRows(page, title)).includes(title);
+      if (found !== shown)
+        throw new Error(`${title} ${shown ? 'missing from' : 'still in'} the palette`);
+    };
+    try {
+      await openByPalette(page, 'Hub', 'Hub.md');
+      await page.until(`${linkState('Later')} === 'broken'`, 'Later broken');
+      await t.check(
+        'a Note written outside shows in the Explorer, palette and Search, and its Link resolves',
+        async () => {
+          const since = Date.now();
+          writeFileSync(file('Later.md'), 'kiwi later\n');
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Later.md')`,
+            'a written Note in the Explorer',
+          );
+          await seen(page, since, `${linkState('Later')} === 'link'`, 'its Link resolved');
+          await inPalette('Later', true);
+          equal(
+            await searchUntil(page, 'kiwi', (h) => h.length > 0, 'a hit'),
+            ['Later'],
+            'hits for kiwi',
+          );
+          await closeSearch(page);
+        },
+      );
+      await openByPalette(page, 'Plan', 'Plan.md');
+      await t.check(
+        'a Note changed outside reloads in its Tab and Search finds its new text',
+        async () => {
+          const since = Date.now();
+          writeFileSync(file('Plan.md'), 'plan mango\n');
+          await seen(page, since, `${TEXT} === 'plan mango\\n'`, 'a changed Note in its Tab');
+          equal(
+            await searchUntil(page, 'mango', (h) => h.length > 0, 'a hit'),
+            ['Plan'],
+            'hits for mango',
+          );
+          await closeSearch(page);
+        },
+      );
+      await t.check(
+        'a Note renamed outside moves in the Explorer, palette, Search and its Tab; its Link breaks',
+        async () => {
+          await page.until(`${SHOWING} === 'Plan.md'`, 'Plan showing');
+          const since = Date.now();
+          renameSync(file('Plan.md'), file('Roadmap.md'));
+          await seen(
+            page,
+            since,
+            `${SHOWING} === 'Roadmap.md'`,
+            'the Tab following an outside rename',
+          );
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Roadmap.md') && !${ROWS('Explorer')}.includes('Plan.md')`,
+            'a renamed Note in the Explorer',
+          );
+          equal(await page.evaluate(TABS), ['Roadmap', 'Hub'], 'the Tabs');
+          await inPalette('Roadmap', true);
+          equal(
+            await searchUntil(page, 'mango', (h) => h.includes('Roadmap'), 'Roadmap'),
+            ['Roadmap'],
+            'hits for mango',
+          );
+          await closeSearch(page);
+          await openByPalette(page, 'Hub', 'Hub.md');
+          await page.until(`${linkState('Plan')} === 'broken'`, 'the Link to Plan broken');
+          await openByPalette(page, 'Roadmap', 'Roadmap.md');
+        },
+      );
+      await t.check('a Note moved outside moves in the Explorer, Search and its Tab', async () => {
+        const since = Date.now();
+        renameSync(file('Roadmap.md'), file('Work/Roadmap.md'));
+        await seen(
+          page,
+          since,
+          `${SHOWING} === 'Work/Roadmap.md'`,
+          'the Tab following an outside move',
+        );
+        await inExplorer('Work/Roadmap.md', true);
+        await inExplorer('Roadmap.md', false);
+        equal(
+          await searchUntil(page, 'mango', (h) => h.includes('Work/Roadmap'), 'Work/Roadmap'),
+          ['Work/Roadmap'],
+          'hits for mango',
+        );
+        await closeSearch(page);
+      });
+      await t.check(
+        'a Note removed outside leaves the Explorer, palette, Search and the Tabs',
+        async () => {
+          await openByPalette(page, 'Roadmap', 'Work/Roadmap.md');
+          const since = Date.now();
+          rmSync(file('Work/Roadmap.md'));
+          await seen(
+            page,
+            since,
+            `!${TABS}.includes('Roadmap')`,
+            'the Tab closing on an outside delete',
+          );
+          await inExplorer('Work/Roadmap.md', false);
+          await inPalette('Roadmap', false);
+          await searchUntil(page, 'mango', (h) => h.length === 0, 'no hits');
+          await closeSearch(page);
+        },
+      );
+      await t.check(
+        'an outside change to the Open note with unsaved typing keeps both versions',
+        async () => {
+          await openByPalette(page, 'Spare', 'Spare.md');
+          await cursor(page);
+          await page.type('typed');
+          const since = Date.now();
+          writeFileSync(file('Spare.md'), 'spare disk\n');
+          await seen(page, since, `${TEXT} === 'spare disk\\n'`, 'the disk version in the Editor');
+          await eventually(
+            () => filesIn(notebook).some((p) => p.startsWith('Spare (conflicted copy ')),
+            'the Conflicted copy',
+          );
+          const copy = filesIn(notebook).find((p) => p.startsWith('Spare (conflicted copy '))!;
+          equal(read(notebook, copy), 'spare\ntyped', copy);
+          await sleep(1500); // past autosave: the typing must not come back over the disk version
+          equal(read(notebook, 'Spare.md'), 'spare disk\n', 'Spare.md');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
+const SCHEME = `document.documentElement.style.colorScheme`;
+const PINNED = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
+const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
+/** Runs a palette Command that asks for a choice, and picks `label`. */
+async function choose(page: Page, command: string, label: string) {
+  await paletteRun(page, command);
+  await page.until(
+    `[...document.querySelectorAll('#palette-list [role=option]')].some((o) => o.textContent === ${JSON.stringify(label)})`,
+    `${label} offered`,
+  );
+  await page.type(label);
+  await page.until(
+    `document.querySelector('#palette-list [aria-selected=true]')?.textContent === ${JSON.stringify(label)}`,
+    `${label} chosen`,
+  );
+  await page.key('Enter');
+}
+
+const settingsScenario: Scenario = {
+  name: 'Settings',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'apple note\n',
+      'Attic/Old.md': 'apple attic\n',
+    });
+    const settingsFile = join(notebook, '.neuron/settings.json');
+    const saved = () =>
+      existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, 'utf8')) : {};
+    let app = await launch({ notebook, support });
+    let page = app.page;
+    try {
+      const ratio = await page.evaluate<number>('devicePixelRatio');
+      const scheme = (await page.evaluate<string>(SCHEME)) === 'dark' ? 'light' : 'dark';
+      await t.check('Zoom in (Command+=) applies and is saved', async () => {
+        await page.key('=', { meta: true });
+        await page.until(ZOOMED(ratio * 1.1), 'the page zoomed to 110%');
+        await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
+      });
+      await t.check('Font size from Settings applies and is saved', async () => {
+        await page.key(',', { meta: true });
+        await page.evaluate(
+          `document.querySelector('[role=slider][aria-labelledby=font-size-label]').focus()`,
+        );
+        await page.press('ArrowRight', 39);
+        await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
+        await eventually(() => saved().textSize === 16, 'textSize 16 in the settings file');
+        await explorer(page);
+      });
+      await t.check('Appearance from the palette applies and is saved', async () => {
+        await choose(page, 'Switch appearance', scheme === 'dark' ? 'Dark' : 'Light');
+        await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
+        await eventually(
+          () => saved().appearance === scheme,
+          `appearance ${scheme} in the settings file`,
+        );
+      });
+      await t.check('pinning the Tab list from the palette applies and is saved', async () => {
+        await paletteRun(page, 'Pin / unpin Tab list');
+        await page.until(PINNED, 'the Tab list shown');
+        await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
+      });
+      await t.check(
+        'Zoom, Font size, Appearance and the pinned Tab list persist after a relaunch',
+        async () => {
+          await app.quit();
+          app = await launch({ notebook, support });
+          page = app.page;
+          await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
+          await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
+          await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
+          await page.until(PINNED, 'the Tab list pinned');
+        },
+      );
+      await t.check('a hand edit of the settings file applies on save', async () => {
+        const since = Date.now();
+        writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 21 }, null, 2));
+        await seen(page, since, `${TEXT_SIZE} === '21px'`, 'a hand-edited Font size');
+      });
+      await t.check(
+        'renaming a Special folder takes it out of the Explorer and Search',
+        async () => {
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Attic')`, 'Attic in the Explorer');
+          await searchUntil(page, 'apple', (h) => h.includes('Attic/Old'), 'Attic/Old');
+          await closeSearch(page);
+          const since = Date.now();
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), archiveFolder: 'Attic' }, null, 2),
+          );
+          await seen(
+            page,
+            since,
+            `!${ROWS('Explorer')}.includes('Attic')`,
+            'a Special folder leaving the Explorer',
+          );
+          await searchUntil(
+            page,
+            'apple',
+            (h) =>
+              equalTo(
+                h.filter((x) => !x.startsWith('Show ')),
+                ['Note'],
+              ),
+            'only Note',
+          );
+          await closeSearch(page);
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const scenarios = [
+  save,
+  links,
+  renameAndMove,
+  archiveTrashRestore,
+  outsideChanges,
+  settingsScenario,
+];
 const only = process.argv.slice(2).map((name) => name.toLowerCase());
 const failed = await runNet(
   scenarios.filter((s) => only.length === 0 || only.includes(s.name.toLowerCase())),
