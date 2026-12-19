@@ -113,6 +113,23 @@ Search's own read was already the longest part of a first open, so a first open 
 
 **Still costly:** a rename straight after the first open of a large Notebook now waits for that first read, about 0.5 s in the net's 10,000-Note Notebook, where before it finished at once but missed Links.
 
+### Outside change to one Note: 64.3 ms to 10.5 ms, no Folder walked (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a new Note written at the root from outside, with Search open, from main noticing it (after the watcher's 100 ms quiet) to the Explorer listing it and Search showing it, the median of 11.
+
+| Per outside change to one Note          | Before         | After              |
+| --------------------------------------- | -------------- | ------------------ |
+| Reads of the Note                       | 3              | 1                  |
+| Notebook walks                          | 1              | 0                  |
+| Sent to the window                      | the whole tree | the one Note       |
+| **Main noticing it to the screen**      | **64.3 ms**    | **10.5 ms**        |
+
+**Cause.** Main answered every outside change by walking the whole Notebook and sending the window the whole listing, which the window then compared Folder by Folder with the one it held. The change detector read the Note to hash it, the Notebook index read it again for Links, and Search read it a third time with a stat.
+
+**Fix.** The detector hands the index the text it read. The index stats each changed path once, walks only a Folder that appeared, writes Search in one transaction, keeps its own listing current, and answers with listing changes: the paths removed and the items put (`ListingChanges`, `src/shared/changes.ts`). Main sends only those, and nothing when there are none. The window applies them (`applyChanges`), so every Folder the change leaves alone keeps its identity and nothing derived from it is rebuilt. Online-only Notes now stay known to the index, so one deleted, moved or arriving outside is shown, which before it was not.
+
+**Still costly:** the window still derives the palette rows, paths and online set by walking its whole listing on each change (O(Notes)); Neuron's own actions still send the whole listing (#170).
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
