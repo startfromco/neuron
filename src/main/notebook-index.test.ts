@@ -5,11 +5,13 @@ import {
   readFile,
   rename as move,
   rm,
+  stat,
   utimes,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { linkablesIn } from '../shared/links';
 import type { Folder } from '../shared/notebook';
@@ -555,4 +557,60 @@ test('a first open reads each Note exactly once, for Search and Links alike', as
   expect(index.linksTo(['Board.excalidraw'])).toEqual(['Inbox.md']);
   expect(index.bookmarks()).toEqual(['Plan.md']);
   expect(await found('harbour')).toEqual(['Plan.md', 'Work/Daily.md']);
+});
+
+test('a Notebook opened again reads no Note when none changed, one when one did, and answers Links without reading', async () => {
+  await put({
+    'Plan.md': 'The plan.',
+    'Inbox.md': '[[Plan]] and [plan](Plan.md)',
+    'Work/Daily.md': '[[Plan#Goal]] [[Inbox]]',
+    'Changed.md': 'nothing yet',
+    'Board.excalidraw': '{}',
+  });
+  await utimes(join(notebook, 'Changed.md'), new Date('2026-01-01'), new Date('2026-01-01'));
+  open();
+  await index.reconcile();
+  await index.settled();
+  index.close();
+
+  reads = [];
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual([]);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Inbox.md', 'Work/Daily.md']);
+  expect(index.linksTo(['Inbox.md'])).toEqual(['Work/Daily.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual([]);
+  index.close();
+
+  await put({ 'Changed.md': '[[Board.excalidraw]] [[Plan]]' });
+  reads = [];
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual(['Changed.md']);
+  expect(index.linksTo(['Plan.md']).sort()).toEqual(['Changed.md', 'Inbox.md', 'Work/Daily.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual(['Changed.md']);
+  await agreesWithDisk(['plan']);
+});
+
+test('a Search database stored with another schema is rebuilt from the Notes', async () => {
+  await put({ 'Plan.md': 'harbour', 'Inbox.md': '[[Plan]] harbour' });
+  // An index as an older Neuron left it, up to date with the files but storing no Links.
+  const old = new DatabaseSync(join(support, 'search.db'));
+  old.exec(`
+    CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, bookmark INTEGER NOT NULL DEFAULT 0);
+    PRAGMA user_version = 5;
+  `);
+  const row = old.prepare('INSERT INTO files (path, modified, hash) VALUES (?, ?, ?)');
+  for (const path of ['Plan.md', 'Inbox.md'])
+    row.run(path, (await stat(join(notebook, path))).mtimeMs, '');
+  old.close();
+
+  open();
+  await index.reconcile();
+  await index.settled();
+  expect(reads.toSorted()).toEqual(['Inbox.md', 'Plan.md']);
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(await found('harbour')).toEqual(['Inbox.md', 'Plan.md']);
 });
