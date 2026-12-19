@@ -22,6 +22,13 @@ export async function checksum(root: string) {
   return hash.digest('hex');
 }
 
+/** Thrown by `skip`: the check cannot run where the net runs now. */
+class Skipped extends Error {}
+/** Ends a check as skipped, for `reason`; the net lists it and does not count it as passed or failed. */
+export function skip(reason: string): never {
+  throw new Skipped(reason);
+}
+
 export type Checks = {
   /**
    * Runs one check; a failure is reported and the scenario carries on.
@@ -31,11 +38,12 @@ export type Checks = {
 };
 export type Scenario = { name: string; run: (t: Checks) => Promise<void> };
 
-/** Runs each scenario in turn, printing `pass`, `FAIL` or `known` per check; resolves to the number that failed. */
+/** Runs each scenario in turn, printing `pass`, `FAIL`, `known` or `skip` per check; resolves to the number that failed. */
 export async function runNet(scenarios: readonly Scenario[], print: (line: string) => void) {
   let failed = 0;
   let ran = 0;
   let known = 0;
+  let skipped = 0;
   const fail = (what: string, error: unknown) => {
     failed++;
     print(`FAIL ${what}: ${error instanceof Error ? error.message : String(error)}`);
@@ -48,6 +56,10 @@ export async function runNet(scenarios: readonly Scenario[], print: (line: strin
         try {
           await run();
         } catch (error) {
+          if (error instanceof Skipped) {
+            skipped++;
+            return print(`skip ${what}: ${error.message}`);
+          }
           if (options.known === undefined) return fail(what, error);
           known++;
           const message = error instanceof Error ? error.message : String(error);
@@ -64,6 +76,7 @@ export async function runNet(scenarios: readonly Scenario[], print: (line: strin
       fail(scenario.name, error);
     }
   }
-  print(`${failed} failed of ${ran}${known ? `, ${known} known` : ''}`);
+  const also = [known && `${known} known`, skipped && `${skipped} skipped`].filter(Boolean);
+  print(`${failed} failed of ${ran}${also.map((a) => `, ${a}`).join('')}`);
   return failed;
 }

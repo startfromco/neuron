@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { checksum, runNet, writeNotebook } from './net-kit';
+import { checksum, runNet, skip, writeNotebook } from './net-kit';
 
 const made: string[] = [];
 const folder = () => {
@@ -109,5 +109,27 @@ test('a check known to fail by an open issue is listed without failing the net, 
     'known Trash: undo puts the Drawing back: bytes differ (#176)',
     'FAIL Trash: restore puts the Note back: passes now; remove its known mark for #177',
     '1 failed of 2, 1 known',
+  ]);
+});
+
+test('a check that cannot run here is listed as skipped with its reason, not passed or failed', async () => {
+  const lines: string[] = [];
+  const failed = await runNet(
+    [
+      {
+        name: 'Two windows',
+        run: async (t) => {
+          await t.check('switching Notebook', async () => skip('the app cannot be made frontmost'));
+          await t.check('a change in one leaves the other alone', async () => {});
+        },
+      },
+    ],
+    (line) => lines.push(line),
+  );
+  expect(failed).toBe(0);
+  expect(lines).toEqual([
+    'skip Two windows: switching Notebook: the app cannot be made frontmost',
+    'pass Two windows: a change in one leaves the other alone',
+    '0 failed of 2, 1 skipped',
   ]);
 });
