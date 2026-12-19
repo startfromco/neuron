@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChanges } from './changes';
+import { applyChanges, applySpecial } from './changes';
 import type { Folder, Item } from './notebook';
 
 const note = (path: string, modified = 1): Item => ({
@@ -124,5 +124,39 @@ describe('applyChanges', () => {
 
   it('leaves the root listed when asked to remove it', () => {
     expect(applyChanges(start, { removed: [''], put: [] })).toBe(start);
+  });
+});
+
+describe('applySpecial', () => {
+  const trash = folder('.trash', note('.trash/Old.md'));
+
+  it('makes the Special folder when the first item goes into it', () => {
+    expect(
+      applySpecial(null, { folder: '.trash', removed: [], put: [note('.trash/Work/Plan.md')] }),
+    ).toEqual(folder('.trash', folder('.trash/Work', note('.trash/Work/Plan.md'))));
+  });
+
+  it('leaves no Special folder when it is removed, or when nothing goes into one not there', () => {
+    expect(applySpecial(trash, { folder: '.trash', removed: ['.trash'], put: [] })).toBeNull();
+    expect(
+      applySpecial(null, { folder: '.trash', removed: ['.trash/Old.md'], put: [] }),
+    ).toBeNull();
+  });
+
+  it('changes what is in it as applyChanges does, and keeps it when nothing changes', () => {
+    expect(
+      applySpecial(trash, {
+        folder: '.trash',
+        removed: ['.trash/Old.md'],
+        put: [note('.trash/New.md')],
+      }),
+    ).toEqual(folder('.trash', note('.trash/New.md')));
+    expect(applySpecial(trash, { folder: '.trash', removed: [], put: [] })).toBe(trash);
+  });
+
+  it('takes a Special folder put whole as it is', () => {
+    const whole = folder('.trash', note('.trash/A.md'));
+    expect(applySpecial(trash, { folder: '.trash', removed: [], put: [whole] })).toEqual(whole);
+    expect(applySpecial(null, { folder: '.trash', removed: [], put: [whole] })).toEqual(whole);
   });
 });

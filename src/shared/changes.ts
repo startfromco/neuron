@@ -11,6 +11,33 @@ export type ListingChanges = {
   put: Item[];
 };
 
+/** What changed in a Special folder's listing (the Archive or the Trash), `folder` being its path. */
+export type SpecialChanges = ListingChanges & { folder: string };
+
+/**
+ * What one of Neuron's own actions changed in the listings the window holds (spec section 3): main
+ * answers each with these, so the window never reads a listing again after one.
+ */
+export type Listings = { notebook: ListingChanges; archive: SpecialChanges; trash: SpecialChanges };
+
+/**
+ * A Special folder's listing after `changes`: null when the folder is gone, made when the first item
+ * goes into one not there; otherwise as `applyChanges` gives it.
+ */
+export function applySpecial(tree: Folder | null, changes: SpecialChanges): Folder | null {
+  const { folder, removed, put } = changes;
+  if (removed.includes(folder)) tree = null;
+  const whole = put.findLast((item) => item.path === folder);
+  if (whole?.kind === 'folder') tree = whole;
+  const rest = {
+    removed: removed.filter((p) => p !== folder),
+    put: put.filter((i) => i !== whole),
+  };
+  if (!rest.put.length && (!tree || !rest.removed.length)) return tree;
+  const name = folder.slice(folder.lastIndexOf('/') + 1);
+  return applyChanges(tree ?? { kind: 'folder', name, path: folder, children: [] }, rest);
+}
+
 /**
  * The listing after `changes`, sharing every Folder they leave alone; the same tree when they change
  * nothing. One pass: each Folder the changes reach is read and rebuilt once, however many items in
