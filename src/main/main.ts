@@ -29,7 +29,7 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import type { Listings } from '../shared/changes';
+import type { Listings, SpecialChanges } from '../shared/changes';
 import {
   BLANK_DRAWING,
   createDrawing,
@@ -552,9 +552,11 @@ async function answer(
  */
 function told(notebook: string, listings: Listings, by?: WebContents, moved: Moved[] = []) {
   const { notebook: listing, archive, trash } = listings;
+  const touched = (part: SpecialChanges) => part.removed.length > 0 || part.put.length > 0;
   const message: OutsideChanges = {
     listing,
-    specials: { archive, trash },
+    // Only when the action reached the Archive or the Trash.
+    ...(touched(archive) || touched(trash) ? { specials: { archive, trash } } : {}),
     changed: moved.flatMap((m) => Object.keys(m.written)),
     removed: [],
     moved: moved.filter((m) => m.from !== m.to).map(({ from, to }) => ({ from, to })),
