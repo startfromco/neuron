@@ -96,6 +96,35 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/ui-shots.ts <shots folder>
 ```
 
+## Regression net
+
+`net.ts` drives the packaged app through what a person does and checks the result on disk and on screen. It checks behaviour, not timing. Each scenario gets its own Notebook and support folder in the OS temp dir, which are removed at exit:
+
+- **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy.
+- **Links**: Broken links, archived targets, Drawings, shared Titles, Conflicted copies, Embeds.
+- **Rename and move**: every Link form rewritten, the Tab and Bookmark following, undo byte for byte.
+- **Archive, trash, restore**: several items and a Drawing, each with its undo.
+- **Outside changes**: a file written, changed, renamed, moved or removed from outside, and an outside change over unsaved typing.
+- **Settings**: Zoom, Font size, Appearance, the pinned Tab list, a hand edit, a renamed Special folder.
+- **Launch**: Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch.
+- **Two windows**: two Notebooks in two windows, and switching Notebook.
+
+```sh
+pnpm net                    # packages the app, runs every scenario, exits 1 if any check FAILs
+node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/net.ts launch "two windows"  # these scenarios only, already packaged
+```
+
+Each check prints one of these:
+
+- `pass`.
+- `FAIL` with the reason.
+- `known` with an open issue: a bug the app has today. It is listed but not counted. If it passes, it turns into a FAIL, so its mark gets removed.
+- `skip` with the reason: the check cannot run where the net runs, as when macOS will not bring the app forward for its native Switch Notebook menu (#178). It is never counted as a pass.
+
+The times the app takes to show an outside change are printed under their checks. A check fails at 2 s; the promise is about a second. The net launches its own instances, each with its own support folder, and quits each one; a Neuron already running is left alone.
+
+To add a scenario, append a `Scenario` to `scenarios` in `net.ts`. Its `run(t)` calls `t.check(name, async () => …)` for each check, and its last step quits the app. Mark a check that fails because of an open bug with `{ known: '#<issue>' }`.
+
 ## Adding a check
 
 Append one entry to `checks` in `budget.ts`:
