@@ -1301,30 +1301,42 @@ const listingUpdate: Scenario = {
           }
           await page.click(`${TREE('Explorer')} [data-path="Deep/Inner/Note.md"]`);
           await page.until(`${SELECTED}.join() === 'Deep/Inner/Note.md'`, 'the Selection');
+          // The Explorer draws only the rows in view: the unfolded and selected rows are read at the top of the list.
+          const top = async () => {
+            await page.evaluate(`document.querySelector('${TREE('Explorer')}').scrollTop = 0`);
+            await page.until(
+              `${ROWS('Explorer')}.includes('Deep/Inner/Note.md')`,
+              'the top of the list',
+            );
+            await sleep(100);
+            return {
+              unfolded: (await page.evaluate<string[]>(EXPANDED)).sort(),
+              selected: await page.evaluate<string[]>(SELECTED),
+            };
+          };
+          const state = await top();
+          equal(
+            state,
+            { unfolded: ['Deep', 'Deep/Inner', 'Many'], selected: ['Deep/Inner/Note.md'] },
+            'the Explorer before the change',
+          );
           // The selected row scrolled out of sight, to the end of the list.
           await page.evaluate(`document.querySelector('${TREE('Explorer')}').scrollTop = 1e6`);
           await page.until(`${ROWS('Explorer')}.includes('Many/69.md')`, 'the end of the list');
           await sleep(300);
-          const before = {
-            scroll: await page.evaluate<number>(SCROLL),
-            unfolded: (await page.evaluate<string[]>(EXPANDED)).sort(),
-            selected: await page.evaluate<string[]>(SELECTED),
-          };
-          if (before.scroll < 100) throw new Error(`the list scrolled only ${before.scroll} px`);
+          const scroll = await page.evaluate<number>(SCROLL);
+          if (scroll < 100) throw new Error(`the list scrolled only ${scroll} px`);
           await outside(() => {
             writeFileSync(file('Many/40.md'), 'many 40 changed\n');
             writeFileSync(file('Many/71.md'), 'added\n');
           });
           equal(
-            {
-              scroll: await page.evaluate<number>(SCROLL),
-              unfolded: (await page.evaluate<string[]>(EXPANDED)).sort(),
-              selected: await page.evaluate<string[]>(SELECTED),
-            },
-            before,
-            'the Explorer after the change',
+            await page.evaluate<number>(SCROLL),
+            scroll,
+            'the scroll position after the change',
           );
           await page.until(`${ROWS('Explorer')}.includes('Many/71.md')`, 'the added row');
+          equal(await top(), state, 'the unfolded Folders and the Selection after the change');
         },
       );
 
