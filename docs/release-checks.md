@@ -39,6 +39,64 @@ Still needs the user:
 1. **Launch on battery.** Unplug the Mac, check `pmset -g batt` says `Battery Power` (the bench prints it first), then `pnpm bench`.
 2. **True cold start.** Either reboot and run `pnpm bench` first thing, or run `sudo -v && pnpm bench`: the launch check tries `sudo -n purge` and records a true cold start when it works. The run here could not purge: first launch 460 ms, not a true cold start.
 
+## Regression check of #164 ([#175](https://github.com/startfromco/neuron/issues/175))
+
+Run on 2026-12-19, **on AC power** (80%, AC attached, not charging), on the same Mac: the packaged app, own copies of the 10,000-Note test Notebook. Each number is set against the baseline that [#174](https://github.com/startfromco/neuron/issues/174) recorded before #164's changes, from the same Mac on AC power. A check passes when it is within 20% of its baseline or faster, and within its budget.
+
+| Check | Measured | Baseline | Budget |
+|---|---|---|---|
+| Launch, warm start | 443 ms | 444 ms | 800 ms |
+| Unfold a Folder | 1.8 ms | 2 ms | 16 ms |
+| Open a Note up to 100 KB | 6.5 ms | 11.7 ms | 50 ms |
+| Open a 1 MB Note | 9.2 ms | 12.8 ms | 200 ms |
+| Switch Tab | 3 ms | 7 ms | 50 ms |
+| Command palette per keystroke | 1.6 ms | 1.6 ms | 50 ms |
+| Put away with Esc | 3.7 ms | 4 ms | 50 ms |
+| Switch between Explorer, Bookmarks and Search | 12.1 ms | 13 ms | 50 ms |
+| Search per keystroke | 15.7 ms | 15.7 ms | 50 ms |
+| Filtered Search per keystroke | 14 ms | 12.7 ms | 50 ms |
+| Browse Search results with the Peek | 5.3 ms, max 27.3 ms | 16.8 ms, max 29.5 ms | 50 ms |
+| First open: Explorer usable | 543 ms | 542 ms | 2 s |
+| First open: Search complete | 2,825 ms | 2,862 ms | 10 s |
+| Keystroke to screen in a 100 KB Note | 3.7 ms | 3.7 ms | 16 ms |
+| No dropped frames typing or scrolling | 0 frames | 0 frames | 0 |
+| Type in a 100 KB Note | 13 ms | 13.9 ms | 16 ms |
+| Rename a Note 100 others link to | 28.1 ms | 30.3 ms | 200 ms |
+| Move 1,000 Notes as one batch | 358 ms | 356.3 ms | 1 s |
+| Memory, 10 Open notes and a Drawing, every app process | 573 MB (**misses**, [#131](https://github.com/startfromco/neuron/issues/131)) | 657 MB | 300 MB |
+| First Drawing of a session | 476 ms | 457.6 ms | 400 ms, with the bench's 20% leeway |
+| Open a Drawing | 89.5 ms | 90.2 ms | 100 ms |
+| Put away a Drawing with Esc | 4.2 ms | 4.4 ms | 50 ms |
+| Save the Open note | 16.7 ms | new | 50 ms |
+| Change a Setting that does not affect the listing | 6 ms, no Note read, no walk | new | 50 ms |
+| Outside change to one Note | 13.8 ms | new | 100 ms |
+| Cursor move or keystroke among 20 Links | 1.1 ms | new | 16 ms |
+| Archive 1,000 Notes as one batch | 371.7 ms | new | 1 s |
+| Trash 1,000 Notes as one batch | 562.9 ms | new | 1 s |
+| Restore 1,000 Notes as one batch | 768.3 ms | new | 1 s |
+
+Raw runs show no outlier past these medians, other than these:
+- The 1,000-Note Move's undo took 263 to 312 ms, against the baseline's 205 to 221 ms. The check is not the same: [#170](https://github.com/startfromco/neuron/issues/170) made it wait for the Explorer to redraw, and on that check the code before #164 took 967 to 988 ms.
+- Open a Drawing had one run of 180.9 ms; the baseline had one of 180.5 ms.
+
+Other checks:
+- **Regression net:** 0 failed of 72, 1 skipped (the native Switch Notebook menu, [#178](https://github.com/startfromco/neuron/issues/178)).
+- **Editor keys:** 32 of 32, the same output as the baseline.
+- **Screenshots:** they match the baseline, except for the title-bar Notebook name. That name is the temp folder's random suffix.
+- **Undo checksums:** after undo, the checksum equals the checksum before for rename, a batch Move, Archive, Trash and Restore of 1,000 Notes each.
+- **Files:** the files Neuron writes keep their names and formats. The one exception is the Search cache, `search.db`, which goes from schema 5 to 6.
+- **Previous release:** a Notebook moves between 0.158.6 and this build, in both directions. Each version rebuilds the Search cache on its own, and Search, Bookmarks and Links are the same as from a fresh index.
+- **Online-only Notes:** the unit tests show that indexing never reads an online-only Note. This was not checked with real online-only files, because that needs an iCloud account.
+
+Found and fixed during the run:
+
+- **A second zoom or Font size press within one save was lost.** The second press stepped from the Settings last saved. It now steps from the Settings last asked for.
+- **A Move or Rename that could not put an item back hid what stayed moved** ([#180](https://github.com/startfromco/neuron/issues/180)). It now says what stayed moved, and Search and Links follow it.
+- **Notes back from the Archive or Trash, new Notes and Conflicted copies were read again** to index them. The index now takes their text and Links from what it already has.
+- **After an action of Neuron's own, the watcher read every file the action moved.** A Note whose modified time is the one Neuron last saw is now skipped.
+- **An online-only Note in the Archive was read for Search**, which downloads it. The Archive's online-only Notes are now marked, the same as the Notebook's.
+- **First open was 13 to 23% slower than the baseline.** At launch, the indexes started reading Notes before the listing was saved. The save then waited behind those reads. Now the listing is saved first: 543 ms against the baseline's 542 ms, where it was 668 ms.
+
 ## Section 24
 
 ### Shell and performance
