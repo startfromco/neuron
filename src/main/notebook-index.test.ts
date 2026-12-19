@@ -287,6 +287,37 @@ test('a batch Archive, Trash or Restore answers as its items done one at a time,
   await agreesWithDisk(words);
 });
 
+test('Notes coming back from the Archive are read once, and from the Trash not at all: Neuron just wrote them', async () => {
+  await put({
+    'Plan.md': 'The harbour plan. [[Daily]]',
+    'Work/Daily.md': 'Daily harbour. [[Plan]]',
+    'Work/Deep.md': '---\nbookmark: true\n---\nDeep harbour. #boats',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const words = ['harbour', 'plan', 'daily', 'deep'];
+  const paths = ['Plan.md', 'Work'];
+
+  const archived = await batch(paths, (p) => mirror(notebook, p, '', '.archive'));
+  await index.moved(archived.moved);
+  reads = [];
+  await index.moved(await archived.undo());
+  expect(reads.sort()).toEqual(['Plan.md', 'Work/Daily.md', 'Work/Deep.md']); // for Links: Search kept them
+  await agreesWithDisk(words);
+
+  const now = new Date(2026, 11, 6);
+  reads = [];
+  const trashed = await trashAll(notebook, paths, '.trash', now);
+  await index.moved(trashed.moved);
+  await index.moved(await trashed.undo());
+  await index.moved((await trashAll(notebook, paths, '.trash', now)).moved);
+  const restored = await restoreAll(notebook, ['.trash/Plan.md', '.trash/Work'], '.trash');
+  await index.moved(restored.moved);
+  expect(reads).toEqual([]);
+  await agreesWithDisk(words);
+});
+
 test('changes made outside Neuron reach Search, Links and the listing, and only Notes the Explorer shows are reported', async () => {
   await put({
     'Plan.md': 'meeting',

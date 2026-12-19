@@ -180,11 +180,8 @@ export function searchIndex(
     for (const tag of [...front.map((t) => t.toLowerCase()), ...tagsIn(body)]) addTag.run(tag, id);
   }
 
-  /**
-   * Reindexes Notes after Neuron saved, created, moved or removed them, in one write however many
-   * (a batch Move's thousand). Call it after the files are written. A Note that cannot be read is left as it was.
-   */
-  async function update(...paths: string[]) {
+  /** Each of `paths` as now on disk: its text (from `texts` when Neuron just wrote it) and modified time, 'gone', or null when it cannot be read. */
+  async function load(paths: readonly string[], texts: ReadonlyMap<string, string>) {
     const notes: ({ text: string; mtimeMs: number } | 'gone' | null)[] = [];
     for (let i = 0; i < paths.length; i += BATCH)
       notes.push(
@@ -192,7 +189,7 @@ export function searchIndex(
           paths.slice(i, i + BATCH).map(async (path) => {
             try {
               const [text, { mtimeMs }] = await Promise.all([
-                read(path),
+                texts.get(path) ?? read(path),
                 stat(join(notebook, path)),
               ]);
               return { text, mtimeMs };
@@ -202,15 +199,63 @@ export function searchIndex(
           }),
         )),
       );
-    write(() =>
+    return notes;
+  }
+
+  /**
+   * Follows what Neuron did to Notes, in one write however many (a batch's thousand): takes `dropped`
+   * out unread (online-only, or trashed), follows each of `moved` [from, to] unread, as a move changes
+   * the path and maybe the Title, never the text, and reindexes `changed`, which Neuron saved, created
+   * or removed. A Note not indexed at `from` is read at `to` instead. `texts` holds what Neuron just
+   * wrote, by path, so those are not read again. Call it after the files are written. A Note that
+   * cannot be read is left as it was.
+   */
+  async function apply({
+    dropped = [],
+    moved = [],
+    changed = [],
+    texts = new Map(),
+  }: {
+    dropped?: readonly string[];
+    moved?: readonly (readonly [string, string])[];
+    changed?: readonly string[];
+    texts?: ReadonlyMap<string, string>;
+  }) {
+    const real = moved.filter(([from, to]) => from !== to);
+    const unknown = real.filter(([from]) => !selectHash.get(from)).map(([, to]) => to);
+    const paths = [...new Set([...unknown, ...changed])];
+    const reading = new Set(paths);
+    const notes = await load(paths, texts);
+    const late: string[] = [];
+    write(() => {
+      for (const path of dropped) {
+        writtenDuringSync.add(path);
+        drop(path);
+      }
+      for (const [from, to] of real) {
+        writtenDuringSync.add(from).add(to);
+        drop(to); // a row left at `to` would block the move
+        const row = movePath.get(to, from) as { id: number } | undefined;
+        if (!row) {
+          if (!reading.has(to)) late.push(to); // dropped since it was looked up
+        } else if (basename(from, '.md') !== basename(to, '.md'))
+          retitle.run(basename(to, '.md'), row.id);
+      }
       paths.forEach((path, i) => {
         writtenDuringSync.add(path);
         const note = notes[i];
         if (note === 'gone') drop(path);
         else if (note) put(path, note.mtimeMs, note.text);
-      }),
-    );
+      });
+    });
+    if (late.length) await apply({ changed: late, texts });
   }
+
+  /**
+   * Reindexes Notes after Neuron saved, created, moved or removed them, in one write however many
+   * (a batch Move's thousand). Call it after the files are written. A Note that cannot be read is left as it was.
+   */
+  const update = (...paths: string[]) => apply({ changed: paths });
 
   function drop(path: string) {
     const row = removeFile.get(path) as { id: number } | undefined;
@@ -262,25 +307,13 @@ export function searchIndex(
 
     update,
 
+    apply,
+
     /**
      * Follows Notes Neuron moved, each [from, to], without reading them: a move changes the path and
      * maybe the Title, never the text. A Note not indexed at `from` is read at `to` instead.
      */
-    async moved(pairs: readonly (readonly [string, string])[]) {
-      const unknown: string[] = [];
-      write(() => {
-        for (const [from, to] of pairs) {
-          if (from === to) continue;
-          writtenDuringSync.add(from).add(to);
-          drop(to); // a row left at `to` would block the move
-          const row = movePath.get(to, from) as { id: number } | undefined;
-          if (!row) unknown.push(to);
-          else if (basename(from, '.md') !== basename(to, '.md'))
-            retitle.run(basename(to, '.md'), row.id);
-        }
-      });
-      await update(...unknown);
-    },
+    moved: (pairs: readonly (readonly [string, string])[]) => apply({ moved: pairs }),
 
     /** Takes Notes out of Search without reading them: they went online-only, or into the Trash. */
     drop: (...paths: string[]) =>
