@@ -143,6 +143,8 @@ export type Moved = {
   after?: string[];
   /** Archive, Trash and Restore: the Drawings that moved, by their paths now. */
   drawings?: string[];
+  /** The same Drawings by their paths before, in the same order. */
+  drawingsBefore?: string[];
 };
 /**
  * Notes changed outside Neuron, and what that changed in the listing. After load the window is

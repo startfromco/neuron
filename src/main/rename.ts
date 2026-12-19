@@ -332,7 +332,8 @@ export const rename = (notebook: string, path: string, name: string, links: Link
 /** What an archive or unarchive did, with each moved Note's and Drawing's path now; Trash and Restore reuse it. */
 export type Mirrored = Moved & {
   drawings: string[];
-  undo: () => Promise<Moved & { drawings: string[] }>;
+  drawingsBefore: string[];
+  undo: () => Promise<Moved & { drawings: string[]; drawingsBefore: string[] }>;
 };
 
 /**
@@ -409,6 +410,7 @@ export async function mirror(
     written: {},
     after: there.after,
     drawings: there.drawings,
+    drawingsBefore: drawings,
     async undo() {
       const back = await run(
         there.at,
@@ -435,6 +437,7 @@ export async function mirror(
         written: {},
         after: back.after,
         drawings: back.drawings,
+        drawingsBefore: there.drawings,
       };
     },
   };

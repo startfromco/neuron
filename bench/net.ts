@@ -1454,6 +1454,73 @@ const twoWindows: Scenario = {
   },
 };
 
+const oneNotebookTwoWindows: Scenario = {
+  name: 'One Notebook in two windows',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Plan.md': 'plan\n',
+      'Ideas.md': 'ideas\n',
+      'Later.md': 'later\n',
+    });
+    // Neuron opens a Notebook in one window; a list of open Notebooks naming it twice opens two.
+    writeFileSync(
+      join(support, 'notebooks.json'),
+      JSON.stringify({ notebooks: [notebook], open: [notebook, notebook] }),
+    );
+    const app = await launch({ support });
+    try {
+      const [a, b] = (await app.pages(2)) as [Page, Page];
+      for (const page of [a, b])
+        await page.until(`${ROWS('Explorer')}.includes('Plan.md')`, 'the Explorer');
+      await t.check(
+        'a Note trashed in one window while the other has unsaved typing in it: the typing never goes into the Trash',
+        async () => {
+          await openByPalette(b, 'Plan', 'Plan.md');
+          await select(a, ['Plan.md']);
+          await cursor(b);
+          await b.type('quokka');
+          await a.key('Backspace', { meta: true });
+          await a.until(`${NOTICE}.includes('Trashed Plan')`, 'the Trashed line');
+          // Past the other window's autosave.
+          await sleep(2000);
+          const showing = await b.evaluate<string | null>(SHOWING);
+          if (showing?.startsWith('.trash/'))
+            throw new Error(`the other window followed the Note to ${showing}`);
+          if (read(notebook, '.trash/Plan.md').includes('quokka'))
+            throw new Error('the other window saved its typing into the Trash');
+          // As for a Note deleted outside Neuron: the Tab stays, and its save puts the file back.
+          await eventually(
+            () =>
+              existsSync(join(notebook, 'Plan.md')) && read(notebook, 'Plan.md').includes('quokka'),
+            'the typing saved back in the Notebook',
+          );
+        },
+      );
+      await t.check('a Note archived in one window closes in the other', async () => {
+        await openByPalette(b, 'Ideas', 'Ideas.md');
+        await select(a, ['Ideas.md']);
+        await a.key('a', { meta: true, shift: true });
+        await a.until(`${NOTICE}.includes('Archived Ideas')`, 'the Archived line');
+        await b.until(`!${TABS}.includes('Ideas')`, 'the Tab closed in the other');
+        await b.until(`!${ROWS('Explorer')}.includes('Ideas.md')`, 'out of the other’s Explorer');
+      });
+      await t.check('a Note restored in one window comes back in the other', async () => {
+        await select(a, ['Later.md']);
+        await a.key('Backspace', { meta: true });
+        await a.until(`${NOTICE}.includes('Trashed Later')`, 'the Trashed line');
+        await b.until(`!${ROWS('Explorer')}.includes('Later.md')`, 'out of the other’s Explorer');
+        await place(a, 'Trash');
+        await select(a, ['.trash/Later.md'], 'Trash');
+        await paletteRun(a, 'Restore');
+        await a.until(`${NOTICE}.includes('Restored')`, 'the Restored line');
+        await b.until(`${ROWS('Explorer')}.includes('Later.md')`, 'back in the other’s Explorer');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 /** The Peek's view, as `VIEW` is the Editor's. */
 const PEEK_VIEW = `document.querySelector('.search-peek .cm-content').cmTile.root.view`;
 const EXPANDED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-expanded=true][data-path]')].map((r) => r.dataset.path)`;
@@ -1851,6 +1918,7 @@ const scenarios = [
   settingsScenario,
   launchScenario,
   twoWindows,
+  oneNotebookTwoWindows,
 ];
 const only = process.argv.slice(2).map((name) => name.toLowerCase());
 const unknown = only.filter((name) => !scenarios.some((s) => s.name.toLowerCase() === name));

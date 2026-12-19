@@ -29,7 +29,7 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import type { Listings, SpecialChanges } from '../shared/changes';
+import type { Listings } from '../shared/changes';
 import {
   BLANK_DRAWING,
   createDrawing,
@@ -62,6 +62,7 @@ import {
 } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
+import { toOthers } from './others';
 import { notebookThemes } from './themes';
 import { restoreAll, review, trashAll } from './trash';
 import { latestRelease } from './update';
@@ -142,9 +143,12 @@ const closeIndex = (notebook: string) => {
   indexes.get(notebook)?.close();
   indexes.delete(notebook);
 };
-const searchChanged = (notebook: string) => {
-  for (const [window, n] of shown) if (n === notebook) window.webContents.send('search:changed');
-};
+/** Sends `channel` to each window showing the Notebook but `except`. */
+function sendTo(notebook: string, channel: string, message?: unknown, except?: WebContents) {
+  for (const [window, n] of shown)
+    if (n === notebook && window.webContents !== except) window.webContents.send(channel, message);
+}
+const searchChanged = (notebook: string) => sendTo(notebook, 'search:changed');
 
 /** The Archive folder as read now, or null when it does not exist. */
 async function archiveTree(notebook: string) {
@@ -232,8 +236,7 @@ function watchNotebook(notebook: string) {
         return;
       // Only what changed: never the whole listing, so `listings` counts none.
       const message: OutsideChanges = { listing, changed, removed, moved };
-      for (const [window, n] of shown)
-        if (n === notebook) window.webContents.send('notebook:changed', message);
+      sendTo(notebook, 'notebook:changed', message);
       if (tree) await saveListing(notebook);
     },
   );
@@ -556,24 +559,11 @@ async function answer(
   return { moved, listings };
 }
 /**
- * After Neuron's own change: the other windows on the Notebook are sent what it changed (their Tabs
- * follow its moves and check the Notes it wrote), and the listing is saved for the next launch to
- * draw at once.
+ * After Neuron's own change: the other windows on the Notebook are sent what it changed (`toOthers`),
+ * and the listing is saved for the next launch to draw at once.
  */
 function told(notebook: string, listings: Listings, by?: WebContents, moved: Moved[] = []) {
-  const { notebook: listing, archive, trash } = listings;
-  const touched = (part: SpecialChanges) => part.removed.length > 0 || part.put.length > 0;
-  const message: OutsideChanges = {
-    listing,
-    // Only when the action reached the Archive or the Trash.
-    ...(touched(archive) || touched(trash) ? { specials: { archive, trash } } : {}),
-    changed: moved.flatMap((m) => Object.keys(m.written)),
-    removed: [],
-    moved: moved.filter((m) => m.from !== m.to).map(({ from, to }) => ({ from, to })),
-  };
-  for (const [window, n] of shown)
-    if (n === notebook && window.webContents !== by)
-      window.webContents.send('notebook:changed', message);
+  sendTo(notebook, 'notebook:changed', toOthers(listings, moved), by);
   void saveListing(notebook);
 }
 /** Each Notebook's save of its listing for the next launch, one after another. */
