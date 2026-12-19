@@ -64,6 +64,7 @@ const api: NeuronApi = {
   reveal: (path) => ipcRenderer.invoke('item:reveal', path),
   openWebAddress: (url) => ipcRenderer.invoke('web:open', url),
   usable: () => ipcRenderer.send('app:usable'),
+  benchWork: () => ipcRenderer.invoke('bench:work'),
   paste: () => ipcRenderer.send('edit:paste'),
   update: () => ipcRenderer.invoke('update:get'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),

@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -15,6 +16,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
+import { readSettings, type Settings } from '../src/shared/settings.ts';
 
 /** What a check gets: the packaged app's executable and the test Notebook folder. */
 export type Run = { app: string; notebook: string };
@@ -24,8 +26,11 @@ export type Check = {
   budgetMs: number;
   /** What `budgetMs` and the measure count, when not ms. */
   unit?: string;
-  /** Returns the measured time in ms, plus anything worth recording that never fails the run. */
-  measure: (run: Run) => Promise<{ ms: number; recorded?: string }>;
+  /**
+   * Returns the measured time in ms, plus anything worth recording that never fails the run, and
+   * `wrong`, why the check FAILs whatever the time, when what it measured did what it must not.
+   */
+  measure: (run: Run) => Promise<{ ms: number; recorded?: string; wrong?: string }>;
 };
 
 /** Missing a budget by up to 20% still passes (spec section 3, Enforcement). */
@@ -710,6 +715,79 @@ const BATCH_MOVE = (paths: string[]) => `(async () => {
   return { move, undo: performance.now() - start, count: moved.length };
 })()`;
 
+/**
+ * Runs in the window: saves each of `changes` in turn, as Neuron's own Settings saves do, and times
+ * each from the save until main has settled: its answer, or, if the save set off work (a Note read,
+ * a walk of the Notebook, a listing sent to the window), the end of that work. Main counts as
+ * settled once its work stays the same over 400 ms, past the settings watch's 50 ms and the change
+ * detector's 100 ms waits, and its index has settled.
+ */
+const SETTINGS_CHANGE = (changes: Partial<Settings>[]) => `(async () => {
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const now = () => performance.timeOrigin + performance.now();
+  const same = (a, b) => a.reads === b.reads && a.walks === b.walks && a.listings === b.listings;
+  const quiet = async () => {
+    let work = await window.neuron.benchWork();
+    for (;;) {
+      await sleep(400);
+      const next = await window.neuron.benchWork();
+      if (same(work, next)) return next;
+      work = next;
+    }
+  };
+  let before = await quiet(); // launch's reconcile done
+  const first = before;
+  const runs = [];
+  for (const change of ${JSON.stringify(changes)}) {
+    const start = now();
+    await window.neuron.saveSettings(change);
+    const answered = now();
+    const after = await quiet();
+    runs.push((same(before, after) ? answered : Math.max(answered, after.at)) - start);
+    before = after;
+  }
+  return { runs, reads: before.reads - first.reads, walks: before.walks - first.walks, listings: before.listings - first.listings };
+})()`;
+
+/**
+ * Pins the Tab list, zooms, changes the Font size and the Tab list's width, each to another value
+ * and back, timing each save to main settled; FAILs if any read a Note, walked the Notebook or sent
+ * a listing. The settings file is put back as it was.
+ */
+async function timeSettingsChange(run: Run) {
+  const file = join(run.notebook, '.neuron', 'settings.json');
+  const was = existsSync(file) ? readFileSync(file) : null;
+  const { settings } = readSettings(was?.toString('utf8'));
+  const changes: Partial<Settings>[] = [
+    { pinTabs: !settings.pinTabs },
+    { pinTabs: settings.pinTabs },
+    { zoom: settings.zoom === 110 ? 120 : 110 },
+    { zoom: settings.zoom },
+    { textSize: settings.textSize === 16 ? 17 : 16 },
+    { textSize: settings.textSize },
+    { tabListWidth: settings.tabListWidth === 300 ? 320 : 300 },
+    { tabListWidth: settings.tabListWidth },
+  ];
+  try {
+    const { runs, reads, walks, listings } = (await inPage(run, SETTINGS_CHANGE(changes))) as {
+      runs: number[];
+      reads: number;
+      walks: number;
+      listings: number;
+    };
+    const { ms, runs: all } = summary(runs);
+    const work = `${reads} Notes read, ${walks} walks, ${listings} listings sent`;
+    return {
+      ms,
+      recorded: `Pin the Tab list, Zoom, Font size, the Tab list's width, each there and back: ${work}; runs ${all} ms`,
+      wrong: reads || walks || listings ? work : undefined,
+    };
+  } finally {
+    if (was) writeFileSync(file, was);
+    else rmSync(file, { force: true });
+  }
+}
+
 /** Moves 1,000 Notes of a copy of the test Notebook into one Folder as one batch, and undoes it. */
 async function timeBatchMove(run: Run) {
   const notebook = mkdtempSync(join(tmpdir(), 'neuron-move-'));
@@ -1019,6 +1097,11 @@ export const checks: Check[] = [
     name: 'Cursor move or keystroke in a Note with 20 Links in view: Down or insertText to the line laid out',
     budgetMs: 16,
     measure: timeAmongLinks,
+  },
+  {
+    name: 'Change a Setting that does not affect the listing: save to main settled, no Note read',
+    budgetMs: 50,
+    measure: timeSettingsChange,
   },
   {
     name: 'Rename a Note 100 others link to: Enter to every Link rewritten',
