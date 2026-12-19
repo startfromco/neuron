@@ -18,7 +18,7 @@ import {
   type Note,
   type SearchResults,
 } from '../shared/notebook';
-import { specialsDiffer, type Specials } from '../shared/settings';
+import { specialFolders, specialsDiffer, specialsOf, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
 import { dataless, readTree } from './notebook';
 import { searchIndex } from './search';
@@ -185,9 +185,7 @@ export function notebookIndex({
 
   /** Whether `path` is in the Notebook proper: not in a Special folder, so listed, linked and searched as such. */
   const listedIn = (specials: Specials) => (path: string) =>
-    ![specials.attachmentFolder, specials.archiveFolder, specials.trashFolder].some((folder) =>
-      isIn(folder, path),
-    );
+    !specialFolders(specials).some((folder) => isIn(folder, path));
 
   /**
    * Brings Search in line with Notes Neuron itself wrote, created or removed, in one write, taking
@@ -210,11 +208,7 @@ export function notebookIndex({
     journals.add(journal);
     try {
       const specials = await specialsNow();
-      let tree = await walk([
-        specials.attachmentFolder,
-        specials.archiveFolder,
-        specials.trashFolder,
-      ]);
+      let tree = await walk(specialFolders(specials));
       // What changed while it walked, each as it is now, so whether the walk read it before or after.
       for (const changes of journal) tree = applyChanges(tree, changes);
       if (!closed && at === lost) {
@@ -529,18 +523,12 @@ export function notebookIndex({
      * takes them from here, never from the file, so an action and the index agree on where the
      * Archive and Trash are while a hand edit has yet to be told.
      */
-    specials: (): Promise<Specials> =>
-      specialsNow().then(({ attachmentFolder, archiveFolder, trashFolder }) => ({
-        attachmentFolder,
-        archiveFolder,
-        trashFolder,
-      })),
+    specials: (): Promise<Specials> => specialsNow().then(specialsOf),
 
     settingsChanged(next: Specials): boolean {
       const loading = known && !current;
       const changed = loading || (current !== null && specialsDiffer(current, next));
-      const { attachmentFolder, archiveFolder, trashFolder } = next;
-      current = { attachmentFolder, archiveFolder, trashFolder };
+      current = specialsOf(next);
       known = Promise.resolve(current);
       if (changed) {
         moves++; // a pass walked with the old Special folders is stale
@@ -796,7 +784,7 @@ export function notebookIndex({
     ): Promise<Outside> {
       const specials = await specialsNow();
       const listed = listedIn(specials);
-      const special = [specials.attachmentFolder, specials.archiveFolder, specials.trashFolder];
+      const special = specialFolders(specials);
       // Notes in the Special folders stay out of Search and the Explorer, as at launch.
       const shown = (path: string) => listed(path) && !special.includes(path);
       const changed = changes.changed.filter(shown);
