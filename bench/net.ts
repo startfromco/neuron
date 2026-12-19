@@ -11,9 +11,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { basename, join } from 'node:path';
 import { APP, launch, type Page } from './drive.ts';
-import { checksum, runNet, writeNotebook, type Scenario } from './net-kit.ts';
+import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
 if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -1088,6 +1089,103 @@ const launchScenario: Scenario = {
   },
 };
 
+/** Runs AppleScript or, with `js`, JavaScript for Automation; the result, or null when it fails. */
+function osascript(script: string, js = false) {
+  try {
+    return execFileSync('osascript', [...(js ? ['-l', 'JavaScript'] : []), '-e', script], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+const twoWindows: Scenario = {
+  name: 'Two windows',
+  async run(t) {
+    const one = await notebookOf({ 'Alpha.md': 'alpha\n' });
+    const two = await notebookOf({ 'Beta.md': 'beta\n' });
+    const three = await notebookOf({ 'Gamma.md': 'gamma\n' });
+    const support = one.support;
+    // Launched with no Notebook, the app reopens every Notebook that was open.
+    writeFileSync(
+      join(support, 'notebooks.json'),
+      JSON.stringify({
+        notebooks: [one.notebook, two.notebook, three.notebook],
+        open: [one.notebook, two.notebook],
+      }),
+    );
+    const app = await launch({ support });
+    try {
+      const windows = await app.pages(2);
+      const rootOf = (page: Page) =>
+        page.evaluate<string>(`window.neuron.files().then((f) => f.root)`);
+      const roots = await Promise.all(windows.map(rootOf));
+      const a = windows[roots.indexOf(one.notebook)]!;
+      const b = windows[roots.indexOf(two.notebook)]!;
+      await t.check('both Notebooks open, each in its own window', async () => {
+        equal([...roots].sort(), [one.notebook, two.notebook].sort(), 'the windows’ Notebooks');
+        await a.until(`${ROWS('Explorer')}.join() === 'Alpha.md'`, 'Alpha alone in the first');
+        await b.until(`${ROWS('Explorer')}.join() === 'Beta.md'`, 'Beta alone in the second');
+      });
+      await t.check(
+        'a change in one window, or to its Notebook from outside, changes nothing in the other',
+        async () => {
+          const before = await settled(two.notebook);
+          await openByPalette(a, 'Alpha', 'Alpha.md');
+          await cursor(a);
+          await a.type('quokka');
+          await eventually(() => read(one.notebook, 'Alpha.md') === 'alpha\nquokka', 'the save');
+          await rename(a, 'Alpha.md', 'Alpha 2');
+          writeFileSync(join(one.notebook, 'Outside.md'), 'quokka outside\n');
+          await a.until(
+            `${ROWS('Explorer')}.includes('Outside.md')`,
+            'the outside Note in the first',
+          );
+          await sleep(500);
+          equal(await b.evaluate(`window.net.outside`), [], 'outside changes seen in the second');
+          equal(await b.evaluate(ROWS('Explorer')), ['Beta.md'], 'the second’s rows');
+          await searchUntil(b, 'quokka', (h) => h.length === 0, 'no hits in the second');
+          await closeSearch(b);
+          equal(await settled(two.notebook), before, 'the second Notebook’s checksum');
+        },
+      );
+      await t.check(
+        'switching Notebook in a window shows only the new Notebook’s Notes',
+        async () => {
+          // Switch Notebook offers only a native menu, reached through Accessibility. macOS lets a
+          // background session neither bring the app forward nor reach the menu, so there it is skipped (#178).
+          osascript(
+            `ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${app.pid}).activateWithOptions(3)`,
+            true,
+          );
+          const app_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
+          if (osascript(`${app_} to get frontmost`) !== 'true')
+            skip(
+              'the app cannot be brought forward here, so its native Switch Notebook menu cannot be driven',
+            );
+          await a.evaluate(`window.focus()`);
+          await a.key('o', { meta: true });
+          const label = basename(three.notebook);
+          let clicked = null;
+          for (let i = 0; i < 40 && clicked === null; i++, await sleep(100))
+            clicked = osascript(`${app_} to click menu item ${JSON.stringify(label)} of menu 1`);
+          if (clicked === null) throw new Error(`no menu item ${label} to click`);
+          await a.until(
+            `window.neuron.files().then((f) => f.root === ${JSON.stringify(three.notebook)})`,
+            'the third Notebook shown',
+            10000,
+          );
+          await a.until(`${ROWS('Explorer')}.join() === 'Gamma.md'`, 'Gamma alone');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
   links,
@@ -1096,8 +1194,16 @@ const scenarios = [
   outsideChanges,
   settingsScenario,
   launchScenario,
+  twoWindows,
 ];
 const only = process.argv.slice(2).map((name) => name.toLowerCase());
+const unknown = only.filter((name) => !scenarios.some((s) => s.name.toLowerCase() === name));
+if (unknown.length) {
+  console.error(
+    `No scenario ${unknown.join(', ')}; there are ${scenarios.map((s) => s.name).join(', ')}`,
+  );
+  process.exit(1);
+}
 const failed = await runNet(
   scenarios.filter((s) => only.length === 0 || only.includes(s.name.toLowerCase())),
   (line) => console.log(line),
