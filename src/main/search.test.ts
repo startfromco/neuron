@@ -135,11 +135,13 @@ test('follows moved Notes without reading them, retitling a renamed one; a Note 
   await put('Inbox/Late.md', 'harbour');
   index.drop('Late.md');
 
-  await index.moved([
-    ['Plan.md', 'Inbox/Plan.md'],
-    ['Work/Goals.md', 'Inbox/Aims.md'],
-    ['Late.md', 'Inbox/Late.md'],
-  ]);
+  await index.apply({
+    moved: [
+      ['Plan.md', 'Inbox/Plan.md'],
+      ['Work/Goals.md', 'Inbox/Aims.md'],
+      ['Late.md', 'Inbox/Late.md'],
+    ],
+  });
   expect(paths('meeting')).toEqual(['Inbox/Plan.md']);
   expect(paths('review')).toEqual(['Inbox/Aims.md']);
   expect(paths('aims')).toEqual(['Inbox/Aims.md']);
@@ -154,7 +156,7 @@ test('reindexes many Notes in one go', async () => {
   await put('a.md', 'review');
   await rm(join(notebook, 'b.md'));
   await put('c.md', 'review');
-  await index.update('a.md', 'b.md', 'c.md');
+  await index.apply({ changed: ['a.md', 'b.md', 'c.md'] });
   expect(paths('meeting')).toEqual([]);
   expect(paths('review').sort()).toEqual(['a.md', 'c.md']);
 });
@@ -168,11 +170,11 @@ test('remembers the contents it last saw of each Note, for the change detector',
   expect(index.under('Proj')).toEqual([]);
 
   await put('Plan.md', 'review');
-  await index.update('Plan.md');
+  await index.apply({ changed: ['Plan.md'] });
   expect(index.hashOf('Plan.md')).toBe(contentHash('review'));
 
   await rm(join(notebook, 'Plan.md'));
-  await index.update('Plan.md');
+  await index.apply({ changed: ['Plan.md'] });
   expect(index.hashOf('Plan.md')).toBeUndefined();
 });
 
@@ -234,7 +236,7 @@ test('a saved Note drops the Tags it no longer has', async () => {
   await put('Plan.md', '#work');
   await indexed();
   await put('Plan.md', '#home');
-  await index.update('Plan.md');
+  await index.apply({ changed: ['Plan.md'] });
   expect(paths('#work')).toEqual([]);
   expect(paths('#home')).toEqual(['Plan.md']);
 });
@@ -270,8 +272,8 @@ test('lists the bookmarked Notes, and follows a Bookmark added or removed since;
 
   await put('Plain.md', '---\nbookmark: true\n---\nText.');
   await put('Projects/Liked.md', 'Text.');
-  await index.update('Plain.md');
-  await index.update('Projects/Liked.md');
+  await index.apply({ changed: ['Plain.md'] });
+  await index.apply({ changed: ['Projects/Liked.md'] });
   expect(index.bookmarks()).toEqual(['Plain.md']);
 });
 

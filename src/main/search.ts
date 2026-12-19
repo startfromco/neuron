@@ -275,12 +275,6 @@ export function searchIndex(
     );
   }
 
-  /**
-   * Reindexes Notes after Neuron saved, created, moved or removed them, in one write however many
-   * (a batch Move's thousand). Call it after the files are written. A Note that cannot be read is left as it was.
-   */
-  const update = (...paths: string[]) => apply({ changed: paths });
-
   function drop(path: string) {
     const row = removeFile.get(path) as { id: number } | undefined;
     if (row) {
@@ -339,17 +333,9 @@ export function searchIndex(
       onProgress?.();
     },
 
-    update,
-
     updateWith,
 
     apply,
-
-    /**
-     * Follows Notes Neuron moved, each [from, to], without reading them: a move changes the path and
-     * maybe the Title, never the text. A Note not indexed at `from` is read at `to` instead.
-     */
-    moved: (pairs: readonly (readonly [string, string])[]) => apply({ moved: pairs }),
 
     /** Indexes a Note Neuron just wrote as `text`, modified at `modified`, without reading it back. */
     saved: (path: string, modified: number, text: string) =>
