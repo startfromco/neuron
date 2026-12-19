@@ -7,7 +7,7 @@ import { property, removeProperty, setProperty, stamp } from '../shared/frontmat
 import { objectOf, type Folder, type Moved } from '../shared/notebook';
 import { drawingsIn, linkablesIn, notesIn } from '../shared/links';
 import { dataless, readDrawing, readNote, readTree, writeDrawing, writeNote } from './notebook';
-import { batch, mirror, type MovedAll } from './rename';
+import { batch, mirror, PartlyDone, type MovedAll } from './rename';
 
 type DrawingJson = Record<string, unknown>;
 const DAY = 24 * 60 * 60 * 1000;
@@ -172,6 +172,21 @@ const withWritten = (list: readonly Moved[], written: Record<string, string>) =>
   }));
 
 /**
+ * Runs `run`, then `then` on what it moved. A batch that was partly done gets `then` on what stayed
+ * moved before it throws on.
+ */
+async function settle(run: () => Promise<Moved[]>, then: (list: Moved[]) => Promise<Moved[]>) {
+  let list: Moved[];
+  try {
+    list = await run();
+  } catch (error) {
+    if (error instanceof PartlyDone) throw new PartlyDone(error.reason, await then(error.moved));
+    throw error;
+  }
+  return then(list);
+}
+
+/**
  * Trash of a Selection (spec section 14): each of `paths` mirrors into `folder`, all or none, then
  * every Note and Drawing it moved is dated `now` in one pass. The undo moves them all back, then
  * takes the dates out in one pass.
@@ -182,19 +197,25 @@ export async function trashAll(
   folder: string,
   now: Date,
 ): Promise<MovedAll> {
-  const done = await batch(paths, (path) => mirror(notebook, path, '', folder));
-  const { notes, drawings } = movedIn(done.moved);
-  await mark(notebook, notes, (t) => setProperty(t, 'trashed', stamp(now)));
-  await markDrawings(notebook, drawings, () => stamp(now));
-  return {
-    moved: done.moved,
-    async undo() {
-      const back = await done.undo();
-      const { notes, drawings } = movedIn(back);
-      const written = await mark(notebook, notes, (t) => removeProperty(t, 'trashed'));
-      await markDrawings(notebook, drawings, () => undefined);
-      return withWritten(back, written);
+  let done: MovedAll;
+  const moved = await settle(
+    async () => (done = await batch(paths, (path) => mirror(notebook, path, '', folder))).moved,
+    async (list) => {
+      const { notes, drawings } = movedIn(list);
+      await mark(notebook, notes, (t) => setProperty(t, 'trashed', stamp(now)));
+      await markDrawings(notebook, drawings, () => stamp(now));
+      return list;
     },
+  );
+  return {
+    moved,
+    undo: () =>
+      settle(done!.undo, async (back) => {
+        const { notes, drawings } = movedIn(back);
+        const written = await mark(notebook, notes, (t) => removeProperty(t, 'trashed'));
+        await markDrawings(notebook, drawings, () => undefined);
+        return withWritten(back, written);
+      }),
   };
 }
 
@@ -207,35 +228,45 @@ export async function restoreAll(
   paths: string[],
   folder: string,
 ): Promise<MovedAll> {
-  const done = await batch(paths, (path) => mirror(notebook, path, folder, ''));
-  const { notes, drawings } = movedIn(done.moved);
-  const dates = new Map<string, string | undefined>();
-  const written = await mark(notebook, notes, (t, i) => {
-    dates.set(notes[i]!, property(t, 'trashed'));
-    return removeProperty(t, 'trashed');
-  });
-  const drawingDates = new Map<string, unknown>();
-  await markDrawings(notebook, drawings, (scene, i) => {
-    drawingDates.set(drawings[i]!, scene.trashed);
-    return undefined;
-  });
-  return {
-    moved: withWritten(done.moved, written),
-    async undo() {
-      const back = await done.undo();
-      // The undo moves the items back last first, each in the order it came: their dates, in that order.
-      const order = done.moved.toReversed();
-      const noteDates = order.flatMap((m) => (m.after ?? []).map((p) => dates.get(p)));
-      const sceneDates = order.flatMap((m) => (m.drawings ?? []).map((p) => drawingDates.get(p)));
-      const there = movedIn(back);
-      await mark(notebook, there.notes, (t, i) =>
-        noteDates[i] ? setProperty(t, 'trashed', noteDates[i]) : t,
-      );
-      await markDrawings(notebook, there.drawings, (_, i) =>
-        typeof sceneDates[i] === 'string' ? sceneDates[i] : undefined,
-      );
-      return back;
+  let done: MovedAll;
+  /** Each Note's and Drawing's date, by its path restored to. */
+  const dates = new Map<string, unknown>();
+  const moved = await settle(
+    async () => (done = await batch(paths, (path) => mirror(notebook, path, folder, ''))).moved,
+    async (list) => {
+      const { notes, drawings } = movedIn(list);
+      const written = await mark(notebook, notes, (t, i) => {
+        dates.set(notes[i]!, property(t, 'trashed'));
+        return removeProperty(t, 'trashed');
+      });
+      await markDrawings(notebook, drawings, (scene, i) => {
+        dates.set(drawings[i]!, scene.trashed);
+        return undefined;
+      });
+      return withWritten(list, written);
     },
+  );
+  /** Each item restored, by where it went: its undo comes back from there. */
+  const items = new Map(moved.map((m) => [m.to, m]));
+  return {
+    moved,
+    undo: () =>
+      settle(done!.undo, async (back) => {
+        // Each Note and Drawing came back in the order it went, so its date is found by its item.
+        const was = (list: (m: Moved) => string[] | undefined) =>
+          back.flatMap((m) => list(items.get(m.from)!) ?? []).map((p) => dates.get(p));
+        const [noteDates, sceneDates] = [was((m) => m.after), was((m) => m.drawings)];
+        const { notes, drawings } = movedIn(back);
+        await mark(notebook, notes, (t, i) => {
+          const date = noteDates[i];
+          return typeof date === 'string' ? setProperty(t, 'trashed', date) : t;
+        });
+        await markDrawings(notebook, drawings, (_, i) => {
+          const date = sceneDates[i];
+          return typeof date === 'string' ? date : undefined;
+        });
+        return back;
+      }),
   };
 }
 

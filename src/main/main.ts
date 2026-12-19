@@ -51,6 +51,7 @@ import {
   mirror,
   moveAll,
   rename,
+  stillMoved,
   why,
   type MovedAll,
   type Renamed,
@@ -474,7 +475,7 @@ function pathsOf(paths: unknown) {
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string')) throw badArguments();
   return paths as string[];
 }
-/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line. */
+/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line, the index told what stayed moved. */
 async function batching(notebook: string, run: () => Promise<MovedAll>) {
   try {
     const { moved, undo } = await run();
@@ -482,6 +483,7 @@ async function batching(notebook: string, run: () => Promise<MovedAll>) {
     await reindexMoved(notebook, moved);
     return moved;
   } catch (error) {
+    await reindexMoved(notebook, stillMoved(error));
     return { error: why(error) };
   }
 }
@@ -534,6 +536,7 @@ ipcMain.handle('explorer:undo', async (event) => {
     await reindexMoved(notebook, done);
     return done;
   } catch (error) {
+    await reindexMoved(notebook, stillMoved(error)); // what an undo partly done moved back
     return { error: why(error) };
   }
 });

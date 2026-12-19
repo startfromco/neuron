@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { DEFAULTS } from '../shared/settings';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
-import { batch, bookmarkAll, mirror, move, moveAll, rename, why } from './rename';
+import { batch, bookmarkAll, mirror, move, moveAll, rename, stillMoved, why } from './rename';
 
 let notebook: string;
 let support: string;
@@ -436,11 +436,14 @@ test('a batch rollback tries every undo, last first, even past one that fails, t
   const error = await batch(fails, (p) => step(steps[p] ?? null)(p)).catch((e: unknown) => e);
   expect((error as Error).message).toBe('cannot move D.md');
   expect(undone).toEqual(['C.md', 'A.md']);
+  expect(stillMoved(error).map((m) => m.from)).toEqual(['B.md']); // B could not be put back
 
   undone.length = 0;
   const done = await batch(['A.md', 'B.md', 'C.md'], (p) => step(p === 'B.md' ? 'undo' : null)(p));
-  await expect(done.undo()).rejects.toThrow('cannot put back B.md');
+  const failed = await done.undo().catch((e: unknown) => e);
+  expect((failed as Error).message).toBe('cannot put back B.md');
   expect(undone).toEqual(['C.md', 'A.md']);
+  expect(stillMoved(failed).map((m) => m.to)).toEqual(['C.md', 'A.md']); // these came back
 });
 
 test('a batch Bookmark bookmarks every Note if any is not one, else removes every Bookmark; Drawings are skipped, Folders cover their Notes', async () => {

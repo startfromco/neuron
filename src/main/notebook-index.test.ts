@@ -16,7 +16,7 @@ import type { Folder } from '../shared/notebook';
 import { DEFAULTS } from '../shared/settings';
 import { readTree } from './notebook';
 import { notebookIndex, type NotebookIndex, type NotebookIndexOptions } from './notebook-index';
-import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
+import { batch, bookmarkAll, mirror, moveAll, rename, stillMoved, why } from './rename';
 import { restore, restoreAll, trash, trashAll } from './trash';
 import { changeDetector, contentHash, type Changes } from './watch';
 
@@ -315,6 +315,79 @@ test('Notes coming back from the Archive are read once, and from the Trash not a
   const restored = await restoreAll(notebook, ['.trash/Plan.md', '.trash/Work'], '.trash');
   await index.moved(restored.moved);
   expect(reads).toEqual([]);
+  await agreesWithDisk(words);
+});
+
+test('a batch that fails part-way and cannot put everything back says what stayed moved, and the index follows it', async () => {
+  await put({
+    'Plan.md': 'The harbour plan. [[Inbox]]',
+    'Inbox.md': 'See [[Plan]]. #inbox',
+    'Daily.md': 'Daily harbour. [[Plan]]',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const words = ['harbour', 'plan', 'see', 'daily'];
+  const locked = Object.assign(new Error('locked'), { code: 'EACCES' });
+  /** Archives `path`; the undo of `stuck` fails, so it stays archived. */
+  const archive = (stuck: string, fails?: string) => async (path: string) => {
+    if (path === fails) throw locked;
+    const done = await mirror(notebook, path, '', '.archive');
+    return path === stuck ? { ...done, undo: () => Promise.reject(locked) } : done;
+  };
+
+  // Daily fails to move: Plan comes back, Inbox cannot.
+  const failed = await batch(
+    ['Plan.md', 'Inbox.md', 'Daily.md'],
+    archive('Inbox.md', 'Daily.md'),
+  ).catch((error: unknown) => error);
+  expect(why(failed)).toBe('it is locked by another app');
+  expect(stillMoved(failed).map((m) => [m.from, m.to])).toEqual([
+    ['Inbox.md', '.archive/Inbox.md'],
+  ]);
+  await index.moved(stillMoved(failed));
+  await agreesWithDisk(words);
+
+  // Its undo fails for Plan, Daily comes back.
+  const done = await batch(['Plan.md', 'Daily.md'], archive('Plan.md'));
+  await index.moved(done.moved);
+  const undone = await done.undo().catch((error: unknown) => error);
+  expect(why(undone)).toBe('it is locked by another app');
+  expect(stillMoved(undone).map((m) => [m.from, m.to])).toEqual([
+    ['.archive/Daily.md', 'Daily.md'],
+  ]);
+  await index.moved(stillMoved(undone));
+  await agreesWithDisk(words);
+  expect(stillMoved(new Error('other'))).toEqual([]);
+});
+
+test('a Trash undo that fails part-way takes the dates out of the Notes that came back, and the index follows them', async () => {
+  await put({
+    'Plan.md': 'The harbour plan. [[Daily]]',
+    'Work/Daily.md': 'Daily harbour. [[Plan]]',
+    'Keep.md': '[[Plan]] [[Daily]]',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const words = ['harbour', 'plan', 'daily'];
+  const trashed = await trashAll(
+    notebook,
+    ['Plan.md', 'Work/Daily.md'],
+    '.trash',
+    new Date(2026, 11, 6),
+  );
+  await index.moved(trashed.moved);
+  await chmod(notebook, 0o555); // Plan.md cannot come back to the Notebook's top
+  try {
+    const undone = await trashed.undo().catch((error: unknown) => error);
+    expect(why(undone)).toBe('it is locked by another app');
+    await index.moved(stillMoved(undone));
+  } finally {
+    await chmod(notebook, 0o755);
+  }
+  expect(await readFile(join(notebook, 'Work/Daily.md'), 'utf8')).toBe('Daily harbour. [[Plan]]');
+  expect(await readFile(join(notebook, '.trash/Plan.md'), 'utf8')).toContain('trashed:');
   await agreesWithDisk(words);
 });
 

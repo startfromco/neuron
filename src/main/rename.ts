@@ -149,8 +149,25 @@ export const moveAll = (notebook: string, paths: string[], folder: string, links
   );
 
 /**
+ * A batch that failed, for `reason`, and could not put everything back: `moved` is what moved and
+ * stayed so, for the Notebook index. It reads as its reason, and `why` gives the reason.
+ */
+export class PartlyDone extends Error {
+  constructor(
+    readonly reason: unknown,
+    readonly moved: Moved[],
+  ) {
+    super(reason instanceof Error ? reason.message : String(reason), { cause: reason });
+  }
+}
+
+/** What a failed batch or undo left moved, to tell the Notebook index: nothing, unless it was partly done. */
+export const stillMoved = (error: unknown) => (error instanceof PartlyDone ? error.moved : []);
+
+/**
  * Archive, Unarchive, Trash or Restore of a Selection: `step` on each of `paths` in turn, all or
  * none. A failure undoes the steps done, last first; the one undo undoes them all the same way.
+ * Either throws `PartlyDone` when an undo fails: past it, the rest are still undone.
  */
 export async function batch(
   paths: string[],
@@ -158,17 +175,20 @@ export async function batch(
 ): Promise<MovedAll> {
   const moved: Moved[] = [];
   const undos: (() => Promise<Moved>)[] = [];
-  /** Every undo, last first, past any that fails, as `moveAndWrite` moves back; then the first failure. */
+  /** Every undo, last first, past any that fails, as `moveAndWrite` moves back: what came back, what did not, and the first failure. */
   const back = async () => {
     const list: Moved[] = [];
-    const failed: unknown[] = [];
-    for (const undo of undos.toReversed())
-      await undo().then(
+    const kept: Moved[] = [];
+    let failure: unknown;
+    for (let i = undos.length - 1; i >= 0; i--)
+      await undos[i]!().then(
         (m) => void list.push(m),
-        (e: unknown) => void failed.push(e),
+        (error: unknown) => {
+          if (!kept.length) failure = error;
+          kept.unshift(moved[i]!);
+        },
       );
-    if (failed.length) throw failed[0];
-    return list;
+    return { list, kept, failure };
   };
   try {
     for (const path of outermost(paths)) {
@@ -177,10 +197,17 @@ export async function batch(
       undos.push(undo);
     }
   } catch (error) {
-    await back().catch(() => {});
-    throw error;
+    const { kept } = await back();
+    throw kept.length ? new PartlyDone(error, kept) : error;
   }
-  return { moved, undo: back };
+  return {
+    moved,
+    async undo() {
+      const { list, kept, failure } = await back();
+      if (kept.length) throw new PartlyDone(failure, list);
+      return list;
+    },
+  };
 }
 
 /**
@@ -343,7 +370,8 @@ export async function mirror(
 }
 
 /** Why a rename, move, archive or trash failed, for the quiet line. */
-export function why(error: unknown) {
+export function why(error: unknown): string {
+  if (error instanceof PartlyDone) return why(error.reason);
   const code = (error as NodeJS.ErrnoException).code;
   if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')
     return 'it is locked by another app';
