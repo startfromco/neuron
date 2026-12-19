@@ -771,21 +771,20 @@ export function notebookIndex({
         if (folder) put.push(folder);
         else if ((await modifiedOf(path)) === null) gone.push(path);
       }
+      /** Reported gone, yet still on disk: read again, as a change. */
+      const there: string[] = [];
       for (const path of [...removed, ...moved.map(({ from }) => from)]) {
-        const modified = await modifiedOf(path);
-        // Gone only when there is no file: one that cannot be read now keeps its place, unlinked.
-        if (modified === null) {
-          gone.push(path);
-          onlineOnly.delete(path);
-          if (isDrawing(path)) seen(path, null);
-          else search.drop(path);
-          links.gone(path);
-        } else {
-          put.push(itemAt(path, modified));
-          links.saved(path, '');
+        if ((await modifiedOf(path)) !== null) {
+          if (shown(path)) there.push(path);
+          continue;
         }
+        gone.push(path);
+        onlineOnly.delete(path);
+        if (isDrawing(path)) seen(path, null);
+        else search.drop(path);
+        links.gone(path);
       }
-      for (const path of [...changed, ...moved.map(({ to }) => to)]) {
+      for (const path of [...changed, ...moved.map(({ to }) => to), ...there]) {
         onlineOnly.delete(path); // read: so downloaded, or never online-only
         const modified = await modifiedOf(path);
         const text =
@@ -802,6 +801,7 @@ export function notebookIndex({
         put.push(itemAt(path, modified));
         if (isDrawing(path)) seen(path, text ?? null);
         else if (text !== undefined) indexed.push({ path, text, modified });
+        else search.drop(path); // listed, but neither searched nor linked from until it reads
         links.saved(path, isDrawing(path) ? '' : (text ?? ''));
       }
       for (const path of changes.online.filter(shown)) {

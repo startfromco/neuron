@@ -1261,6 +1261,35 @@ test('a Note that cannot be read is listed but neither searched nor linked from'
   }
 });
 
+test('a Note reported changed or gone but still on disk is searched and linked from as it reads now, or neither when it cannot be read', async () => {
+  await put({
+    'Open.md': 'harbour [[Other]]',
+    'Other.md': 'harbour [[Open]]',
+    'Locked.md': 'harbour [[Other]]',
+    'Shut.md': 'harbour [[Open]]',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  await chmod(join(notebook, 'Locked.md'), 0o000);
+  await chmod(join(notebook, 'Shut.md'), 0o000);
+  try {
+    const none = { changed: [], removed: [], moved: [], online: [], folders: [] };
+    // A watcher's false alarm, and two Notes locked since: each still on disk.
+    await index.changedOutside({
+      ...none,
+      removed: ['Open.md', 'Shut.md'],
+      changed: ['Locked.md'],
+    });
+    expect(await found('harbour')).toEqual(['Open.md', 'Other.md']);
+    expect(index.linksTo(['Other.md'])).toEqual(['Open.md']);
+    await agreesWithDisk(['harbour']);
+  } finally {
+    await chmod(join(notebook, 'Locked.md'), 0o644);
+    await chmod(join(notebook, 'Shut.md'), 0o644);
+  }
+});
+
 test('a save while a reconcile reads the Note is not undone by the reconcile’s older read', async () => {
   await put({ 'a.md': 'old [[b]]', 'b.md': '' });
   let hold = true;
