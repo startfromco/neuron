@@ -389,6 +389,12 @@ test('Folders added, renamed or removed outside, empty or not, change the listin
   const later = await outsideChange(['Later']);
   expect(applyChanges(tree, later!.listing)).toEqual(await walked());
   expect(await outsideChange(['Later'])).toBeNull();
+
+  // Neuron's own save leaves the index no listing until the next walk: an empty Folder removed
+  // outside meanwhile still leaves the window's listing.
+  await index.saved('Inbox.md', '');
+  await rm(join(notebook, 'Later'), { recursive: true });
+  expect((await outsideChange(['Later']))?.listing).toEqual({ removed: ['Later'], put: [] });
 });
 
 /** Walks as `readTree` does, then marks the Notes at `online` online-only, as Dropbox leaves them. */

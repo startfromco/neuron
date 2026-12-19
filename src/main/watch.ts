@@ -38,8 +38,8 @@ type Known = {
   hashOf: (path: string) => string | undefined;
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
-  /** Whether Neuron lists a Folder at `path`; without it, whether it has seen anything under it. */
-  folder?: (path: string) => boolean;
+  /** Whether Neuron lists a Folder at `path`, undefined when it cannot tell; without it, whether it has seen anything under it. */
+  folder?: (path: string) => boolean | undefined;
 };
 
 /**
@@ -77,7 +77,8 @@ export function changeDetector(
         const now = await disk.linkablesUnder(path);
         for (const item of [...before, ...(now ?? [])]) linkables.add(item);
         const was = known.folder ? known.folder(path) : before.length > 0;
-        if (was !== (now !== null)) folders.push(path);
+        // One Neuron cannot tell about is reported either way: walking or removing it again is harmless.
+        if (was === undefined || was !== (now !== null)) folders.push(path);
       }
     }
 

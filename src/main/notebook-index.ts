@@ -147,6 +147,12 @@ export function notebookIndex({
     listing = null;
   }
 
+  /** The Notes and Drawings Neuron has seen anywhere under the Folder `dir`. */
+  const under = (dir: string) => [
+    ...search.under(dir),
+    ...[...drawings.keys(), ...onlineOnly].filter((path) => path.startsWith(`${dir}/`)),
+  ];
+
   /** Records the Drawing at `path` as now holding `text`, or gone when null. */
   function seen(path: string, text: string | null) {
     if (text === null) drawings.delete(path);
@@ -425,18 +431,16 @@ export function notebookIndex({
           ? drawings.get(path)
           : search.hashOf(path),
 
-    /** Whether the listing holds a Folder at `path`; before the Notebook is walked, or since Neuron changed it, whether anything was seen under it. */
-    folder: (path: string) =>
-      listing
-        ? folderIn(listing, path)
-        : search.under(path).length > 0 ||
-          [...drawings.keys()].some((p) => p.startsWith(`${path}/`)),
+    /**
+     * Whether the listing holds a Folder at `path`. Without a listing (before the walk, or since
+     * Neuron changed the Notebook), true when Neuron has seen something under it, and undefined
+     * when it cannot tell.
+     */
+    folder: (path: string): boolean | undefined =>
+      listing ? folderIn(listing, path) : under(path).length > 0 || undefined,
 
     /** The Notes and Drawings Neuron has seen anywhere under the Folder `dir`. */
-    under: (dir: string) => [
-      ...search.under(dir),
-      ...[...drawings.keys(), ...onlineOnly].filter((path) => path.startsWith(`${dir}/`)),
-    ],
+    under,
   };
 }
 

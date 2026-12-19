@@ -206,6 +206,13 @@ function watchNotebook(notebook: string) {
         changes,
         texts,
       );
+      // A path Neuron could not tell about may turn out to change nothing.
+      if (
+        ![listing.removed, listing.put, changed, removed, moved, changes.settings].some(
+          (list) => list.length,
+        )
+      )
+        return;
       const message: OutsideChanges = {
         listing,
         changed,
