@@ -10,6 +10,7 @@
  */
 import { useReducer } from 'react';
 import { linkablesIn, movedPath } from '../shared/links';
+import { applyChanges, type ListingChanges } from '../shared/changes';
 import { resolverOf } from '../shared/resolver';
 import { onlineIn, type Files, type Folder, type Item } from '../shared/notebook';
 import { bookmarkRows, movedTree, type Row } from './explorer';
@@ -56,7 +57,9 @@ export type ListingAction =
   /** Neuron itself bookmarked `paths`, or removed their Bookmarks. */
   | { type: 'bookmarked'; paths: readonly string[]; on: boolean }
   /** Neuron renamed or moved each `from` to its `to`, in order, before the next read shows it. */
-  | { type: 'moved'; moves: readonly { from: string; to: string }[] };
+  | { type: 'moved'; moves: readonly { from: string; to: string }[] }
+  /** What changed in the Notebook since the listing main last sent, as main sends it after load. */
+  | { type: 'changes'; changes: ListingChanges };
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -100,6 +103,10 @@ export function reduceListing(listing: Listing, action: ListingAction): Listing 
         else next.delete(path);
       return sameSet(listing.bookmarked, next) ? listing : with_(listing, 'bookmarked', next);
     }
+    case 'changes':
+      return listing.tree
+        ? with_(listing, 'tree', shared(listing.tree, applyChanges(listing.tree, action.changes)))
+        : listing;
     case 'moved': {
       const { tree } = listing;
       // A Bookmark written in place moves nothing.

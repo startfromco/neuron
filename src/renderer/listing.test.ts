@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
+import type { ListingChanges } from '../shared/changes';
 import { listingOf, modifiedOf, reduceListing, type Listing } from './listing';
 
 const note = (path: string, modified = 0, online?: true): Item => ({
@@ -226,4 +227,85 @@ test("a Note's modified time is found by its path, so the Peek can tell when its
   expect(modifiedOf(l, 'Work')).toBeUndefined();
   expect(modifiedOf(l, 'Work/Gone.md')).toBeUndefined();
   expect(modifiedOf(listingOf(null), 'Inbox.md')).toBeUndefined();
+});
+
+// Each case: the changes main sends, and the whole Notebook as a walk after them lists it.
+const CHANGES: [string, ListingChanges, Folder][] = [
+  [
+    'add',
+    { removed: [], put: [note('Work/Agenda', 9)] },
+    folder(
+      '',
+      folder('Work', note('Work/Agenda', 9), note('Work/Plan', 5), note('Work/Ideas', 6, true)),
+      note('Inbox', 7),
+      drawing('Map'),
+    ),
+  ],
+  [
+    'remove',
+    { removed: ['Inbox.md'], put: [] },
+    folder('', folder('Work', note('Work/Plan', 5), note('Work/Ideas', 6, true)), drawing('Map')),
+  ],
+  [
+    'move',
+    { removed: ['Work/Plan.md'], put: [note('Later/Plan', 5)] },
+    folder(
+      '',
+      folder('Later', note('Later/Plan', 5)),
+      folder('Work', note('Work/Ideas', 6, true)),
+      note('Inbox', 7),
+      drawing('Map'),
+    ),
+  ],
+  [
+    'a batch',
+    {
+      removed: ['Work', 'Map.excalidraw'],
+      put: [note('Inbox', 8), note('Zebra', 1), folder('Done', note('Done/Plan', 5))],
+    },
+    folder('', folder('Done', note('Done/Plan', 5)), note('Inbox', 8), note('Zebra', 1)),
+  ],
+  [
+    'online-only',
+    { removed: [], put: [note('Inbox', 7, true), note('Work/Ideas', 6)] },
+    folder(
+      '',
+      folder('Work', note('Work/Plan', 5), note('Work/Ideas', 6)),
+      note('Inbox', 7, true),
+      drawing('Map'),
+    ),
+  ],
+];
+
+test.each(CHANGES)(
+  'changes (%s) derive what the whole resulting listing derives',
+  (_, changes, after) => {
+    const changed = reduceListing(loaded(), { type: 'changes', changes });
+    const whole = reduceListing(loaded(), { type: 'notebook', tree: after });
+    expect(changed.tree).toEqual(whole.tree);
+    for (const key of ['entries', 'paths', 'online', 'bookmarks'] as const)
+      expect(changed[key]).toEqual(whole[key]);
+    expect(changed.links.root).toBe(whole.links.root);
+    for (const name of ['Plan', 'Agenda', 'Inbox', 'Ideas', 'Map', 'Old', 'Zebra'])
+      expect(changed.links.resolver.link(name, '')).toBe(whole.links.resolver.link(name, ''));
+    expect(changed.links.resolver.paths).toEqual(whole.links.resolver.paths);
+  },
+);
+
+test("changes to one Note's text keep every derived value and every other Folder", () => {
+  const before = loaded();
+  const after = reduceListing(before, {
+    type: 'changes',
+    changes: { removed: [], put: [note('Work/Plan', 8)] },
+  });
+  expect(modifiedOf(after, 'Work/Plan.md')).toBe(8);
+  for (const key of DERIVED) expect(after[key]).toBe(before[key]);
+  expect(after.tree!.children[1]).toBe(before.tree!.children[1]);
+  expect(reduceListing(after, { type: 'changes', changes: { removed: [], put: [] } })).toBe(after);
+  expect(
+    reduceListing(after, {
+      type: 'changes',
+      changes: { removed: [], put: [note('Work/Plan', 8)] },
+    }),
+  ).toBe(after);
 });
