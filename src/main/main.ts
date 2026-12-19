@@ -246,11 +246,16 @@ ipcMain.handle('explorer:load', async (event) => {
   }
   const settings = notebookSettings(notebook);
   const loaded = await settings.load(); // creates `.neuron` before the watch needs it
+  // The Settings may have changed while no window showed the Notebook.
+  indexes.get(notebook)?.settingsChanged(loaded.settings);
   void reviewTrash(notebook);
   const themes = notebookThemes(notebook);
   unwatch.get(window)?.();
   const stops = [
-    settings.watch((loaded) => window.webContents.send('settings:changed', loaded)),
+    settings.watch((loaded) => {
+      indexes.get(notebook)?.settingsChanged(loaded.settings); // changed by hand, or in another window
+      window.webContents.send('settings:changed', loaded);
+    }),
     themes.watch((files) => window.webContents.send('themes:changed', files)),
   ];
   unwatch.set(window, () => stops.forEach((stop) => stop()));
@@ -261,14 +266,19 @@ ipcMain.handle('explorer:load', async (event) => {
     ...(await stateOf(event)!.load()),
   };
 });
-ipcMain.handle('settings:save', (event, changes: unknown) => {
+ipcMain.handle('settings:save', async (event, changes: unknown) => {
   const notebook = openNotebook(event);
   if (typeof changes !== 'object' || changes === null) throw badArguments();
   // Only the keys v1 knows; the file's other keys are kept by the save itself.
   const known = Object.entries(changes).filter(([key]) => key in DEFAULTS);
   // A value the file would ignore on reading never reaches it: the agent reads what Neuron shows.
   if (known.some(([key, value]) => !accepts(key as keyof Settings, value))) throw badArguments();
-  return notebookSettings(notebook).save(Object.fromEntries(known) as Partial<Settings>);
+  const loaded = await notebookSettings(notebook).save(
+    Object.fromEntries(known) as Partial<Settings>,
+  );
+  // Before the answer, so the window's rescan after renaming a Special folder walks with the new name.
+  indexes.get(notebook)?.settingsChanged(loaded.settings);
+  return loaded;
 });
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);
