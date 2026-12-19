@@ -300,8 +300,10 @@ ipcMain.handle('explorer:rescan', async (event) => {
   if (!notebook) return null;
   // The window may have switched Notebook while it read: then the indexes are left as they are.
   const showing = () => notebookOf(event) === notebook;
-  const tree = await indexOf(notebook).reconcile(showing);
-  if (showing()) await explorerState(support, notebook).saveTree(tree);
+  // The listing is saved before the indexes read a Note, so the save does not wait behind their reads.
+  const tree = await indexOf(notebook).reconcile(showing, (walked) =>
+    explorerState(support, notebook).saveTree(walked),
+  );
   worked(notebook, 'listings');
   return tree;
 });

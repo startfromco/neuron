@@ -416,8 +416,11 @@ export function notebookIndex({
     }
   }
 
-  /** Walks the Notebook for `reconcile`, then starts a pass over what it found. */
-  async function walkThenPass(wanted: () => boolean): Promise<Folder> {
+  /** Walks the Notebook for `reconcile`, runs `before` with what it found, then starts a pass over it. */
+  async function walkThenPass(
+    wanted: () => boolean,
+    before?: (tree: Folder) => Promise<unknown>,
+  ): Promise<Folder> {
     walking++;
     try {
       const readAt = moves;
@@ -425,12 +428,19 @@ export function notebookIndex({
       if (closed || !wanted()) return tree;
       const archive = await walkArchive(specials);
       if (closed || !wanted()) return tree;
-      waiting = { tree, archive, readAt };
-      // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
-      running ??= drain().finally(() => {
-        running = null;
-        idle();
-      });
+      try {
+        await before?.(tree);
+      } finally {
+        // A failed `before` still starts the pass: the indexes do not depend on it.
+        if (!closed && wanted()) {
+          waiting = { tree, archive, readAt };
+          // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
+          running ??= drain().finally(() => {
+            running = null;
+            idle();
+          });
+        }
+      }
       return tree;
     } finally {
       walking--;
@@ -446,9 +456,14 @@ export function notebookIndex({
      * Link index and Search in line with it. Overlapping reconciles run one at a time, and one that
      * finds the same files as the one before it does nothing more; one read before a move walks again.
      * `wanted` says, once the walk is done, whether its caller still wants the indexes brought in line.
+     * `before`, given the tree while it is still wanted, runs before the pass reads a Note, so work the
+     * window waits on (saving the listing) does not queue behind the pass's reads.
      */
-    reconcile(wanted: () => boolean = () => true): Promise<Folder> {
-      const done = walkThenPass(wanted);
+    reconcile(
+      wanted: () => boolean = () => true,
+      before?: (tree: Folder) => Promise<unknown>,
+    ): Promise<Folder> {
+      const done = walkThenPass(wanted, before);
       reconciling.add(done);
       void done.catch(() => {}).finally(() => reconciling.delete(done));
       return done;

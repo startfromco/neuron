@@ -241,6 +241,35 @@ test('a reconcile lists the Notebook and answers Search, Bookmarks and Links fro
   expect(reads).not.toContain('Board.excalidraw'); // Drawings hold no Links and stay out of Search
 });
 
+test('a reconcile’s `before` has the tree before a Note is read for the indexes, and only while it is wanted', async () => {
+  await put({ 'Plan.md': 'The harbour plan.', 'Inbox.md': 'See [[Plan]].' });
+  open();
+  const readsBefore: string[][] = [];
+  const before = async (tree: Folder) => {
+    readsBefore.push(linkablesIn(tree).sort(), [...reads]);
+    await new Promise((resolve) => setTimeout(resolve, 20)); // a save of the listing, say
+    readsBefore.push([...reads]);
+  };
+  await index.reconcile(() => true, before);
+  await index.settled();
+  expect(readsBefore).toEqual([['Inbox.md', 'Plan.md'], [], []]);
+  expect(await found('harbour')).toEqual(['Plan.md']);
+
+  // Not run for a caller that no longer wants the tree, and a `before` that fails still lets the pass run.
+  await put({ 'Plan.md': 'The harbour plan, changed.' });
+  await utimes(join(notebook, 'Plan.md'), new Date(), new Date(Date.now() + 5000));
+  readsBefore.length = 0;
+  await index.reconcile(() => false, before);
+  expect(readsBefore).toEqual([]);
+  const failing = index.reconcile(
+    () => true,
+    () => Promise.reject(new Error('disk full')),
+  );
+  await expect(failing).rejects.toThrow('disk full');
+  await index.settled();
+  expect(await found('changed')).toEqual(['Plan.md']);
+});
+
 test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks, Links and the listing', async () => {
   await put({ 'Plan.md': 'meeting', 'Inbox.md': '[[Plan]]', 'Board.excalidraw': '{}' });
   open();
