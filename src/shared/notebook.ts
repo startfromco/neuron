@@ -197,7 +197,7 @@ export type Work = {
   reads: number;
   /** Walks of the Notebook or one of its Folders by the index. */
   walks: number;
-  /** Listings sent to a window: a rescan's answer or an outside change. */
+  /** Listings sent to a window: a rescan's answer, an outside change, or a read of the Archive, the Trash or the Attachments. */
   listings: number;
   /** When the last of these was done, in ms since the epoch; 0 for none. */
   at: number;

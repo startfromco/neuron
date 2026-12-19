@@ -391,6 +391,7 @@ ipcMain.handle('attachments:read', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
   const { settings } = await notebookSettings(notebook).load();
+  worked(notebook, 'listings');
   return readAttachments(notebook, settings.attachmentFolder);
 });
 ipcMain.handle(
@@ -408,11 +409,15 @@ ipcMain.handle('search:tags', (event) => {
 });
 ipcMain.handle('archive:read', (event) => {
   const notebook = notebookOf(event);
-  return notebook ? archiveTree(notebook) : null;
+  if (!notebook) return null;
+  worked(notebook, 'listings');
+  return archiveTree(notebook);
 });
 ipcMain.handle('trash:read', (event) => {
   const notebook = notebookOf(event);
-  return notebook ? trashTree(notebook) : null;
+  if (!notebook) return null;
+  worked(notebook, 'listings');
+  return trashTree(notebook);
 });
 ipcMain.handle('trash:empty', async (event) => {
   const notebook = notebookOf(event);
