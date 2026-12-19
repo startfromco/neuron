@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { autosave, drawingChanges } from '../renderer/autosave';
+import { textHash } from '../shared/hash';
 import { drawingDiskChanged, leftDrawingChanged } from '../renderer/outside';
 import { readDrawing, writeConflictedCopy, writeDrawing } from './notebook';
 import { changeDetector, contentHash, ONLINE_ONLY, type Changes } from './watch';
@@ -29,6 +30,7 @@ beforeEach(() => {
     },
     {
       hashOf: (path) => known.get(path),
+      writing: () => [],
       under: (dir) => [...known.keys()].filter((p) => p.startsWith(`${dir}/`)),
     },
     async (changes) => {
@@ -148,7 +150,7 @@ test('the report carries the text of each changed Note as read, so nothing reads
       linkablesUnder: async () => null,
       online: async () => new Set(),
     },
-    { hashOf: (path) => known.get(path), under: () => [] },
+    { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
     async (_, texts) => void (given = texts),
   );
   seen('a.md', 'one');
@@ -188,7 +190,7 @@ test("Neuron's own Settings, Theme and state files are never looked at", async (
       linkablesUnder: async () => [],
       online: async () => new Set(),
     },
-    { hashOf: (path) => known.get(path), under: () => [] },
+    { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
     async (changes) => void reports.push(changes),
   );
   files.set('.neuron/settings.json', '{"zoom":120}');
@@ -219,7 +221,12 @@ test('a Note that goes or appears online-only is reported without being read; de
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
     },
     // Neuron lists Projects already: only what is in it changed.
-    { hashOf: (path) => known.get(path), under: () => [], folder: (path) => path === 'Projects' },
+    {
+      hashOf: (path) => known.get(path),
+      writing: () => [],
+      under: () => [],
+      folder: (path) => path === 'Projects',
+    },
     async (changes) => {
       reports.push(changes);
       for (const path of changes.online) known.set(path, ONLINE_ONLY); // main takes it out of Search
@@ -261,13 +268,20 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
         linkablesUnder: async () => null,
         online: async () => new Set(),
       },
-      { hashOf: (path) => known.get(path), under: () => [] },
+      { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
       async (changes) => {
         reports.push(changes);
       },
     );
     saver = autosave(
-      (path, text, expected) => writeDrawing(notebook, path, text, expected),
+      // As the renderer saves: the text last read or written goes as its hash.
+      async (path, text, expected) =>
+        (await writeDrawing(
+          notebook,
+          path,
+          text,
+          expected === undefined ? undefined : await textHash(expected),
+        )) !== false,
       () => {},
       () => {},
     );

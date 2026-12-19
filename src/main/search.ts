@@ -333,6 +333,13 @@ export function searchIndex(
      */
     moved: (pairs: readonly (readonly [string, string])[]) => apply({ moved: pairs }),
 
+    /** Indexes a Note Neuron just wrote as `text`, modified at `modified`, without reading it back. */
+    saved: (path: string, modified: number, text: string) =>
+      write(() => {
+        writtenDuringSync.add(path);
+        put(path, modified, text);
+      }),
+
     /** Takes Notes out of Search without reading them: they went online-only, or into the Trash. */
     drop: (...paths: string[]) =>
       write(() =>

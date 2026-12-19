@@ -130,10 +130,32 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a 
 
 **Still costly:** the window still derives the palette rows, paths and online set by walking its whole listing on each change (O(Notes)); Neuron's own actions still send the whole listing (#170).
 
+### Save of the Open note: read nothing back, never taken for an outside change (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Command+S in a 100 KB Note to main's answer, the median of 15, then 30 more saves while the change detector looks.
+
+| What                                                    | Before           | After         |
+| ------------------------------------------------------- | ---------------- | ------------- |
+| Files read per save                                     | 2 (clash check, then the whole Note again to reindex) | 1 (clash check) |
+| Text sent to main per save                              | the text and the expected text | the text and a hash |
+| Saves taken for an outside change, of 45                | 1 in 3 runs of 4 | 0             |
+| **Save, Command+S to main's answer**                    | **17.9 ms**      | **17.6 ms**   |
+
+**Cause.** Main wrote the file, answered, and only then read it back to reindex the Note and record its hash. The watcher looks 100 ms after the last file event; a look that landed between the rename and the hash being recorded read Neuron's own save as a change made outside, and the Open note reloaded. It reproduced in the bench (1 of 45 saves in 3 of 4 runs) and in a unit test.
+
+**Fixes:**
+
+- `index.save(path, text, write)` marks the text's hash as Neuron's own (`writing`) before the write, so the change detector's look never reports it, at any point around the save.
+- The index takes Links, Tags, the Bookmark, Search and the hash from the text the save already holds; the modified time comes from the temp file's handle before the rename, so a later walk agrees and reads nothing.
+- The renderer sends `textHash` of what it last read, not the text, and main hashes the file for the clash check.
+
+**Then slower, and fixed.** With all of that, a save answered in 20.1 ms: the Search write, about 4 ms for a 100 KB Note in FTS5, now ran before the answer instead of after. It waits until just after the answer now, and every call that reads Search writes it first, so nothing finds Search behind.
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
 - **Batch actions update indexes once.** One pass over the Link index, one SQLite transaction, one message to the renderer, not one per item.
-- **Don't re-read what didn't change.** Keep what a read found (text, Tags, Links) beside the modified time that guards it. A move changes paths, not text; a Setting changes no Note, and only a Special folder name changes the listing.
+- **Don't re-read what didn't change.** Keep what a read found (text, Tags, Links) beside the modified time that guards it. A move changes paths, not text; a Setting changes no Note, and only a Special folder name changes the listing. A save already holds its text.
+- **Answer first, index after, never stale.** Work the user is not waiting for runs after main answers, as long as every query takes it in first.
 - **Derived values keep their identity.** A listing read again equal to the last must leave every derived value the same object, or everything that holds one redraws. Derive from the listing in `listing.ts`, never in a component, and test identity there.
 - **Undo should cost what the action cost.** Measure it alongside.

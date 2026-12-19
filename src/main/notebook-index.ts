@@ -86,11 +86,38 @@ export function notebookIndex({
   indexed = () => {},
 }: NotebookIndexOptions) {
   const links = linkIndex();
-  const search = searchIndex(database, notebook, read);
+  /** Saves whose Search write waits until just after main has answered: path to what was written. */
+  const unsearched = new Map<string, { modified: number; text: string; trashed: boolean }>();
+  const store = searchIndex(database, notebook, read);
+  /** Writes the saves still waiting into Search, so nothing that asks Search finds it behind. */
+  function searched() {
+    if (!unsearched.size) return;
+    const saves = [...unsearched];
+    unsearched.clear();
+    for (const [path, { modified, text, trashed }] of saves)
+      try {
+        // Trashed Notes are never indexed.
+        if (trashed) store.drop(path);
+        else store.saved(path, modified, text);
+      } catch {} // shortcut: as in reindex, the next reconcile catches what failed
+    searchChanged();
+  }
+  /** The Search index as the Notebook index uses it: every call first takes in the saves still waiting. */
+  const search = Object.fromEntries(
+    Object.entries(store).map(([name, call]) => [
+      name,
+      (...args: unknown[]) => {
+        searched();
+        return (call as (...args: unknown[]) => unknown)(...args);
+      },
+    ]),
+  ) as typeof store;
   /** The hash of each Drawing's contents as Neuron last read, wrote or saw them: what the Search index's hashes are for Notes. */
   const drawings = new Map<string, string>();
   /** The Notes and Drawings known to be online-only: never read, so they have no hash. */
   let onlineOnly = new Set<string>();
+  /** The hashes of what Neuron is writing to each path now, so the watcher never takes a save for an outside change. */
+  const writes = new Map<string, string[]>();
   /** The Notebook as last walked; null until walked, or since Neuron changed what it holds. */
   let listing: Folder | null = null;
   /** Neuron's changes so far, so a walk from before one is not kept as the listing. */
@@ -178,6 +205,47 @@ export function notebookIndex({
     ...search.under(dir),
     ...[...drawings.keys(), ...onlineOnly].filter((path) => path.startsWith(`${dir}/`)),
   ];
+
+  /** Marks `text` as being written to `path` by Neuron, from before the write can reach the watcher; the returned function ends it. */
+  function writing(path: string, text: string) {
+    const hash = contentHash(text);
+    writes.set(path, [...(writes.get(path) ?? []), hash]);
+    return () => {
+      const left = writes.get(path)!.filter((h, i, all) => h !== hash || all.indexOf(hash) !== i);
+      if (left.length) writes.set(path, left);
+      else writes.delete(path);
+    };
+  }
+
+  /**
+   * Records `text` as what the Note or Drawing at `path` holds since Neuron wrote it at `modified`,
+   * from the text alone: Search, Tags, the Bookmark, Links and the hash, with nothing read back.
+   * `specials` are the Note's Settings, or null for a Drawing.
+   */
+  async function wrote(
+    path: string,
+    text: string,
+    modified: number,
+    specials: Promise<Specials> | null,
+  ) {
+    edited(); // a new modified time
+    onlineOnly.delete(path); // written, so on disk
+    if (!specials) {
+      drawings.set(path, contentHash(text));
+      return;
+    }
+    links.saved(path, text);
+    let trashed: boolean;
+    try {
+      trashed = isIn((await specials).trashFolder, path);
+    } catch {
+      return; // shortcut: as in reindex, the next reconcile catches what failed
+    }
+    // Search takes the text just after main answers, or sooner when anything asks it.
+    unsearched.delete(path); // so the latest save of a Note is written last
+    unsearched.set(path, { modified, text, trashed });
+    setImmediate(searched);
+  }
 
   /** Records the Drawing at `path` as now holding `text`, or gone when null. */
   function seen(path: string, text: string | null) {
@@ -295,16 +363,43 @@ export function notebookIndex({
       return Boolean(changed);
     },
 
-    /** Neuron wrote `text` to the Note or Drawing at `path`: saved, created, or a Conflicted copy. */
-    saved(path: string, text: string): Promise<void> {
-      edited(); // a new file, or a new modified time
-      onlineOnly.delete(path); // written, so on disk
-      if (isDrawing(path)) {
-        drawings.set(path, contentHash(text));
-        return Promise.resolve();
+    /**
+     * Saves the Open note or Drawing at `path` as `text`: `write` writes the file and resolves to its
+     * modified time, or false when it refused (an outside change since). From before the write until
+     * the indexes hold `text`, the change detector knows it as Neuron's own; then Search, Links, Tags,
+     * the Bookmark and the hash are brought in line from `text`, with no file read. Resolves to whether
+     * it was written.
+     */
+    async save(path: string, text: string, write: () => Promise<number | false>): Promise<boolean> {
+      const done = writing(path, text);
+      // A Note's Settings are loaded while the file is written, not after; Drawings stay out of Search.
+      const specials = isDrawing(path) ? null : specialsNow();
+      specials?.catch(() => {}); // a refused write never asks
+      try {
+        const modified = await write();
+        if (modified === false) return false;
+        await wrote(path, text, modified, specials);
+        return true;
+      } finally {
+        done();
       }
-      links.saved(path, text);
-      return reindex(path);
+    },
+
+    /** Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. */
+    async saved(path: string, text: string): Promise<void> {
+      const done = writing(path, text);
+      try {
+        edited(); // a new file
+        onlineOnly.delete(path); // written, so on disk
+        if (isDrawing(path)) {
+          drawings.set(path, contentHash(text));
+          return;
+        }
+        links.saved(path, text);
+        await reindex(path);
+      } finally {
+        done();
+      }
     },
 
     /** Neuron read `text` from the Drawing at `path`, or found it gone (null). */
@@ -542,6 +637,9 @@ export function notebookIndex({
      */
     folder: (path: string): boolean | undefined =>
       listing ? folderIn(listing, path) : under(path).length > 0 || undefined,
+
+    /** The hashes of what Neuron is writing to the Note or Drawing at `path` now, not yet recorded by `hashOf`. */
+    writing: (path: string): readonly string[] => writes.get(path) ?? [],
 
     /** The Notes and Drawings Neuron has seen anywhere under the Folder `dir`. */
     under,
