@@ -53,10 +53,25 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a 
 
 **Also faster**, against the #174 baseline run: opening a Note 11.7 to 6.8 ms, a 1 MB Note 12.8 to 7.8 ms, Switch Tab 7 to 3.3 ms, and Down through Search results to the Peek 16.8 to 5.2 ms, since each draws Links on open.
 
+### Changing a Setting: 1,672.5 ms to 6 ms, no Note read (December 2026)
+
+Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Pin the Tab list, Zoom, Font size and the Tab list's width, each changed and changed back, from the save to main settled, the median of 8.
+
+| Per change                                   | Before         | After      |
+| -------------------------------------------- | -------------- | ---------- |
+| Notes read                                   | 10,000         | 0          |
+| Notebook walks                               | 3              | 0          |
+| Listings sent to the window                  | 2              | 0          |
+| **Save to main settled**                     | **1,672.5 ms** | **6 ms**   |
+
+**Cause.** Any change to the settings file was treated as one that could change the listing. The window answered `settings:changed` with a rescan, which reconciled the whole Notebook and rebuilt the Link index from every Note; the Notebook watcher also saw `.neuron/settings.json` change, walked the Notebook and sent the window the whole listing. Separately, the Notebook index read the settings file, and created the Special folders, for every Search keystroke, save and move.
+
+**Fix.** Only the three Special folder names change which Notes are listed. The index loads them once and hears of each change through `settingsChanged`, which says whether one was renamed; main calls it on a save and on a hand edit. The window reads the Explorer, Archive, Trash and Attachments again only for a rename (`specialsDiffer`), and the Notebook watcher leaves `.neuron/` to the Settings and Themes watches. Renaming a Special folder now also brings the Archive, Trash and Attachments views up to date, which before still listed the old folder.
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
 - **Batch actions update indexes once.** One pass over the Link index, one SQLite transaction, one message to the renderer, not one per item.
-- **Don't re-read what didn't change.** A move changes paths, not text.
+- **Don't re-read what didn't change.** A move changes paths, not text; a Setting changes no Note, and only a Special folder name changes the listing.
 - **Derived values keep their identity.** A listing read again equal to the last must leave every derived value the same object, or everything that holds one redraws. Derive from the listing in `listing.ts`, never in a component, and test identity there.
 - **Undo should cost what the action cost.** Measure it alongside.
