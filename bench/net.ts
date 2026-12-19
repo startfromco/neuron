@@ -411,7 +411,10 @@ const links: Scenario = {
 async function rename(page: Page, path: string, name: string) {
   await select(page, [path]);
   await page.key('r', { meta: true, shift: true });
-  const title = path.split('/').pop()!.replace(/\.md$/, '');
+  const title = path
+    .split('/')
+    .pop()!
+    .replace(/\.(md|excalidraw)$/, '');
   const field = `[aria-label=${JSON.stringify(`Rename ${title}`)}]`;
   await page.until(`document.activeElement?.matches(${JSON.stringify(field)})`, 'the rename field');
   await page.fill(field, name);
@@ -750,6 +753,7 @@ const outsideChanges: Scenario = {
   async run(t) {
     const { notebook, support } = await notebookOf({
       'Hub.md': 'See [[Later]] and [[Plan]]\n',
+      'Board.md': 'Draw on [[Easel.excalidraw]]\n',
       'Plan.md': 'plan text\n',
       'Spare.md': 'spare\n',
       'Work/Keep.md': 'keep\n',
@@ -790,6 +794,28 @@ const outsideChanges: Scenario = {
             ['Later'],
             'hits for kiwi',
           );
+          await closeSearch(page);
+        },
+      );
+      await t.check(
+        'a Drawing written outside is linked at once: renaming it rewrites the Link, and Search leaves it out',
+        async () => {
+          const since = Date.now();
+          writeFileSync(file('Easel.excalidraw'), DRAWING.replace('neuron-net', 'zebra'));
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Easel.excalidraw')`,
+            'a written Drawing in the Explorer',
+          );
+          await rename(page, 'Easel.excalidraw', 'Canvas');
+          await eventually(() => existsSync(file('Canvas.excalidraw')), 'Canvas.excalidraw');
+          await eventually(
+            () => read(notebook, 'Board.md') === 'Draw on [[Canvas.excalidraw]]\n',
+            'the Link in Board.md rewritten',
+          );
+          await sleep(1000); // time for a renamed Drawing to reach Search, were it going to
+          equal(await search(page, 'zebra'), [], 'hits for zebra');
           await closeSearch(page);
         },
       );

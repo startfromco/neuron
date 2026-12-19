@@ -108,7 +108,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
 - **Rename and move**: every Link form rewritten, the Tab and Bookmark following, undo byte for byte.
 - **Archive, trash, restore**: several items and a Drawing, each with its undo.
-- **Outside changes**: a file written, changed, renamed, moved or removed from outside, and an outside change over unsaved typing.
+- **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, and an outside change over unsaved typing.
 - **Settings**: Zoom, Font size, Appearance, the pinned Tab list, a hand edit, a renamed Special folder.
 - **Launch**: Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
