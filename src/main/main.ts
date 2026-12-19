@@ -535,7 +535,7 @@ async function acting(
 ): Promise<Done> {
   const marks = indexOf(notebook).ownWrites();
   try {
-    const { moved, undo } = await run({ ...indexOf(notebook), own: marks.mark });
+    const { moved, undo } = await run(marks.links);
     undos.set(notebook, { run: undo, marks });
     return await answer(event, notebook, moved, marks);
   } catch (error) {

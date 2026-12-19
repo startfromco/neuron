@@ -558,29 +558,48 @@ export function notebookIndex({
      * (`moved`): `mark` each before it is written, so the change detector knows it as Neuron's own
      * from then, and `end` the marks once `moved` has taken them in. Marks made after an `end` wait
      * for the next. The action is under way (`actions`) from here to its `end`, and its undo from `again`
-     * to the next `end`.
+     * to the next `end`. `links` is what a move asks of the index, its rewrites marked: while it waits
+     * for the Link index, it has changed nothing on disk yet, so it is not under way meanwhile.
      */
     ownWrites() {
       const ends: (() => void)[] = [];
       let on = false;
-      /** The action, or its undo, is under way until `end`. */
+      /** The action, or its undo, is under way until `stop`. */
       const begin = () => {
         on = true;
         begun++;
         underWay++;
       };
+      const stop = () => {
+        if (!on) return;
+        on = false;
+        if (--underWay === 0) for (const done of acted.splice(0)) done();
+      };
       begin();
+      const mark = (path: string, text: string) => void ends.push(writing(path, text));
       return {
-        mark: (path: string, text: string) => void ends.push(writing(path, text)),
+        mark,
         end: () => {
           for (const end of ends.splice(0)) end();
-          if (!on) return;
-          on = false;
-          if (--underWay === 0) for (const done of acted.splice(0)) done();
+          stop();
         },
         /** Its undo begins: under way until `end` once more. */
         again: () => {
           if (!on) begin();
+        },
+        links: {
+          async linked() {
+            const was = on;
+            stop();
+            try {
+              await self.linked();
+            } finally {
+              if (was) begin();
+            }
+          },
+          resolver: () => links.resolver(),
+          changedBy: (move: (path: string) => string) => links.changedBy(move),
+          own: mark,
         },
       };
     },

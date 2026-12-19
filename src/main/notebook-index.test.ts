@@ -606,6 +606,46 @@ test("Neuron's own action is under way from its marks until they end, and its un
   expect(await ended()).toBe(true);
 });
 
+test('a rename waiting for the first indexing is not under way meanwhile, so outside changes are not held behind it', async () => {
+  await put({ 'Plan.md': 'The plan.', 'Inbox.md': 'See [[Plan]].' });
+  let onWalk = () => {};
+  let release = () => {};
+  open({
+    walk: async (hidden, path) => {
+      const tree = await readTree(notebook, hidden, path);
+      if (!path) {
+        onWalk();
+        await new Promise<void>((done) => (release = done));
+      }
+      return tree;
+    },
+  });
+  const wasWalked = new Promise<void>((done) => (onWalk = done));
+  const launch = index.reconcile();
+  await wasWalked;
+  const begun = index.actions().begun;
+  const own = index.ownWrites();
+  const renaming = rename(notebook, 'Plan.md', 'Goals', own.links);
+  let done = false;
+  void index.actions().done.then(() => (done = true));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(done).toBe(true); // the change detector may look: nothing of the rename is on disk yet
+  expect(await readFile(join(notebook, 'Plan.md'), 'utf8')).toBe('The plan.');
+
+  release();
+  await launch;
+  const renamed = await renaming;
+  expect(index.actions().begun).toBeGreaterThan(begun);
+  expect(renamed.written).toEqual({ 'Inbox.md': 'See [[Goals]].' }); // every Link known by then
+  let ended = false;
+  void index.actions().done.then(() => (ended = true));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(ended).toBe(false); // under way from the move until the index is told
+  await index.moved([renamed]);
+  own.end();
+  await index.actions().done;
+});
+
 test('what a rename, Move, Trash, Restore or Bookmark writes, and its undo, is never reported by a watcher look before the index is told of it', async () => {
   await put({
     'Plan.md': 'The plan. [[Inbox]]',
@@ -617,7 +657,7 @@ test('what a rename, Move, Trash, Restore or Bookmark writes, and its undo, is n
   await index.reconcile();
   await index.settled();
   const own = index.ownWrites();
-  const links = { ...index, own: own.mark };
+  const { links } = own;
   /** Looks at `paths` once written and before the index is told, then tells it and looks again. */
   const unreported = async (done: readonly Moved[], ...paths: string[]) => {
     expect(await detect(...paths)).toBeNull();
