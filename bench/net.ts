@@ -184,7 +184,10 @@ async function place(page: Page, label: 'Archive' | 'Trash') {
 async function select(page: Page, paths: string[], label: Tree = 'Explorer') {
   if (label === 'Explorer') {
     await explorer(page);
-    await page.click('[aria-label="Expand all Folders"]');
+    // Only when a row is folded away: unfolding a big Folder can push the rest out of the drawn rows.
+    const drawn = await rows(page);
+    if (paths.some((p) => !drawn.includes(p)))
+      await page.click('[aria-label="Expand all Folders"]');
   }
   for (const [i, path] of paths.entries())
     await page.click(`${TREE(label)} [data-path=${JSON.stringify(path)}]`, { meta: i > 0 });
@@ -989,6 +992,102 @@ const settingsScenario: Scenario = {
   },
 };
 
+/** Rows the Explorer shows as selected. */
+const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
+
+const launchScenario: Scenario = {
+  name: 'Launch',
+  async run(t) {
+    // As many Notes as the bench Notebook, so the link index is still being built when the first rename comes.
+    const filler: Record<string, string> = {};
+    for (let i = 0; i < 10000; i++)
+      filler[`Filler/${i}.md`] = i % 100 === 0 ? `filler ${i} links [[Plan]]\n` : `filler ${i}\n`;
+    const { notebook, support } = await notebookOf({
+      ...filler,
+      'Hub.md': 'See [[Plan]] and [[Plan#Goal]]\n',
+      'Other.md': '[[Plan|the plan]] and [the plan](Plan.md)\n',
+      'Plan.md': '# Goal\nplan\n',
+      'Later.md': 'old text\n',
+      'Work/Sibling.md': 'sibling\n',
+      'Work/Deep/Note.md': 'deep\n',
+    });
+    const state = join(support, 'Notebooks');
+    const stateFile = (name: string) => {
+      const [dir] = existsSync(state) ? readdirSync(state) : [];
+      const path = dir && join(state, dir, name);
+      return path && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+    };
+    let app = await launch({ notebook, support });
+    try {
+      let page = app.page;
+      await openByPalette(page, 'Hub', 'Hub.md');
+      await openByPalette(page, 'Plan', 'Plan.md');
+      await explorer(page);
+      await page.click(`${TREE('Explorer')} [data-path="Work"]`);
+      await page.until(`${ROWS('Explorer')}.includes('Work/Sibling.md')`, 'Work unfolded');
+      await page.click(`${TREE('Explorer')} [data-path="Work/Sibling.md"]`);
+      await page.until(`${SELECTED}.join() === 'Work/Sibling.md'`, 'the Selection');
+      // Quit once the state is written, as a person would some time after.
+      await eventually(
+        () =>
+          equalTo(stateFile('tabs.json'), {
+            tabs: ['Hub.md', 'Plan.md'],
+            selected: 'Work/Sibling.md',
+          }) && equalTo(stateFile('unfolded.json'), ['Work']),
+        'the launch state written',
+      );
+      await app.quit();
+      writeFileSync(join(notebook, 'Later.md'), 'new banana\n');
+      app = await launch({ notebook, support });
+      page = app.page;
+      await t.check('Tabs, unfolded Folders and the Selection are restored', async () => {
+        equal(await page.evaluate(TABS), ['Plan', 'Hub'], 'the Tabs');
+        // The Explorer was showing at quit. Not Command+Shift+E: on the Explorer it clears the Selection.
+        await page.until(`${ROWS('Explorer')}.includes('Work/Sibling.md')`, 'Work unfolded');
+        if ((await rows(page)).includes('Work/Deep/Note.md')) throw new Error('Work/Deep unfolded');
+        equal(await page.evaluate(SELECTED), ['Work/Sibling.md'], 'the Selection');
+      });
+      await t.check(
+        'a Note changed while the app was closed is found by Search with its new text',
+        async () => {
+          equal(
+            await searchUntil(page, 'banana', (h) => h.length > 0, 'a hit'),
+            ['Later'],
+            'hits for banana',
+          );
+          await searchUntil(page, 'old text', (h) => h.length === 0, 'no hits for the old text');
+          await closeSearch(page);
+        },
+      );
+      await app.quit();
+      app = await launch({ notebook, support });
+      page = app.page;
+      // Links the index has not read yet are missed (#177).
+      await t.check(
+        'a rename straight after launch rewrites every Link',
+        async () => {
+          await rename(page, 'Plan.md', 'Roadmap');
+          await settled(notebook);
+          equal(read(notebook, 'Hub.md'), 'See [[Roadmap]] and [[Roadmap#Goal]]\n', 'Hub.md');
+          equal(
+            read(notebook, 'Other.md'),
+            '[[Roadmap|the plan]] and [the plan](Roadmap.md)\n',
+            'Other.md',
+          );
+          const missed = filesIn(notebook).filter((p) => read(notebook, p).includes('[[Plan'));
+          if (missed.length)
+            throw new Error(
+              `Links to Plan left in ${missed.length} Notes: ${missed.slice(0, 5).join(', ')}`,
+            );
+        },
+        { known: '#177' },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
   links,
@@ -996,6 +1095,7 @@ const scenarios = [
   archiveTrashRestore,
   outsideChanges,
   settingsScenario,
+  launchScenario,
 ];
 const only = process.argv.slice(2).map((name) => name.toLowerCase());
 const failed = await runNet(
