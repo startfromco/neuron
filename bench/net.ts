@@ -133,6 +133,16 @@ async function openByPalette(page: Page, title: string, path: string) {
   await page.key('Enter');
   await page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path} open`);
 }
+/** Drags the mouse from one point of the window to another, as a hand on the trackpad does. */
+async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) {
+  const mouse = (type: string, x: number, y: number, buttons: number) =>
+    page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+  await mouse('mouseMoved', x0, y0, 0);
+  await mouse('mousePressed', x0, y0, 1);
+  for (let step = 1; step <= 5; step++)
+    await mouse('mouseMoved', x0 + ((x1 - x0) * step) / 5, y0 + ((y1 - y0) * step) / 5, 1);
+  await mouse('mouseReleased', x1, y1, 0);
+}
 /** Opens a Note or Drawing from its row in the Explorer with Enter. */
 async function openInExplorer(page: Page, path: string) {
   await select(page, [path]);
@@ -209,6 +219,7 @@ const save: Scenario = {
     const { notebook, support } = await notebookOf({
       'Inbox.md': '# Inbox\n\n',
       'Other.md': 'nothing here\n',
+      'Easel.excalidraw': DRAWING,
     });
     const app = await launch({ notebook, support });
     const { page } = app;
@@ -261,13 +272,64 @@ const save: Scenario = {
         },
       );
       await t.check('no Conflicted copy and no reload from its own saves', async () => {
-        equal(filesIn(notebook), ['Inbox.md', 'Other.md'], 'files');
+        equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
         equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
         equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
         await page.key('1', { meta: true });
         await page.until(`${SHOWING} === 'Inbox.md'`, 'Inbox back');
         equal(await page.evaluate(TEXT), '# Inbox\n\nzebracorn #nettag', 'the Editor');
       });
+      await t.check(
+        'saves one after another, the watcher looking between and during them, are never taken for outside changes',
+        async () => {
+          await cursor(page);
+          // Each save lands as the watcher's 100 ms quiet ends after the one before, or just after.
+          for (let i = 0; i < 30; i++) {
+            await page.type('q');
+            await page.key('s', { meta: true });
+            await sleep(80 + (i % 5) * 15);
+          }
+          const typed = `# Inbox\n\nzebracorn #nettag${'q'.repeat(30)}`;
+          await eventually(() => read(notebook, 'Inbox.md') === typed, 'every save on disk');
+          await sleep(1000); // time for the watcher to look at the last
+          equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
+          equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
+          equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
+          equal(await page.evaluate(TEXT), typed, 'the Editor');
+        },
+      );
+      await t.check(
+        'a Drawing’s saves are on disk and never taken for outside changes',
+        async () => {
+          await openByPalette(page, 'Easel', 'Easel.excalidraw');
+          const canvas = await page.until<{ x: number; y: number }>(
+            `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`,
+            'the canvas',
+          );
+          // A click on an empty spot, so the board has the keyboard before the first tool key.
+          await drag(page, canvas.x + 200, canvas.y + 200, canvas.x + 200, canvas.y + 200);
+          for (let i = 0; i < 4; i++) {
+            await page.press('r', 82); // the Rectangle tool
+            await drag(
+              page,
+              canvas.x - 200 + i * 60,
+              canvas.y - 40,
+              canvas.x - 160 + i * 60,
+              canvas.y,
+            );
+            await page.key('s', { meta: true });
+            await sleep(80 + i * 30);
+          }
+          await eventually(
+            () => JSON.parse(read(notebook, 'Easel.excalidraw')).elements.length === 4,
+            'four rectangles on disk',
+          );
+          await sleep(1500); // past autosave and the watcher's look
+          equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
+          equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
+          equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
+        },
+      );
     } finally {
       await app.quit();
     }
