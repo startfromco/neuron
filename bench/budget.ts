@@ -15,6 +15,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
+import { launch as drive } from './drive.ts';
 
 /** What a check gets: the packaged app's executable and the test Notebook folder. */
 export type Run = { app: string; notebook: string };
@@ -668,6 +669,65 @@ async function timeBatchMove(run: Run) {
   }
 }
 
+/** The word every Note the outside-change check writes holds, and nothing else in the test Notebook. */
+const OUTSIDE_WORD = 'quokka';
+
+/**
+ * Runs in the window: resolves with the epoch time, up to layout, at which the Explorer lists
+ * `path` and Search, open on OUTSIDE_WORD, shows `count` results.
+ */
+const SHOWN = (path: string, count: number) => `(async () => {
+  ${HELPERS}
+  await until(() =>
+    document.querySelector('[role=tree] [data-path=' + CSS.escape(${JSON.stringify(path)}) + ']') &&
+    document.querySelectorAll('.search [role=option]').length === ${count});
+  document.body.getBoundingClientRect();
+  return performance.timeOrigin + performance.now();
+})()`;
+
+/**
+ * Adds one Note at a time to a copy of the test Notebook from outside the app, each timed from main
+ * noticing it (`neuron:noticed`, after the watcher's debounce) to the Explorer and Search showing it.
+ */
+async function timeOutsideChange(run: Run) {
+  const notebook = mkdtempSync(join(tmpdir(), 'neuron-outside-'));
+  cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
+  try {
+    await launch({ ...run, notebook }, 'indexed'); // Search is built, so the timed launch only syncs it
+    const app = await drive({ notebook, support: SUPPORT });
+    try {
+      const { page } = app;
+      await page.evaluate(`(async () => {
+        ${HELPERS}
+        await openSearch();
+        typeSearch(${JSON.stringify(OUTSIDE_WORD)});
+        await until(searched(${JSON.stringify(OUTSIDE_WORD)}));
+      })()`);
+      const noticed = () =>
+        [...app.output().matchAll(/neuron:noticed ([\d.]+)/g)].map((m) => Number(m[1]));
+      const runs = [];
+      for (let i = 0; i < 11; i++) {
+        // A digit first sorts it above every other Note at the root, so its row is in view.
+        const path = `0 Outside ${i}.md`;
+        const before = noticed().length;
+        const shown = page.evaluate<number>(SHOWN(path, i + 1));
+        await writeFile(join(notebook, path), `An outside ${OUTSIDE_WORD}, number ${i}.\n`);
+        const at = await shown;
+        const after = noticed();
+        if (after.length === before) throw new Error(`main never noticed ${path}`);
+        runs.push(at - after[before]!);
+      }
+      const { ms, runs: all } = summary(runs);
+      return { ms, recorded: `a new Note at the root, with Search open; runs ${all} ms` };
+    } finally {
+      await app.quit();
+    }
+  } finally {
+    forget(notebook);
+    rmSync(notebook, { recursive: true, force: true });
+  }
+}
+
 /** The test Notebook's Drawing of 1,000 elements with an image, at its root. */
 const TEST_DRAWING = 'Test drawing.excalidraw';
 
@@ -951,6 +1011,11 @@ export const checks: Check[] = [
     name: 'Move 1,000 Notes as one batch: Move to every file, Link and Search result following',
     budgetMs: 1000,
     measure: timeBatchMove,
+  },
+  {
+    name: 'Outside change to one Note: main noticing it to the Explorer and Search showing it',
+    budgetMs: 100,
+    measure: timeOutsideChange,
   },
   {
     name: 'Memory with the test Notebook, 10 Open notes and one Drawing showing, every process of the app',

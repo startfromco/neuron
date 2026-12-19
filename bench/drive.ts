@@ -170,6 +170,8 @@ export async function launch({ notebook, support }: { notebook?: string; support
   await Promise.race([usable, timeout(15000, 'usable')]);
   const app = {
     pid: child.pid!,
+    /** Everything the app printed so far, as `neuron:<signal>` lines with NEURON_BENCH set. */
+    output: () => output,
     /** A handle per window, waiting until there are `count`. */
     async pages(count = 1): Promise<Page[]> {
       const end = Date.now() + 10000;

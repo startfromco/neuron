@@ -198,6 +198,9 @@ function watchNotebook(notebook: string) {
     },
     async (changes) => {
       if (!watchers.has(notebook)) return; // no longer shown
+      // The epoch time main noticed the change, for the bench's outside-change check.
+      if (process.env.NEURON_BENCH)
+        console.log(`neuron:noticed ${performance.timeOrigin + performance.now()}`);
       const outside = await indexOf(notebook).changedOutside(changes);
       await explorerState(support, notebook).saveTree(outside.tree);
       const message: OutsideChanges = { ...changes, ...outside };
