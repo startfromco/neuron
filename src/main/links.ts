@@ -59,15 +59,26 @@ export function linkIndex() {
     },
     /** The Notes, Drawings or Folders at `paths` left the Notebook (archived, trashed or removed): their Notes no longer link or resolve. */
     gone(...paths: string[]) {
-      if (!paths.length) return;
-      const roots = new Set(paths);
+      // A Note or Drawing costs itself; only a Folder, or a path never listed, is looked for below.
+      const folders: string[] = [];
+      for (const path of paths)
+        if (linkables.delete(path)) {
+          index.delete(path);
+          resolver = undefined;
+        } else folders.push(path);
+      if (!folders.length) return;
+      const roots = new Set(folders);
       const under = (p: string) => {
         for (let at = p; at; at = parentOf(at)) if (roots.has(at)) return true;
         return false;
       };
-      linkables = new Set([...linkables].filter((p) => !under(p)));
-      resolver = undefined;
-      for (const p of [...index.keys()]) if (under(p)) index.delete(p);
+      for (const path of linkables)
+        if (under(path)) {
+          linkables.delete(path);
+          index.delete(path);
+          resolver = undefined;
+        }
+      for (const path of index.keys()) if (under(path)) index.delete(path);
     },
     linkables: () => [...linkables],
     /** The resolver over every Note and Drawing in the Notebook: the same one until they change. */

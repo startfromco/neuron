@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { applyChanges, type ListingChanges, type Listings } from '../shared/changes';
-import { linkablesIn, movedPath, targetsIn } from '../shared/links';
+import { linkablesIn, movedPath, targetsIn, through } from '../shared/links';
 import {
   isDrawing,
   isIn,
@@ -687,12 +687,11 @@ export function notebookIndex({
       const listed = listedIn(specials);
       const written = new Map(list.flatMap((done) => Object.entries(done.written)));
       const pairs: [string, string][] = [];
-      for (const done of real)
-        for (const path of [...onlineOnly])
-          if (path === done.from || isIn(done.from, path)) {
-            onlineOnly.delete(path);
-            onlineOnly.add(movedPath(path, done.from, done.to));
-          }
+      if (real.length && onlineOnly.size) {
+        // One pass, however many items moved: each path looks up its own Folders, not every move.
+        const move = through(real.map((done) => [done.from, done.to] as const));
+        onlineOnly = new Set([...onlineOnly].map(move));
+      }
       for (const [path, text] of written) if (isDrawing(path)) seen(path, text);
       const gone: string[] = [];
       /** The Notes that came back from a Special folder, each [path before, path now]. */
@@ -817,6 +816,8 @@ export function notebookIndex({
       }
       /** Reported gone, yet still on disk: read again, as a change. */
       const there: string[] = [];
+      /** No longer linking or resolving: told to the Link index at once, so a batch costs its paths. */
+      const unlinked: string[] = [];
       for (const path of [...removed, ...moved.map(({ from }) => from)]) {
         if ((await modifiedOf(path)) !== null) {
           if (shown(path)) there.push(path);
@@ -826,8 +827,9 @@ export function notebookIndex({
         onlineOnly.delete(path);
         if (isDrawing(path)) seen(path, null);
         else search.drop(path);
-        links.gone(path);
+        unlinked.push(path);
       }
+      links.gone(...unlinked.splice(0));
       for (const path of [...changed, ...moved.map(({ to }) => to), ...there]) {
         onlineOnly.delete(path); // read: so downloaded, or never online-only
         const modified = await modifiedOf(path);
@@ -839,7 +841,7 @@ export function notebookIndex({
         if (modified === null || text === null) {
           // Gone again since the watcher looked.
           gone.push(path);
-          links.gone(path);
+          unlinked.push(path);
           continue;
         }
         put.push(itemAt(path, modified));
@@ -848,6 +850,7 @@ export function notebookIndex({
         else search.drop(path); // listed, but neither searched nor linked from until it reads
         links.saved(path, isDrawing(path) ? '' : (text ?? ''));
       }
+      links.gone(...unlinked);
       for (const path of changes.online.filter(shown)) {
         const modified = await modifiedOf(path);
         if (modified === null) continue;
