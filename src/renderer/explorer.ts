@@ -303,18 +303,31 @@ export function untitled(tree: Folder, folder: string): string {
   return `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}.md`;
 }
 
-/** The path of the New Folder row in `parent`; it ends in `/`, so no real row has it. */
-export const draftPath = (parent: string) => `${parent}/`;
+/**
+ * A new row with its name ready to type: New Folder's, or New Note's or New Drawing's from the Row
+ * menu. `parent` is the Folder it shows first in; `name` fills its field.
+ */
+export type Draft = { parent: string; kind: 'folder' | 'note' | 'drawing'; name: string };
 
-/** `rows` with a New Folder row first in `parent`, which must be unfolded. */
-export function withDraft(rows: Row[], parent: string): Row[] {
+const DRAFT_ENDS = { folder: '', note: '.md', drawing: '.excalidraw' } as const;
+
+/** The path of a new row; it has an empty name, so no real row has it. */
+export const draftPath = ({ parent, kind }: Draft) => `${parent}/${DRAFT_ENDS[kind]}`;
+
+/** `rows` with a new row first in its Folder, which must be unfolded. */
+export function withDraft(rows: Row[], draft: Draft): Row[] {
+  const { parent, kind, name } = draft;
   const at = parent ? rows.findIndex((row) => row.item.path === parent) : -1;
   if (parent && at === -1) return rows;
-  const draft: Row = {
-    item: { kind: 'folder', name: '', path: draftPath(parent), children: [] },
+  const path = draftPath(draft);
+  const row: Row = {
+    item:
+      kind === 'folder'
+        ? { kind, name: '', path, children: [] }
+        : { kind, name, path, modified: 0 },
     depth: parent ? rows[at]!.depth + 1 : 0,
   };
-  return [...rows.slice(0, at + 1), draft, ...rows.slice(at + 1)];
+  return [...rows.slice(0, at + 1), row, ...rows.slice(at + 1)];
 }
 
 /** Each row's place among its siblings, 1-based, and how many siblings it has, for `aria-posinset` and `aria-setsize`. */

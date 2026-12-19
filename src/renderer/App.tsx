@@ -73,6 +73,7 @@ import {
   rowMenu,
   selectionNotes,
   untitled,
+  type Draft,
 } from './explorer';
 import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
@@ -277,7 +278,7 @@ export function App({ saved }: { saved: Opened }) {
   /** The attachment folder's files, for the Attachments View; null when there is none. */
   const [attachments, setAttachments] = useState<Folder | null>(null);
   /** New Folder: the Folder its row shows in. */
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   /** New Notes not yet on disk, and those being written. */
   const [unwritten] = useState(() => new Set<string>());
   const [writing] = useState(() => new Map<string, Promise<void>>());
@@ -698,24 +699,59 @@ export function App({ saved }: { saved: Opened }) {
     dispatch({ type: 'open', path });
   }, [refresh]);
 
-  /** New Folder (spec section 13). A Command for the palette. */
-  const newFolder = useCallback(() => {
+  /**
+   * A new row in the Explorer with its name ready to type: New Folder's, or New Note's or New
+   * Drawing's from the Row menu, "Untitled" filled in as New Note would name it.
+   */
+  const startDraft = useCallback((kind: Draft['kind']) => {
     const { nav, tree } = latest.current;
     if (!tree) return;
     const showing = nav.active === null ? null : nav.tabs[nav.active]!;
-    const place = newPlace(tree, nav);
+    const parent = newPlace(tree, nav);
     if (showing) dispatch({ type: 'esc' });
     if (nav.base !== 'explorer') dispatch({ type: 'icon', view: 'explorer' }); // the new row shows there
-    setDraft(place);
+    setDraft({ parent, kind, name: kind === 'folder' ? '' : titleOf(untitled(tree, parent)) });
   }, []);
 
-  const onFolder = useCallback(
+  /** New Folder (spec section 13). A Command for the palette. */
+  const newFolder = useCallback(() => startDraft('folder'), [startDraft]);
+
+  /** Enter on a new row: a Folder is made and selected; a Note or Drawing is made and opened. */
+  const creating = useRef(false);
+  const onDraft = useCallback(
     async (name: string | null) => {
+      // Enter commits a new Note or Drawing: its row keeps focus until it opens, and repeated Enter,
+      // Esc or leaving the row meanwhile does nothing, so neither a second item nor the list gets the keys.
+      if (creating.current) return;
       if (name === null || draft === null) return setDraft(null);
-      const path = await window.neuron.createFolder(draft, name);
-      await refresh();
-      dispatch({ type: 'select', path });
-      setDraft(null);
+      const { parent, kind } = draft;
+      if (kind === 'folder') {
+        const path = await window.neuron.createFolder(parent, name);
+        await refresh();
+        dispatch({ type: 'select', path });
+        return setDraft(null);
+      }
+      creating.current = true;
+      let path: string;
+      try {
+        path =
+          kind === 'note'
+            ? await window.neuron.createNote(parent, name, created(new Date()))
+            : (await window.neuron.createDrawing({
+                path: `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
+              }))!;
+      } catch (e) {
+        // The row stays with the name typed, to change it or Esc.
+        creating.current = false;
+        return setQuiet({ text: `Couldn’t create ${name}: ${whyNot(e)}` });
+      }
+      try {
+        await refresh();
+        dispatch({ type: 'open', path });
+      } finally {
+        creating.current = false;
+        setDraft(null);
+      }
     },
     [draft, refresh],
   );
@@ -1047,7 +1083,13 @@ export function App({ saved }: { saved: Opened }) {
       ).map(({ command, label }) => ({
         label,
         hotkey: keyOf(command),
-        run: () => run(commands.find((c) => c.name === command)!),
+        run: () =>
+          // From the Row menu, New Note and New Drawing first show their row to name in the Explorer.
+          view === 'explorer' && command === 'New Note'
+            ? startDraft('note')
+            : view === 'explorer' && command === 'New Drawing'
+              ? startDraft('drawing')
+              : run(commands.find((c) => c.name === command)!),
       })),
   });
   /** While ⌘ is held: a key-cap badge under a Launchbar button with the Shortcut of the Command `name`. */
@@ -1400,7 +1442,7 @@ export function App({ saved }: { saved: Opened }) {
                     covered={covered}
                     focused={focused}
                     draft={focused ? draft : null}
-                    onFolder={onFolder}
+                    onDraft={onDraft}
                     renaming={focused ? renaming : null}
                     onRename={onRename}
                     onUnfolded={window.neuron.saveUnfolded}
@@ -1473,7 +1515,7 @@ export function App({ saved }: { saved: Opened }) {
                           covered={shows !== null || p.search || p.settings}
                           focused={focused}
                           draft={null}
-                          onFolder={ignore}
+                          onDraft={ignore}
                           renaming={null}
                           onRename={ignore}
                           label={PLACE[p.base].label}
