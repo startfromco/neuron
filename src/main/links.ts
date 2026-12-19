@@ -1,13 +1,13 @@
 import { linksChangedBy, linksTo, movedPath, targetsIn, through } from '../shared/links';
-import { isDrawing } from '../shared/notebook';
 import { resolverOf, type Resolver } from '../shared/resolver';
 
 /**
- * Which Notes link where (spec section 6), for rename. Built in the background from disk and kept
- * current on save and rename; it lives in the main process, so it never holds up a keystroke.
- * Only the Notebook index (`notebook-index.ts`) holds one.
+ * Which Notes link where (spec section 6), for rename. Its Links are stored beside Search, read in
+ * the same pass as each Note's text; this keeps them in memory and current on save and rename. It
+ * lives in the main process, so it never holds up a keystroke. Only the Notebook index
+ * (`notebook-index.ts`) holds one.
  */
-export function linkIndex(read: (path: string) => Promise<string>) {
+export function linkIndex() {
   /** Each Note's Link targets, as written. */
   const index = new Map<string, string[]>();
   /** Every Note and Drawing in the Notebook, which Links resolve against. */
@@ -16,31 +16,28 @@ export function linkIndex(read: (path: string) => Promise<string>) {
   let resolver: Resolver | undefined;
   const resolved = () => (resolver ??= resolverOf([...linkables]));
   const savedDuringBuild = new Set<string>();
-  /** While a build reads: where a path it was given is now, after the moves since it began. */
-  let since: ((path: string) => string) | null = null;
   return {
     /**
-     * Reads every Note but the `online` ones: reading those downloads them (spec section 16).
-     * `paths` holds the Drawings too: Links resolve to them, but they hold no Links.
+     * Takes `paths` as the Notebook's Notes and Drawings, then each Note's Links from `stored`, by
+     * Note as they stand once it settles, after any moves meanwhile. Reads nothing. A Note missing
+     * from `stored` (online-only, unreadable, a Drawing) links nowhere; one saved meanwhile keeps what
+     * was saved. When `stored` gives null, the Links stay as they are.
      */
-    async build(paths: readonly string[], online: ReadonlySet<string> = new Set()) {
+    async build(
+      paths: readonly string[],
+      stored: () => Promise<ReadonlyMap<string, readonly string[]> | null>,
+    ) {
       savedDuringBuild.clear();
-      since = (path) => path;
       linkables = new Set(paths);
       resolver = undefined;
       for (const path of index.keys()) if (!linkables.has(path)) index.delete(path); // gone since
-      const where = (path: string) => since?.(path) ?? path;
-      try {
-        for (const path of paths) {
-          if (online.has(path) || isDrawing(path)) continue;
-          const text = await read(where(path)).catch(() => null);
-          // A move or a save while it read: the text belongs where the Note is now, if it is still in.
-          const now = where(path);
-          if (text !== null && linkables.has(now) && !savedDuringBuild.has(now))
-            index.set(now, targetsIn(text, now));
-        }
-      } finally {
-        since = null;
+      const targets = await stored();
+      if (!targets) return;
+      for (const path of linkables) {
+        if (savedDuringBuild.has(path)) continue; // newer than what was stored
+        const found = targets.get(path);
+        if (found) index.set(path, [...found]);
+        else index.delete(path);
       }
     },
     saved(path: string, text: string) {
@@ -52,8 +49,6 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     /** Each Note or Folder at a `from` of `pairs` is now at its `to`; none is inside another. */
     moved(pairs: readonly (readonly [string, string])[]) {
       const move = through(pairs);
-      const before = since;
-      if (before) since = (path) => move(before(path));
       linkables = new Set([...linkables].map(move));
       resolver = undefined;
       // All out, then all in: one Note's new path may be another's old one.

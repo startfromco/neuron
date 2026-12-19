@@ -342,7 +342,7 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
   open({ walk: walkWith(online), database: join(support, 'other.db') });
   await index.reconcile();
   await index.settled();
-  expect(reads).toEqual(['Local.md', 'Local.md']); // once for Links, once for Search
+  expect(reads).toEqual(['Local.md']); // once, for Search and Links alike
   expect(index.linksTo(['Cloud.md'])).toEqual(['Local.md']);
 
   // Downloaded again: searched and linked from once more.
@@ -446,8 +446,8 @@ test('a save while a reconcile reads the Note is not undone by the reconcile’s
     },
   });
   await index.reconcile();
-  // Both the Links and the Search pass hold the old text.
-  while (holding < 2) await new Promise((done) => setTimeout(done, 1));
+  // The one read of the pass holds the old text.
+  while (holding < 1) await new Promise((done) => setTimeout(done, 1));
   hold = false; // the save's own read goes through
   await put({ 'a.md': 'new, no links' });
   await index.saved('a.md', 'new, no links');
@@ -475,8 +475,8 @@ test('a rename while a reconcile reads the Note leaves it at its new path, and n
     },
   });
   await index.reconcile();
-  // Both the Links and the Search pass hold a.md's text.
-  while (holding < 2) await new Promise((done) => setTimeout(done, 1));
+  // The one read of the pass holds a.md's text.
+  while (holding < 1) await new Promise((done) => setTimeout(done, 1));
   await move(join(notebook, 'a.md'), join(notebook, 'z.md'));
   await index.moved([{ from: 'a.md', to: 'z.md', notes: ['a.md'], written: {} }]);
   release();
@@ -535,4 +535,24 @@ test('a first reconcile that read the Notebook before a move still brings the in
   expect(index.linksTo(['Inbox.md'])).toEqual(['Goals.md']);
   expect(await found('plan')).toEqual(['Goals.md']);
   await agreesWithDisk(['plan', 'goals']);
+});
+
+test('a first open reads each Note exactly once, for Search and Links alike', async () => {
+  await put({
+    'Plan.md': '---\nbookmark: true\n---\nharbour #boats',
+    'Inbox.md': '[[Plan]] [[Board.excalidraw]]',
+    'Work/Daily.md': '[[Inbox]] harbour',
+    'Board.excalidraw': '{}',
+    '.archive/Old.md': '[[Plan]] harbour',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+
+  expect(reads.toSorted()).toEqual(['.archive/Old.md', 'Inbox.md', 'Plan.md', 'Work/Daily.md']);
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Inbox.md'])).toEqual(['Work/Daily.md']);
+  expect(index.linksTo(['Board.excalidraw'])).toEqual(['Inbox.md']);
+  expect(index.bookmarks()).toEqual(['Plan.md']);
+  expect(await found('harbour')).toEqual(['Plan.md', 'Work/Daily.md']);
 });

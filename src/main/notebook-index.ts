@@ -6,7 +6,6 @@ import {
   isIn,
   kindOf,
   notesAndDrawingsIn,
-  onlineIn,
   type Folder,
   type Moved,
   type SearchResults,
@@ -62,7 +61,7 @@ export function notebookIndex({
   searchChanged = () => {},
   indexed = () => {},
 }: NotebookIndexOptions) {
-  const links = linkIndex(read);
+  const links = linkIndex();
   const search = searchIndex(database, notebook, read);
   /** The hash of each Drawing's contents as Neuron last read, wrote or saw them: what the Search index's hashes are for Notes. */
   const drawings = new Map<string, string>();
@@ -160,14 +159,17 @@ export function notebookIndex({
       if (same === last) continue;
       last = same;
       const { tree, archive } = pass;
-      await Promise.all([
-        links.build(linkablesIn(tree), new Set(onlineIn(tree))),
-        // Search keeps the Archive too, shown only on request.
+      // One read per changed Note brings Search and the stored Links in line; the Link index takes them from there.
+      await links.build(linkablesIn(tree), () =>
         search
+          // Search keeps the Archive too, shown only on request.
           .sync(archive ? { ...tree, children: [...tree.children, archive] } : tree, searchChanged)
-          .then(indexed)
-          .catch(() => {}), // closed mid-sync: its Notebook was removed or located
-      ]);
+          .then(() => {
+            indexed();
+            return search.links();
+          })
+          .catch(() => null), // closed mid-sync: its Notebook was removed or located
+      );
     }
   }
 
