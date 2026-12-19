@@ -43,7 +43,7 @@ Every number below comes from the packaged app driving a generated Notebook of *
 
 | Action                                             | Measured | Budget |
 | -------------------------------------------------- | -------: | -----: |
-| Launch to a usable Notebook                        |   541 ms | 800 ms |
+| Launch to a usable Notebook                        |   457 ms | 800 ms |
 | Open a Note                                        |    12 ms |  50 ms |
 | Open a 1 MB Note                                   |    17 ms | 200 ms |
 | Keystroke to screen in a 100 KB Note               |     4 ms |  16 ms |
@@ -56,7 +56,7 @@ Every number below comes from the packaged app driving a generated Notebook of *
 | Rename a Note 100 others link to, Links included   |    33 ms | 200 ms |
 | Move 1,000 Notes at once, Links included           |   354 ms |    1 s |
 | Change a Setting, no Note read                     |     6 ms |  50 ms |
-| First open of a 10,000-Note folder, all searchable |    3.3 s |   10 s |
+| First open of a 10,000-Note folder, all searchable |    2.9 s |   10 s |
 
 Measured December 2026 on Neuron's reference Mac. Run them yourself with `pnpm bench` ([how each is measured](bench/README.md)), and see [what we learned making it fast](docs/performance.md).
 

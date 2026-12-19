@@ -68,10 +68,30 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Pi
 
 **Fix.** Only the three Special folder names change which Notes are listed. The index loads them once and hears of each change through `settingsChanged`, which says whether one was renamed; main calls it on a save and on a hand edit. The window reads the Explorer, Archive, Trash and Attachments again only for a rename (`specialsDiffer`), and the Notebook watcher leaves `.neuron/` to the Settings and Themes watches. Renaming a Special folder now also brings the Archive, Trash and Attachments views up to date, which before still listed the old folder.
 
+### Launch and reconcile: each Note read once, and none that did not change (December 2026)
+
+Measured with the 10,000-Note test Notebook: Notes read and time for one pass of the Notebook index, by a direct call, and the packaged app on AC power.
+
+| Measure                                                   | Before     | After      |
+| --------------------------------------------------------- | ---------- | ---------- |
+| First open: Notes read                                    | 20,000     | 10,000     |
+| First open: pass, direct call                             | 3.2 s      | 2.4 s      |
+| Launch or rescan, nothing changed: Notes read             | 10,000     | 0          |
+| Launch or rescan, nothing changed: pass, direct call      | 0.95 s     | 80 ms      |
+| First open to Search complete, packaged app               | 3,005 ms   | 2,859 ms   |
+| First Drawing of a session, Excalidraw loaded included    | 458.8 ms   | 196.7 ms   |
+| A rename straight after launch                            | missed Links | every Link |
+
+**Cause.** Search stored each Note's text and skipped Notes whose modified time had not changed, but the Link index kept nothing between launches: every reconcile read all 10,000 Notes again for their Links, beside the Search sync's own read. On a first open each Note was read twice. A rename in the first second after launch used a Link index still being built, so Links not read yet were not rewritten (#177). The First Drawing check opens a Drawing straight after launch, while main was reading those 10,000 Notes.
+
+**Fix.** The Search database stores each Note's Links beside its text, from the same read and under the same modified-time guard (schema 6; an older database is rebuilt). A reconcile syncs Search, then fills the Link index from the stored Links (`search.links()`), so it reads only the Notes whose file changed, once each. A rename or move waits for `linked()`, which resolves once a reconcile has brought the Links in: at once after that, and on a first open once the Notebook has been read.
+
+**Still costly:** a rename straight after the first open of a large Notebook now waits for that first read, about 0.5 s in the net's 10,000-Note Notebook, where before it finished at once but missed Links.
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
 - **Batch actions update indexes once.** One pass over the Link index, one SQLite transaction, one message to the renderer, not one per item.
-- **Don't re-read what didn't change.** A move changes paths, not text; a Setting changes no Note, and only a Special folder name changes the listing.
+- **Don't re-read what didn't change.** Keep what a read found (text, Tags, Links) beside the modified time that guards it. A move changes paths, not text; a Setting changes no Note, and only a Special folder name changes the listing.
 - **Derived values keep their identity.** A listing read again equal to the last must leave every derived value the same object, or everything that holds one redraws. Derive from the listing in `listing.ts`, never in a component, and test identity there.
 - **Undo should cost what the action cost.** Measure it alongside.
