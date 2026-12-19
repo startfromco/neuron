@@ -104,10 +104,12 @@ const stateOf = (event: IpcMainInvokeEvent) => {
 const indexes = new Map<string, NotebookIndex>();
 /** With NEURON_BENCH, the work main did per Notebook, for the bench to tell work from none: see `bench:work`. */
 const work = new Map<string, Work>();
+/** No work yet. */
+const noWork = (): Work => ({ reads: 0, walks: 0, listings: 0, at: 0 });
 /** Counts one piece of `what` for the Notebook, with NEURON_BENCH; does nothing otherwise. */
 function worked(notebook: string, what: Exclude<keyof Work, 'at'>) {
   if (!process.env.NEURON_BENCH) return;
-  const done = work.get(notebook) ?? { reads: 0, walks: 0, listings: 0, at: 0 };
+  const done = work.get(notebook) ?? noWork();
   done[what]++;
   done.at = Date.now();
   work.set(notebook, done);
@@ -628,7 +630,7 @@ if (process.env.NEURON_BENCH)
   ipcMain.handle('bench:work', async (event): Promise<Work> => {
     const notebook = openNotebook(event);
     await indexes.get(notebook)?.settled();
-    return work.get(notebook) ?? { reads: 0, walks: 0, listings: 0, at: 0 };
+    return work.get(notebook) ?? noWork();
   });
 ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
