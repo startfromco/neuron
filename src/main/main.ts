@@ -52,6 +52,7 @@ import {
   mirror,
   moveAll,
   rename,
+  stillMoved,
   why,
   type MovedAll,
   type Renamed,
@@ -67,7 +68,7 @@ import {
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { notebookThemes } from './themes';
-import { restore, review, trash } from './trash';
+import { restoreAll, review, trashAll } from './trash';
 import { latestRelease } from './update';
 import { repository } from '../../package.json';
 import { changeDetector } from './watch';
@@ -499,7 +500,7 @@ function pathsOf(paths: unknown) {
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string')) throw badArguments();
   return paths as string[];
 }
-/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line. */
+/** Runs a batch, keeping its one undo; a failure comes back as the reason, for the quiet line, the index told what stayed moved. */
 async function batching(notebook: string, run: () => Promise<MovedAll>) {
   try {
     const { moved, undo } = await run();
@@ -507,6 +508,7 @@ async function batching(notebook: string, run: () => Promise<MovedAll>) {
     await reindexMoved(notebook, moved);
     return moved;
   } catch (error) {
+    await reindexMoved(notebook, stillMoved(error));
     return { error: why(error) };
   }
 }
@@ -535,14 +537,14 @@ ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (list.some((p) => isIn(trashFolder, p))) throw new Error('Already in the Trash');
   const now = new Date();
-  return batching(notebook, () => batch(list, (p) => trash(notebook, p, trashFolder, now)));
+  return batching(notebook, () => trashAll(notebook, list, trashFolder, now));
 });
 ipcMain.handle('item:restore', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
   const { trashFolder } = (await notebookSettings(notebook).load()).settings;
   if (!list.every((p) => isIn(trashFolder, p))) throw new Error('Not in the Trash');
-  return batching(notebook, () => batch(list, (p) => restore(notebook, p, trashFolder)));
+  return batching(notebook, () => restoreAll(notebook, list, trashFolder));
 });
 ipcMain.handle('item:bookmark', (event, paths: unknown) => {
   const notebook = openNotebook(event);
@@ -559,6 +561,7 @@ ipcMain.handle('explorer:undo', async (event) => {
     await reindexMoved(notebook, done);
     return done;
   } catch (error) {
+    await reindexMoved(notebook, stillMoved(error)); // what an undo partly done moved back
     return { error: why(error) };
   }
 });
