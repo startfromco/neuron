@@ -1619,11 +1619,223 @@ const listingUpdate: Scenario = {
   },
 };
 
+/** What a Notebook holds on disk, as the Views list it: its own Folders, Notes and Drawings, and those in its Archive and Trash. */
+function onDisk(notebook: string) {
+  const all = readdirSync(notebook, { recursive: true, withFileTypes: true }).map((e) => ({
+    path: join(e.parentPath, e.name).slice(notebook.length + 1),
+    folder: e.isDirectory(),
+  }));
+  const listed = ({ path, folder }: { path: string; folder: boolean }) =>
+    folder || /\.(md|excalidraw)$/.test(path);
+  const hidden = (path: string) => path.split('/').some((part) => part.startsWith('.'));
+  const inside = (special: string) =>
+    all
+      .filter((e) => e.path.startsWith(`${special}/`) && listed(e))
+      .filter((e) => !hidden(e.path.slice(special.length + 1)))
+      .map((e) => e.path)
+      .sort();
+  const notebookItems = all.filter((e) => !hidden(e.path) && listed(e));
+  return {
+    explorer: notebookItems.map((e) => e.path).sort(),
+    archive: inside('.archive'),
+    trash: inside('.trash'),
+    bookmarks: notebookItems
+      .filter((e) => e.path.endsWith('.md') && /^bookmark: true$/m.test(read(notebook, e.path)))
+      .map((e) => e.path)
+      .sort(),
+  };
+}
+
+/** Neuron's own actions: each shows at once from what main answered, with no listing read again (#170). */
+const ownActions: Scenario = {
+  name: 'Own actions',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Hub.md': 'See [[Fresh]] and [[Sketch.excalidraw]]\n',
+      'Inbox.md': 'inbox words\n',
+      'Work/Plan.md': '---\nbookmark: true\n---\nplan words\n',
+      'Work/Other.md': 'other words\n',
+      'Free/Loose.md': 'loose words\n',
+      'Locked/Stuck.md': 'stuck words\n',
+      'Old/Gone.md': 'gone words\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const work = () => page.evaluate<Work>('window.neuron.benchWork()');
+    /** Waits until each View lists what is on disk; Explorer rows with every Folder unfolded. */
+    const agree = async () => {
+      const disk = onDisk(notebook);
+      await explorer(page);
+      await page.click('[aria-label="Expand all Folders"]');
+      await page.until(
+        `JSON.stringify(${ROWS('Explorer')}.sort()) === ${JSON.stringify(JSON.stringify(disk.explorer))}`,
+        `the Explorer listing ${disk.explorer.join(', ')} (it lists ${(await rows(page)).sort().join(', ')})`,
+        2000,
+      );
+      for (const label of ['Archive', 'Trash'] as const) {
+        const want = disk[label === 'Archive' ? 'archive' : 'trash'];
+        // An empty Archive or Trash draws no tree.
+        if (want.length) await place(page, label);
+        else await paletteRun(page, `Show ${label}`);
+        await page.until(
+          `JSON.stringify(${ROWS(label)}.sort()) === ${JSON.stringify(JSON.stringify(want))}`,
+          `the ${label} listing ${want.join(', ') || 'nothing'} (it lists ${(await rows(page, label)).sort().join(', ')})`,
+          2000,
+        );
+      }
+      await page.key('d', { meta: true, shift: true });
+      await page.until(
+        `JSON.stringify([...document.querySelectorAll('.bookmarks [data-path]')].map((r) => r.dataset.path).sort()) === ${JSON.stringify(JSON.stringify(disk.bookmarks))}`,
+        `the Bookmarks listing ${disk.bookmarks.join(', ')}`,
+        2000,
+      );
+    };
+    /** Runs `act`, then checks every View agrees with the disk and main sent no listing and walked at most `folders` Folders. */
+    const own = async (act: () => Promise<void>, folders = 0) => {
+      const before = await work();
+      await act();
+      await settled(notebook);
+      const after = await work();
+      await agree();
+      const listings = after.listings - before.listings;
+      const walks = after.walks - before.walks;
+      if (listings || walks > folders)
+        throw new Error(`main sent ${listings} listings and walked ${walks} times`);
+    };
+    const moveTo = async (paths: string[], folder: string) => {
+      await select(page, paths);
+      await paletteRun(page, 'Move');
+      await page.until(
+        `document.activeElement?.getAttribute('aria-label') === 'Command palette'`,
+        'the Folder choice',
+      );
+      await page.type(folder);
+      await page.until(
+        `document.querySelector('#palette-list [aria-selected=true]')?.textContent.trim() === ${JSON.stringify(folder)}`,
+        `${folder} chosen`,
+      );
+      await page.key('Enter');
+    };
+    try {
+      await agree();
+      await t.check('a new Note shows once it is written, with no listing read', () =>
+        own(async () => {
+          await select(page, ['Hub.md']); // new items go beside the selected row
+          await paletteRun(page, 'New Note');
+          await page.until(`${SHOWING}?.startsWith('Untitled')`, 'the new Note');
+          await cursor(page);
+          await page.type('typed words');
+          await eventually(() => existsSync(join(notebook, 'Untitled.md')), 'Untitled.md');
+        }),
+      );
+      await t.check('a new Folder shows, with no listing read', () =>
+        own(async () => {
+          await select(page, ['Hub.md']);
+          await paletteRun(page, 'New Folder');
+          const field = '[aria-label="New Folder name"]';
+          await page.until(`document.activeElement?.matches('${field}')`, 'the name field');
+          await page.fill(field, 'Made');
+          await page.key('Enter');
+          await eventually(() => existsSync(join(notebook, 'Made')), 'Made');
+        }),
+      );
+      await t.check(
+        'a Note and a Drawing made by following Broken links show, with no listing read',
+        () =>
+          own(async () => {
+            await openInExplorer(page, 'Hub.md');
+            await cursor(page, 0);
+            await followLink(page, 'Fresh');
+            await page.until(`${SHOWING} === 'Fresh.md'`, 'Fresh.md open');
+            await openInExplorer(page, 'Hub.md');
+            await cursor(page, 0);
+            const sketch = await page.until<string>(
+              `[...document.querySelectorAll('.editor .md-link')].map((l) => l.textContent.trim()).find((t) => t.includes('Sketch'))`,
+              'the Link to the Drawing',
+            );
+            await followLink(page, sketch);
+            await page.until(`${SHOWING} === 'Sketch.excalidraw'`, 'Sketch.excalidraw open');
+          }),
+      );
+      await t.check('a rename and its undo show, with no listing read', async () => {
+        await own(() => rename(page, 'Work/Plan.md', 'Roadmap'));
+        await own(() => undo(page));
+      });
+      await t.check(
+        'a move of a Note and a Folder and its undo show, with no listing read',
+        async () => {
+          await own(async () => {
+            await moveTo(['Inbox.md', 'Free'], 'Made');
+            await page.until(`${NOTICE}.includes('Moved 2')`, 'the Moved line');
+          }, 1);
+          await own(() => undo(page), 1);
+        },
+      );
+      await t.check('Bookmarking several Notes shows, with no listing read', () =>
+        own(async () => {
+          await select(page, ['Inbox.md', 'Work/Other.md']);
+          await page.key('d', { meta: true });
+          await page.until(`${NOTICE}.includes('Bookmarked')`, 'the Bookmarked line');
+        }),
+      );
+      await t.check('archive, unarchive and their undo show, with no listing read', async () => {
+        await own(async () => {
+          await select(page, ['Work/Other.md', 'Old']);
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Archived 2')`, 'the Archived line');
+        }, 1);
+        await own(async () => {
+          await place(page, 'Archive');
+          await select(page, ['.archive/Work/Other.md'], 'Archive');
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Unarchived')`, 'the Unarchived line');
+        });
+        await own(() => undo(page));
+      });
+      await t.check('trash, restore and their undo show, with no listing read', async () => {
+        await own(async () => {
+          await select(page, ['Inbox.md', 'Sketch.excalidraw']);
+          await page.key('Backspace', { meta: true });
+          await page.until(`${NOTICE}.includes('Trashed 2')`, 'the Trashed line');
+        });
+        await own(() => undo(page));
+        await own(async () => {
+          await select(page, ['Inbox.md']);
+          await page.key('Backspace', { meta: true });
+          await page.until(`${NOTICE}.includes('Trashed')`, 'the Trashed line');
+        });
+        await own(async () => {
+          await place(page, 'Trash');
+          await select(page, ['.trash/Inbox.md'], 'Trash');
+          await paletteRun(page, 'Restore');
+          await page.until(`${NOTICE}.includes('Restored')`, 'the Restored line');
+        });
+      });
+      await t.check(
+        'a move that stops part-way shows what stayed moved and says why, with no listing read',
+        () =>
+          own(async () => {
+            chmodSync(join(notebook, 'Locked'), 0o555); // Free/Loose.md moves, Locked/Stuck.md cannot
+            try {
+              await moveTo(['Free/Loose.md', 'Locked/Stuck.md'], 'Made');
+              await page.until(`${NOTICE}.includes('Couldn’t move')`, 'the reason');
+            } finally {
+              chmodSync(join(notebook, 'Locked'), 0o755);
+            }
+          }),
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
   links,
   renameAndMove,
   archiveTrashRestore,
+  ownActions,
   outsideChanges,
   listingUpdate,
   settingsScenario,
