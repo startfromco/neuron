@@ -21,7 +21,7 @@ import { specialsDiffer, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
 import { dataless, readTree } from './notebook';
 import { searchIndex } from './search';
-import { contentHash, ONLINE_ONLY, type Changes } from './watch';
+import { contentHash, ONLINE_ONLY, watched, type Changes } from './watch';
 
 export type NotebookIndexOptions = {
   /** The Notebook's folder. */
@@ -123,6 +123,12 @@ export function notebookIndex({
   let onlineOnly = new Set<string>();
   /** The hashes of what Neuron is writing to each path now, so the watcher never takes a save for an outside change. */
   const writes = new Map<string, string[]>();
+  /** The Notes Neuron moved or wrote that the change detector has yet to look at (`ownUnlooked`). */
+  const unlooked = new Set<string>();
+  /** Neuron moved or wrote the Notes at `paths`: the change detector's next look at each may trust its modified time. */
+  const ownLeft = (paths: Iterable<string>) => {
+    for (const path of paths) if (kindOf(path) === 'note' && watched(path)) unlooked.add(path);
+  };
   /** The Notebook as last walked; null until walked, or since Neuron changed what it holds. */
   let listing: Folder | null = null;
   /**
@@ -351,6 +357,7 @@ export function notebookIndex({
       return;
     }
     links.saved(path, text);
+    ownLeft([path]);
     let trashed: boolean;
     try {
       trashed = isIn((await specials).trashFolder, path);
@@ -482,6 +489,7 @@ export function notebookIndex({
       } else {
         links.saved(path, text);
         await reindex([path], new Map([[path, text]]));
+        ownLeft([path]);
       }
       return await listings;
     } finally {
@@ -759,6 +767,7 @@ export function notebookIndex({
           .apply({ dropped, moved, changed, texts })
           .then(searchChanged)
           .catch(() => {}); // shortcut: as in reindex, the next reconcile catches what failed
+      ownLeft([...moved.map(([, to]) => to), ...changed]);
       return looking;
     },
 
@@ -924,6 +933,13 @@ export function notebookIndex({
      */
     seenModified: (path: string): number | undefined =>
       onlineOnly.has(path) || isDrawing(path) ? undefined : search.modifiedOf(path),
+
+    /**
+     * Whether Neuron itself moved or wrote the Note at `path` since the change detector last asked:
+     * only then may it take an unchanged modified time (`seenModified`) for the contents Neuron saw,
+     * as another program can replace them keeping the time. Asking forgets it.
+     */
+    ownUnlooked: (path: string): boolean => unlooked.delete(path),
 
     /**
      * Whether the listing holds a Folder at `path`. Without a listing (before the walk, or since

@@ -20,6 +20,13 @@ export const ONLINE_ONLY = 'online-only';
 /** What a Note's or Drawing's contents are compared by. */
 export const contentHash = (text: string) => createHash('sha1').update(text).digest('base64');
 
+/**
+ * Whether the detector looks at events at `path`: not in a dot folder, which holds no Notes Neuron
+ * shows (Neuron's own `.neuron`, whose Settings and Themes it watches itself, and the default
+ * Special folders included).
+ */
+export const watched = (path: string) => !path.split('/').some((part) => part.startsWith('.'));
+
 /** How long the events must go quiet before the detector looks: a swap is two events close together. */
 const QUIET = 100;
 
@@ -40,6 +47,12 @@ type Known = {
   writing: (path: string) => readonly string[];
   /** When a Note was modified as Neuron last saw its contents (`hashOf`); undefined when it cannot tell. */
   seenModified?: (path: string) => number | undefined;
+  /**
+   * Whether Neuron itself moved or wrote the Note at `path` since the detector last looked at it,
+   * so its first look may take a modified time unchanged since (`seenModified`) for the contents
+   * Neuron saw. Asking forgets it: a later look reads the file.
+   */
+  ownUnlooked?: (path: string) => boolean;
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
   /** Whether Neuron lists a Folder at `path`, undefined when it cannot tell; without it, whether it has seen anything under it. */
@@ -85,9 +98,7 @@ export function changeDetector(
     const linkables = new Set<string>();
     const folders: string[] = [];
     for (const path of events) {
-      // Dot folders hold no Notes Neuron shows: Neuron's own `.neuron` (Settings, Themes, its own
-      // watch reports those) and the default Special folders included.
-      if (path.split('/').some((part) => part.startsWith('.'))) continue;
+      if (!watched(path)) continue;
       else if (kindOf(path)) linkables.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
       else {
@@ -111,8 +122,11 @@ export function changeDetector(
         if (was !== ONLINE_ONLY) changes.online.push(path);
         continue;
       }
-      // Unmodified since Neuron saw it (moved by Neuron, or saved), so it holds what Neuron saw: not read.
-      const seenAt = was === undefined ? undefined : known.seenModified?.(path);
+      // Moved or saved by Neuron and unmodified since, so it holds what Neuron saw: not read. Only
+      // on the first look after it: another program can replace the contents and keep the modified
+      // time (`cp -p`, `rsync -t`, a restore), so a later look reads the file.
+      const left = known.ownUnlooked?.(path); // asked of every path, so a moved-from one is forgotten too
+      const seenAt = was === undefined || !left ? undefined : known.seenModified?.(path);
       if (seenAt !== undefined && (await disk.modified?.(path)) === seenAt) continue;
       const writing = known.writing(path);
       const text = await disk.read(path);

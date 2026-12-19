@@ -216,6 +216,7 @@ function watchNotebook(notebook: string) {
     {
       hashOf: (path) => indexOf(notebook).hashOf(path),
       seenModified: (path) => indexOf(notebook).seenModified(path),
+      ownUnlooked: (path) => indexOf(notebook).ownUnlooked(path),
       writing: (path) => indexOf(notebook).writing(path),
       under: (dir) => indexOf(notebook).under(dir),
       folder: (path) => indexOf(notebook).folder(path),

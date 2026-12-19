@@ -910,6 +910,50 @@ test('after a batch Move, the change detector reads none of the Notes it moved, 
   expect(detectorReads).toEqual(['Dest/Work/Note 1.md']);
 });
 
+test('a Note replaced outside keeping its modified time is read and reported, even once Neuron moved or saved it', async () => {
+  await put({ 'Plan.md': 'The plan.', 'Work/Note.md': 'A note.' });
+  await mkdir(join(notebook, 'Dest'));
+  // What `cp -p` or `rsync -t` does: new contents, the modified time kept (a whole second here, so it is kept exactly).
+  const at = new Date('2026-01-01T00:00:00Z');
+  const replace = async (path: string, text: string) => {
+    await writeFile(join(notebook, path), text);
+    await utimes(join(notebook, path), at, at);
+  };
+  await replace('Plan.md', 'The plan.');
+  await replace('Work/Note.md', 'A note.');
+  open();
+  await index.reconcile();
+  await index.settled();
+  const reported = (changes: Changes | null) =>
+    [changes?.changed, changes?.removed, changes?.moved].flat().filter(Boolean);
+
+  await replace('Plan.md', 'The plan, replaced.');
+  expect((await detect('Plan.md'))?.changed).toEqual(['Plan.md']);
+
+  // Neuron's own save is not read back; a replacement that keeps its modified time after it is.
+  const saved = 'The plan, saved.';
+  await index.save('Plan.md', saved, async () => {
+    await replace('Plan.md', saved);
+    return (await stat(join(notebook, 'Plan.md'))).mtimeMs;
+  });
+  detectorReads = [];
+  expect(await detect('Plan.md')).toBeNull();
+  expect(detectorReads).toEqual([]);
+  await replace('Plan.md', 'The plan, saved and replaced.');
+  expect((await detect('Plan.md'))?.changed).toEqual(['Plan.md']);
+
+  // So is one moved by Neuron, once the detector has looked at the move.
+  const moved = await moveAll(notebook, ['Work'], 'Dest', index);
+  await index.moved(moved.moved);
+  detectorReads = [];
+  expect(reported(await detect('Work', 'Dest/Work', 'Work/Note.md', 'Dest/Work/Note.md'))).toEqual(
+    [],
+  );
+  expect(detectorReads.filter((path) => path.startsWith('Dest/'))).toEqual([]);
+  await replace('Dest/Work/Note.md', 'A note, replaced.');
+  expect((await detect('Dest/Work/Note.md'))?.changed).toEqual(['Dest/Work/Note.md']);
+});
+
 test('a batch that fails part-way and cannot put everything back says what stayed moved, and the index follows it', async () => {
   await put({
     'Plan.md': 'The harbour plan. [[Inbox]]',
