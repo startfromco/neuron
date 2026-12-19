@@ -33,7 +33,8 @@ import {
   type PointerEvent,
   type RefObject,
 } from 'react';
-import { brokenPath, linkablesIn, movedPath, resolve } from '../shared/links';
+import { brokenPath, linkablesIn, movedPath } from '../shared/links';
+import { resolverOf } from '../shared/resolver';
 import {
   conflicted as isConflicted,
   detailOf,
@@ -301,11 +302,15 @@ export function App({ saved }: { saved: Opened }) {
   /** What Links resolve against: every Note and Drawing. */
   const paths = useMemo(() => (tree ? linkablesIn(tree) : []), [tree]);
   const online = useMemo(() => new Set(tree ? onlineIn(tree) : []), [tree]);
-  const latestPaths = useRef(paths);
-  const linkable = useMemo(
-    () => ({ linkables: paths, archived: archive ? linkablesIn(archive) : [] }),
-    [paths, archive],
+  const archived = useMemo(() => (archive ? linkablesIn(archive) : []), [archive]);
+  const [files, setFiles] = useState<Files | null>(null);
+  /** What Links and Embeds open, in every Editor and the Peek: one resolver until the Notebook, Archive or files change. */
+  const resolver = useMemo(
+    () => resolverOf(paths, { archived, files: files?.files }),
+    [paths, archived, files],
   );
+  const links = useMemo(() => ({ resolver, root: files?.root }), [resolver, files]);
+  const latestResolver = useRef(resolver);
   const [jump, setJump] = useState<Jump | null>(null);
   /** The row whose name is being edited in place. */
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -327,17 +332,11 @@ export function App({ saved }: { saved: Opened }) {
     );
   // One rename or undo at a time: Enter then blur would otherwise send the same rename twice.
   const moving = useRef(false);
-  const [files, setFiles] = useState<Files | null>(null);
-  /** What Links and images in Search's Peek resolve against. */
-  const peekLinks = useMemo(
-    () => ({ ...linkable, files: files?.files, root: files?.root }),
-    [linkable, files],
-  );
   /** Search's selected result, shown in the Peek in the other Pane. */
   const [peeked, setPeeked] = useState<string | null>(null);
   const loadFiles = useCallback(() => window.neuron.files().then(setFiles), []);
   useEffect(() => {
-    latestPaths.current = paths;
+    latestResolver.current = resolver;
   });
   /** Open, closed, listing one look Setting's choices, listing every Conflicted copy, or picking a Folder to move a Note or Folder into. */
   const [palette, setPalette] = useState<boolean | Look | 'conflicted' | { move: string[] }>(false);
@@ -1204,9 +1203,7 @@ export function App({ saved }: { saved: Opened }) {
   const onFollow = useCallback(
     async (pane: number, link: Followed, from: string) => {
       // A Link to an archived Note is left as written and opens it in the Archive.
-      let path =
-        resolve(link.target, from, latestPaths.current) ??
-        resolve(link.target, from, linkable.archived);
+      let path = latestResolver.current.link(link.target, from);
       if (!path) {
         const broken = brokenPath(link.target, from);
         try {
@@ -1226,7 +1223,7 @@ export function App({ saved }: { saved: Opened }) {
       setJump({ path, heading: link.heading });
       dispatch({ type: 'in', pane, action: { type: 'open', path } });
     },
-    [refresh, linkable],
+    [refresh],
   );
 
   /** Drag the line between Panes: each keeps at least a quarter of the window. */
@@ -1553,8 +1550,7 @@ export function App({ saved }: { saved: Opened }) {
                       onEdit={onEdit}
                       unwritten={unwritten.has(shows)}
                       onTitle={onTitle}
-                      linkable={linkable}
-                      files={files}
+                      links={links}
                       onAttached={loadFiles}
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
@@ -1590,7 +1586,7 @@ export function App({ saved }: { saved: Opened }) {
                       onMouseDown={keepFocus}
                     >
                       {peeked && (
-                        <Peek path={peeked} query={findQuery(searching.query)} links={peekLinks} />
+                        <Peek path={peeked} query={findQuery(searching.query)} links={links} />
                       )}
                     </div>
                   )}

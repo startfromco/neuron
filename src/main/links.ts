@@ -1,5 +1,6 @@
 import { linksChangedBy, linksTo, movedPath, targetsIn, through } from '../shared/links';
 import { isDrawing } from '../shared/notebook';
+import { resolverOf, type Resolver } from '../shared/resolver';
 
 /**
  * Which Notes link where (spec section 6), for rename. Built in the background from disk and kept
@@ -10,6 +11,9 @@ export function linkIndex(read: (path: string) => Promise<string>) {
   const index = new Map<string, string[]>();
   /** Every Note and Drawing in the Notebook, which Links resolve against. */
   let linkables = new Set<string>();
+  /** What Links resolve through: made from `linkables` when first asked for, and again only after they change. */
+  let resolver: Resolver | undefined;
+  const resolved = () => (resolver ??= resolverOf([...linkables]));
   const savedDuringBuild = new Set<string>();
   /** Moves so far, so a build from a tree read before one can be dropped. */
   let moves = 0;
@@ -23,6 +27,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
       if (readAt !== moves) return;
       savedDuringBuild.clear();
       linkables = new Set(paths);
+      resolver = undefined;
       for (const path of paths) {
         if (online.has(path) || isDrawing(path)) continue;
         const text = await read(path).catch(() => null);
@@ -31,6 +36,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
     },
     saved(path: string, text: string) {
       savedDuringBuild.add(path);
+      if (!linkables.has(path)) resolver = undefined;
       linkables.add(path);
       index.set(path, targetsIn(text, path));
     },
@@ -39,6 +45,7 @@ export function linkIndex(read: (path: string) => Promise<string>) {
       moves++;
       const move = through(pairs);
       linkables = new Set([...linkables].map(move));
+      resolver = undefined;
       // All out, then all in: one Note's new path may be another's old one.
       const out = [...index].filter(([path]) => move(path) !== path);
       for (const [path] of out) index.delete(path);
@@ -49,13 +56,16 @@ export function linkIndex(read: (path: string) => Promise<string>) {
       moves++;
       const under = (p: string) => movedPath(p, path, '\0') !== p;
       linkables = new Set([...linkables].filter((p) => !under(p)));
+      resolver = undefined;
       for (const p of [...index.keys()]) if (under(p)) index.delete(p);
     },
     linkables: () => [...linkables],
+    /** The resolver over every Note and Drawing in the Notebook: the same one until they change. */
+    resolver: resolved,
     moves: () => moves,
     /** The Notes whose Links resolve to one of `paths`. */
-    linksTo: (paths: readonly string[]) => linksTo(index, paths, [...linkables]),
+    linksTo: (paths: readonly string[]) => linksTo(index, paths, resolved()),
     /** The Notes with a Link that would open a different Note once `move` moves Notes. */
-    changedBy: (move: (path: string) => string) => linksChangedBy(index, [...linkables], move),
+    changedBy: (move: (path: string) => string) => linksChangedBy(index, resolved(), move),
   };
 }

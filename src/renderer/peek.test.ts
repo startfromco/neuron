@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view';
 import { expect, test } from 'vitest';
-import { resolve } from '../shared/links';
+import { resolverOf } from '../shared/resolver';
 import { linkAt, linkContext } from './links';
 import { readMode } from './livePreview';
 import { peekState } from './peek';
@@ -8,8 +8,7 @@ import { findIn } from './searchInNote';
 
 const context = {
   path: 'Projects/Plan.md',
-  linkables: ['Projects/Plan.md', 'Projects/Other.md'],
-  archived: [],
+  resolver: resolverOf(['Projects/Plan.md', 'Projects/Other.md']),
 };
 
 test('shows the Note in Read mode, not editable', () => {
@@ -42,10 +41,10 @@ test('an empty query has no matches', () => {
 test('Links resolve from the Note’s Folder', () => {
   const s = peekState('[[Other]]', '', {
     ...context,
-    linkables: ['Other.md', 'Projects/Other.md'],
+    resolver: resolverOf(['Other.md', 'Projects/Other.md']),
   });
-  const { path, linkables } = s.field(linkContext);
-  expect(resolve(linkAt(s, 2)!.target, path, linkables)).toBe('Projects/Other.md');
+  const { path, resolver } = s.field(linkContext);
+  expect(resolver.link(linkAt(s, 2)!.target, path)).toBe('Projects/Other.md');
 });
 
 test('a 1 MB Note shows with every match tinted inside the 50 ms budget', () => {

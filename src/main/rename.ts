@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import {
   drawingsIn,
   movedPath,
-  namesOf,
   notesIn,
   rewriteLinks,
   through,
   undoRewrites,
   type Edit,
 } from '../shared/links';
+import { resolverOf, type Resolver } from '../shared/resolver';
 import { isBookmarked, removeProperty, setProperty } from '../shared/frontmatter';
 import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared/notebook';
 import type { linkIndex } from './links';
@@ -83,17 +83,16 @@ export type MovedAll = { moved: Moved[]; undo: () => Promise<Moved[]> };
  * rewritten Note of the batch rides on its first item's `written`.
  */
 async function moveItems(notebook: string, items: Item[], links: Links): Promise<MovedAll> {
-  const before = links.linkables();
-  const names = namesOf(before);
+  const before = links.resolver();
   const edits = new Map<string, Edit[]>();
-  let after: ReturnType<typeof namesOf> | undefined;
+  let after: Resolver | undefined;
   const { done, written } = await moveAndWrite(
     notebook,
     items,
     (move) => links.changedBy(move),
     (at, text, move) => {
-      after ??= namesOf(before.map(move));
-      const result = rewriteLinks(text, at, move(at), move, names, after);
+      after ??= resolverOf(before.paths.map(move));
+      const result = rewriteLinks(text, at, move(at), move, before, after);
       edits.set(move(at), result.edits);
       return result.text;
     },
@@ -105,7 +104,7 @@ async function moveItems(notebook: string, items: Item[], links: Links): Promise
   follow(done, written);
   // The Notes each item held, by its path before: one pass over the Notebook, not one per item.
   const held = new Map(done.map(([from]) => [from, [] as string[]]));
-  for (const n of before) for (let at = n; at; at = parentOf(at)) held.get(at)?.push(n);
+  for (const n of before.paths) for (let at = n; at; at = parentOf(at)) held.get(at)?.push(n);
   const notesOf = (path: string) => held.get(path)!;
   return {
     moved: done.map(([from, to], i) => ({
