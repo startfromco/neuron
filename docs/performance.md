@@ -113,16 +113,16 @@ Search's own read was already the longest part of a first open, so a first open 
 
 **Still costly:** a rename straight after the first open of a large Notebook now waits for that first read, about 0.5 s in the net's 10,000-Note Notebook, where before it finished at once but missed Links.
 
-### Outside change to one Note: 64.3 ms to 10.5 ms, no Folder walked (December 2026)
+### Outside change to one Note: 64.3 ms to 17 ms, no Folder walked (December 2026)
 
-Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a new Note written at the root from outside, with Search open, from main noticing it (after the watcher's 100 ms quiet) to the Explorer listing it and Search showing it, the median of 11.
+Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a new Note written at the root from outside, with Search open, from main noticing it (after the watcher's 100 ms quiet) to the Explorer listing it and Search showing it, the median of 11. The same build measures 10–17 ms from one run to the next, by the state of the Mac; the table gives the higher.
 
 | Per outside change to one Note          | Before         | After              |
 | --------------------------------------- | -------------- | ------------------ |
 | Reads of the Note                       | 3              | 1                  |
 | Notebook walks                          | 1              | 0                  |
 | Sent to the window                      | the whole tree | the one Note       |
-| **Main noticing it to the screen**      | **64.3 ms**    | **10.5 ms**        |
+| **Main noticing it to the screen**      | **64.3 ms**    | **17 ms**          |
 
 **Cause.** Main answered every outside change by walking the whole Notebook and sending the window the whole listing, which the window then compared Folder by Folder with the one it held. The change detector read the Note to hash it, the Notebook index read it again for Links, and Search read it a third time with a stat.
 
