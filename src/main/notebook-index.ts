@@ -43,6 +43,9 @@ export type Outside = {
 
 type Pass = { tree: Folder; archive: Folder | null; readAt: number };
 
+/** How many Notes the index reads at once. */
+const AT_ONCE = 200;
+
 /**
  * Everything the main process knows about what one Notebook holds: the listing, the Link index, the
  * Search index (text, Tags, Bookmarks) and the hashes that tell Neuron's own writes from outside
@@ -274,8 +277,9 @@ export function notebookIndex({
     /**
      * Neuron moved Notes, Drawings and Folders and rewrote Links (rename, move, archive, unarchive,
      * trash, restore, bookmark, and the undo of each), as `moved` says. An item that left the Notebook
-     * for a Special folder no longer links or resolves; one that came back is read again; Search
-     * follows each Note without reading it.
+     * for a Special folder no longer links or resolves; one that came back is read again, unless
+     * Neuron just wrote it (`written`); Search follows each Note without reading it. However many
+     * items, it is one pass over the Links and one Search write.
      */
     async moved(list: readonly Moved[]) {
       const real = list.filter((done) => done.from !== done.to);
@@ -283,19 +287,32 @@ export function notebookIndex({
       if (list.length) edited();
       const specials = await specialsNow();
       const listed = listedIn(specials);
+      const written = new Map(list.flatMap((done) => Object.entries(done.written)));
       const pairs: [string, string][] = [];
+      const gone: string[] = [];
+      const back: string[] = [];
       for (const done of real) {
         if (listed(done.from) && listed(done.to)) pairs.push([done.from, done.to]);
-        else if (listed(done.from)) links.gone(done.from);
+        else if (listed(done.from)) gone.push(done.from);
         else if (listed(done.to)) {
-          for (const path of done.after ?? done.notes)
-            links.saved(path, await read(path).catch(() => ''));
+          back.push(...(done.after ?? done.notes));
           for (const path of done.drawings ?? []) links.saved(path, ''); // Links resolve to a Drawing; it holds none
         }
       }
+      links.gone(...gone);
+      // The Notes that came back, read at once unless Neuron just wrote them.
+      const unread = back.filter((path) => !written.has(path));
+      const texts = new Map(written);
+      for (let i = 0; i < unread.length; i += AT_ONCE) {
+        const some = unread.slice(i, i + AT_ONCE);
+        const got = await Promise.all(some.map((path) => read(path).catch(() => '')));
+        some.forEach((path, j) => texts.set(path, got[j]!));
+      }
+      for (const path of back) links.saved(path, texts.get(path)!);
       if (pairs.length) links.moved(pairs);
-      const written = list.flatMap((done) => Object.entries(done.written));
-      for (const [path, text] of written) if (listed(path)) links.saved(path, text);
+      const came = new Set(back);
+      for (const [path, text] of written)
+        if (listed(path) && !came.has(path)) links.saved(path, text);
 
       const { trashFolder } = specials;
       const notes = list
@@ -305,12 +322,21 @@ export function notebookIndex({
           ),
         )
         .filter(([from]) => kindOf(from) === 'note'); // Drawings stay out of Search
-      try {
-        // Trashed Notes are never indexed.
-        search.drop(...notes.flatMap(([from, to]) => (isIn(trashFolder, to) ? [from, to] : [])));
-        await search.moved(notes.filter(([, to]) => !isIn(trashFolder, to)));
-      } catch {} // shortcut: as in reindex, the next reconcile catches what failed
-      await reindex(...written.map(([path]) => path));
+      const trashed = (path: string) => isIn(trashFolder, path);
+      // Trashed Notes are never indexed.
+      const dropped = [
+        ...notes.flatMap(([from, to]) => (trashed(to) ? [from, to] : [])),
+        ...[...written.keys()].filter(trashed),
+      ];
+      const moved = notes.filter(([, to]) => !trashed(to));
+      const changed = [...written.keys()].filter(
+        (path) => !trashed(path) && kindOf(path) === 'note',
+      );
+      if (!dropped.length && !moved.length && !changed.length) return;
+      await search
+        .apply({ dropped, moved, changed, texts })
+        .then(searchChanged)
+        .catch(() => {}); // shortcut: as in reindex, the next reconcile catches what failed
     },
 
     /**

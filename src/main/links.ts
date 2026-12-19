@@ -1,4 +1,5 @@
-import { linksChangedBy, linksTo, movedPath, targetsIn, through } from '../shared/links';
+import { linksChangedBy, linksTo, targetsIn, through } from '../shared/links';
+import { parentOf } from '../shared/notebook';
 import { resolverOf, type Resolver } from '../shared/resolver';
 
 /**
@@ -56,9 +57,14 @@ export function linkIndex() {
       for (const [path] of out) index.delete(path);
       for (const [path, targets] of out) index.set(move(path), targets);
     },
-    /** The Note, Drawing or Folder at `path` left the Notebook (archived, trashed or removed): its Notes no longer link or resolve. */
-    gone(path: string) {
-      const under = (p: string) => movedPath(p, path, '\0') !== p;
+    /** The Notes, Drawings or Folders at `paths` left the Notebook (archived, trashed or removed): their Notes no longer link or resolve. */
+    gone(...paths: string[]) {
+      if (!paths.length) return;
+      const roots = new Set(paths);
+      const under = (p: string) => {
+        for (let at = p; at; at = parentOf(at)) if (roots.has(at)) return true;
+        return false;
+      };
       linkables = new Set([...linkables].filter((p) => !under(p)));
       resolver = undefined;
       for (const p of [...index.keys()]) if (under(p)) index.delete(p);

@@ -1,6 +1,7 @@
 // The regression net (spec #164): what Neuron promises, checked end to end on the packaged app.
 // Usage: pnpm net [scenario name ...]. Exits 1 when any check fails. See bench/README.md.
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -596,6 +597,8 @@ const archiveTrashRestore: Scenario = {
       'Old/Four.md': 'pear four\n',
       'Old/Sketch.excalidraw': DRAWING,
       'Keep.md': 'apple pear keep\n',
+      'Free/Plum.md': 'plum free\n',
+      'Locked/Plum.md': 'plum locked\n',
     });
     const app = await launch({ notebook, support });
     const { page } = app;
@@ -664,7 +667,7 @@ const archiveTrashRestore: Scenario = {
           equal(await settled(notebook), inArchive, 'the checksum after undo of unarchive');
         },
       );
-      // A trashed Drawing's JSON comes back re-formatted (#176): its bytes are checked on their own, as a known failure.
+      // A trashed Drawing gets a `trashed` entry in its JSON (ADR 0004): the rest of it keeps its bytes (#176).
       const sketch = 'Old/Sketch.excalidraw';
       const beforeTrash = await snapshot(notebook);
       const sketchBack = (when: Snapshot) => async () => {
@@ -690,11 +693,7 @@ const archiveTrashRestore: Scenario = {
         sameFiles(afterUndo, beforeTrash, 'after undo', [sketch]);
         await inExplorer(trashed, true);
       });
-      await t.check(
-        'undo of the trash puts the Drawing back byte for byte',
-        sketchBack(afterUndo),
-        { known: '#176' },
-      );
+      await t.check('undo of the trash puts the Drawing back byte for byte', sketchBack(afterUndo));
       let afterRestore: Snapshot = {};
       await t.check(
         'restore puts each back in its Folder, each Note byte for byte, and its undo puts the Trash back',
@@ -715,9 +714,26 @@ const archiveTrashRestore: Scenario = {
           sameFiles(await snapshot(notebook), inTrash, 'after undo of restore');
         },
       );
-      await t.check('restore puts the Drawing back byte for byte', sketchBack(afterRestore), {
-        known: '#176',
-      });
+      await t.check('restore puts the Drawing back byte for byte', sketchBack(afterRestore));
+      await t.check(
+        'a trash that fails part-way puts back what it moved and says why; the Explorer and Search stay as they were',
+        async () => {
+          const plums = ['Free/Plum.md', 'Locked/Plum.md'];
+          const then = await snapshot(notebook);
+          await hits('plum', (h) => h.length === 2, 'both plum Notes indexed');
+          chmodSync(join(notebook, 'Locked'), 0o555); // Free/Plum.md moves, Locked/Plum.md cannot
+          try {
+            await select(page, plums);
+            await page.key('Backspace', { meta: true });
+            await page.until(`${NOTICE}.includes('locked by another app')`, 'the reason');
+          } finally {
+            chmodSync(join(notebook, 'Locked'), 0o755);
+          }
+          sameFiles(await snapshot(notebook), then, 'after the failed trash');
+          await inExplorer(plums, true);
+          await hits('plum', (h) => h.length === 2, 'both plum Notes still found');
+        },
+      );
     } finally {
       await app.quit();
     }
