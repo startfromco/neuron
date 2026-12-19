@@ -143,7 +143,7 @@ export type Moved = {
   /** Archive, Trash and Restore: the Drawings that moved, by their paths now. */
   drawings?: string[];
 };
-/** Notes and Settings changed outside Neuron, with the Notebook as now read. */
+/** Notes changed outside Neuron, with the Notebook as now read. */
 export type OutsideChanges = {
   tree: Folder;
   /** Notes added or changed. */
@@ -151,8 +151,6 @@ export type OutsideChanges = {
   removed: string[];
   /** Notes renamed or moved: a file with identical contents appeared as the old one disappeared. */
   moved: { from: string; to: string }[];
-  /** Settings and Theme files under `.neuron/` that changed. */
-  settings: string[];
 };
 export type Files = { root: string; files: string[] };
 
@@ -177,6 +175,18 @@ export type Choice = {
   special: Survey['special'];
   appearance: Settings['appearance'];
   copy: string | null;
+};
+
+/** The work main did on a Notebook since launch, as the bench counts it (NEURON_BENCH only). */
+export type Work = {
+  /** Notes and Drawings read by the Notebook index. */
+  reads: number;
+  /** Walks of the Notebook or one of its Folders by the index. */
+  walks: number;
+  /** Listings sent to a window: a rescan's answer or an outside change. */
+  listings: number;
+  /** When the last of these was done, in ms since the epoch; 0 for none. */
+  at: number;
 };
 
 /** What the preload exposes to the renderer as `window.neuron`. */
@@ -267,6 +277,8 @@ export type NeuronApi = {
   openWebAddress: (url: string) => Promise<void>;
   /** Tells main the Explorer is on screen; the budget harness times launch to this (bench/README.md). */
   usable: () => void;
+  /** With NEURON_BENCH, the work main did on this window's Notebook, once its index has settled (bench/README.md). */
+  benchWork: () => Promise<Work>;
   /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
   paste: () => void;
   /** The newer released version the launch check found, once it has run; null when there is none or the check failed. */

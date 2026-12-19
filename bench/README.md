@@ -62,6 +62,12 @@ Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab
 
 Writes `Bench links.md` into the test Notebook: a heading, then 20 lines that each start with a Link, 10 to Notes at the Notebook's root and 10 Broken links. Every Link drawn asks the Link resolver whether it is broken, so this is the check that a Notebook's size does not reach the cursor: before the resolver, each Link scanned every Note and Drawing path. It restores the Note as the only Tab, shows it with Command+1, and fails unless the window shows 20 Links, 10 of them broken. Then, 20 times, it presses Down onto the next Link's line, timed until the cursor is there and layout is done, puts the cursor at the start of that line, and types one character with `document.execCommand('insertText')`, timed until CodeMirror's state holds it and layout is done. It reports the median of all 40 and records each median. Then Command+S, and the check fails unless the file has each typed character at the start of its Link's line. The Note is removed afterwards.
 
+## Change a Setting
+
+Saves Settings that do not affect the listing through `window.neuron.saveSettings`, as the window's own saves do: Pin the Tab list, Zoom, Font size and the Tab list's width, each to another value and back (8 saves). Each is timed from the save until main has settled: its answer, or, when the save set off work in main, the end of that work.
+
+With `NEURON_BENCH=1`, main counts its work per Notebook: Notes and Drawings the Notebook index read, walks of the Notebook, and listings sent to a window (a rescan's answer or an outside change), with the time of the last. `window.neuron.benchWork()` answers with those counts once the index has settled; the check takes main as settled once they stay the same over 400 ms, longer than the settings watch's 50 ms and the change detector's 100 ms waits. The check FAILs whatever its time if any save read a Note, walked the Notebook or sent a listing. The settings file is put back as it was afterwards.
+
 ## Rename
 
 Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each link to it as `[[Plan#Steps|the plan]]`. With `Plan.md` selected, each of 11 runs presses Command+Shift+R on the Explorer, sets the name field (Goals, then Plan, and so on) and is timed from Enter until the quiet line says "Renamed", which shows once main has renamed the file and rewritten every Link. The check fails if any Note does not end up linking to `Goals`. The Notebook and what the app kept for it are removed afterwards.
@@ -140,6 +146,8 @@ Append one entry to `checks` in `budget.ts`:
 ```ts
 { name: 'Open a 1 MB Note', budgetMs: 200, async measure({ app, notebook }) { return { ms } } },
 ```
+
+A check whose action did what it must not (read a Note it had no need to) returns `wrong`, the reason, and FAILs whatever its time.
 
 A check that counts something other than ms sets `unit` (`'MB'`, `'frames'`); `budgetMs` and the returned `ms` are then in that unit.
 

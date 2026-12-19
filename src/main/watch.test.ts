@@ -46,7 +46,7 @@ async function play(...events: string[]) {
   await detector.flush();
 }
 
-const none: Changes = { changed: [], removed: [], moved: [], online: [], settings: [] };
+const none: Changes = { changed: [], removed: [], moved: [], online: [] };
 
 test('repeated events with no change in contents report nothing', async () => {
   seen('a.md', 'one');
@@ -139,16 +139,24 @@ test('a Drawing is changed, moved and removed as a Note is', async () => {
   ]);
 });
 
-test('Settings and Theme files are reported when their contents change, once', async () => {
-  files.set('.neuron/settings.json', '{"theme":"Paper"}');
-  await play('.neuron/settings.json');
-  await play('.neuron/settings.json', '.neuron/themes/Paper.json');
+test("Neuron's own Settings, Theme and state files are never looked at", async () => {
+  const read: string[] = [];
+  detector = changeDetector(
+    {
+      read: async (path) => (read.push(path), files.get(path) ?? null),
+      linkablesUnder: async () => [],
+      online: async () => new Set(),
+    },
+    { hashOf: (path) => known.get(path), under: () => [] },
+    async (changes) => void reports.push(changes),
+  );
+  files.set('.neuron/settings.json', '{"zoom":120}');
   files.set('.neuron/themes/Paper.json', '{}');
-  await play('.neuron/themes/Paper.json', '.neuron/themes/Paper.json');
-  expect(reports).toEqual([
-    { ...none, settings: ['.neuron/settings.json'] },
-    { ...none, settings: ['.neuron/themes/Paper.json'] },
-  ]);
+  await play('.neuron/settings.json', '.neuron/settings.json.tmp', '.neuron/themes/Paper.json');
+  files.set('.neuron/settings.json', '{"zoom":130}');
+  await play('.neuron/settings.json', '.neuron');
+  expect(reports).toEqual([]);
+  expect(read).toEqual([]);
 });
 
 test('Notes in other dot folders are never looked at', async () => {

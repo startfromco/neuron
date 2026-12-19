@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { linkablesIn } from '../shared/links';
 import type { Folder } from '../shared/notebook';
-import { DEFAULTS } from '../shared/settings';
+import { DEFAULTS, type Settings } from '../shared/settings';
 import { readTree } from './notebook';
 import { notebookIndex, type NotebookIndex, type NotebookIndexOptions } from './notebook-index';
 import { batch, bookmarkAll, mirror, moveAll, rename, stillMoved, why } from './rename';
@@ -477,7 +477,6 @@ test('online-only Notes are never read, but stay listed and Links still resolve 
     removed: [],
     moved: [],
     online: ['Cloud.md'],
-    settings: [],
   });
   await index.reconcile();
   await index.settled();
@@ -563,6 +562,27 @@ test('overlapping reconciles run one at a time, and one that finds the same file
   await index.reconcile();
   await index.settled();
   expect(index.linksTo(['a.md'])).toEqual(['W/c.md', 'b.md']);
+});
+
+test('settled waits for a reconcile still walking the Notebook', async () => {
+  await put({ 'Plan.md': 'The harbour plan.', 'Inbox.md': '[[Plan]]' });
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  open({
+    walk: async (hidden, path) => {
+      if (!path) await held;
+      return readTree(notebook, hidden, path);
+    },
+  });
+  void index.reconcile();
+  let settled = false;
+  const settling = index.settled().then(() => (settled = true));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(settled).toBe(false);
+  release();
+  await settling;
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(await found('harbour')).toEqual(['Plan.md']);
 });
 
 test('a Note that cannot be read is listed but neither searched nor linked from', async () => {
@@ -687,4 +707,94 @@ test('a first reconcile that read the Notebook before a move still brings the in
   expect(index.linksTo(['Inbox.md'])).toEqual(['Goals.md']);
   expect(await found('plan')).toEqual(['Goals.md']);
   await agreesWithDisk(['plan', 'goals']);
+});
+
+test('the index loads the Settings once, not for each Search or listing', async () => {
+  await put({ 'Plan.md': 'The harbour plan.', '.archive/Old.md': 'An old harbour.' });
+  let loads = 0;
+  open({
+    settings: async () => {
+      loads++;
+      return DEFAULTS;
+    },
+  });
+  await index.reconcile();
+  await index.settled();
+  await found('harbour');
+  await found('harbour', true);
+  await index.saved('Plan.md', 'The harbour plan, changed.');
+  await index.listing();
+  await index.moved([]);
+
+  expect(loads).toBe(1);
+});
+
+test('a Settings change that keeps the Special folders reads nothing and keeps the listing', async () => {
+  await put({ 'Plan.md': 'The harbour plan.', 'Inbox.md': 'See [[Plan]].' });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const listing = await index.listing();
+  reads = [];
+
+  const next: Settings = { ...DEFAULTS, zoom: 150, pinTabs: !DEFAULTS.pinTabs };
+  expect(index.settingsChanged(next)).toBe(false);
+  expect(await index.listing()).toBe(listing);
+  expect(await found('harbour')).toEqual(['Plan.md']);
+  expect(reads).toEqual([]);
+});
+
+test('renaming a Special folder takes the new one out of the listing, Search and Links, and brings the old one back', async () => {
+  await put({
+    'Inbox.md': 'See [[Kept]] and [[Box]].',
+    'Attic/Kept.md': 'A kept harbour.',
+    'Shelf/Box.md': 'A boxed harbour.',
+  });
+  open({ settings: async () => ({ ...DEFAULTS, archiveFolder: 'Attic' }) });
+  await index.reconcile();
+  await index.settled();
+  expect(linkablesIn(await index.listing()).sort()).toEqual(['Inbox.md', 'Shelf/Box.md']);
+
+  expect(index.settingsChanged({ ...DEFAULTS, archiveFolder: 'Shelf' })).toBe(true);
+  expect(linkablesIn(await index.listing()).sort()).toEqual(['Attic/Kept.md', 'Inbox.md']);
+  await index.reconcile();
+  await index.settled();
+
+  expect(await found('harbour')).toEqual(['Attic/Kept.md']);
+  expect(await found('harbour', true)).toEqual(['Shelf/Box.md']);
+  expect(index.linksTo(['Attic/Kept.md'])).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Shelf/Box.md'])).toEqual([]);
+});
+
+test('a reconcile that walked with the old Special folders walks again once one is renamed', async () => {
+  await put({
+    'Inbox.md': 'See [[Kept]] and [[Box]].',
+    'Attic/Kept.md': 'A kept harbour.',
+    'Shelf/Box.md': 'A boxed harbour.',
+  });
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  let first = true;
+  open({
+    settings: async () => ({ ...DEFAULTS, archiveFolder: 'Attic' }),
+    walk: async (hidden, path) => {
+      const tree = await readTree(notebook, hidden, path);
+      if (!path && first) {
+        first = false;
+        await held;
+      }
+      return tree;
+    },
+  });
+  void index.reconcile();
+  await new Promise((done) => setTimeout(done, 20));
+  index.settingsChanged({ ...DEFAULTS, archiveFolder: 'Shelf' });
+  release();
+  await index.settled();
+
+  expect(await found('harbour')).toEqual(['Attic/Kept.md']);
+  expect(await found('harbour', true)).toEqual(['Shelf/Box.md']);
+  expect(index.linksTo(['Attic/Kept.md'])).toEqual(['Inbox.md']);
+  expect(index.linksTo(['Shelf/Box.md'])).toEqual([]);
+  expect(linkablesIn(await index.listing()).sort()).toEqual(['Attic/Kept.md', 'Inbox.md']);
 });

@@ -11,21 +11,18 @@ import {
   type Moved,
   type SearchResults,
 } from '../shared/notebook';
-import type { Settings } from '../shared/settings';
+import { specialsDiffer, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
 import { readTree } from './notebook';
 import { searchIndex } from './search';
 import { contentHash, type Changes } from './watch';
-
-/** The Special folders, as a Notebook's Settings name them. */
-type Specials = Pick<Settings, 'attachmentFolder' | 'archiveFolder' | 'trashFolder'>;
 
 export type NotebookIndexOptions = {
   /** The Notebook's folder. */
   notebook: string;
   /** The Search index's SQLite file, on this Mac. */
   database: string;
-  /** The Notebook's Settings: they name the Special folders, which the listing leaves out. */
+  /** Loads the Notebook's Settings, once: they name the Special folders, which the listing leaves out. `settingsChanged` tells the index of a change. */
   settings: () => Promise<Specials>;
   /** A Note's or Drawing's text, rejecting as `readFile` does. Every file the index reads, it reads here. */
   read?: (path: string) => Promise<string>;
@@ -81,7 +78,27 @@ export function notebookIndex({
   let waiting: Pass | null = null;
   /** Reconciles walking the Notebook now, and what the pass run last was over while any overlap. */
   let walking = 0;
+  /** The reconciles not yet done walking, for `settled` to wait on. */
+  const reconciling = new Set<Promise<unknown>>();
   let last: string | undefined;
+  /** The Special folders, loaded once; loaded again only after a load that failed. */
+  let known: Promise<Specials> | null = null;
+  /** The Special folders once loaded or told; null before, and while a load runs. */
+  let current: Specials | null = null;
+  function specialsNow(): Promise<Specials> {
+    if (known) return known;
+    const loading = settings();
+    known = loading;
+    loading.then(
+      (loaded) => {
+        if (known === loading) current = loaded;
+      },
+      () => {
+        if (known === loading) known = null;
+      },
+    );
+    return loading;
+  }
   /** Once no reconcile walks or runs, the next one runs whatever it finds. */
   const idle = () => {
     if (!walking && !running) last = undefined;
@@ -96,7 +113,7 @@ export function notebookIndex({
   /** Brings Search in line with Notes Neuron itself wrote, created or removed, in one write. Trashed Notes are never indexed. */
   async function reindex(...paths: string[]) {
     if (!paths.length) return;
-    const { trashFolder } = await settings();
+    const { trashFolder } = await specialsNow();
     return Promise.resolve()
       .then(() => search.drop(...paths.filter((p) => isIn(trashFolder, p))))
       .then(() => search.update(...paths.filter((p) => !isIn(trashFolder, p))))
@@ -107,7 +124,7 @@ export function notebookIndex({
   /** Walks the Notebook as the Explorer shows it, without the Special folders, and keeps it as the listing unless Neuron changed it meanwhile. */
   async function walkListing() {
     const at = edits;
-    const specials = await settings();
+    const specials = await specialsNow();
     const tree = await walk([
       specials.attachmentFolder,
       specials.archiveFolder,
@@ -174,6 +191,27 @@ export function notebookIndex({
     }
   }
 
+  /** Walks the Notebook for `reconcile`, then starts a pass over what it found. */
+  async function walkThenPass(wanted: () => boolean): Promise<Folder> {
+    walking++;
+    try {
+      const readAt = moves;
+      const { tree, specials } = await walkListing();
+      if (closed || !wanted()) return tree;
+      const archive = await walk([], specials.archiveFolder).catch(() => null);
+      waiting = { tree, archive, readAt };
+      // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
+      running ??= drain().finally(() => {
+        running = null;
+        idle();
+      });
+      return tree;
+    } finally {
+      walking--;
+      idle();
+    }
+  }
+
   return {
     // Events
 
@@ -183,24 +221,29 @@ export function notebookIndex({
      * finds the same files as the one before it does nothing more; one read before a move walks again.
      * `wanted` says, once the walk is done, whether its caller still wants the indexes brought in line.
      */
-    async reconcile(wanted: () => boolean = () => true): Promise<Folder> {
-      walking++;
-      try {
-        const readAt = moves;
-        const { tree, specials } = await walkListing();
-        if (closed || !wanted()) return tree;
-        const archive = await walk([], specials.archiveFolder).catch(() => null);
-        waiting = { tree, archive, readAt };
-        // Cleared once no pass waits; `finally` runs after the assignment, even when no pass runs.
-        running ??= drain().finally(() => {
-          running = null;
-          idle();
-        });
-        return tree;
-      } finally {
-        walking--;
-        idle();
+    reconcile(wanted: () => boolean = () => true): Promise<Folder> {
+      const done = walkThenPass(wanted);
+      reconciling.add(done);
+      void done.catch(() => {}).finally(() => reconciling.delete(done));
+      return done;
+    },
+
+    /**
+     * The Notebook's Settings are now `next`. Returns whether that renamed a Special folder: then the
+     * listing is walked again when next asked for, a pass walked before now walks again, and the
+     * caller reconciles to bring Search and Links in line. Any other Setting changes nothing here.
+     */
+    settingsChanged(next: Specials): boolean {
+      const loading = known && !current;
+      const changed = loading || (current !== null && specialsDiffer(current, next));
+      const { attachmentFolder, archiveFolder, trashFolder } = next;
+      current = { attachmentFolder, archiveFolder, trashFolder };
+      known = Promise.resolve(current);
+      if (changed) {
+        moves++; // a pass walked with the old Special folders is stale
+        edited();
       }
+      return Boolean(changed);
     },
 
     /** Neuron wrote `text` to the Note or Drawing at `path`: saved, created, or a Conflicted copy. */
@@ -228,7 +271,7 @@ export function notebookIndex({
       const real = list.filter((done) => done.from !== done.to);
       if (real.length) moves++; // before any wait, so a reconcile reading now is stale
       if (list.length) edited();
-      const specials = await settings();
+      const specials = await specialsNow();
       const listed = listedIn(specials);
       const written = new Map(list.flatMap((done) => Object.entries(done.written)));
       const pairs: [string, string][] = [];
@@ -331,14 +374,17 @@ export function notebookIndex({
       return listing ?? (await walkListing()).tree;
     },
 
-    /** Resolves once the reconciles started so far have brought the indexes in line. */
+    /** Resolves once the reconciles started so far, those still walking included, have brought the indexes in line. */
     settled: async () => {
-      while (running) await running;
+      while (reconciling.size || running) {
+        await Promise.allSettled(reconciling);
+        if (running) await running;
+      }
     },
 
     /** The best 50 Notes for `query` from `offset`, in the Notebook or, with `archived`, the Archive. */
     async search(query: string, offset: number, archived: boolean): Promise<SearchResults> {
-      const { archiveFolder } = await settings();
+      const { archiveFolder } = await specialsNow();
       return search.search(query, offset, archiveFolder, archived);
     },
 
