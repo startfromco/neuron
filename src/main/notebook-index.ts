@@ -67,7 +67,7 @@ const itemAt = (path: string, modified: number): Note | Drawing => ({
 type Pass = { tree: Folder; archive: Folder | null; readAt: number; since: number };
 
 /** How many Notes the index reads at once. */
-const AT_ONCE = 200;
+const READS_AT_ONCE = 200;
 
 /**
  * Everything the main process knows about what one Notebook holds: the listing, the Link index, the
@@ -731,8 +731,8 @@ export function notebookIndex({
         else toRead.push(now);
       });
       const reread: string[] = [];
-      for (let i = 0; i < toRead.length; i += AT_ONCE) {
-        const some = toRead.slice(i, i + AT_ONCE);
+      for (let i = 0; i < toRead.length; i += READS_AT_ONCE) {
+        const some = toRead.slice(i, i + READS_AT_ONCE);
         const got = await Promise.all(some.map((path) => read(path).catch(() => null)));
         some.forEach((path, j) => {
           const text = got[j];

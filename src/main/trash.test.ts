@@ -12,7 +12,19 @@ vi.mock('./notebook', async (actual) => ({
   dataless: vi.fn<typeof import('./notebook').dataless>(async () => new Set()),
 }));
 import { batch } from './rename';
-import { restore, restoreAll, review, trash, trashAll } from './trash';
+import { restoreAll, review, trashAll } from './trash';
+
+/** One item trashed on its own, as the batch does it for one path. */
+async function trash(notebook: string, path: string, folder: string, now: Date) {
+  const { moved, undo } = await trashAll(notebook, [path], folder, now);
+  return { ...moved[0]!, undo: async () => (await undo())[0]! };
+}
+
+/** One item restored on its own, as the batch does it for one path. */
+async function restore(notebook: string, path: string, folder: string) {
+  const { moved, undo } = await restoreAll(notebook, [path], folder);
+  return { ...moved[0]!, undo: async () => (await undo())[0]! };
+}
 
 let notebook: string;
 let support: string;

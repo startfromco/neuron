@@ -26,8 +26,20 @@ import {
   type Outside,
 } from './notebook-index';
 import { batch, bookmarkAll, mirror, moveAll, rename, stillMoved, why } from './rename';
-import { restore, restoreAll, trash, trashAll } from './trash';
+import { restoreAll, trashAll } from './trash';
 import { changeDetector, contentHash, ONLINE_ONLY, type Changes } from './watch';
+
+/** One item trashed on its own, as the batch does it for one path. */
+async function trash(notebook: string, path: string, folder: string, now: Date) {
+  const { moved, undo } = await trashAll(notebook, [path], folder, now);
+  return { ...moved[0]!, undo: async () => (await undo())[0]! };
+}
+
+/** One item restored on its own, as the batch does it for one path. */
+async function restore(notebook: string, path: string, folder: string) {
+  const { moved, undo } = await restoreAll(notebook, [path], folder);
+  return { ...moved[0]!, undo: async () => (await undo())[0]! };
+}
 
 let notebook: string;
 let support: string;
