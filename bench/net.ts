@@ -2,6 +2,7 @@
 // Usage: pnpm net [scenario name ...]. Exits 1 when any check fails. See bench/README.md.
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -767,9 +768,9 @@ const outsideChanges: Scenario = {
       if ((await rows(page)).includes(path) !== shown)
         throw new Error(`${path} ${shown ? 'missing from' : 'still in'} the Explorer`);
     };
-    const inPalette = async (title: string, shown: boolean) => {
-      // Its row reads the Title alone; "Create Note '…'" and "Search Notes for '…'" always show.
-      const found = (await paletteRows(page, title)).includes(title);
+    const inPalette = async (title: string, shown: boolean, folder = '') => {
+      // Its row reads the Title, then its Folder; "Create Note '…'" and "Search Notes for '…'" always show.
+      const found = (await paletteRows(page, title)).includes(title + folder);
       if (found !== shown)
         throw new Error(`${title} ${shown ? 'missing from' : 'still in'} the palette`);
     };
@@ -918,6 +919,59 @@ const outsideChanges: Scenario = {
           equal(read(notebook, copy), 'spare\ntyped', copy);
           await sleep(1500); // past autosave: the typing must not come back over the disk version
           equal(read(notebook, 'Spare.md'), 'spare disk\n', 'Spare.md');
+        },
+      );
+      await t.check(
+        'Folders added, renamed or removed outside, empty or not, follow in the Explorer',
+        async () => {
+          let since = Date.now();
+          mkdirSync(file('Fresh'));
+          mkdirSync(file('Deep/Inner'), { recursive: true });
+          writeFileSync(file('Deep/Inner/Buried.md'), 'buried\n');
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Fresh')`,
+            'an empty Folder made outside in the Explorer',
+          );
+          await inExplorer('Deep/Inner/Buried.md', true);
+          await inPalette('Buried', true, 'Deep/Inner');
+
+          since = Date.now();
+          renameSync(file('Work'), file('Done'));
+          await seen(
+            page,
+            since,
+            `${ROWS('Explorer')}.includes('Done') && !${ROWS('Explorer')}.includes('Work')`,
+            'a Folder renamed outside in the Explorer',
+          );
+          await inExplorer('Done/Keep.md', true);
+          await inExplorer('Work/Keep.md', false);
+
+          since = Date.now();
+          rmSync(file('Deep'), { recursive: true });
+          rmSync(file('Fresh'), { recursive: true });
+          await seen(
+            page,
+            since,
+            `!${ROWS('Explorer')}.includes('Deep') && !${ROWS('Explorer')}.includes('Fresh')`,
+            'Folders removed outside leave the Explorer',
+          );
+          await inPalette('Buried', false, 'Deep/Inner');
+        },
+      );
+      await t.check(
+        'after load, no outside change sends the window the whole listing',
+        async () => {
+          const keys = (await page.evaluate(
+            `window.net.outside.map((m) => m.keys.join(' '))`,
+          )) as string[];
+          if (!keys.length) throw new Error('no outside change heard');
+          equal(
+            [...new Set(keys)],
+            ['listing changed removed moved settings'],
+            'what each outside change held',
+          );
         },
       );
     } finally {

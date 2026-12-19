@@ -8,13 +8,13 @@ const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 /**
  * Runs in every page, before the app's own code: records the outside changes the window is told
- * about, so a check can tell Neuron's own save was never taken for one.
+ * about, so a check can tell Neuron's own save was never taken for one, and what each message held.
  */
 const RECORDER = `(() => {
   if (window.net) return;
   window.net = { outside: [] };
   window.neuron?.onOutsideChanges((c) =>
-    window.net.outside.push({ changed: c.changed, removed: c.removed, moved: c.moved, settings: c.settings }));
+    window.net.outside.push({ changed: c.changed, removed: c.removed, moved: c.moved, settings: c.settings, keys: Object.keys(c) }));
 })()`;
 
 type Target = { id: string; type: string; webSocketDebuggerUrl: string };
