@@ -71,4 +71,58 @@ describe('applyChanges', () => {
     expect(applyChanges(tree, { removed: [], put: [] })).toBe(tree);
     expect(applyChanges(tree, { removed: ['C/gone.md'], put: [] })).toBe(tree);
   });
+
+  it('applies a batch of 1,000 moves in one pass, looking at each moved Note as often as for 10', () => {
+    // A batch move of `count` Notes from Batch to Moved; how often a listed Note's path was read.
+    const move = (count: number) => {
+      const names = Array.from({ length: count }, (_, i) => `Note ${String(i).padStart(4, '0')}`);
+      let reads = 0;
+      const counted = (path: string): Item => {
+        const made = note(path);
+        return {
+          ...made,
+          get path() {
+            reads++;
+            return made.path;
+          },
+        };
+      };
+      const tree = folder(
+        '',
+        folder('Batch', ...names.map((name) => counted(`Batch/${name}.md`))),
+        folder('Moved'),
+        note('Ideas.md'),
+      );
+      const next = applyChanges(tree, {
+        removed: names.toReversed().map((name) => `Batch/${name}.md`),
+        put: names.toReversed().map((name) => note(`Moved/${name}.md`)),
+      });
+      const seen = reads;
+      expect(next).toEqual(
+        folder(
+          '',
+          folder('Batch'),
+          folder('Moved', ...names.map((name) => note(`Moved/${name}.md`))),
+          note('Ideas.md'),
+        ),
+      );
+      return seen / count;
+    };
+    expect(move(1000)).toBe(move(10));
+  });
+
+  it('puts a Folder whole over what was put under it before, and keeps what is put under it after', () => {
+    expect(
+      applyChanges(start, {
+        removed: [],
+        put: [note('Work/Old.md'), folder('Work', note('Work/Plan.md')), note('Work/New.md')],
+      }),
+    ).toEqual(
+      folder('', folder('Work', note('Work/New.md'), note('Work/Plan.md')), note('Ideas.md')),
+    );
+  });
+
+  it('leaves the root listed when asked to remove it', () => {
+    expect(applyChanges(start, { removed: [''], put: [] })).toBe(start);
+  });
 });

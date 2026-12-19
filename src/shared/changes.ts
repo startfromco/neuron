@@ -11,69 +11,107 @@ export type ListingChanges = {
   put: Item[];
 };
 
-/** The listing after `changes`, sharing every Folder they leave alone; the same tree when they change nothing. */
+/**
+ * The listing after `changes`, sharing every Folder they leave alone; the same tree when they change
+ * nothing. One pass: each Folder the changes reach is read and rebuilt once, however many items in
+ * it change, so a batch of a thousand moves costs what a thousand items cost, not a thousand times
+ * the Folder.
+ */
 export function applyChanges(tree: Folder, changes: ListingChanges): Folder {
-  let next = tree;
-  for (const path of changes.removed) next = remove(next, path);
-  for (const item of changes.put) next = put(next, item);
-  return next;
+  return apply(tree, changes.removed, changes.put);
 }
 
-/** `folder` without the item at `path`; the same Folder when it is not listed. */
-function remove(folder: Folder, path: string): Folder {
-  const at = folder.children.findIndex(
-    (child) =>
-      child.path === path || (child.kind === 'folder' && path.startsWith(`${child.path}/`)),
-  );
-  if (at === -1) return folder;
-  const child = folder.children[at]!;
-  const kept = child.path === path ? null : remove(child as Folder, path);
-  if (kept === child) return folder;
-  const children = [...folder.children];
-  if (kept) children[at] = kept;
-  else children.splice(at, 1);
-  return { ...folder, children };
+/** What happens to one child of a Folder: gone, put whole, or changed below. */
+type Plan = { gone: boolean; whole?: Item; removed: string[]; put: Item[] };
+
+/** `folder` with the paths in `removed` taken out, then the items in `put` put in, in that order. */
+function apply(folder: Folder, removed: string[], put: Item[]): Folder {
+  const start = folder.path ? folder.path.length + 1 : 0;
+  const plans = new Map<string, Plan>();
+  const planFor = (path: string) => {
+    const end = path.indexOf('/', start);
+    const child = end === -1 ? path : path.slice(0, end);
+    let plan = plans.get(child);
+    if (!plan) plans.set(child, (plan = { gone: false, removed: [], put: [] }));
+    return { plan, exact: end === -1 };
+  };
+  for (const path of removed) {
+    if (path === folder.path) continue;
+    const { plan, exact } = planFor(path);
+    if (exact) {
+      plan.gone = true;
+      plan.removed = [];
+    } else if (!plan.gone) plan.removed.push(path);
+  }
+  for (const item of put) {
+    if (item.path === folder.path) continue;
+    const { plan, exact } = planFor(item.path);
+    // A Folder put whole replaces whatever was put under it before.
+    if (exact) {
+      plan.whole = item;
+      plan.put = [];
+    } else plan.put.push(item);
+  }
+  if (plans.size === 0) return folder;
+
+  const kept: Item[] = [];
+  const added: Item[] = [];
+  let changed = false;
+  for (const child of folder.children) {
+    const plan = plans.get(child.path);
+    if (!plan) {
+      kept.push(child);
+      continue;
+    }
+    plans.delete(child.path);
+    const next = plan.whole
+      ? fill(plan.whole, plan.put)
+      : plan.gone
+        ? fill(null, plan.put, child.path)
+        : child.kind === 'folder'
+          ? apply(child, plan.removed, plan.put)
+          : fill(child, plan.put);
+    if (next === child) kept.push(child);
+    else {
+      changed = true;
+      // The same Title keeps its place: a Note changed or turned online-only does not move.
+      if (next?.name === child.name) kept.push(next);
+      else if (next) added.push(next);
+    }
+  }
+  for (const [path, plan] of plans) {
+    const next = fill(plan.whole ?? null, plan.put, path);
+    if (next) {
+      changed = true;
+      added.push(next);
+    }
+  }
+  if (!changed) return folder;
+  return { ...folder, children: merge(kept, added.sort(byName)) };
 }
 
-/** `folder` with `item` in place at its path. */
-function put(folder: Folder, item: Item): Folder {
-  const at = folder.children.findIndex((child) => child.path === item.path);
-  // The same Title keeps its place: a Note changed or turned online-only does not move.
-  if (at !== -1 && folder.children[at]!.name === item.name) {
-    const children = [...folder.children];
-    children[at] = item;
-    return { ...folder, children };
-  }
-  const children = folder.children.filter((child) => child.path !== item.path);
-  const inside = children.findIndex(
-    (child) => child.kind === 'folder' && item.path.startsWith(`${child.path}/`),
-  );
-  if (inside !== -1) children[inside] = put(children[inside] as Folder, item);
-  else {
-    // A Folder the item needs that is not listed yet: made empty, then filled.
-    const below = item.path.indexOf('/', folder.path ? folder.path.length + 1 : 0);
-    const path = item.path.slice(0, below);
-    insert(
-      children,
-      below === -1
-        ? item
-        : put(
-            { kind: 'folder', name: path.slice(path.lastIndexOf('/') + 1), path, children: [] },
-            item,
-          ),
-    );
-  }
-  return { ...folder, children };
+/**
+ * `item` with `put` put under it; when there is nothing to put it under, a Folder at `path` made
+ * for them. Null when nothing is left.
+ */
+function fill(item: Item | null, put: Item[], path = item?.path ?? ''): Item | null {
+  if (put.length === 0) return item;
+  const folder: Folder =
+    item?.kind === 'folder'
+      ? item
+      : { kind: 'folder', name: path.slice(path.lastIndexOf('/') + 1), path, children: [] };
+  return apply(folder, [], put);
 }
 
-/** Puts `item` into the sorted `children` in Explorer order, so a batch of many never sorts each time. */
-function insert(children: Item[], item: Item) {
-  let low = 0;
-  let high = children.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (byName(children[middle]!, item) <= 0) low = middle + 1;
-    else high = middle;
+/** Two lists in Explorer order as one, each added item after the kept ones it sorts equal to. */
+function merge(kept: Item[], added: Item[]): Item[] {
+  if (added.length === 0) return kept;
+  const out: Item[] = [];
+  let k = 0;
+  for (const item of added) {
+    while (k < kept.length && byName(kept[k]!, item) <= 0) out.push(kept[k++]!);
+    out.push(item);
   }
-  children.splice(low, 0, item);
+  while (k < kept.length) out.push(kept[k++]!);
+  return out;
 }
