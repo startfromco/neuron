@@ -152,8 +152,8 @@ const searchChanged = (notebook: string) => sendTo(notebook, 'search:changed');
 
 /** The Archive folder as read now, or null when it does not exist. */
 async function archiveTree(notebook: string) {
-  const { settings } = await notebookSettings(notebook).load();
-  return readTree(notebook, [], settings.archiveFolder).catch(() => null);
+  const { archiveFolder } = await indexOf(notebook).specials();
+  return readTree(notebook, [], archiveFolder).catch(() => null);
 }
 
 /** Each Notebook's retention review, run once per launch when it first shows (spec section 14). */
@@ -162,10 +162,9 @@ const reviewTrash = (notebook: string) => {
   if (!reviews.has(notebook))
     reviews.set(
       notebook,
-      notebookSettings(notebook)
-        .load()
-        .then(({ settings }) =>
-          review(notebook, settings.trashFolder, settings.trashRetentionDays, new Date(), (path) =>
+      Promise.all([notebookSettings(notebook).load(), indexOf(notebook).specials()])
+        .then(([{ settings }, { trashFolder }]) =>
+          review(notebook, trashFolder, settings.trashRetentionDays, new Date(), (path) =>
             shell.trashItem(path),
           ),
         )
@@ -176,8 +175,8 @@ const reviewTrash = (notebook: string) => {
 /** The trash folder as read after the review, or null when it does not exist. */
 async function trashTree(notebook: string) {
   await reviewTrash(notebook);
-  const { settings } = await notebookSettings(notebook).load();
-  return readTree(notebook, [], settings.trashFolder).catch(() => null);
+  const { trashFolder } = await indexOf(notebook).specials();
+  return readTree(notebook, [], trashFolder).catch(() => null);
 }
 
 /** Watches each shown Notebook for changes made outside Neuron (spec section 16). */
@@ -370,15 +369,15 @@ ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
 ipcMain.handle('notebook:files', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
-  const { settings } = await notebookSettings(notebook).load();
-  return { root: notebook, files: await readFiles(notebook, settings.attachmentFolder) };
+  const { attachmentFolder } = await indexOf(notebook).specials();
+  return { root: notebook, files: await readFiles(notebook, attachmentFolder) };
 });
 ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, bytes: unknown) => {
   const notebook = openNotebook(event);
   if (typeof from !== 'string' || typeof name !== 'string' || !(bytes instanceof Uint8Array))
     throw badArguments();
-  const { settings } = await notebookSettings(notebook).load();
-  return saveAttachment(notebook, from, name, bytes, settings.attachmentFolder);
+  const { attachmentFolder } = await indexOf(notebook).specials();
+  return saveAttachment(notebook, from, name, bytes, attachmentFolder);
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */
@@ -403,9 +402,9 @@ ipcMain.handle('web:open', (_event, url: unknown) => {
 ipcMain.handle('attachments:read', async (event) => {
   const notebook = notebookOf(event);
   if (!notebook) return null;
-  const { settings } = await notebookSettings(notebook).load();
+  const { attachmentFolder } = await indexOf(notebook).specials();
   worked(notebook, 'listings');
-  return readAttachments(notebook, settings.attachmentFolder);
+  return readAttachments(notebook, attachmentFolder);
 });
 ipcMain.handle(
   'search:query',
@@ -444,7 +443,7 @@ ipcMain.handle('trash:empty', async (event) => {
     cancelId: 1,
   });
   if (response !== 0) return false;
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const { trashFolder } = await indexOf(notebook).specials();
   await shell.trashItem(join(notebook, trashFolder));
   own.forget(notebook); // a trash it would undo is gone
   return true;
@@ -471,15 +470,15 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
   const notebook = openNotebook(event);
   const { path, folder } = (at ?? {}) as { path?: unknown; folder?: unknown };
   if (typeof path !== 'string' && typeof folder !== 'string') throw badArguments();
-  const { settings } = await notebookSettings(notebook).load();
+  const specials = await indexOf(notebook).specials();
   // A Broken link names its Drawing: no panel, but the panel's refusals (spec section 26).
   if (typeof path === 'string') {
-    const why = await drawingProblem(notebook, resolve(notebook, path), settings);
+    const why = await drawingProblem(notebook, resolve(notebook, path), specials);
     if (why) throw new Error(why);
     return drawn(event, notebook, () => createDrawing(notebook, path));
   }
   const window = BrowserWindow.fromWebContents(event.sender)!;
-  let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), settings));
+  let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), specials));
   for (;;) {
     const { canceled, filePath } = await dialog.showSaveDialog(window, {
       defaultPath,
@@ -488,7 +487,7 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
       properties: ['createDirectory'],
     });
     if (canceled || !filePath) return null;
-    const why = await drawingProblem(notebook, filePath, settings);
+    const why = await drawingProblem(notebook, filePath, specials);
     // shortcut: Electron's panel cannot refuse and stay open, so it says why on a sheet and opens again where it was.
     if (why) {
       await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
@@ -570,7 +569,7 @@ for (const [channel, archiving] of [
   ipcMain.handle(channel, async (event, paths: unknown) => {
     const notebook = openNotebook(event);
     const list = pathsOf(paths);
-    const { archiveFolder } = (await notebookSettings(notebook).load()).settings;
+    const { archiveFolder } = await indexOf(notebook).specials();
     const [from, to] = archiving ? ['', archiveFolder] : [archiveFolder, ''];
     if (!archiving && !list.every((p) => isIn(archiveFolder, p)))
       throw new Error('Not in the Archive');
@@ -579,7 +578,7 @@ for (const [channel, archiving] of [
 ipcMain.handle('item:trash', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const { trashFolder } = await indexOf(notebook).specials();
   if (list.some((p) => isIn(trashFolder, p))) throw new Error('Already in the Trash');
   const now = new Date();
   return acting(event, notebook, (links) => trashAll(notebook, list, trashFolder, now, links.own));
@@ -587,7 +586,7 @@ ipcMain.handle('item:trash', async (event, paths: unknown) => {
 ipcMain.handle('item:restore', async (event, paths: unknown) => {
   const notebook = openNotebook(event);
   const list = pathsOf(paths);
-  const { trashFolder } = (await notebookSettings(notebook).load()).settings;
+  const { trashFolder } = await indexOf(notebook).specials();
   if (!list.every((p) => isIn(trashFolder, p))) throw new Error('Not in the Trash');
   return acting(event, notebook, (links) => restoreAll(notebook, list, trashFolder, links.own));
 });

@@ -1683,6 +1683,23 @@ test('renaming a Special folder takes the new one out of the listing, Search and
   expect(index.linksTo(['Shelf/Box.md'])).toEqual([]);
 });
 
+test('the Special folders the index answers are the ones it lists by: loaded once, then as told, whatever the file says meanwhile', async () => {
+  let file = { ...DEFAULTS, archiveFolder: 'Attic' };
+  let loads = 0;
+  open({ settings: async () => (loads++, file) });
+  expect((await index.specials()).archiveFolder).toBe('Attic');
+  // Edited by hand: until main is told, the index still lists by the old name, and answers it.
+  file = { ...DEFAULTS, archiveFolder: 'Shelf' };
+  expect((await index.specials()).archiveFolder).toBe('Attic');
+  index.settingsChanged(file);
+  expect(await index.specials()).toEqual({
+    attachmentFolder: DEFAULTS.attachmentFolder,
+    archiveFolder: 'Shelf',
+    trashFolder: DEFAULTS.trashFolder,
+  });
+  expect(loads).toBe(1);
+});
+
 test('a reconcile that walked with the old Special folders walks again once one is renamed', async () => {
   await put({
     'Inbox.md': 'See [[Kept]] and [[Box]].',

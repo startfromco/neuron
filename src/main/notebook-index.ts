@@ -523,6 +523,18 @@ export function notebookIndex({
      * listing is walked again when next asked for, a pass walked before now walks again, and the
      * caller reconciles to bring Search and Links in line. Any other Setting changes nothing here.
      */
+    /**
+     * The Special folders the index lists by: loaded once, then as `settingsChanged` tells. Main
+     * takes them from here, never from the file, so an action and the index agree on where the
+     * Archive and Trash are while a hand edit has yet to be told.
+     */
+    specials: (): Promise<Specials> =>
+      specialsNow().then(({ attachmentFolder, archiveFolder, trashFolder }) => ({
+        attachmentFolder,
+        archiveFolder,
+        trashFolder,
+      })),
+
     settingsChanged(next: Specials): boolean {
       const loading = known && !current;
       const changed = loading || (current !== null && specialsDiffer(current, next));
