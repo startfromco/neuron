@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { basename, join } from 'node:path';
 import { APP, launch, type Page } from './drive.ts';
+import type { Work } from '../src/shared/notebook.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
 if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
@@ -1006,7 +1007,29 @@ const settingsScenario: Scenario = {
         await seen(page, since, `${TEXT_SIZE} === '21px'`, 'a hand-edited Font size');
       });
       await t.check(
-        'renaming a Special folder takes it out of the Explorer and Search',
+        'a Setting that does not change the listing reads no Note and sends no listing',
+        async () => {
+          await sleep(1000); // the hand edit's echoes, and anything launch set off
+          const work = () => page.evaluate<Work>('window.neuron.benchWork()');
+          const before = await work();
+          await page.key('-', { meta: true });
+          await eventually(() => saved().zoom === 100, 'zoom 100 in the settings file');
+          await page.key('=', { meta: true });
+          await eventually(() => saved().zoom === 110, 'zoom 110 in the settings file');
+          const since = Date.now();
+          writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 20 }, null, 2));
+          await seen(page, since, `${TEXT_SIZE} === '20px'`, 'a hand-edited Font size');
+          await sleep(1000); // whatever the changes set off in main and the window
+          const after = await work();
+          equal(
+            [after.reads, after.walks, after.listings],
+            [before.reads, before.walks, before.listings],
+            'Notes read, walks and listings sent',
+          );
+        },
+      );
+      await t.check(
+        'renaming a Special folder takes it out of the Explorer and Search, into its View',
         async () => {
           await explorer(page);
           await page.until(`${ROWS('Explorer')}.includes('Attic')`, 'Attic in the Explorer');
@@ -1034,6 +1057,41 @@ const settingsScenario: Scenario = {
             'only Note',
           );
           await closeSearch(page);
+          await place(page, 'Archive');
+          await page.until(
+            `${ROWS('Archive')}.includes('Attic/Old.md')`,
+            'Attic/Old.md in the Archive',
+          );
+        },
+      );
+      await t.check(
+        "renaming a Special folder in Settings brings the old one's Notes back to the Explorer and Search",
+        async () => {
+          await page.key(',', { meta: true });
+          const field = `[...document.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === 'Archive')?.querySelector('input')`;
+          await page.until(`${field}?.value === 'Attic'`, 'the Archive field showing Attic');
+          await page.evaluate(`(${field}).focus(), (${field}).select()`);
+          await page.type('.archive');
+          await page.key('Enter');
+          await eventually(
+            () => saved().archiveFolder === '.archive',
+            'archiveFolder .archive in the settings file',
+          );
+          await page.key('Escape');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Attic')`, 'Attic back in the Explorer');
+          await searchUntil(
+            page,
+            'apple',
+            (h) => h.includes('Attic/Old') && h.includes('Note'),
+            'Attic/Old and Note',
+          );
+          await closeSearch(page);
+          await place(page, 'Archive');
+          await page.until(
+            `!${ROWS('Archive')}.includes('Attic/Old.md')`,
+            'Attic/Old.md out of the Archive',
+          );
         },
       );
     } finally {
