@@ -59,7 +59,7 @@ Every number below comes from the packaged app driving a generated Notebook of *
 | Trash 1,000 Notes at once                          |   529 ms |    1 s |
 | Restore 1,000 Notes from the Trash at once         |   725 ms |    1 s |
 | Change a Setting, no Note read                     |     6 ms |  50 ms |
-| First open of a 10,000-Note folder, all searchable |    2.9 s |   10 s |
+| First open of a 10,000-Note folder, all searchable |    3.1 s |   10 s |
 
 Measured December 2026 on Neuron's reference Mac. Run them yourself with `pnpm bench` ([how each is measured](bench/README.md)), and see [what we learned making it fast](docs/performance.md).
 

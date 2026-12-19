@@ -95,19 +95,21 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Pi
 
 Measured with the 10,000-Note test Notebook: Notes read and time for one pass of the Notebook index, by a direct call, and the packaged app on AC power.
 
-| Measure                                                   | Before     | After      |
-| --------------------------------------------------------- | ---------- | ---------- |
-| First open: Notes read                                    | 20,000     | 10,000     |
-| First open: pass, direct call                             | 3.2 s      | 2.4 s      |
-| Launch or rescan, nothing changed: Notes read             | 10,000     | 0          |
-| Launch or rescan, nothing changed: pass, direct call      | 0.95 s     | 80 ms      |
-| First open to Search complete, packaged app               | 3,005 ms   | 2,859 ms   |
-| First Drawing of a session, Excalidraw loaded included    | 458.8 ms   | 196.7 ms   |
-| A rename straight after launch                            | missed Links | every Link |
+| Measure                                                | Before       | After          |
+| ------------------------------------------------------ | ------------ | -------------- |
+| First open: Notes read                                 | 20,000       | 10,000         |
+| First open: pass, direct call                          | 3.2 s        | 2.4 s          |
+| Launch or rescan, nothing changed: Notes read          | 10,000       | 0              |
+| Launch or rescan, nothing changed: pass, direct call   | 0.95 s       | 80 ms          |
+| First open to Search complete, packaged app            | 3,005 ms     | 2,859–3,080 ms |
+| First Drawing of a session, Excalidraw loaded included | 458.8 ms     | 196.7 ms       |
+| A rename straight after launch                         | missed Links | every Link     |
 
 **Cause.** Search stored each Note's text and skipped Notes whose modified time had not changed, but the Link index kept nothing between launches: every reconcile read all 10,000 Notes again for their Links, beside the Search sync's own read. On a first open each Note was read twice. A rename in the first second after launch used a Link index still being built, so Links not read yet were not rewritten (#177). The First Drawing check opens a Drawing straight after launch, while main was reading those 10,000 Notes.
 
 **Fix.** The Search database stores each Note's Links beside its text, from the same read and under the same modified-time guard (schema 6; an older database is rebuilt). A reconcile syncs Search, then fills the Link index from the stored Links (`search.links()`), so it reads only the Notes whose file changed, once each. A rename or move waits for `linked()`, which resolves once a reconcile has brought the Links in: at once after that, and on a first open once the Notebook has been read.
+
+Search's own read was already the longest part of a first open, so a first open completes in about the same time; what goes is the second read of every Note beside it, and every read on later launches.
 
 **Still costly:** a rename straight after the first open of a large Notebook now waits for that first read, about 0.5 s in the net's 10,000-Note Notebook, where before it finished at once but missed Links.
 
