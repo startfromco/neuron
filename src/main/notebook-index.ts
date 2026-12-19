@@ -830,6 +830,13 @@ export function notebookIndex({
           : search.hashOf(path),
 
     /**
+     * When the Note at `path` was modified as Neuron last saw its contents (`hashOf`), so a file
+     * modified then still holds them; undefined for a Drawing, an online-only Note or one not seen.
+     */
+    seenModified: (path: string): number | undefined =>
+      onlineOnly.has(path) || isDrawing(path) ? undefined : search.modifiedOf(path),
+
+    /**
      * Whether the listing holds a Folder at `path`. Without a listing (before the walk, or since
      * Neuron changed the Notebook), true when Neuron has seen something under it, and undefined
      * when it cannot tell.

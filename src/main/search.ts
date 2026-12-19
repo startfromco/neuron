@@ -99,6 +99,7 @@ export function searchIndex(
   const selectBookmarks = db.prepare('SELECT path FROM files WHERE bookmark = 1');
   const selectTags = db.prepare('SELECT DISTINCT tag FROM tags ORDER BY tag');
   const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
+  const selectModified = db.prepare('SELECT modified FROM files WHERE path = ?');
   const selectLinks = db.prepare('SELECT path, links FROM files');
   const selectStored = db.prepare(
     'SELECT files.modified, files.links, notes.body FROM files JOIN notes ON notes.rowid = files.id WHERE files.path = ?',
@@ -354,6 +355,10 @@ export function searchIndex(
 
     /** The hash of a Note's contents as last indexed (`contentHash`), or undefined when it is not in the index. */
     hashOf: (path: string) => (selectHash.get(path) as { hash: string } | undefined)?.hash,
+
+    /** When the Note was modified as last indexed, or undefined when it is not in the index. */
+    modifiedOf: (path: string) =>
+      (selectModified.get(path) as { modified: number } | undefined)?.modified,
 
     /**
      * Each indexed Note's Link targets as written, by path, taken from the same read as its text: a

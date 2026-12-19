@@ -102,12 +102,23 @@ async function agreesWithDisk(words: string[]) {
   }
 }
 
+/** Every path the change detector in `detect` read, in order. */
+let detectorReads: string[] = [];
+
 /** What the change detector reports for file events at `paths`, comparing with what the index has seen. */
 async function detect(...paths: string[]) {
   let reported: Changes | null = null;
   const detector = changeDetector(
     {
-      read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
+      read: (path) => {
+        detectorReads.push(path);
+        return readFile(join(notebook, path), 'utf8').catch(() => null);
+      },
+      modified: (path) =>
+        stat(join(notebook, path)).then(
+          (s) => s.mtimeMs,
+          () => null,
+        ),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => []),
       online: async () => new Set(),
     },
@@ -748,6 +759,37 @@ test('a Note coming back from the Archive is read only when Search cannot give i
     'Work/Daily.md',
   ]);
   expect((await index.search('cloud', 0, false)).hits).toEqual([]);
+});
+
+test('after a batch Move, the change detector reads none of the Notes it moved, nor a Note Neuron saved', async () => {
+  const notes = Object.fromEntries(
+    Array.from({ length: 50 }, (_, i) => [`Work/Note ${i}.md`, `Note ${i}. [[Plan]]`]),
+  );
+  await put({ ...notes, 'Plan.md': 'The plan.' });
+  await mkdir(join(notebook, 'Dest'));
+  open();
+  await index.reconcile();
+  await index.settled();
+  const moved = await moveAll(notebook, ['Work'], 'Dest', index);
+  await index.moved(moved.moved);
+  const events = Object.keys(notes).flatMap((path) => [path, `Dest/${path}`]);
+  detectorReads = [];
+  const after = await detect('Work', 'Dest/Work', ...events);
+  expect([after?.changed, after?.removed, after?.moved].flat().filter(Boolean)).toEqual([]);
+  expect(detectorReads.filter((path) => path.startsWith('Dest/'))).toEqual([]);
+
+  // A Note Neuron saved is not read back either; one changed outside since still is, and reported.
+  const saved = 'The plan, saved.';
+  await index.save('Plan.md', saved, async () => {
+    await writeFile(join(notebook, 'Plan.md'), saved);
+    return (await stat(join(notebook, 'Plan.md'))).mtimeMs;
+  });
+  detectorReads = [];
+  expect(await detect('Plan.md')).toBeNull();
+  expect(detectorReads).toEqual([]);
+  await writeFile(join(notebook, 'Dest/Work/Note 1.md'), 'Note 1, changed outside.');
+  expect((await detect('Dest/Work/Note 1.md'))?.changed).toEqual(['Dest/Work/Note 1.md']);
+  expect(detectorReads).toEqual(['Dest/Work/Note 1.md']);
 });
 
 test('a batch that fails part-way and cannot put everything back says what stayed moved, and the index follows it', async () => {

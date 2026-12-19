@@ -13,7 +13,7 @@ import {
 } from 'electron';
 import { execFile } from 'node:child_process';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { linkablesIn, webAddress } from '../shared/links';
@@ -203,9 +203,15 @@ function watchNotebook(notebook: string) {
           () => null, // not a Folder, or gone
         ),
       online: (paths) => dataless(notebook, paths),
+      modified: (path) =>
+        stat(join(notebook, path)).then(
+          (file) => (file.isFile() ? file.mtimeMs : null),
+          () => null,
+        ),
     },
     {
       hashOf: (path) => indexOf(notebook).hashOf(path),
+      seenModified: (path) => indexOf(notebook).seenModified(path),
       writing: (path) => indexOf(notebook).writing(path),
       under: (dir) => indexOf(notebook).under(dir),
       folder: (path) => indexOf(notebook).folder(path),

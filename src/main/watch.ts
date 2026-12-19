@@ -30,12 +30,16 @@ type Disk = {
   linkablesUnder: (dir: string) => Promise<string[] | null>;
   /** Which of `paths` are online-only: reading one would download it. */
   online: (paths: string[]) => Promise<Set<string>>;
+  /** When a file was last modified, as `stat` gives it, never reading it; null when it is gone or not a file. */
+  modified?: (path: string) => Promise<number | null>;
 };
 type Known = {
   /** The hash of a Note's or Drawing's contents as Neuron last saw them, `ONLINE_ONLY` for one it knows is online-only, or undefined for one it has not seen. */
   hashOf: (path: string) => string | undefined;
   /** The hashes of what Neuron is writing to a Note or Drawing now, before `hashOf` has them. */
   writing: (path: string) => readonly string[];
+  /** When a Note was modified as Neuron last saw its contents (`hashOf`); undefined when it cannot tell. */
+  seenModified?: (path: string) => number | undefined;
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
   /** Whether Neuron lists a Folder at `path`, undefined when it cannot tell; without it, whether it has seen anything under it. */
@@ -107,6 +111,9 @@ export function changeDetector(
         if (was !== ONLINE_ONLY) changes.online.push(path);
         continue;
       }
+      // Unmodified since Neuron saw it (moved by Neuron, or saved), so it holds what Neuron saw: not read.
+      const seenAt = was === undefined ? undefined : known.seenModified?.(path);
+      if (seenAt !== undefined && (await disk.modified?.(path)) === seenAt) continue;
       const writing = known.writing(path);
       const text = await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
