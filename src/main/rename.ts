@@ -30,10 +30,15 @@ export type Links = Pick<NotebookIndex, 'linked' | 'resolver' | 'changedBy'> & {
 /** One item of a move: the Note, Drawing or Folder at `path`, to go to `folder` as `name`. */
 type Item = { path: string; folder: string; name: string };
 
+/** Each move made, as its path before and its path now. */
+type Pairs = [from: string, to: string][];
+
 /**
  * Moves each of `items` in turn, then rewrites the Notes `sources` names (by their paths before) with
  * `rewrite`, each through the atomic save. A move that fails, or a source that cannot be read, moves
- * back what moved; a write that fails puts every file back and moves back what moved.
+ * back what moved; a write that fails puts every file back and moves back what moved. When something
+ * cannot be put back, it throws `PartlyDone` with what `report` makes of what stayed moved and the
+ * texts that stayed written, by their paths now (#180).
  */
 async function moveAndWrite(
   notebook: string,
@@ -41,43 +46,59 @@ async function moveAndWrite(
   sources: (move: (p: string) => string) => string[],
   rewrite: (at: string, text: string, move: (p: string) => string) => string,
   own: Own,
+  report: (stuck: Pairs, written: Record<string, string>) => Moved[],
 ) {
   const write = (path: string, text: string) => {
     own(path, text);
     return writeNote(notebook, path, text);
   };
-  const done: [string, string][] = [];
+  const done: Pairs = [];
+  /** Moves back what moved, last first, past any that fails; gives what did not come back to its place. */
   const back = async () => {
-    for (const [from, to] of done.toReversed())
-      await renameItem(notebook, to, nameOf(from), parentOf(from)).catch(() => {});
+    const stuck: Pairs = [];
+    for (const [from, to] of done.toReversed()) {
+      // A name taken meanwhile puts the item back beside it, under a number: that is not its place.
+      const at = await renameItem(notebook, to, nameOf(from), parentOf(from)).catch(() => to);
+      if (at !== from) stuck.unshift([from, at]);
+    }
+    return stuck;
+  };
+  /** Puts back what moved and throws `error`, as `PartlyDone` when anything stayed changed. */
+  const undone = async (
+    error: unknown,
+    kept: string[] = [],
+    texts: string[] = [],
+  ): Promise<never> => {
+    const stuck = await back();
+    const now = through(stuck);
+    const written = Object.fromEntries(kept.map((s, k) => [now(s), texts[k]!]));
+    if (!stuck.length && !kept.length) throw error;
+    throw new PartlyDone(error, report(stuck, written));
   };
   const list = await (async () => {
     for (const { path, folder, name } of items)
       done.push([path, await renameItem(notebook, path, name, folder)]);
     return sources(through(done));
-  })().catch(async (error: unknown) => {
-    await back();
-    throw error;
-  });
+  })().catch(undone);
   const move = through(done);
-  const texts = await Promise.all(list.map((s) => readNote(notebook, move(s)))).catch(
-    async (error: unknown) => {
-      await back();
-      throw error;
-    },
-  );
+  const texts = await Promise.all(list.map((s) => readNote(notebook, move(s)))).catch(undone);
   const next = list.map((s, i) => rewrite(s, texts[i]!, move));
   const changed = list.flatMap((s, i) => (next[i] === texts[i] ? [] : [i]));
   const writes = await Promise.allSettled(changed.map((i) => write(move(list[i]!), next[i]!)));
   const failed = writes.find((w) => w.status === 'rejected');
   if (failed) {
-    await Promise.allSettled(
+    const restores = await Promise.allSettled(
       changed.map((i, k) =>
         writes[k]!.status === 'fulfilled' ? write(move(list[i]!), texts[i]!) : null,
       ),
     );
-    await back();
-    throw failed.reason;
+    // A rewrite written and not put back keeps its new text.
+    const kept = changed.filter((_, k) => restores[k]!.status === 'rejected');
+    return undone(
+      failed.reason,
+      kept.map((i) => list[i]!),
+      kept.map((i) => next[i]!),
+    );
   }
   const written = Object.fromEntries(changed.map((i) => [move(list[i]!), next[i]!]));
   return { done, written };
@@ -101,6 +122,10 @@ async function moveItems(notebook: string, items: Item[], links: Links): Promise
   const before = links.resolver();
   const edits = new Map<string, Edit[]>();
   let after: Resolver | undefined;
+  // The Notes each item held, by its path before: one pass over the Notebook, not one per item.
+  const held = new Map(items.map(({ path }) => [path, [] as string[]]));
+  for (const n of before.paths) for (let at = n; at; at = parentOf(at)) held.get(at)?.push(n);
+  const notesOf = (path: string) => held.get(path)!;
   const { done, written } = await moveAndWrite(
     notebook,
     items,
@@ -112,35 +137,57 @@ async function moveItems(notebook: string, items: Item[], links: Links): Promise
       return result.text;
     },
     links.own ?? unowned,
+    (stuck, written) => movedOf(stuck, written, notesOf),
   );
-  // The Notes each item held, by its path before: one pass over the Notebook, not one per item.
-  const held = new Map(done.map(([from]) => [from, [] as string[]]));
-  for (const n of before.paths) for (let at = n; at; at = parentOf(at)) held.get(at)?.push(n);
-  const notesOf = (path: string) => held.get(path)!;
   return {
-    moved: done.map(([from, to], i) => ({
-      from,
-      to,
-      notes: notesOf(from),
-      written: i ? {} : written,
-    })),
+    moved: movedOf(done, written, notesOf),
     async undo() {
-      const undone = done.toReversed();
+      const undone = new Map(done.map(([from, to]) => [to, from]));
+      /** The Notes an item held, by its path before the undo: the one it moved back from. */
+      const heldAt = (path: string) => {
+        const from = undone.get(path)!;
+        return notesOf(from).map((n) => movedPath(n, from, path));
+      };
       const back = await moveAndWrite(
         notebook,
-        undone.map(([from, to]) => ({ path: to, folder: parentOf(from), name: nameOf(from) })),
+        done.toReversed().map(([from, to]) => ({
+          path: to,
+          folder: parentOf(from),
+          name: nameOf(from),
+        })),
         () => Object.keys(written),
         (at, text) => undoRewrites(text, edits.get(at)!),
         links.own ?? unowned,
+        (stuck, written) => movedOf(stuck, written, heldAt),
       );
-      return back.done.map(([from, to], i) => ({
-        from,
-        to,
-        notes: notesOf(undone[i]![0]).map((n) => movedPath(n, undone[i]![0], from)),
-        written: i ? {} : back.written,
-      }));
+      return movedOf(back.done, back.written, heldAt);
     },
   };
+}
+
+/**
+ * What moves made, for the Notebook index: each item with the Notes it held (`notesOf` its path
+ * before), and every rewritten Note riding on the first. With no item moved, each rewritten Note comes
+ * as a move to itself, as a Bookmark does.
+ */
+function movedOf(
+  pairs: Pairs,
+  written: Record<string, string>,
+  notesOf: (path: string) => string[],
+): Moved[] {
+  if (!pairs.length)
+    return Object.entries(written).map(([path, text]) => ({
+      from: path,
+      to: path,
+      notes: [],
+      written: { [path]: text },
+    }));
+  return pairs.map(([from, to], i) => ({
+    from,
+    to,
+    notes: notesOf(from),
+    written: i ? {} : written,
+  }));
 }
 
 /** Move of one Note, Drawing or Folder into `folder`, as `name`: rename and archive share it. */

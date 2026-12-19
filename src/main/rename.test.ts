@@ -1,4 +1,5 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -108,6 +109,91 @@ test('when a rewrite cannot be written every file is put back and the rename und
   expect(why(error)).toBe('it is locked by another app');
   expect((await readdir(notebook)).sort()).toEqual(['Inbox.md', 'Plan.md', 'Work']);
   for (const [path, text] of Object.entries(files)) expect(await read(path)).toBe(text);
+});
+
+/**
+ * Links that lock the disk under a move as it writes (#180): the Folder of the second rewrite before
+ * that rewrite, so it fails, then the Notebook's root before the first rewrite is put back, so that
+ * fails too and the moved Note cannot move back into its locked Folder.
+ */
+function lockingAsItWrites(second: string) {
+  let first = 0;
+  const locked: string[] = [];
+  const lock = (folder: string) => {
+    chmodSync(folder, 0o555);
+    locked.push(folder);
+  };
+  const own = (path: string) => {
+    if (path === second) lock(join(notebook, second, '..'));
+    else if (++first === 2) lock(notebook);
+  };
+  return {
+    links: { ...index, own },
+    unlock: () => {
+      for (const folder of locked.splice(0)) chmodSync(folder, 0o755);
+      first = 0;
+    },
+  };
+}
+
+const daily = {
+  'Inbox.md': 'See [[Daily]].',
+  'Work/Daily.md': 'Daily.',
+  'Work/Other.md': 'And [[Daily]].',
+};
+
+test('a rename whose rollback cannot move the Note back reports what stayed moved and written (#180)', async () => {
+  await notebookOf(daily);
+  const { links, unlock } = lockingAsItWrites('Work/Other.md');
+  const error = await rename(notebook, 'Work/Daily.md', 'Daily2', links)
+    .catch((e: unknown) => e)
+    .finally(unlock);
+  expect(why(error)).toBe('it is locked by another app');
+  expect(stillMoved(error)).toEqual([
+    {
+      from: 'Work/Daily.md',
+      to: 'Work/Daily2.md',
+      notes: ['Work/Daily.md'],
+      written: { 'Inbox.md': 'See [[Daily2]].' },
+    },
+  ]);
+  expect(await read('Work/Daily2.md')).toBe('Daily.');
+  expect(await read('Inbox.md')).toBe('See [[Daily2]].');
+  expect(await read('Work/Other.md')).toBe('And [[Daily]].');
+  await index.moved(stillMoved(error));
+  expect(linkables().sort()).toEqual(['Inbox.md', 'Work/Daily2.md', 'Work/Other.md']);
+  expect(index.linksTo(['Work/Daily2.md'])).toEqual(['Inbox.md']);
+});
+
+test('an undo of a rename that cannot move the Note again reports what came back and was written (#180)', async () => {
+  await notebookOf(daily);
+  const { links, unlock } = lockingAsItWrites('Work/Other.md');
+  let locking = false;
+  const done = await rename(notebook, 'Work/Daily.md', 'Daily2', {
+    ...links,
+    own: (path: string) => (locking ? links.own(path) : undefined),
+  });
+  await index.moved([done]);
+  locking = true;
+  const error = await done
+    .undo()
+    .catch((e: unknown) => e)
+    .finally(unlock);
+  expect(why(error)).toBe('it is locked by another app');
+  expect(stillMoved(error)).toEqual([
+    {
+      from: 'Work/Daily2.md',
+      to: 'Work/Daily.md',
+      notes: ['Work/Daily2.md'],
+      written: { 'Inbox.md': 'See [[Daily]].' },
+    },
+  ]);
+  expect(await read('Work/Daily.md')).toBe('Daily.');
+  expect(await read('Inbox.md')).toBe('See [[Daily]].');
+  expect(await read('Work/Other.md')).toBe('And [[Daily2]].');
+  await index.moved(stillMoved(error));
+  expect(linkables().sort()).toEqual(['Inbox.md', 'Work/Daily.md', 'Work/Other.md']);
+  expect(index.linksTo(['Work/Daily.md'])).toEqual(['Inbox.md']);
 });
 
 test('a move puts a Note in another Folder and rewrites Links whose resolution would change', async () => {
