@@ -19,7 +19,12 @@ const AGAIN_WITHIN = 10 * 60_000;
 /** Files read per step of `keep`, between which main gets the event loop back. */
 const BATCH = 100;
 
-/** A file's modified date and size, which tell a changed file without reading it. */
+/**
+ * A file's modified date and size, which tell a changed file without reading it. A copy's stamp is
+ * the one its file had while it held the copy's text, never one read after: taken from Neuron's own
+ * write, or from before a read the file did not change under. So an online-only file with a copy's
+ * stamp holds that copy's text, which a save relies on (`current`).
+ */
 type Stamp = { modified: number; size: number };
 
 function open(file: string, retry = true): DatabaseSync {
@@ -166,6 +171,12 @@ export function keeper(
     }, retryMs);
   }
 
+  /** Whether the file at `path` is as `stamp` found it: only then is text read since the text of that date and size. */
+  async function still(path: string, stamp: Stamp) {
+    const now = await disk.stat(path).catch(() => null);
+    return !!now && now.modified === stamp.modified && now.size === stamp.size;
+  }
+
   /** Copies the Note or Drawing that arrived, and says whether a copy kept before differs from it. */
   async function arrive(path: string) {
     if (!kindOf(path)) return false;
@@ -173,9 +184,10 @@ export function keeper(
     if (!stamp) throw new Error(`Gone: ${path}`);
     // Just downloaded, so this read does not wait, whatever the file's size on disk says.
     const text = await disk.read(path);
+    const same = await still(path, stamp);
     if (closed) return false;
     const kept = copies.get(path);
-    copies.put(path, text, stamp);
+    if (same) copies.put(path, text, stamp); // changed while read: the look that follows copies it
     return kept !== undefined && kept.text !== text;
   }
 
@@ -249,7 +261,9 @@ export function keeper(
     const stamp = await disk.stat(path);
     if (!stamp) return null;
     if (stamp.online) return void download(path);
-    return { path, text: await disk.read(path), ...stamp };
+    const text = await disk.read(path);
+    // Changed while read: the text is not that stamp's, and the change's own look copies it.
+    return (await still(path, stamp)) ? { path, text, ...stamp } : undefined;
   }
   /** Copies these files as they are on this Mac now, in one write, and forgets those that are gone. */
   async function refresh(paths: readonly string[]) {
@@ -271,7 +285,12 @@ export function keeper(
       if (!stamp?.online) {
         const text = await disk.read(path); // gone: this says so
         const kept = stamp && copies.stamp(path);
-        if (stamp && (kept?.modified !== stamp.modified || kept.size !== stamp.size))
+        if (
+          stamp &&
+          (kept?.modified !== stamp.modified || kept.size !== stamp.size) &&
+          (await still(path, stamp)) &&
+          !closed
+        )
           copies.put(path, text, stamp);
         return text;
       }
@@ -348,13 +367,16 @@ export function keeper(
       for (const path of paths) void download(path);
     },
 
-    /** Neuron wrote `text` to the Note or Drawing at `path`. */
-    async wrote(path: string, text: string) {
-      const stamp = await disk.stat(path).catch(() => null);
-      if (stamp && !closed) copies.put(path, text, stamp);
+    /**
+     * Neuron saved `text` to the Note or Drawing at `path`, which gave the file the date `modified`.
+     * The copy takes its stamp from the write, never from the file after it: a change landing since
+     * has another date, so the copy is not taken for it.
+     */
+    wrote(path: string, text: string, modified: number) {
+      if (!closed) copies.put(path, text, { modified, size: Buffer.byteLength(text) });
     },
 
-    /** These Notes and Drawings changed on disk: their copies are read again. */
+    /** These Notes and Drawings changed on disk, or Neuron wrote them without their date: their copies are read again. */
     refresh: async (paths: readonly string[]) => {
       if (paths.length) await refresh(paths);
     },

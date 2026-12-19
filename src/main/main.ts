@@ -256,7 +256,7 @@ async function keepAll(notebook: string, tree: Folder) {
   if (process.env.NEURON_BENCH)
     console.log(`neuron:settled ${Date.now() - process.getCreationTime()!}`);
 }
-/** The kept copies follow Neuron's own action: each Note and Drawing to where it went, each rewritten Note as written. */
+/** The kept copies follow Neuron's own action: each Note and Drawing to where it went, each rewritten Note read again. */
 function keptMoved(notebook: string, moved: readonly Moved[]) {
   const keep = keeperOf(notebook);
   keep.moved(
@@ -270,8 +270,7 @@ function keptMoved(notebook: string, moved: readonly Moved[]) {
       ])
       .filter(([from, to]) => from !== to),
   );
-  for (const done of moved)
-    for (const [path, text] of Object.entries(done.written)) void keep.wrote(path, text);
+  void keep.refresh(moved.flatMap((done) => Object.keys(done.written)));
 }
 
 /** The Archive folder as read now, or null when it does not exist. */
@@ -358,12 +357,8 @@ function watchNotebook(notebook: string) {
       keep.fetch(changes.online);
       keep.moved(changes.moved.map(({ from, to }) => [from, to]));
       keep.gone(changes.removed);
-      // The copies take the text just read, so nothing reads it again.
-      for (const path of changes.changed) {
-        const text = texts.get(path);
-        if (text === undefined) void keep.refresh([path]);
-        else void keep.wrote(path, text);
-      }
+      // Read again for the copies: a copy's date and size must be the ones its text was read at (`keep.ts`).
+      void keep.refresh(changes.changed);
       const { tree, listing, changed, updated, removed, moved } = await indexOf(
         notebook,
       ).changedOutside(changes, texts);
@@ -512,7 +507,7 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expecte
 });
 /** Answers a save with when the file was modified, or false when it was refused; the kept copy takes what was written. */
 function keptSave(notebook: string, path: string, text: string, modified: number | false) {
-  if (modified !== false) void keeperOf(notebook).wrote(path, text);
+  if (modified !== false) keeperOf(notebook).wrote(path, text, modified);
   return modified;
 }
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
@@ -522,11 +517,11 @@ ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   // A Drawing's copy stays unseen, so the watcher reports it and the Explorer shows it.
   if (isDrawing(path)) {
     const drawing = await write();
-    void keeperOf(notebook).wrote(drawing, text);
+    void keeperOf(notebook).refresh([drawing]);
     return drawing;
   }
   const copy = await indexOf(notebook).created(text, write);
-  void keeperOf(notebook).wrote(copy.path, text);
+  void keeperOf(notebook).refresh([copy.path]);
   tellOthers(notebook, copy.listings);
   return copy.path;
 });
@@ -623,7 +618,7 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   const done = await indexOf(notebook).created(text, () =>
     createNote(notebook, folder, title, text),
   );
-  void keeperOf(notebook).wrote(done.path, text);
+  void keeperOf(notebook).refresh([done.path]);
   return made(event, notebook, done);
 });
 /**
@@ -665,7 +660,7 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
 /** A blank Drawing Neuron makes with `create`, known to the index as Neuron's own from before it is written. */
 async function drawn(event: IpcMainInvokeEvent, notebook: string, create: () => Promise<string>) {
   const done = await indexOf(notebook).created(BLANK_DRAWING, create);
-  void keeperOf(notebook).wrote(done.path, BLANK_DRAWING);
+  void keeperOf(notebook).refresh([done.path]);
   return made(event, notebook, done);
 }
 ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {

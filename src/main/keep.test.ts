@@ -16,6 +16,8 @@ let support: string;
 let copies: ReturnType<typeof copyStore>;
 let keep: ReturnType<typeof keeper>;
 let clock: number;
+/** Runs as a file is read, once: what happens to the file while the read is under way. */
+let meanwhile: (() => void) | undefined;
 
 function open(parallel = 2) {
   copies = copyStore(join(support, 'copies.db'));
@@ -32,6 +34,8 @@ function open(parallel = 2) {
         if (online.has(path)) await new Promise(() => {}); // as on disk: it waits for the cloud
         const file = files.get(path);
         if (!file) throw new Error(`ENOENT: ${path}`);
+        meanwhile?.();
+        meanwhile = undefined;
         return file.text;
       },
       download: (path) => new Promise((done) => fetching.set(path, done)),
@@ -53,6 +57,7 @@ beforeEach(async () => {
   arrived = [];
   progress = [];
   clock = 0;
+  meanwhile = undefined;
   support = await mkdtemp(join(tmpdir(), 'neuron-support-'));
   open();
 });
@@ -181,7 +186,7 @@ test('keeping reads only what changed since, and forgets what is gone', async ()
 
 test('what Neuron wrote is the copy, and a move takes its copies along', async () => {
   put('Projects/Plan.md', 'Typed.');
-  await keep.wrote('Projects/Plan.md', 'Typed.');
+  keep.wrote('Projects/Plan.md', 'Typed.', 1);
   put('Projects/Sketch.excalidraw', '{}');
   await keep.refresh(['Projects/Sketch.excalidraw']);
   files = new Map([...files].map(([path, file]) => [path.replace('Projects', 'Work'), file]));
@@ -243,6 +248,31 @@ test('an open waiting on a download ends when the Note is gone, or its Notebook 
   keep.close();
   expect(await closed).toContain('Plan.md');
   open(); // for afterEach to close
+});
+
+test('a copy stands for an online-only file only when it is the text that file held at that date and size', async () => {
+  // Neuron saved "mine" (modified 1), and an agent replaced it before the copy was taken.
+  put('Plan.md', 'theirs', 2);
+  keep.wrote('Plan.md', 'mine', 1);
+  await settled();
+  evict('Plan.md');
+  const current = keep.current('Plan.md');
+  await settled();
+  expect([...fetching.keys()]).toEqual(['Plan.md']); // the copy is not what the file holds
+  await arrive('Plan.md');
+  expect(await current).toBe('theirs');
+
+  // A file that changed while it was read for its copy: the text is not that date's.
+  put('Map.md', 'one', 1);
+  meanwhile = () => put('Map.md', 'two', 2);
+  await keep.refresh(['Map.md']);
+  put('Map.md', 'one', 1); // put back as it was, date and all, by a restore
+  evict('Map.md');
+  const map = keep.current('Map.md');
+  await settled();
+  expect([...fetching.keys()]).toEqual(['Map.md']);
+  await arrive('Map.md');
+  expect(await map).toBe('one');
 });
 
 test('a save compares with what the file holds without reading an online-only file', async () => {
