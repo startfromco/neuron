@@ -37,7 +37,7 @@ Every 50th Note of the test Notebook is a Bookmark (200 in all); a test Notebook
 
 ## Search
 
-Before the checks, the runner launches the app once and waits for `neuron:indexed`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then). Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
+Before the checks, the runner launches the app once and waits for `neuron:indexed`, so no check starts while the index is still building (an index from another schema, or a forgotten one, is rebuilt then, Links included). Main prints `neuron:indexed <ms since process start>` once the background index sync has finished; `launch(run, 'indexed')` waits for that signal instead of `neuron:usable`. The Search View sets `data-query` on `.search` when results for that query are on screen, and `data-indexing` while the index is still building.
 
 - **Search results per keystroke**: the index is built first, so the timing does not include indexing. Command+Shift+P opens Search, then each prefix of `garden plan` and `quiet "summer market` is typed one character at a time and timed from the input event until its results are laid out. The check reports the median.
 - **Filtered Search per keystroke**: the same, typing `#work garden plan` and `summer #home #idea`, so most keystrokes carry a Tag filter and some are Tags alone.
@@ -68,7 +68,7 @@ Writes its own Notebook to the OS temp dir: `Plan.md` and 100 Notes that each li
 
 ## Batch Move
 
-Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and the test Notebook never moves) and adds an empty `Moved` Folder. It launches once to build Search, then 3 times calls `window.neuron.move` in the window with the first 1,000 Notes by path and `Moved`, timed to main's answer, which comes once the files are moved, Links rewritten, and the Link index and Search follow; then `window.neuron.undo`, recorded. Each launch first waits 5 s for the Link index, which is built in the background after launch with no signal. The check fails if fewer than 1,000 Notes moved or undo left them moved. It does not time the renderer redrawing the Explorer.
+Clones the test Notebook into the OS temp dir (APFS clones, so it is instant and the test Notebook never moves) and adds an empty `Moved` Folder. It launches once to build Search, then 3 times calls `window.neuron.move` in the window with the first 1,000 Notes by path and `Moved`, timed to main's answer, which comes once the files are moved, Links rewritten, and the Link index and Search follow; then `window.neuron.undo`, recorded. Each launch first waits 5 s, so the timed move does not include its wait for the Link index (a move waits until a reconcile has brought the Links in, read from the Search database on a launch after the first). The check fails if fewer than 1,000 Notes moved or undo left them moved. It does not time the renderer redrawing the Explorer.
 
 ## Memory with 10 Open notes
 
@@ -110,7 +110,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Archive, trash, restore**: several items and a Drawing, each with its undo.
 - **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, and an outside change over unsaved typing.
 - **Settings**: Zoom, Font size, Appearance, the pinned Tab list, a hand edit, a renamed Special folder.
-- **Launch**: Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch.
+- **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 
 ```sh
