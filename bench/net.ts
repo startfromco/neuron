@@ -1150,6 +1150,19 @@ const settingsScenario: Scenario = {
         await seen(page, since, `${TEXT_SIZE} === '21px'`, 'a hand-edited Font size');
       });
       await t.check(
+        'a settings file from before the built-in Themes shows Carbon, or Paper where it said light',
+        async () => {
+          const { theme: _, ...rest } = saved();
+          let since = Date.now();
+          writeFileSync(settingsFile, JSON.stringify({ ...rest, theme: 'default' }, null, 2));
+          await seen(page, since, `${CANVAS} === '#000000'`, 'Carbon for the old stock Theme');
+          since = Date.now();
+          writeFileSync(settingsFile, JSON.stringify({ ...rest, appearance: 'light' }, null, 2));
+          await seen(page, since, `${CANVAS} === '#fafaf8'`, 'Paper for an old light Notebook');
+          if (saved().theme !== undefined) throw new Error('reading rewrote the settings file');
+        },
+      );
+      await t.check(
         'a Setting that does not change the listing reads no Note and sends no listing',
         async () => {
           await sleep(1000); // the hand edit's echoes, and anything launch set off
