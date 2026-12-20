@@ -3,6 +3,14 @@
  * Its own variables are overridden; the drawing's colours are untouched.
  */
 
+/*
+ * The canvas shows the Theme's canvas: a Drawing with Excalidraw's plain white background is drawn
+ * transparent (boardLook.ts), and dark's invert filter leaves transparent pixels as they are.
+ */
+.drawing-board .excalidraw {
+  background-color: var(--canvas);
+}
+
 /* Only the tool bar and the zoom and undo controls show. */
 .drawing-board .main-menu-trigger,
 .drawing-board .default-sidebar-trigger,

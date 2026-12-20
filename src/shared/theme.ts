@@ -1,11 +1,14 @@
 /**
- * Themes (spec section 18): colours only, twelve named roles, a `light` list, a `dark` list or
- * both. The stock Theme is `default-theme.json`, a file of the same shape as a user's
- * `.neuron/themes/<name>.json`.
+ * Themes (spec section 18): colours only, thirteen named roles, a `light` list, a `dark` list or
+ * both. The built-in Themes (Carbon, Pencil, Sapphire, Paper) are files of the same shape as a user's
+ * `.neuron/themes/<name>.json`, each with one list.
  */
-import stock from './default-theme.json';
+import carbon from './themes/carbon.json';
+import paper from './themes/paper.json';
+import pencil from './themes/pencil.json';
+import sapphire from './themes/sapphire.json';
 
-export type Role = keyof typeof stock.light;
+export type Role = keyof typeof carbon.dark;
 export type Colours = Record<Role, string>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
@@ -15,9 +18,29 @@ export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
  */
 export type ThemeProblem = 'missing' | 'invalid' | 'faint' | null;
 
-export const STOCK: Theme = stock;
-/** The `theme` Setting naming the stock Theme. */
-export const DEFAULT = 'default';
+/** The built-in Themes by the name the `theme` Setting gives them, the default first. */
+const BUILT_IN: Record<string, Theme & { name: string }> = { carbon, pencil, sapphire, paper };
+/**
+ * Whether `name` names a built-in Theme, which a Theme file of that name never replaces. Case is
+ * ignored, as the Mac's disk ignores it: `Carbon.json` is `carbon.json`.
+ */
+export const isBuiltIn = (name: string) => Object.hasOwn(BUILT_IN, name.toLowerCase());
+/**
+ * The Themes a Notebook can choose, as every list of them shows: the built-in ones, then its Theme
+ * `files` by name. A file named as a built-in Theme is left out, and so is `default`, the name
+ * Settings files gave the one stock Theme before the built-in Themes had names.
+ */
+export const themeChoices = (files: readonly string[] = []) => [
+  ...Object.entries(BUILT_IN).map(([value, { name }]) => ({ value, label: name })),
+  ...files
+    .filter((name) => !isBuiltIn(name) && name !== 'default')
+    .sort()
+    .map((value) => ({ value, label: value })),
+];
+/** The Theme shown where no Notebook's own can be: Carbon. */
+export const STOCK: Theme = carbon;
+/** What a Theme file's missing roles fall back to, by list. */
+const FALLBACK: Record<Scheme, Colours> = { light: paper.light, dark: carbon.dark };
 
 // Plain hex colours only, so a Theme file can never carry CSS.
 const COLOUR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -26,19 +49,19 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const list = (v: unknown): Partial<Colours> | undefined =>
   isObject(v)
     ? Object.fromEntries(
-        Object.keys(stock.light).flatMap((role) => {
+        Object.keys(carbon.dark).flatMap((role) => {
           const colour = v[role];
           return typeof colour === 'string' && COLOUR.test(colour) ? [[role, colour]] : [];
         }),
       )
     : undefined;
 
-/** The Theme `name` gives, from the Notebook's Theme files by name (their text); the stock Theme when it is broken or missing. */
+/** The Theme `name` gives: a built-in, or one of the Notebook's Theme files by name (their text); Carbon when the file is broken or missing. */
 export function themeOf(
   name: string,
   files: Record<string, string>,
 ): { theme: Theme; problem: ThemeProblem } {
-  if (name === DEFAULT) return { theme: STOCK, problem: null };
+  if (isBuiltIn(name)) return { theme: BUILT_IN[name.toLowerCase()]!, problem: null };
   const text = files[name];
   if (text === undefined) return { theme: STOCK, problem: 'missing' };
   let raw: unknown;
@@ -79,31 +102,33 @@ export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
   ['textMuted', 'searchMatch'],
 ];
 
-/** Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each appearance it has. */
+/** Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each list it has. */
 const readable = (theme: Theme) =>
-  (['light', 'dark'] as const).every((appearance) => {
-    const { colours } = coloursOf(theme, appearance, false);
+  [false, true].every((systemDark) => {
+    const { colours } = coloursOf(theme, systemDark);
     return TEXT_PAIRS.every(([fg, bg]) => contrast(colours[fg], colours[bg]) >= 4.5);
   });
 
 /**
- * The colours to show: a Theme with one list stays in it; otherwise `appearance`, with `system`
- * following the Mac. With the Mac's Increase Contrast on, each grey moves one step toward `text`.
+ * The colours to show: a Theme with one list stays in it; one with both follows the Mac. With
+ * the Mac's Increase Contrast on, each grey moves one step toward `text`.
  */
 export function coloursOf(
   theme: Theme,
-  appearance: 'system' | 'light' | 'dark',
   systemDark: boolean,
   moreContrast = false,
 ): { scheme: Scheme; colours: Colours } {
-  const wanted: Scheme = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
-  const scheme: Scheme = theme.light && theme.dark ? wanted : theme.dark ? 'dark' : 'light';
-  const colours = { ...stock[scheme], ...theme[scheme] };
+  const scheme: Scheme =
+    theme.light && theme.dark ? (systemDark ? 'dark' : 'light') : theme.dark ? 'dark' : 'light';
+  const colours = { ...FALLBACK[scheme], ...theme[scheme] };
+  // A list that leaves out the lines in a Note draws them in its own border, not the fallback's.
+  if (!theme[scheme]?.noteBorder) colours.noteBorder = colours.border;
   if (moreContrast)
     Object.assign(colours, {
       textMuted: colours.text,
       textFaint: colours.textMuted,
       border: colours.textFaint,
+      noteBorder: colours.textFaint,
     });
   return { scheme, colours };
 }

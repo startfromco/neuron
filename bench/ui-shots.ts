@@ -1,4 +1,4 @@
-// Photographs Onboarding, an empty Notebook and every View (light and dark) of the packaged app over DevTools.
+// Photographs Onboarding, an empty Notebook and every View (in each built-in Theme) of the packaged app over DevTools.
 // Usage: node --experimental-strip-types bench/ui-shots.ts [shots dir]
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -89,6 +89,30 @@ async function launch(args: string[]) {
   };
 }
 
+/** A Drawing with Excalidraw's plain white background, a shape and a word, as Excalidraw writes one. */
+const EASEL = JSON.stringify({
+  type: 'excalidraw',
+  version: 2,
+  source: 'https://excalidraw.com',
+  elements: [
+    { id: 'box', type: 'rectangle', x: 0, y: 0, width: 320, height: 180, strokeColor: '#1e1e1e' },
+    {
+      id: 'word',
+      type: 'text',
+      x: 40,
+      y: 70,
+      width: 240,
+      height: 35,
+      text: 'Plan',
+      originalText: 'Plan',
+      fontSize: 28,
+      strokeColor: '#1e1e1e',
+    },
+  ],
+  appState: { viewBackgroundColor: '#ffffff' },
+  files: {},
+});
+
 try {
   const onboarding = await launch([]);
   await onboarding.until("!!document.querySelector('[role=dialog]')");
@@ -101,8 +125,8 @@ try {
   await empty.shot('02-empty-notebook');
   empty.close();
 
-  for (const appearance of ['light', 'dark']) {
-    const dir = temp(appearance);
+  for (const theme of ['paper', 'pencil', 'sapphire', 'carbon']) {
+    const dir = temp(theme);
     mkdirSync(join(dir, 'Projects'));
     mkdirSync(join(dir, '.neuron'));
     writeFileSync(
@@ -110,11 +134,12 @@ try {
       '# Welcome\n\nSome **bold** text and a link to [[Projects/Plan]].\n\n- [x] done\n- [ ] not done\n\n> A quote\n\n```ts\nconst x = 1;\n```\n',
     );
     writeFileSync(join(dir, 'Projects', 'Plan.md'), '# Plan\n');
+    writeFileSync(join(dir, 'Easel.excalidraw'), EASEL);
     mkdirSync(join(dir, 'A', 'B', 'C'), { recursive: true });
     writeFileSync(join(dir, 'A', 'B', 'C', 'deep.md'), '# Deep\n');
     for (let i = 0; i < 8; i++) writeFileSync(join(dir, `Note ${i}.md`), `# Note ${i}\n`);
-    writeFileSync(join(dir, '.neuron', 'settings.json'), JSON.stringify({ appearance }));
-    const s = `-${appearance}`;
+    writeFileSync(join(dir, '.neuron', 'settings.json'), JSON.stringify({ theme }));
+    const s = `-${theme}`;
     const a = await launch([dir]);
     await a.until("document.querySelector('header') !== null");
     await sleep(1000);
@@ -134,7 +159,16 @@ try {
     await a.key('Escape');
     await a.key(',', { meta: true });
     await a.shot(`07-settings${s}`);
-    if (appearance === 'light') {
+    await a.key('Escape');
+    await a.key('E', { meta: true, shift: true });
+    await a.evaluate(
+      "[...document.querySelectorAll('[role=treeitem]')].find(e => e.querySelector('[data-slot=item-title]')?.textContent === 'Easel')?.click()",
+    );
+    await a.key('Enter');
+    await a.until("!!document.querySelector('[data-drawing]')");
+    await a.shot(`09-drawing${s}`);
+    await a.key('Escape');
+    if (theme === 'paper') {
       await a.key('Escape');
       await a.key('E', { meta: true, shift: true });
       // The Explorer header's Collapse and Expand all Folders, then folded again for 08's unfolding.

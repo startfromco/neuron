@@ -1,0 +1,19 @@
+{
+  "name": "Carbon",
+  "version": 1,
+  "dark": {
+    "canvas": "#000000",
+    "surface": "#111111",
+    "text": "#f5f5f5",
+    "textMuted": "#a1a1a1",
+    "textFaint": "#8a8a8a",
+    "border": "#242424",
+    "noteBorder": "#242424",
+    "selection": "#1e1e1e",
+    "focus": "#f5f5f5",
+    "accent": "#f5f5f5",
+    "codeBackground": "#0f0f0f",
+    "searchMatch": "#333333",
+    "error": "#d4d4d4"
+  }
+}

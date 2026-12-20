@@ -1,7 +1,13 @@
 import { watch } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readSettings, VERSION, type Loaded, type Settings } from '../shared/settings';
+import {
+  earlierTheme,
+  readSettings,
+  VERSION,
+  type Loaded,
+  type Settings,
+} from '../shared/settings';
 
 /** Each settings file's latest save: a save reads, changes and replaces the whole file, so the next waits. */
 const saving = new Map<string, Promise<void>>();
@@ -41,7 +47,10 @@ export function notebookSettings(notebook: string) {
     const raw = current === undefined ? { version: VERSION } : JSON.parse(current);
     await mkdir(dir, { recursive: true });
     const temp = join(dir, '.settings.json.saving');
-    await writeFile(temp, `${JSON.stringify({ ...raw, ...changes }, null, 2)}\n`);
+    // A file from before the built-in Themes had names takes the name it shows under, once.
+    const theme = earlierTheme(raw);
+    const next = { ...raw, ...(theme && { theme }), ...changes };
+    await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`);
     await rename(temp, file);
     return load();
   }

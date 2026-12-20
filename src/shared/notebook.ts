@@ -204,16 +204,18 @@ export type Survey = {
   onlineOnly: boolean;
   /** The Special folders it will use: Attachments, the Archive and the Trash, from the folder's own Settings or the defaults. */
   special: [attachment: string, archive: string, trash: string];
-  /** The folder's own Appearance, when it was a Notebook on another Mac; `system` otherwise. */
-  appearance: Settings['appearance'];
-  /** The Registered Notebooks whose Settings can be copied, with their menu names and the Special folder names and Appearance that copying prefills. */
-  notebooks: ({ path: string; label: string } & Pick<Survey, 'special' | 'appearance'>)[];
+  /** The folder's own Theme, when it was a Notebook on another Mac; Carbon otherwise. */
+  theme: Settings['theme'];
+  /** That Theme's file, as text, when it is one of the folder's Theme files and not a built-in Theme: what step 2 shows the window in. */
+  themeFile?: string;
+  /** The Registered Notebooks whose Settings can be copied, with their menu names and the Special folder names and Theme that copying prefills. */
+  notebooks: ({ path: string; label: string } & Pick<Survey, 'special' | 'theme' | 'themeFile'>)[];
 };
 
-/** What Add Notebook writes: the Special folder names, the Appearance, and the Registered Notebook whose Settings to copy, if any. */
+/** What Add Notebook writes: the Special folder names, the Theme, and the Registered Notebook whose Settings to copy, if any. */
 export type Choice = {
   special: Survey['special'];
-  appearance: Settings['appearance'];
+  theme: Settings['theme'];
   copy: string | null;
 };
 

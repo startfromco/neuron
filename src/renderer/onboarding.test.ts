@@ -27,7 +27,7 @@ test('no motion, no hue', () => {
 });
 
 test('two steps, with the special folders folded into the first', () => {
-  expect(source).toMatch(/const STEPS = \['Notebook', 'Appearance'\]/);
+  expect(source).toMatch(/const STEPS = \['Notebook', 'Theme'\]/);
   expect(source).toContain('Customize folders');
   expect(source).toContain('<Collapsible open={showFolders}');
 });

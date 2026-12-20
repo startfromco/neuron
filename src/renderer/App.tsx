@@ -91,7 +91,7 @@ import {
   type Loaded,
   type Settings,
 } from '../shared/settings';
-import { DEFAULT, STOCK, themeOf } from '../shared/theme';
+import { STOCK, themeChoices, themeOf, type Theme } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
@@ -153,8 +153,8 @@ const quietly = { annotations: Transaction.addToHistory.of(false), filter: false
 const NOTHING_UNFOLDED = { unfolded: [] };
 const ignore = () => {};
 /** A Note's Title or a Folder's name. */
-/** The Settings "Switch appearance" and "Switch theme" choose in the palette. */
-type Look = 'appearance' | 'theme';
+/** The Setting "Switch theme" chooses in the palette. */
+type Look = 'theme';
 
 // Tab list and Launchbar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -373,7 +373,7 @@ export function App({ saved }: { saved: Opened }) {
     [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
   const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
 
-  // The Theme and appearance, with the one being arrowed through in the palette shown in their place.
+  // The Theme, with the one being arrowed through in the palette shown in its place.
   const [themes, setThemes] = useState(saved.themes);
   useEffect(() => window.neuron.onThemes(setThemes), []);
   const [preview, setPreview] = useState<Partial<Pick<Settings, Look>>>({});
@@ -382,22 +382,11 @@ export function App({ saved }: { saved: Opened }) {
     () => themeOf(look.theme, themes),
     [look.theme, themes],
   );
-  // Onboarding's step 3 shows its Appearance on the whole window until the overlay closes.
-  const [previewAppearance, setPreviewAppearance] = useState<Settings['appearance'] | null>(null);
-  const scheme = useLook(theme, previewAppearance ?? look.appearance);
-  const themeNames = Object.keys(themes)
-    .filter((name) => name !== DEFAULT)
-    .sort();
+  // Onboarding's second step shows its Theme on the whole window until the overlay closes.
+  const [onboardingTheme, setOnboardingTheme] = useState<Theme | null>(null);
+  const scheme = useLook(onboardingTheme ?? theme);
   const choices: Record<Look, { label: string; value: string }[]> = {
-    appearance: [
-      { label: 'System', value: 'system' },
-      { label: 'Light', value: 'light' },
-      { label: 'Dark', value: 'dark' },
-    ],
-    theme: [DEFAULT, ...themeNames].map((value) => ({
-      label: value === DEFAULT ? 'Default' : value,
-      value,
-    })),
+    theme: themeChoices(Object.keys(themes)),
   };
   // Esc, or any other way out, puts back the old choice.
   const closePalette = () => {
@@ -1134,7 +1123,6 @@ export function App({ saved }: { saved: Opened }) {
   const applies = (c: Command) =>
     !c.when ||
     c.when(nav, {
-      themes: themeNames,
       note: lives[split.focus]!.current,
       split: split.panes.length > 1,
       putAway: putAway(showing),
@@ -1900,7 +1888,7 @@ export function App({ saved }: { saved: Opened }) {
           ))}
         </nav>
       </div>
-      {onboarding && <Onboarding onAppearance={setPreviewAppearance} onClose={stopOnboarding} />}
+      {onboarding && <Onboarding onTheme={setOnboardingTheme} onClose={stopOnboarding} />}
       {palette && (
         <Palette
           notes={entries}
@@ -2006,8 +1994,8 @@ function useOnboarding(open = false) {
 
 /** A window with no Notebook yet: Onboarding opens by itself, and cancelling leaves this to reopen it. */
 export function AddNotebook() {
-  const [appearance, setAppearance] = useState<Settings['appearance'] | null>(null);
-  useLook(STOCK, appearance ?? 'system');
+  const [theme, setTheme] = useState<Theme | null>(null);
+  useLook(theme ?? STOCK);
   const [onboarding, start, stop] = useOnboarding(true);
   return (
     <div className="grid grid-rows-[40px_1fr] h-screen">
@@ -2022,7 +2010,7 @@ export function AddNotebook() {
           </>
         )}
       </main>
-      {onboarding && <Onboarding onAppearance={setAppearance} onClose={stop} />}
+      {onboarding && <Onboarding onTheme={setTheme} onClose={stop} />}
     </div>
   );
 }

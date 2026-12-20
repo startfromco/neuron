@@ -1,0 +1,19 @@
+{
+  "name": "Pencil",
+  "version": 1,
+  "dark": {
+    "canvas": "#1b1b1a",
+    "surface": "#232322",
+    "text": "#e4e4df",
+    "textMuted": "#b4b4ae",
+    "textFaint": "#989892",
+    "border": "#30302e",
+    "noteBorder": "#30302e",
+    "selection": "#2f2f2d",
+    "focus": "#e4e4df",
+    "accent": "#e4e4df",
+    "codeBackground": "#252524",
+    "searchMatch": "#454541",
+    "error": "#c9c9c4"
+  }
+}

@@ -301,8 +301,12 @@ const save: Scenario = {
         },
       );
       await t.check(
-        'a Drawing’s saves are on disk and never taken for outside changes',
+        'a Drawing shows the Theme’s canvas, and its saves are on disk with its own background, never taken for outside changes',
         async () => {
+          // Copies off the board are caught in the page, for the check after this one: the Mac's clipboard is left alone.
+          await page.evaluate(
+            `void (navigator.clipboard.write = async (items) => { window.net.copied = items; })`,
+          );
           await openByPalette(page, 'Easel', 'Easel.excalidraw');
           const canvas = await page.until<{ x: number; y: number }>(
             `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`,
@@ -326,10 +330,63 @@ const save: Scenario = {
             () => JSON.parse(read(notebook, 'Easel.excalidraw')).elements.length === 4,
             'four rectangles on disk',
           );
+          // The board shows the Theme's canvas, not Excalidraw's white (dark: its fixed near-black), and the
+          // file keeps Excalidraw's own background.
+          equal(
+            await page.evaluate(`(() => {
+              const board = document.querySelector('.drawing-board .excalidraw');
+              const canvas = board.querySelector('canvas.excalidraw__canvas:not(.interactive)');
+              const corner = canvas.getContext('2d').getImageData(1, 1, 1, 1).data[3];
+              const probe = document.createElement('i');
+              probe.style.color = 'var(--canvas)';
+              document.body.append(probe);
+              const want = getComputedStyle(probe).color;
+              probe.remove();
+              return { corner, matches: getComputedStyle(board).backgroundColor === want };
+            })()`),
+            { corner: 0, matches: true },
+            'the board',
+          );
+          equal(
+            JSON.parse(read(notebook, 'Easel.excalidraw')).appState.viewBackgroundColor,
+            '#ffffff',
+            'the background on disk',
+          );
           await sleep(1500); // past autosave and the watcher's look
           equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
           equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
           equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
+        },
+      );
+      await t.check(
+        'a Drawing copied as PNG from Excalidraw’s menu has its own white background, not the transparent one shown',
+        async () => {
+          const at = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height - 120 }; })()`,
+          );
+          for (const type of ['mousePressed', 'mouseReleased'])
+            await page.send('Input.dispatchMouseEvent', {
+              type,
+              ...at,
+              button: 'right',
+              clickCount: 1,
+            });
+          await page.until(`document.querySelector('.context-menu')`, 'Excalidraw’s menu');
+          await page.evaluate(
+            `[...document.querySelectorAll('.context-menu li button')].find((b) => /PNG/.test(b.textContent)).click()`,
+          );
+          await page.until(`window.net.copied`, 'the copy');
+          equal(
+            await page.evaluate(`(async () => {
+              const image = await createImageBitmap(await window.net.copied[0].getType('image/png'));
+              const canvas = new OffscreenCanvas(image.width, image.height);
+              const context = canvas.getContext('2d');
+              context.drawImage(image, 0, 0);
+              return [...context.getImageData(1, 1, 1, 1).data];
+            })()`),
+            [255, 255, 255, 255],
+            'the copy’s corner',
+          );
         },
       );
     } finally {
@@ -1061,6 +1118,7 @@ const outsideChanges: Scenario = {
 
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
+const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
 const PINNED = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
@@ -1093,7 +1151,6 @@ const settingsScenario: Scenario = {
     let page = app.page;
     try {
       const ratio = await page.evaluate<number>('devicePixelRatio');
-      const scheme = (await page.evaluate<string>(SCHEME)) === 'dark' ? 'light' : 'dark';
       await t.check('Zoom in (Command+=) applies and is saved', async () => {
         await page.key('=', { meta: true });
         await page.until(ZOOMED(ratio * 1.1), 'the page zoomed to 110%');
@@ -1119,13 +1176,13 @@ const settingsScenario: Scenario = {
         await eventually(() => saved().textSize === 16, 'textSize 16 in the settings file');
         await explorer(page);
       });
-      await t.check('Appearance from the palette applies and is saved', async () => {
-        await choose(page, 'Switch appearance', scheme === 'dark' ? 'Dark' : 'Light');
-        await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
-        await eventually(
-          () => saved().appearance === scheme,
-          `appearance ${scheme} in the settings file`,
-        );
+      await t.check('a new Notebook shows Carbon, the dark default Theme', async () => {
+        await page.until(`${SCHEME} === 'dark' && ${CANVAS} === '#000000'`, 'Carbon on screen');
+      });
+      await t.check('a Theme from the palette applies and is saved', async () => {
+        await choose(page, 'Switch theme', 'Paper');
+        await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
+        await eventually(() => saved().theme === 'paper', 'theme paper in the settings file');
       });
       await t.check('pinning the Tab list from the palette applies and is saved', async () => {
         await paletteRun(page, 'Pin / unpin Tab list');
@@ -1133,14 +1190,14 @@ const settingsScenario: Scenario = {
         await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
       });
       await t.check(
-        'Zoom, Font size, Appearance and the pinned Tab list persist after a relaunch',
+        'Zoom, Font size, Theme and the pinned Tab list persist after a relaunch',
         async () => {
           await app.quit();
           app = await launch({ notebook, support });
           page = app.page;
           await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
-          await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
+          await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
           await page.until(PINNED, 'the Tab list pinned');
         },
       );
@@ -1149,6 +1206,24 @@ const settingsScenario: Scenario = {
         writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 21 }, null, 2));
         await seen(page, since, `${TEXT_SIZE} === '21px'`, 'a hand-edited Font size');
       });
+      await t.check(
+        'a settings file from before the built-in Themes shows Carbon, or Paper where it said light',
+        async () => {
+          const { theme: _, ...rest } = saved();
+          let since = Date.now();
+          writeFileSync(settingsFile, JSON.stringify({ ...rest, theme: 'default' }, null, 2));
+          await seen(
+            page,
+            since,
+            `${CANVAS} === '#000000'`,
+            'Carbon for the Theme once named default',
+          );
+          since = Date.now();
+          writeFileSync(settingsFile, JSON.stringify({ ...rest, appearance: 'light' }, null, 2));
+          await seen(page, since, `${CANVAS} === '#fafaf8'`, 'Paper for an old light Notebook');
+          if (saved().theme !== undefined) throw new Error('reading rewrote the settings file');
+        },
+      );
       await t.check(
         'a Setting that does not change the listing reads no Note and sends no listing',
         async () => {

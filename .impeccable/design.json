@@ -188,7 +188,7 @@
     "rules": [
       {
         "name": "The No Hue Rule",
-        "body": "The stock Theme carries no colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.",
+        "body": "No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.",
         "section": "colors"
       },
       {
@@ -223,7 +223,7 @@
       }
     ],
     "dos": [
-      "Do take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in light and dark.",
+      "Do take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in every built-in Theme.",
       "Do show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.",
       "Do keep one centred column at the Editor width, with a 16px gutter.",
       "Do add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button.",
@@ -232,7 +232,7 @@
       "Do build every control on a shadcn/ui component, added with the shadcn CLI and restyled to this file."
     ],
     "donts": [
-      "Don't use hue anywhere in the stock Theme: no blue links, no red errors, no coloured badges.",
+      "Don't use hue to say anything in a built-in Theme: no blue links, no red errors, no coloured badges.",
       "Don't add a sidebar, toolbar, right-click menu or banner.",
       "Don't put shadows or boxes on anything that is part of the page.",
       "Don't use rule-coloured edges on fields; they are too faint to find.",

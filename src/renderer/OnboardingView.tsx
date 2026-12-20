@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
-import { sameFolder, specialProblems } from '../shared/settings';
+import { DEFAULTS, sameFolder, specialProblems } from '../shared/settings';
+import { themeChoices, themeOf, type Theme } from '../shared/theme';
 import { COLUMN, ROW, TITLE } from './SettingsView';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,48 +14,54 @@ import { Toggle } from '@/components/ui/toggle';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
-const STEPS = ['Notebook', 'Appearance'];
+const STEPS = ['Notebook', 'Theme'];
 const SPECIAL = ['Attachments', 'Archive', 'Trash'];
-const APPEARANCES: { label: string; value: Choice['appearance'] }[] = [
-  { label: 'System', value: 'system' },
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
-];
 
 /**
- * Onboarding (spec section 17): one overlay of two steps, Notebook and Appearance, with a
+ * Onboarding (spec section 17): one overlay of two steps, Notebook and Theme, with a
  * stepper at its top. The folder is chosen and surveyed in the main process. Nothing is written
  * until Add Notebook; Esc or Cancel leaves the folder untouched.
  */
 export function Onboarding({
-  onAppearance,
+  onTheme,
   onClose,
 }: {
-  /** Shows an Appearance on the window while step 2 is open; null puts the window's own back. */
-  onAppearance: (appearance: Choice['appearance'] | null) => void;
+  /** Shows a Theme on the window while step 2 is open; null puts the window's own back. */
+  onTheme: (theme: Theme | null) => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState(0);
   const [survey, setSurvey] = useState<Survey | null>(null);
   const [special, setSpecial] = useState<Survey['special']>(['', '', '']);
-  const [appearance, setAppearance] = useState<Choice['appearance']>('system');
+  // The Theme chosen, and the one the folder (or the Notebook copied from) came with: a Theme file's text too.
+  const [theme, setTheme] = useState<Choice['theme']>(DEFAULTS.theme);
+  const [own, setOwn] = useState<Pick<Survey, 'theme' | 'themeFile'>>({ theme: DEFAULTS.theme });
   const [copy, setCopy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [folders, setFolders] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    onAppearance(step === STEPS.length - 1 ? appearance : null);
-    return () => onAppearance(null);
-  }, [step, appearance, onAppearance]);
+    const files = own.themeFile === undefined ? {} : { [own.theme]: own.themeFile };
+    onTheme(step === STEPS.length - 1 ? themeOf(theme, files).theme : null);
+    return () => onTheme(null);
+  }, [step, theme, own, onTheme]);
+
+  // The built-in Themes, then the Theme file the folder came with, if that is its Theme.
+  const themes = themeChoices([own.theme]);
+  /** Prefills the folders and step 2 from a surveyed folder, replacing any edits to them. */
+  const prefill = (from: Pick<Survey, 'special' | 'theme' | 'themeFile'>) => {
+    setSpecial(from.special);
+    setTheme(from.theme);
+    setOwn({ theme: from.theme, themeFile: from.themeFile });
+  };
 
   const choose = () =>
     void window.neuron.chooseFolder().then((found) => {
       // Cancelled, or a Registered folder, which opens instead.
       if (!found) return;
       setSurvey(found);
-      setSpecial(found.special);
-      setAppearance(found.appearance);
+      prefill(found);
       setCopy(null);
     });
 
@@ -67,7 +74,7 @@ export function Onboarding({
     if (step < STEPS.length - 1) return setStep(step + 1);
     setAdding(true);
     // On success the window reloads into the new Notebook.
-    void window.neuron.addNotebook({ special, appearance, copy }).catch(() => setAdding(false));
+    void window.neuron.addNotebook({ special, theme, copy }).catch(() => setAdding(false));
   };
 
   function onKeyDown(e: KeyboardEvent) {
@@ -168,11 +175,9 @@ export function Onboarding({
                       value={copy ?? ''}
                       onChange={(e) => {
                         const path = e.currentTarget.value || null;
-                        // Prefilling replaces any edits to the folders and step 2; None goes back to the folder's own.
-                        const from = survey.notebooks.find((n) => n.path === path) ?? survey;
+                        // None goes back to the folder's own.
                         setCopy(path);
-                        setSpecial(from.special);
-                        setAppearance(from.appearance);
+                        prefill(survey.notebooks.find((n) => n.path === path) ?? survey);
                       }}
                     >
                       <option value="">None</option>
@@ -230,15 +235,15 @@ export function Onboarding({
 
         {step === 1 && (
           <>
-            <h1 className={TITLE}>Appearance</h1>
+            <h1 className={TITLE}>Theme</h1>
             {/* Pulled out by the buttons' padding, so their words start on the column's edge. */}
             <p className="flex gap-2 -ml-3">
-              {APPEARANCES.map(({ label, value }) => (
+              {themes.map(({ label, value }) => (
                 <Toggle
                   key={value}
                   size="bar"
-                  pressed={appearance === value}
-                  onPressedChange={() => setAppearance(value)}
+                  pressed={theme === value}
+                  onPressedChange={() => setTheme(value)}
                 >
                   {label}
                 </Toggle>

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { notesIn } from '../shared/links';
 import type { Choice, Folder, Survey } from '../shared/notebook';
 import { readSettings, VERSION } from '../shared/settings';
+import { isBuiltIn } from '../shared/theme';
 import { datalessIn, readTree } from './notebook';
 import { notebookSettings } from './settings';
 
@@ -12,7 +13,13 @@ export const settingsIn = async (folder: string) =>
     await readFile(join(folder, '.neuron', 'settings.json'), 'utf8').catch(() => undefined),
   ).settings;
 
-/** The Special folder names and Appearance a folder's Settings prefill steps 2 and 3 with. */
+// The Theme names a file in `.neuron/themes`, never a path.
+const themeFileOf = (folder: string, theme: string) =>
+  isBuiltIn(theme) || /[/\\]/.test(theme)
+    ? undefined
+    : join(folder, '.neuron', 'themes', `${theme}.json`);
+
+/** The Special folder names and Theme a folder's Settings prefill Onboarding with. */
 const prefill = async (folder: string) => {
   const settings = await settingsIn(folder);
   const special: Survey['special'] = [
@@ -20,7 +27,9 @@ const prefill = async (folder: string) => {
     settings.archiveFolder,
     settings.trashFolder,
   ];
-  return { special, appearance: settings.appearance };
+  const file = themeFileOf(folder, settings.theme);
+  const themeFile = file && (await readFile(file, 'utf8').catch(() => undefined));
+  return { special, theme: settings.theme, ...(themeFile !== undefined && { themeFile }) };
 };
 
 /**
@@ -31,7 +40,7 @@ export async function survey(
   folder: string,
   notebooks: { path: string; label: string }[] = [],
 ): Promise<Survey> {
-  const { special, appearance } = await prefill(folder);
+  const { special, ...look } = await prefill(folder);
   const tree = await readTree(folder, special);
   const roots = (await readdir(folder, { withFileTypes: true })).filter((e) => e.isDirectory());
   const notesInFolder = Object.fromEntries(
@@ -49,7 +58,7 @@ export async function survey(
     notesInFolder,
     onlineOnly: (await datalessIn(folder, special)).size > 0,
     special,
-    appearance,
+    ...look,
     notebooks: await Promise.all(
       notebooks.map(async (n) => ({ ...n, ...(await prefill(n.path)) })),
     ),
@@ -57,29 +66,24 @@ export async function survey(
 }
 
 /**
- * Add Notebook: writes the chosen Special folder names and Appearance, over every Setting but the
+ * Add Notebook: writes the chosen Special folder names and Theme, over every Setting but the
  * Avatar of the Notebook at `copy` (its Theme file too), and adds the Special folders. The folder's
  * own Avatar is kept.
  */
-export async function confirm(folder: string, { special, appearance, copy }: Choice) {
+export async function confirm(folder: string, { special, theme, copy }: Choice) {
   const copied = copy ? await settingsIn(copy) : undefined;
-  // The Theme names a file in `.neuron/themes`, never a path.
-  if (copy && copied && copied.theme !== 'default' && !/[/\\]/.test(copied.theme)) {
-    const themes = join(folder, '.neuron', 'themes');
-    await mkdir(themes, { recursive: true });
-    const file = `${copied.theme}.json`;
-    // A Theme file the folder has already is kept; one the other Notebook lacks falls back to the stock Theme.
-    await copyFile(
-      join(copy, '.neuron', 'themes', file),
-      join(themes, file),
-      constants.COPYFILE_EXCL,
-    ).catch(() => {});
+  const from = copy && copied && themeFileOf(copy, copied.theme);
+  if (from) {
+    const to = themeFileOf(folder, copied.theme)!;
+    await mkdir(join(to, '..'), { recursive: true });
+    // A Theme file the folder has already is kept; one the other Notebook lacks shows Carbon.
+    await copyFile(from, to, constants.COPYFILE_EXCL).catch(() => {});
   }
   const settings = notebookSettings(folder);
   // A settings file Neuron cannot write safely is left as it is; the Notebook runs on it as usual.
   const { avatar: _, ...rest } = copied ?? {};
   const [attachmentFolder, archiveFolder, trashFolder] = special;
   await settings
-    .save({ ...rest, attachmentFolder, archiveFolder, trashFolder, appearance, version: VERSION })
+    .save({ ...rest, attachmentFolder, archiveFolder, trashFolder, theme, version: VERSION })
     .catch(() => settings.load());
 }

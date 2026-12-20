@@ -41,7 +41,6 @@ const named = (name: string) => {
 function perform(
   name: string,
   nav: Navigation | Panes,
-  themes: string[] = [],
   note: OpenNote | null = null,
   putAway = false,
 ) {
@@ -95,7 +94,6 @@ function perform(
   if (
     command.when &&
     !command.when(context.nav, {
-      themes,
       note,
       split: w.panes.length > 1,
       putAway,
@@ -245,27 +243,26 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   for (const c of formatting) {
     expect([
       c.name,
-      c.when?.(showingB, { themes: [], note: null, split: false, putAway: false, notes: [] }),
+      c.when?.(showingB, { note: null, split: false, putAway: false, notes: [] }),
     ]).toEqual([c.name, false]);
-    expect([
-      c.name,
-      c.when?.(showingB, { themes: [], note, split: false, putAway: false, notes: [] }),
-    ]).toEqual([c.name, true]);
+    expect([c.name, c.when?.(showingB, { note, split: false, putAway: false, notes: [] })]).toEqual(
+      [c.name, true],
+    );
   }
-  perform('Format: Bold', showingB, [], note);
+  perform('Format: Bold', showingB, note);
   expect(note.view.state.doc.toString()).toBe('**word**');
-  perform('Editing: Undo', showingB, [], note);
+  perform('Editing: Undo', showingB, note);
   expect(note.view.state.doc.toString()).toBe('word');
   note.view.dispatch({ effects: toggleReadMode.of(null) });
-  expect(perform('Format: Bold', showingB, [], note)).toBeNull();
-  expect(perform('Switch Read mode and Edit mode', showingB, [], note)).not.toBeNull();
+  expect(perform('Format: Bold', showingB, note)).toBeNull();
+  expect(perform('Switch Read mode and Edit mode', showingB, note)).not.toBeNull();
 });
 
 test('Copy Markdown copies the body without the Frontmatter, and names what it copied', () => {
   expect(
-    perform('Copy Markdown', showingB, [], open('---\ntags: [a]\n---\n\n# Body\n'))?.copied,
+    perform('Copy Markdown', showingB, open('---\ntags: [a]\n---\n\n# Body\n'))?.copied,
   ).toEqual([['# Body\n', 'Markdown']]);
-  expect(perform('Copy Markdown', showingB, [], open('No frontmatter'))?.copied).toEqual([
+  expect(perform('Copy Markdown', showingB, open('No frontmatter'))?.copied).toEqual([
     ['No frontmatter', 'Markdown'],
   ]);
   expect(perform('Copy Markdown', showingB)).toBeNull();
@@ -323,10 +320,9 @@ test('Move is palette-only and acts on the selected row or the Note that shows',
   expect(perform('Move', { ...showingB, search: true })).toBeNull();
 });
 
-test('Switch appearance always applies; Switch theme only when the Notebook has a Theme file', () => {
-  expect(perform('Switch appearance', threeTabs)?.choosing).toBe('appearance');
-  expect(perform('Switch theme', threeTabs)).toBeNull();
-  expect(perform('Switch theme', threeTabs, ['Sepia'])?.choosing).toBe('theme');
+test('Switch theme always applies, Theme files or none; Appearance is no Command', () => {
+  expect(perform('Switch theme', threeTabs)?.choosing).toBe('theme');
+  expect(commands.some((c) => c.name === 'Switch appearance')).toBe(false);
 });
 
 test('Show conflicted copies lists them in the palette, from anywhere', () => {
@@ -402,7 +398,6 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Add Notebook',
     'Remove Notebook',
     'Open Notebook in new window',
-    'Switch appearance',
     'Switch theme',
     'Check for updates',
   ])
@@ -615,8 +610,8 @@ test('Archive and Trash are palette rows on the Drawing board, left out for an a
   expect(named('Archive').keyWhen?.(showingB)).toBe(true);
   expect(named('Trash').keyWhen?.(onBoard)).toBe(false);
   for (const name of ['Archive', 'Trash'])
-    expect([name, perform(name, onBoard, [], null, true)]).toEqual([name, null]);
-  expect(perform('Rename', onBoard, [], null, true)?.renamed).toBe(true);
+    expect([name, perform(name, onBoard, null, true)]).toEqual([name, null]);
+  expect(perform('Rename', onBoard, null, true)?.renamed).toBe(true);
 });
 
 test('a Drawing is never bookmarked', () => {

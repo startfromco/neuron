@@ -74,12 +74,12 @@ export type Context = {
   /** Shows the selected row's file or Folder in Finder. */
   reveal: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
-  choose: (what: 'appearance' | 'theme' | 'conflicted') => void;
+  choose: (what: 'theme' | 'conflicted') => void;
   /** Zooms the window one step in (`1`) or out (`-1`), or resets it (`0`). */
   zoom: (step: -1 | 0 | 1) => void;
   /** Pins the Tab list so it stays shown, or unpins it. */
   pinTabs: () => void;
-  /** Opens Onboarding: choose a folder, see its Special folders, pick an Appearance. */
+  /** Opens Onboarding: choose a folder, see its Special folders, pick a Theme. */
   addNotebook: () => void;
   /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
   checkForUpdates: () => void;
@@ -89,8 +89,6 @@ export type Context = {
 
 /** What a Command's `when` can read of the Notebook besides the navigation model. */
 export type Notebook = {
-  /** The Notebook's Theme files by name, the stock Theme left out. */
-  themes: string[];
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
   /** The window is split into two Panes. */
@@ -473,13 +471,7 @@ export const commands: Command[] = [
   { name: 'Zoom out', shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
   { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
   { name: 'Pin / unpin Tab list', run: (c) => c.pinTabs() },
-  { name: 'Switch appearance', inPalette: true, run: (c) => c.choose('appearance') },
-  {
-    name: 'Switch theme',
-    inPalette: true,
-    when: (_nav, notebook) => notebook.themes.length > 0,
-    run: (c) => c.choose('theme'),
-  },
+  { name: 'Switch theme', inPalette: true, run: (c) => c.choose('theme') },
   { name: 'Show conflicted copies', inPalette: true, run: (c) => c.choose('conflicted') },
   {
     name: 'Switch Notebook',

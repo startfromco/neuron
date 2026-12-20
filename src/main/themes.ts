@@ -1,6 +1,8 @@
 import { watch } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { coloursOf, STOCK, themeOf } from '../shared/theme';
+import { settingsIn } from './onboarding';
 
 /** A Notebook's Theme files, `.neuron/themes/<name>.json`, as text by name. */
 export function notebookThemes(notebook: string) {
@@ -35,4 +37,18 @@ export function notebookThemes(notebook: string) {
       };
     },
   };
+}
+
+/**
+ * The canvas a window on `notebook` shows before its page draws: its Theme's, so a light Notebook
+ * never opens dark. Carbon's with no Notebook. `dark` is the Mac's, for a Theme file with both lists.
+ * Reads only: creates nothing in the folder.
+ */
+export async function firstCanvas(notebook: string | null, dark: boolean) {
+  if (!notebook) return coloursOf(STOCK, dark).colours.canvas;
+  const [{ theme }, files] = await Promise.all([
+    settingsIn(notebook),
+    notebookThemes(notebook).read(),
+  ]);
+  return coloursOf(themeOf(theme, files).theme, dark).colours.canvas;
 }

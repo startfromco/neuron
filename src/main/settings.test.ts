@@ -51,6 +51,27 @@ test('saving keeps unknown keys and the hand-written values it does not change',
   });
 });
 
+test('a file from before the built-in Themes had names takes the name it shows under at the next save, and only then', async () => {
+  await put(JSON.stringify({ appearance: 'light', theme: 'default' }));
+  const settings = notebookSettings(notebook);
+  expect((await settings.load()).settings.theme).toBe('paper');
+  expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({
+    appearance: 'light',
+    theme: 'default',
+  });
+
+  await settings.save({ zoom: 110 });
+  expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({
+    appearance: 'light',
+    theme: 'paper',
+    zoom: 110,
+  });
+  // A Theme chosen in the same save is the one written.
+  await put(JSON.stringify({ appearance: 'light' }));
+  await settings.save({ theme: 'pencil' });
+  expect(JSON.parse(await readFile(file(), 'utf8')).theme).toBe('pencil');
+});
+
 test('saves made at once land in the order made, each keeping the others', async () => {
   await put(JSON.stringify({ textSize: 18 }));
   const saves = [

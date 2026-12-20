@@ -75,7 +75,7 @@ Rules that hold the shape together:
 - **The Editor** is CodeMirror 6 with a hand-built live-preview layer (`livePreview.ts`): markdown marks show only on the cursor's line, tables render as grids, Embeds render in place. Decorations that change line heights come from a state field, not a view plugin. `editingKeys.ts` handles list, quote, task and fence keys; `formatting.ts` the Formatting Commands; `links.ts` Link following and `[[` completion; `searchInNote.ts` Search in Note.
 - **Saving** (`autosave.ts`) writes one second after typing stops and at once on switching Tab, Esc, blur or quit, and only when the text changed. Each write carries the hash of the contents it expects on disk (`textHash`, `src/shared/hash.ts`), so main can refuse a write that would clobber an outside change without the text crossing twice.
 - **Outside changes** (`outside.ts`) decide what an Open note does when its file changes on disk: reload in place when nothing is unsaved, otherwise save the unsaved text as a Conflicted copy beside it.
-- **The Drawing board** (`DrawingBoard.tsx`) is the only file that imports Excalidraw, through `React.lazy`, so launch loads none of it. `boardKeys.ts` splits keys between Neuron and Excalidraw.
+- **The Drawing board** (`DrawingBoard.tsx`) is the only file that imports Excalidraw, through `React.lazy`, so launch loads none of it. `boardKeys.ts` splits keys between Neuron and Excalidraw, and `boardLook.ts` shows a Drawing's plain white background as the Theme's canvas while its file keeps its own.
 - **Controls** are shadcn/ui components in `components/ui`, restyled to [`DESIGN.md`](../DESIGN.md). Colours come from the Theme as CSS variables (`theme.css`, `look.ts`).
 
 ## Data flow, by example

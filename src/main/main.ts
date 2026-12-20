@@ -4,6 +4,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   net,
   protocol,
   shell,
@@ -62,17 +63,11 @@ import { labels, registry } from './registry';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { actions, type Action } from './acting';
 import { notebookSettings } from './settings';
-import {
-  accepts,
-  DEFAULTS,
-  isAppearance,
-  specialProblems,
-  type Settings,
-} from '../shared/settings';
+import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { toOthers, toOthersUnfollowed } from './others';
-import { notebookThemes } from './themes';
+import { firstCanvas, notebookThemes } from './themes';
 import { restoreAll, review, trashAll } from './trash';
 import { latestRelease } from './update';
 import { repository } from '../../package.json';
@@ -772,16 +767,16 @@ ipcMain.handle('explorer:undo', async (event) => {
 });
 ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:add', async (event, choice: unknown) => {
-  const { special, appearance, copy } = (choice ?? {}) as Partial<Record<keyof Choice, unknown>>;
+  const { special, theme, copy } = (choice ?? {}) as Partial<Record<keyof Choice, unknown>>;
   const { notebooks: list } = await notebooks.load();
   if (
     !(Array.isArray(special) && special.length === 3) ||
     specialProblems(special).some(Boolean) ||
-    !isAppearance(appearance) ||
+    !accepts('theme', theme) ||
     !(copy === null || (typeof copy === 'string' && list.includes(copy)))
   )
     throw new Error('Not a choice Onboarding offers');
-  await add(BrowserWindow.fromWebContents(event.sender)!, { special, appearance, copy } as Choice);
+  await add(BrowserWindow.fromWebContents(event.sender)!, { special, theme, copy } as Choice);
 });
 ipcMain.handle('notebook:command', (event, command: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
@@ -823,7 +818,10 @@ async function saveBounds(window: BrowserWindow) {
 }
 
 async function createWindow(notebook: string | null) {
-  const bounds = notebook && (await explorerState(support, notebook).loadBounds());
+  const [bounds, backgroundColor] = await Promise.all([
+    notebook && explorerState(support, notebook).loadBounds(),
+    firstCanvas(notebook, nativeTheme.shouldUseDarkColors),
+  ]);
   const window = new BrowserWindow({
     width: 1100,
     height: 750,
@@ -831,6 +829,8 @@ async function createWindow(notebook: string | null) {
     minWidth: 720,
     minHeight: 400,
     ...bounds,
+    // The Notebook's own canvas until its page draws: no white window, and no Carbon before Paper.
+    backgroundColor,
     title: notebook ? basename(notebook) : 'Neuron',
     // The traffic lights sit in the app's own 40px Launchbar.
     titleBarStyle: 'hidden',
@@ -918,9 +918,14 @@ async function show(
   await saveBounds(window);
   shown.set(window, notebook);
   watchShown();
-  const bounds = notebook && (await explorerState(support, notebook).loadBounds());
+  const [bounds, canvas] = await Promise.all([
+    notebook && explorerState(support, notebook).loadBounds(),
+    firstCanvas(notebook, nativeTheme.shouldUseDarkColors),
+  ]);
   if (bounds) window.setBounds(bounds);
   window.setTitle(notebook ? basename(notebook) : 'Neuron');
+  // Before the page is drawn again: the Notebook's own canvas (Carbon's for the add step), never the last one's.
+  window.setBackgroundColor(canvas);
   void saveOpen();
   window.webContents.reload();
   return true;

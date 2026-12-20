@@ -414,7 +414,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
 - Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
 - Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
-- Look: Switch appearance; Switch theme (only when the Notebook has a Theme file).
+- Look: Switch theme.
 - App: Check for updates.
 
 **Rules.**
@@ -558,9 +558,9 @@ From [Notebook registry, settings and avatars](https://github.com/startfromco/ne
 **Onboarding.** Adding a Notebook is one overlay of two steps, the same on first run and after, with the steps shown as a numbered stepper at its top. On first run it opens by itself. Nothing is written until Add Notebook; Esc or Cancel leaves the folder untouched.
 
 1. **Notebook.** A short welcome (one sentence and three highlights, never more), then choose a folder: one with Notes, or an empty one to start a new Notebook. Once chosen, Neuron shows how many Notes it found, and says it will download them when some are online-only. When another Registered Notebook exists, its Settings can be copied: that fills the folders and the next step, which stay editable, and brings every other Setting with it, its Theme file too. Copied Settings win over Settings the folder already has. A Registered folder just opens. Below the result, a closed "Customize folders" section names the three Special folders, for Attachments, the Archive and the Trash. They default to `.attachment`, `.archive` and `.trash`, or to what the folder's own Settings say. Each is one folder name at the Notebook root, and the three differ. Under each name Neuron says whether the folder exists already, and how many Notes it holds, or will be added. It opens by itself when a name has a problem.
-2. **Appearance.** System, light or dark. The window shows the choice at once, and goes back if Onboarding is cancelled.
+2. **Theme.** Carbon, Pencil, Sapphire or Paper, with Carbon chosen to begin with; a folder (or a Notebook copied from) whose Theme is a Theme file offers that too, already chosen. The window shows the choice at once, and goes back if Onboarding is cancelled.
 
-Then the Explorer opens. No tour, no sample Notes. The Avatar and Theme are left to Settings.
+Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Settings.
 
 **Removing.** Removing a Notebook takes it off this Mac's list and forgets its remembered state. The folder and its files are untouched.
 
@@ -579,7 +579,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar and Theme are left
 **Settings.**
 
 - Every Setting is per Notebook. There are no app-wide Settings. A new Notebook starts from Neuron's defaults.
-- The Settings: `theme`, `appearance`, the Interface font, Text font and Monospace font, Font size, quick font size adjustment, Zoom, editor width, Avatar, the attachment, archive and trash folder names, `trashRetentionDays`, `shortcuts`, and a `version` number reserved for later changes to the file's shape. Key names not written here in code form are left to the build.
+- The Settings: `theme`, the Interface font, Text font and Monospace font, Font size, quick font size adjustment, Zoom, editor width, Avatar, the attachment, archive and trash folder names, `trashRetentionDays`, `shortcuts`, and a `version` number reserved for later changes to the file's shape. Key names not written here in code form are left to the build.
 - The three fonts are picked from the fonts installed on the Mac, or typed. Unset, the Interface font and the Monospace font are the Mac's own, and the Text font follows the Interface font. A font the Mac does not have stays in the file; Neuron shows the default in its place and marks the row "not installed".
 - Font size is 10 to 30 px on its slider (the file takes 8 to 48). Quick font size adjustment, off by default, lets Ctrl+scroll and pinch over a Note change it.
 - Zoom draws the whole window larger or smaller, 50% to 200% in steps of 10: Zoom in (Command+=), Zoom out (Command+-) and Reset zoom (Command+0). On the Drawing board those keys stay Excalidraw's.
@@ -590,39 +590,47 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar and Theme are left
 
 ## 18. Themes
 
-From [Theming model](https://github.com/startfromco/neuron/issues/21) and [Editor look and feel](https://github.com/startfromco/neuron/issues/12).
+From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor look and feel](https://github.com/startfromco/neuron/issues/12) and [Built-in Themes](https://github.com/startfromco/neuron/issues/182).
 
-**Appearance.** One Setting, `appearance`, takes `system`, `light` or `dark` and defaults to `system`, which follows the Mac.
+**A Theme is colours only**: thirteen named roles. Font, text size and editor width stay separate Settings.
 
-**A Theme is colours only**: twelve named roles. Font, text size and editor width stay separate Settings.
+**Four built-in Themes.** Carbon is the default; a Notebook that has not chosen a Theme shows it. Each has one colour list, so it shows the same whatever the Mac shows. The `theme` Setting holds `carbon`, `pencil`, `sapphire`, `paper`, or the name of a Theme file. A window is its Notebook's canvas colour from its first frame, before the page has read the Settings: a Notebook in Paper never opens dark.
 
-| Role | Used for | Light | Dark |
-|---|---|---|---|
-| `canvas` | the window and Launchbar: one flat colour, no translucency | `#fafaf8` | `#1b1b1a` |
-| `surface` | the Command palette and menus | `#ffffff` | `#232322` |
-| `text` | body text | `#1c1c1a` | `#e4e4df` |
-| `textMuted` | dates, counts, Tags | `#52524c` | `#b4b4ae` |
-| `textFaint` | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#666660` | `#989892` |
-| `border` | Sidelines and dividers | `#e2e2de` | `#30302e` |
-| `selection` | selected rows and selected text | `#e6e6e1` | `#2f2f2d` |
-| `focus` | the keyboard focus ring | `#1c1c1a` | `#e4e4df` |
-| `accent` | Links; the same as `text` in the stock Theme | `#1c1c1a` | `#e4e4df` |
-| `codeBackground` | code blocks and inline code | `#f0f0ec` | `#252524` |
-| `searchMatch` | highlighted matches | `#d9d9d2` | `#454541` |
-| `error` | error messages | `#3a3a37` | `#c9c9c4` |
+| Role | Used for | Carbon (dark) | Pencil (dark) | Sapphire (dark) | Paper (light) |
+|---|---|---|---|---|---|
+| `canvas` | the window and Launchbar: one flat colour, no translucency | `#000000` | `#1b1b1a` | `#1e1f35` | `#fafaf8` |
+| `surface` | the Command palette and menus | `#111111` | `#232322` | `#2a2b40` | `#ffffff` |
+| `text` | body text | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |
+| `textMuted` | dates, counts, Tags | `#a1a1a1` | `#b4b4ae` | `#b9bbc9` | `#52524c` |
+| `textFaint` | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#8a8a8a` | `#989892` | `#a3a5b6` | `#666660` |
+| `border` | Sidelines and dividers | `#242424` | `#30302e` | `#bfa1f3` | `#e2e2de` |
+| `noteBorder` | the lines in a Note: rules, table lines, image edges and the side line of an embed; a Theme file that leaves it out uses its own `border` | `#242424` | `#30302e` | `#3d3a5c` | `#e2e2de` |
+| `selection` | selected rows and selected text | `#1e1e1e` | `#2f2f2d` | `#373947` | `#e6e6e1` |
+| `focus` | the keyboard focus ring | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |
+| `accent` | Links; the same as `text` in every built-in Theme | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |
+| `codeBackground` | code blocks and inline code | `#0f0f0f` | `#252524` | `#21222c` | `#f0f0ec` |
+| `searchMatch` | highlighted matches | `#333333` | `#454541` | `#44475a` | `#d9d9d2` |
+| `error` | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#3a3a37` |
 
-**Monochrome.** The stock Theme is greys with no colour. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Every text role in the stock Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`. With the Mac's Increase Contrast on, each grey moves one step darker or lighter: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` as `textFaint`.
+Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque colours and with its blue, red and amber replaced by greys. Sapphire is the indigo ground and off-white text of a Dracula theme as T3 Code shows it, with a bright lavender `border` around the page and a quiet indigo one inside a Note, with its purple, blue and red replaced by greys of the same cast, and its muted greys lightened to meet 4.5 to 1.
+
+**Monochrome.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper are greys with no colour; Sapphire's ground and greys share one indigo cast, and `accent` and `focus` are its `text`. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Every text role in a built-in Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`. With the Mac's Increase Contrast on, each grey moves one step toward `text`: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` and `noteBorder` as `textFaint`.
+
+**No Appearance Setting.** Light or dark is the Theme's own. A Theme file with both lists follows the Mac; nothing else does.
 
 **Theme files.**
 
 - A Theme file placed by hand at `.neuron/themes/<name>.json` works in v1 and travels with the Notebook. The `theme` Setting names the file.
-- File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing roles fall back to the stock Theme. A Theme with only one list stays in that appearance whatever `appearance` says.
-- The stock Theme is built as a file of the same shape.
-- If the file is broken or missing, Neuron uses the stock Theme and says so quietly.
+- File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon. A Theme with only one list stays in it; one with both follows the Mac.
+- The built-in Themes are built as files of the same shape.
+- A Theme file named `carbon`, `pencil`, `sapphire` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
+- If the file is broken or missing, Neuron shows Carbon and says so quietly.
 - If some text in the file falls below 4.5 to 1 against a background it sits on, Neuron still uses it and says so quietly in Settings.
 - No custom CSS and no palettes generated from seed colours, ever.
 
-**Commands.** "Switch appearance" lists System, Light and Dark. "Switch theme" lists Default plus any Theme files and only appears when the Notebook has one. Both preview while arrowing; Enter keeps the choice, Esc puts back the old one.
+**Settings files from before the built-in Themes had names.** Then there was one stock Theme, `default`, and an `appearance` Setting of `system`, `light` or `dark`. A file whose `theme` is `default`, or that has no `theme` but has `appearance`, shows Paper where `appearance` is `light` and Carbon otherwise. Reading does not rewrite the file; the next save of any Setting writes the Theme's name. The `appearance` key is left in the file and never read again once `theme` names a Theme. The file's `version` stays 1.
+
+**Commands.** "Switch theme" is always in the palette and lists Carbon, Pencil, Sapphire and Paper, then any Theme files. It previews while arrowing; Enter keeps the choice, Esc puts back the old one.
 
 ## 19. Distribution
 
@@ -660,7 +668,7 @@ Decided, but built after v1. From [Later-tier features](https://github.com/start
 
 **Shortcuts screen.** A list in Settings of every Command with its Shortcut. Select a row and press the new keys. Warns when the keys are taken; offers a reset to the default. Writes the `shortcuts` entry v1 already reads. No two-step key sequences, no Shortcuts that differ by View.
 
-**Themes screen.** Copy a Theme, name it, change its twelve colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
+**Themes screen.** Copy a Theme, name it, change its thirteen colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
 
 **Also later tier.**
 
@@ -704,6 +712,10 @@ The later ticket wins in each case; the sections above already say the later thi
 | "Two stock Themes" ([Theming model](https://github.com/startfromco/neuron/issues/21)) | One stock Theme with a light and a dark list, as the file shape and the glossary have it |
 | A new Drawing is unsaved until its first save opens the panel ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76), charting) | The panel comes first; there is no unsaved Drawing ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)) |
 | The Drawing board fits into the Panes and Split (charting) | It fills the window below the Launchbar ([An open Drawing in the window](https://github.com/startfromco/neuron/issues/80)) |
+| One stock Theme with a light and a dark list, and an `appearance` Setting ([Theming model](https://github.com/startfromco/neuron/issues/21)) | Four built-in Themes of one list each, Carbon the default, and no `appearance` Setting ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
+| "Switch appearance", and "Switch theme" only with a Theme file ([Theming model](https://github.com/startfromco/neuron/issues/21)) | "Switch theme" alone, always in the palette ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
+| Onboarding's second step picks an Appearance ([Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19)) | It picks a Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
+| In dark, the Drawing board's canvas comes out slightly darker than the Launchbar, accepted ([How the Drawing board looks](https://github.com/startfromco/neuron/issues/86)) | The canvas is the Theme's canvas in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 
 ## 23. Readings confirmed in review
 
@@ -832,8 +844,8 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 - Excalidraw shows only its tool bar (top centre) and its zoom and undo controls (bottom left). Its main menu button, Library button, help button and sidebar are hidden; `UIOptions.canvasActions` turns off load, save, export, image export, clear canvas and the theme toggle. No welcome screen.
 - The Drawing's Title sits on the board at the top right (`renderTopRightUI`).
-- Its interface takes the Notebook's Theme and Appearance: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple. `theme` follows Appearance.
-- In dark, Excalidraw's canvas is a colour filter, so it comes out slightly darker than the Launchbar. Accepted; the Launchbar does not change.
+- Its interface takes the Notebook's Theme: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple. `theme` follows the Theme's light or dark.
+- Its canvas is the Theme's canvas, the colour of the Launchbar, in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)). A Drawing with Excalidraw's plain white background (or none) is drawn on a transparent canvas, which dark's colour filter leaves transparent; a background chosen in another tool shows as it is. The file keeps its own background either way: a save writes it, a background changed on the board becomes it, and Excalidraw's own "Copy to clipboard as PNG" and "as SVG" carry it.
 - No Toolbar on the Drawing board ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
