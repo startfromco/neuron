@@ -4,9 +4,8 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   FolderPlus,
+  PanelLeft,
   Paperclip,
-  Pin,
-  PinOff,
   Search as SearchIcon,
   Shapes,
   SquarePen,
@@ -1776,10 +1775,23 @@ export function App({ saved }: { saved: Opened }) {
         </output>
         {/* The left edge: the pointer here calls up the Tab list. */}
         <div className="absolute inset-y-0 left-0 w-2" {...overTabs} />
+        {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not. Its centre is level with the lights' (17.5px down), 22.5px past the green one's, as measured on screen. */}
+        <Toggle
+          size="icon"
+          className="fixed top-[3.5px] left-[66px] z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
+          aria-label="Pin / unpin Tab list"
+          pressed={settings.pinTabs}
+          tabIndex={-1}
+          onMouseDown={keepFocus}
+          onPressedChange={() => saveSettings({ pinTabs: !settings.pinTabs })}
+        >
+          <PanelLeft {...ICON} />
+        </Toggle>
         <nav
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
-          // The whole window height, 8px in at top and bottom, over the Launchbar: the traffic lights sit inside it and the Tabs start below them.
-          className={`fixed top-2 bottom-2 left-2 z-30 w-(--tab-list-width) px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-sheet border border-rule rounded-float shadow-float ${
+          // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
+          // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them. Floating, the Float shadow too.
+          className={`fixed top-1 bottom-1 left-1 z-30 w-(--tab-list-width) px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
             hinting || hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
@@ -1793,18 +1805,6 @@ export function App({ saved }: { saved: Opened }) {
             onPointerDown={resizeTabs}
             onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
           />
-          <Toggle
-            size="icon"
-            className={`absolute top-2 right-2 ${HOVER}`}
-            aria-label="Pin / unpin Tab list"
-            title={tip('Pin / unpin Tab list', settings.pinTabs ? 'Unpin' : 'Pin')}
-            pressed={settings.pinTabs}
-            tabIndex={-1}
-            onMouseDown={keepFocus}
-            onPressedChange={() => saveSettings({ pinTabs: !settings.pinTabs })}
-          >
-            {settings.pinTabs ? <PinOff {...ICON} /> : <Pin {...ICON} />}
-          </Toggle>
           {/* The Tabs scroll; the places below stay put. */}
           <div className="flex-1 min-h-0 overflow-y-auto">
             {/* Newest opened at the top, as Tab 1; `tabs` keeps the order they were opened. */}

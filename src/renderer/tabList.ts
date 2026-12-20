@@ -32,8 +32,8 @@ export function commandHold(show: (on: boolean) => void) {
   };
 }
 
-/** Pinned, what the Tab list takes past its width: an 8px inset, 8px padding and 1px border each side, and an 8px gap before the Panes. */
-export const TAB_LIST_CHROME = 34;
+/** Pinned, what the Tab list takes past its width: a 4px inset, 8px padding and 1px border each side, and a 4px gap before the Panes. */
+export const TAB_LIST_CHROME = 26;
 /** The least width the Panes keep beside a pinned Tab list. */
 export const PANES_MIN = 360;
 

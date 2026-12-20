@@ -213,7 +213,7 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 ### Neutral
 
 - **Paper** ({colors.carbon-paper}; {colors.night-paper}; {colors.sapphire-paper}; {colors.paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
-- **Sheet** ({colors.carbon-sheet}; {colors.night-sheet}; {colors.sapphire-sheet}; {colors.sheet}): whatever floats above the page: the Command palette, the Tab list, the Row menu, Settings fields.
+- **Sheet** ({colors.carbon-sheet}; {colors.night-sheet}; {colors.sapphire-sheet}; {colors.sheet}): whatever floats above the page: the Command palette, the Row menu, Settings fields.
 - **Ink** ({colors.carbon-ink}; {colors.night-ink}; {colors.sapphire-ink}; {colors.ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in every built-in Theme).
 - **Pencil** ({colors.carbon-pencil}; {colors.night-pencil}; {colors.sapphire-pencil}; {colors.pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
 - **Graphite** ({colors.carbon-graphite}; {colors.night-graphite}; {colors.sapphire-graphite}; {colors.graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
@@ -262,7 +262,7 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 
 The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. The unfocused Pane in a Split sits at 50% opacity; nothing else marks focus.
 
-Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge the whole window height, 8px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Pinned, it takes its own column at that width: the Panes and the Drawing board start 8px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and the Tabs start 40px down.
+Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge the whole window height, 4px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Pinned, it takes its own column at that width: the Panes and the Drawing board start 4px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and the Tabs start 40px down.
 
 Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and about 26px in the palette. The window keeps a minimum of 720 by 400.
 
@@ -275,7 +275,7 @@ Flat by default. The page and the top bar are one surface in one colour. Depth e
 ### Shadow Vocabulary
 
 - **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette, the only modal surface.
-- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Tab list, the Row menu and the Shortcut hints.
+- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Tab list while it floats, the Row menu and the Shortcut hints.
 
 ### Named Rules
 
@@ -334,9 +334,9 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Tab list
 
-- **Style:** sheet box, 1px rule border, 8px corners, the Float shadow. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
+- **Style:** a panel in the window's paper, 4px in from the window's top, left and bottom, with a 1px rule border and 8px corners, so it reads as a panel slid in from the left; the Float shadow while it floats over the Panes. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
 - **Shown:** while ⌘ is held alone or the pointer is at the left edge or over it, or always when pinned. It appears and goes instantly.
-- **Pin:** a graphite 16px pin icon at its top right, lit while pinned; pinned, it takes its own column beside the Panes.
+- **Pin:** a graphite 16px sidebar icon just right of the traffic lights, shown whether the Tab list is or not; a click pins the Tab list and another unpins it. The icon is the same in both states, with no square behind it and no tooltip; under the pointer it turns ink. Pinned, the Tab list takes its own column beside the Panes.
 - **Width:** its right edge is a 9px drag strip with the resize cursor and no line of its own, dragged like the line between Panes; a double-click resets it to 240px.
 - **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
