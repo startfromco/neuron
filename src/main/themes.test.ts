@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { notebookThemes } from './themes';
+import { firstCanvas, notebookThemes } from './themes';
 
 let notebook: string;
 const put = async (name: string, text: string) => {
@@ -42,4 +42,29 @@ test('a Theme file saved by hand is reported without a restart', async () => {
   const saving = setInterval(() => void put('Night.json', 'b'), 200);
   await put('Night.json', 'b');
   expect(await changed.finally(() => clearInterval(saving))).toEqual({ Night: 'b' });
+});
+
+const settings = (value: object) =>
+  writeFile(join(notebook, '.neuron', 'settings.json'), JSON.stringify(value));
+
+test('a window’s first canvas is its Notebook’s Theme’s, so a light Notebook never opens dark', async () => {
+  expect(await firstCanvas(null, false)).toBe('#000000'); // no Notebook: Carbon
+  expect(await firstCanvas(notebook, false)).toBe('#000000'); // no Settings yet: Carbon
+  await settings({ theme: 'paper' });
+  expect(await firstCanvas(notebook, true)).toBe('#fafaf8');
+  await settings({ theme: 'sapphire' });
+  expect(await firstCanvas(notebook, false)).toBe('#1e1f35');
+  await settings({ appearance: 'light' }); // a file from before the built-in Themes
+  expect(await firstCanvas(notebook, true)).toBe('#fafaf8');
+});
+
+test('a Theme file’s first canvas follows the Mac where it has both lists; a missing file’s is Carbon’s', async () => {
+  await settings({ theme: 'Sepia' });
+  expect(await firstCanvas(notebook, false)).toBe('#000000');
+  await put(
+    'Sepia.json',
+    JSON.stringify({ light: { canvas: '#f4ecd8' }, dark: { canvas: '#2b2620' } }),
+  );
+  expect(await firstCanvas(notebook, false)).toBe('#f4ecd8');
+  expect(await firstCanvas(notebook, true)).toBe('#2b2620');
 });

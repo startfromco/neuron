@@ -594,7 +594,7 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 
 **A Theme is colours only**: twelve named roles. Font, text size and editor width stay separate Settings.
 
-**Four built-in Themes.** Carbon is the default; a Notebook that has not chosen a Theme shows it. Each has one colour list, so it shows the same whatever the Mac shows. The `theme` Setting holds `carbon`, `pencil`, `sapphire`, `paper`, or the name of a Theme file.
+**Four built-in Themes.** Carbon is the default; a Notebook that has not chosen a Theme shows it. Each has one colour list, so it shows the same whatever the Mac shows. The `theme` Setting holds `carbon`, `pencil`, `sapphire`, `paper`, or the name of a Theme file. A window is its Notebook's canvas colour from its first frame, before the page has read the Settings: a Notebook in Paper never opens dark.
 
 | Role | Used for | Carbon (dark) | Pencil (dark) | Sapphire (dark) | Paper (light) |
 |---|---|---|---|---|---|

@@ -13,7 +13,7 @@ const subscribe = (changed: () => void) => {
 };
 
 /** Sets each colour role as a CSS variable on the page (`textMuted` → `--text-muted`). */
-export function paint(theme: Theme, dark = mac.matches, more = contrast.matches) {
+function paint(theme: Theme, dark = mac.matches, more = contrast.matches) {
   const { scheme, colours } = coloursOf(theme, dark, more);
   const style = document.documentElement.style;
   style.colorScheme = scheme; // scrollbars and form controls follow the Theme, not the Mac

@@ -4,6 +4,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   net,
   protocol,
   shell,
@@ -66,7 +67,7 @@ import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/set
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { toOthers, toOthersUnfollowed } from './others';
-import { notebookThemes } from './themes';
+import { firstCanvas, notebookThemes } from './themes';
 import { restoreAll, review, trashAll } from './trash';
 import { latestRelease } from './update';
 import { repository } from '../../package.json';
@@ -403,6 +404,10 @@ ipcMain.handle('explorer:load', async (event) => {
     themes.watch((files) => window.webContents.send('themes:changed', files)),
   ];
   unwatch.set(window, () => stops.forEach((stop) => stop()));
+  // A Notebook this window switched to: its canvas, should the page be drawn again.
+  void firstCanvas(notebook, nativeTheme.shouldUseDarkColors).then(
+    (canvas) => window.isDestroyed() || window.setBackgroundColor(canvas),
+  );
   return {
     name: basename(notebook),
     settings: loaded,
@@ -817,7 +822,10 @@ async function saveBounds(window: BrowserWindow) {
 }
 
 async function createWindow(notebook: string | null) {
-  const bounds = notebook && (await explorerState(support, notebook).loadBounds());
+  const [bounds, backgroundColor] = await Promise.all([
+    notebook && explorerState(support, notebook).loadBounds(),
+    firstCanvas(notebook, nativeTheme.shouldUseDarkColors),
+  ]);
   const window = new BrowserWindow({
     width: 1100,
     height: 750,
@@ -825,6 +833,8 @@ async function createWindow(notebook: string | null) {
     minWidth: 720,
     minHeight: 400,
     ...bounds,
+    // The Notebook's own canvas until its page draws: no white window, and no Carbon before Paper.
+    backgroundColor,
     title: notebook ? basename(notebook) : 'Neuron',
     // The traffic lights sit in the app's own 40px Launchbar.
     titleBarStyle: 'hidden',

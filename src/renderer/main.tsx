@@ -1,9 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { NeuronApi } from '../shared/notebook';
-import { STOCK } from '../shared/theme';
 import { AddNotebook, App } from './App';
-import { paint } from './look';
 import './theme.css';
 
 declare global {
@@ -12,8 +10,8 @@ declare global {
   }
 }
 
-paint(STOCK); // until the Notebook's own Theme is read
-
+// Nothing is painted until the Notebook's own Theme is read: the window shows its canvas meanwhile
+// (main gives it the Theme's), so a light Notebook never opens dark.
 void window.neuron
   .loadExplorer()
   .then((saved) =>
