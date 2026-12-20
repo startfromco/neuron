@@ -16,7 +16,13 @@ import { useEffect, useRef, useState } from 'react';
 import { objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
-import { ownBackground, shownBackground, withOwnBackground } from './boardLook';
+import {
+  keptBackground,
+  ownBackground,
+  shownBackground,
+  svgOverBackground,
+  withOwnBackground,
+} from './boardLook';
 import { boardKey, cancels } from './boardKeys';
 import type { Command } from './commands';
 import { drawingDiskChanged } from './outside';
@@ -65,6 +71,18 @@ const shown = (scene: Scene): Scene => ({
     viewBackgroundColor: shownBackground(ownBackground(scene.appState?.viewBackgroundColor)),
   },
 });
+
+/** A copied `item` with its PNG, if it has one, drawn over `background`. */
+async function pngOverBackground(item: ClipboardItem, background: string) {
+  if (!item.types.includes('image/png')) return item;
+  const image = await createImageBitmap(await item.getType('image/png'));
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = background;
+  context.fillRect(0, 0, image.width, image.height);
+  context.drawImage(image, 0, 0);
+  return new ClipboardItem({ 'image/png': await canvas.convertToBlob({ type: 'image/png' }) });
+}
 
 /** The scene as it stands, in-progress stroke included, as a file with its `own` background. */
 const serialize = (api: ExcalidrawImperativeAPI, own: string) =>
@@ -149,6 +167,35 @@ export default function DrawingBoard({
     if (next) own.current = ownBackground(next.appState?.viewBackgroundColor);
     setScene(next);
   };
+  /** The board's `state` as its file keeps it; a background changed on the board becomes its own. */
+  const kept = <S extends { viewBackgroundColor: string }>(state: S) => {
+    own.current = keptBackground(own.current, state.viewBackgroundColor);
+    return withOwnBackground(state, own.current);
+  };
+  // Excalidraw's own copies of the Drawing (its menu's "Copy to clipboard as PNG" and "as SVG") take
+  // the background the board shows. While that is the Theme's canvas, they get the Drawing's own.
+  useEffect(() => {
+    const clipboard = navigator.clipboard;
+    const write = clipboard.write.bind(clipboard);
+    const writeText = clipboard.writeText.bind(clipboard);
+    const theirs = [Object.hasOwn(clipboard, 'write'), Object.hasOwn(clipboard, 'writeText')];
+    const hidden = () => shownBackground(own.current) !== own.current;
+    clipboard.write = async (items) =>
+      write(
+        hidden()
+          ? await Promise.all(items.map((item) => pngOverBackground(item, own.current)))
+          : items,
+      );
+    clipboard.writeText = (text) =>
+      writeText(hidden() ? svgOverBackground(text, own.current) : text);
+    return () => {
+      // Back to the page's own: the browser's, unless something had replaced them before.
+      if (theirs[0]) clipboard.write = write;
+      else Reflect.deleteProperty(clipboard, 'write');
+      if (theirs[1]) clipboard.writeText = writeText;
+      else Reflect.deleteProperty(clipboard, 'writeText');
+    };
+  }, []);
   const board = useRef<ExcalidrawImperativeAPI | null>(null);
   // The bench waits for `data-drawing`: the canvas drawn and ready, as `data-note` is for the Editor.
   const [ready, setReady] = useState(false);
@@ -257,8 +304,8 @@ export default function DrawingBoard({
         onChange={(elements, appState, files) =>
           readOnly || // never written, or the `trashed` entry would go
           appState.isLoading ||
-          changed(hashElementsVersion(elements), withOwnBackground(appState, own.current), () =>
-            serializeAsJSON(elements, withOwnBackground(appState, own.current), files, 'local'),
+          changed(hashElementsVersion(elements), kept(appState), () =>
+            serializeAsJSON(elements, kept(appState), files, 'local'),
           )
         }
       />

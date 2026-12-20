@@ -303,6 +303,10 @@ const save: Scenario = {
       await t.check(
         'a Drawing shows the Theme’s canvas, and its saves are on disk with its own background, never taken for outside changes',
         async () => {
+          // Copies off the board are caught in the page, for the check after this one: the Mac's clipboard is left alone.
+          await page.evaluate(
+            `void (navigator.clipboard.write = async (items) => { window.net.copied = items; })`,
+          );
           await openByPalette(page, 'Easel', 'Easel.excalidraw');
           const canvas = await page.until<{ x: number; y: number }>(
             `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`,
@@ -352,6 +356,37 @@ const save: Scenario = {
           equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');
           equal(await page.evaluate(`window.net.outside`), [], 'outside changes seen');
           equal(await page.evaluate(`window.net.mark`), 'no reload', 'the page');
+        },
+      );
+      await t.check(
+        'a Drawing copied as PNG from Excalidraw’s menu has its own white background, not the transparent one shown',
+        async () => {
+          const at = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height - 120 }; })()`,
+          );
+          for (const type of ['mousePressed', 'mouseReleased'])
+            await page.send('Input.dispatchMouseEvent', {
+              type,
+              ...at,
+              button: 'right',
+              clickCount: 1,
+            });
+          await page.until(`document.querySelector('.context-menu')`, 'Excalidraw’s menu');
+          await page.evaluate(
+            `[...document.querySelectorAll('.context-menu li button')].find((b) => /PNG/.test(b.textContent)).click()`,
+          );
+          await page.until(`window.net.copied`, 'the copy');
+          equal(
+            await page.evaluate(`(async () => {
+              const image = await createImageBitmap(await window.net.copied[0].getType('image/png'));
+              const canvas = new OffscreenCanvas(image.width, image.height);
+              const context = canvas.getContext('2d');
+              context.drawImage(image, 0, 0);
+              return [...context.getImageData(1, 1, 1, 1).data];
+            })()`),
+            [255, 255, 255, 255],
+            'the copy’s corner',
+          );
         },
       );
     } finally {

@@ -15,6 +15,13 @@ export const ownBackground = (value: unknown) =>
 /** The background to show for a Drawing whose own is `own`. */
 export const shownBackground = (own: string) => (WHITE.test(own.trim()) ? 'transparent' : own);
 
+/**
+ * The Drawing's own background once the board shows `onBoard`: still `own` while the board shows
+ * what `own` shows as, else the background chosen on the board.
+ */
+export const keptBackground = (own: string, onBoard: string) =>
+  onBoard === shownBackground(own) ? own : onBoard;
+
 /** The board's `state` as it is saved: with the Drawing's `own` background, not the one shown. */
 export const withOwnBackground = <S extends { viewBackgroundColor: string }>(
   state: S,
@@ -23,3 +30,15 @@ export const withOwnBackground = <S extends { viewBackgroundColor: string }>(
   ...state,
   viewBackgroundColor: own,
 });
+
+// The background Excalidraw draws first in an SVG: one rect over the whole of it.
+const SVG_GROUND = /(<rect x="0" y="0" width="[^"]*" height="[^"]*" fill=")transparent(")/;
+
+/**
+ * `text` as it is copied off the board: an SVG of the Drawing with its `own` background in place of
+ * the transparent one shown. Any other text, as it is.
+ */
+export const svgOverBackground = (text: string, own: string) =>
+  text.startsWith('<svg')
+    ? text.replace(SVG_GROUND, (_all, before: string, after: string) => before + own + after)
+    : text;
