@@ -603,7 +603,7 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 | `text` | body text | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |
 | `textMuted` | dates, counts, Tags | `#a1a1a1` | `#b4b4ae` | `#b9bbc9` | `#52524c` |
 | `textFaint` | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#8a8a8a` | `#989892` | `#a3a5b6` | `#666660` |
-| `border` | Sidelines and dividers | `#242424` | `#30302e` | `#3d3a5c` | `#e2e2de` |
+| `border` | Sidelines and dividers | `#242424` | `#30302e` | `#bfa1f3` | `#e2e2de` |
 | `selection` | selected rows and selected text | `#1e1e1e` | `#2f2f2d` | `#373947` | `#e6e6e1` |
 | `focus` | the keyboard focus ring | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |
 | `accent` | Links; the same as `text` in every built-in Theme | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |

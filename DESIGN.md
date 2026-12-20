@@ -37,7 +37,7 @@ colors:
   sapphire-ink: '#f8f8f2'
   sapphire-pencil: '#b9bbc9'
   sapphire-graphite: '#a3a5b6'
-  sapphire-rule: '#3d3a5c'
+  sapphire-rule: '#bfa1f3'
   sapphire-highlight: '#373947'
   sapphire-code-paper: '#21222c'
   sapphire-found: '#44475a'

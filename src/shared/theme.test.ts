@@ -49,7 +49,7 @@ const sapphire = {
   text: '#f8f8f2',
   textMuted: '#b9bbc9',
   textFaint: '#a3a5b6',
-  border: '#3d3a5c',
+  border: '#bfa1f3',
   selection: '#373947',
   focus: '#f8f8f2',
   accent: '#f8f8f2',
