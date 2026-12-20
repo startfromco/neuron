@@ -193,7 +193,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Drawing.
 - Dragging an icon starts once the pointer moves a few pixels with the button down; a press that does not move is a click. The other icons take their new places at once as the pointer passes each one's middle, the dragged icon in ink, with no ghost and no motion. Release saves the order shown; Escape puts it back and does not also Put away.
 - An icon's Shortcut, Shortcut hint, hover label and lit bar move with it.
-- The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar Order puts the default back.
+- The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar order puts the default back.
 - The Notebook's Settings hold the order as two lists of Command names (`viewIcons`, `actionIcons`). A name Neuron does not know, or a repeat, is skipped; an icon a list leaves out joins the end of its kind; a value that is not a list shows the default and is reported. A change to the file from sync or by hand applies at once; during a drag, the drop wins.
 
 **Views.** Each Pane shows one View at a time in one centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Archive or the Trash. The Drawing board is a View too, but fills the window below the Launchbar instead of a Pane (section 26).

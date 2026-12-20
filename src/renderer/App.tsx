@@ -249,11 +249,15 @@ export function App({ saved }: { saved: Opened }) {
   const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
   const latestDrag = useRef(0);
   /** A Launchbar icon being dragged: its kind, its name and the place it would drop at; held until the drop's save lands. */
-  const [iconDrag, setIconDrag] = useState<{ kind: IconKind; name: string; to: number } | null>(
-    null,
-  );
+  const [iconDrag, setIconDrag] = useState<{
+    kind: IconKind;
+    name: string;
+    to: number;
+    /** The order it moves within, as it stood at the pointer's last move. */
+    order: string[];
+  } | null>(null);
   const latestIconDrag = useRef(0);
-  /** The icon a drag just moved, so the click its release makes does not also run the icon. */
+  /** Whether the last press on a Launchbar icon dragged it: then its release's click, even after Escape, runs nothing. */
   const dragMoved = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
@@ -1371,16 +1375,18 @@ export function App({ saved }: { saved: Opened }) {
    */
   const dragIcon = (e: PointerEvent<HTMLButtonElement>, kind: IconKind, name: string) => {
     if (e.button !== 0) return;
-    const from = settings[kind].indexOf(name);
-    // Where each icon of the kind stands now, in the saved order, which is the order on screen.
-    const middles = [...e.currentTarget.parentElement!.querySelectorAll(`[data-icon="${kind}"]`)]
+    const button = e.currentTarget;
+    // The places of the kind's icons, left to right. They are one width, so a place stays where it
+    // is whichever icon shows in it.
+    const middles = [...button.parentElement!.querySelectorAll(`[data-icon="${kind}"]`)]
       .map((icon) => icon.getBoundingClientRect())
-      .sort((a, b) => a.left - b.left)
-      .map((box) => box.left + box.width / 2);
+      .map((box) => box.left + box.width / 2)
+      .sort((a, b) => a - b);
+    /** The order the drag moves within: the latest asked for, so a drop still saving or a change from sync counts. */
+    const order = () => requests.latest()[kind];
     const drag = ++latestIconDrag.current;
     const done = () => drag === latestIconDrag.current && setIconDrag(null);
-    const button = e.currentTarget;
-    let to = from;
+    let to = order().indexOf(name);
     let dragged = false;
     let cancelled = false;
     dragMoved.current = false;
@@ -1392,25 +1398,30 @@ export function App({ saved }: { saved: Opened }) {
       cancelled = true;
       button.releasePointerCapture(e.pointerId);
     };
-    trackDrag(
-      e,
-      (ev) => {
-        if (cancelled) return;
-        // A press that jitters a pixel or two is still a click.
-        if (!dragged && !isDrag(ev.clientX - e.clientX)) return;
-        if (!dragged) window.addEventListener('keydown', onKey, true);
-        dragged = dragMoved.current = true;
-        to = dropIndex(middles, from, ev.clientX);
-        setIconDrag({ kind, name, to });
-      },
+    const move = (ev: globalThis.PointerEvent) => {
+      if (cancelled) return;
+      // A press that jitters a pixel or two is still a click.
+      if (!dragged && !isDrag(ev.clientX - e.clientX)) return;
+      if (!dragged) window.addEventListener('keydown', onKey, true);
+      dragged = dragMoved.current = true;
+      const from = order();
+      to = dropIndex(middles, from.indexOf(name), ev.clientX);
+      setIconDrag({ kind, name, to, order: from });
+    };
+    // Not trackDrag: it cancels the press, and the mousedown that keeps focus in the Pane would never come.
+    button.setPointerCapture(e.pointerId);
+    button.addEventListener('pointermove', move);
+    button.addEventListener(
+      'lostpointercapture',
       () => {
+        button.removeEventListener('pointermove', move);
         window.removeEventListener('keydown', onKey, true);
-        // The release's click, if it makes one, comes before this; a later click is a click again.
-        if (dragged) setTimeout(() => (dragMoved.current = false));
-        if (!dragged || cancelled || to === from) return done();
+        const from = order();
+        if (!dragged || cancelled || moveIcon(from, name, to).join() === from.join()) return done();
         // Held until the save lands, so the icons do not flick back to the old order.
         void saveSettings((s) => ({ [kind]: moveIcon(s[kind], name, to) })).finally(done);
       },
+      { once: true },
     );
   };
 
@@ -1471,7 +1482,7 @@ export function App({ saved }: { saved: Opened }) {
         {(['viewIcons', 'actionIcons'] as const).map((kind) => {
           const shown =
             iconDrag?.kind === kind
-              ? moveIcon(settings[kind], iconDrag.name, iconDrag.to)
+              ? moveIcon(iconDrag.order, iconDrag.name, iconDrag.to)
               : settings[kind];
           return (
             <Fragment key={kind}>
@@ -1503,10 +1514,8 @@ export function App({ saved }: { saved: Opened }) {
                     tabIndex={-1}
                     onMouseDown={keepFocus}
                     onPointerDown={(e) => dragIcon(e, kind, name)}
-                    onClick={() => {
-                      if (dragMoved.current) dragMoved.current = false;
-                      else icon.run();
-                    }}
+                    // A click with no press behind it (VoiceOver, `detail` 0) always runs the icon.
+                    onClick={(e) => (e.detail > 0 && dragMoved.current ? undefined : icon.run())}
                   >
                     {icon.glyph}
                     {hint(name)}

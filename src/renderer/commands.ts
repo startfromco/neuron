@@ -473,7 +473,7 @@ export const commands: Command[] = [
   { name: 'Zoom out', shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
   { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
   { name: 'Pin / unpin Tab list', run: (c) => c.pinTabs() },
-  { name: 'Reset Launchbar Order', run: (c) => c.resetLaunchbarOrder() },
+  { name: 'Reset Launchbar order', run: (c) => c.resetLaunchbarOrder() },
   { name: 'Switch theme', inPalette: true, run: (c) => c.choose('theme') },
   { name: 'Show conflicted copies', inPalette: true, run: (c) => c.choose('conflicted') },
   {
