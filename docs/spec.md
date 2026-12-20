@@ -592,7 +592,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 
 From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor look and feel](https://github.com/startfromco/neuron/issues/12) and [Built-in Themes](https://github.com/startfromco/neuron/issues/182).
 
-**A Theme is colours only**: twelve named roles. Font, text size and editor width stay separate Settings.
+**A Theme is colours only**: thirteen named roles. Font, text size and editor width stay separate Settings.
 
 **Four built-in Themes.** Carbon is the default; a Notebook that has not chosen a Theme shows it. Each has one colour list, so it shows the same whatever the Mac shows. The `theme` Setting holds `carbon`, `pencil`, `sapphire`, `paper`, or the name of a Theme file. A window is its Notebook's canvas colour from its first frame, before the page has read the Settings: a Notebook in Paper never opens dark.
 
@@ -604,6 +604,7 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 | `textMuted` | dates, counts, Tags | `#a1a1a1` | `#b4b4ae` | `#b9bbc9` | `#52524c` |
 | `textFaint` | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#8a8a8a` | `#989892` | `#a3a5b6` | `#666660` |
 | `border` | Sidelines and dividers | `#242424` | `#30302e` | `#bfa1f3` | `#e2e2de` |
+| `noteBorder` | the lines in a Note: rules, table lines, image edges and the side line of an embed; a Theme file that leaves it out uses its own `border` | `#242424` | `#30302e` | `#3d3a5c` | `#e2e2de` |
 | `selection` | selected rows and selected text | `#1e1e1e` | `#2f2f2d` | `#373947` | `#e6e6e1` |
 | `focus` | the keyboard focus ring | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |
 | `accent` | Links; the same as `text` in every built-in Theme | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#1c1c1a` |
@@ -611,9 +612,9 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 | `searchMatch` | highlighted matches | `#333333` | `#454541` | `#44475a` | `#d9d9d2` |
 | `error` | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#3a3a37` |
 
-Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque colours and with its blue, red and amber replaced by greys. Sapphire is the indigo ground and off-white text of a Dracula theme as T3 Code shows it, with its purple, blue and red replaced by greys of the same cast, and its muted greys lightened to meet 4.5 to 1.
+Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque colours and with its blue, red and amber replaced by greys. Sapphire is the indigo ground and off-white text of a Dracula theme as T3 Code shows it, with a bright lavender `border` around the page and a quiet indigo one inside a Note, with its purple, blue and red replaced by greys of the same cast, and its muted greys lightened to meet 4.5 to 1.
 
-**Monochrome.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper are greys with no colour; Sapphire's ground and greys share one indigo cast, and `accent` and `focus` are its `text`. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Every text role in a built-in Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`. With the Mac's Increase Contrast on, each grey moves one step toward `text`: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` as `textFaint`.
+**Monochrome.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper are greys with no colour; Sapphire's ground and greys share one indigo cast, and `accent` and `focus` are its `text`. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Every text role in a built-in Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`. With the Mac's Increase Contrast on, each grey moves one step toward `text`: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` and `noteBorder` as `textFaint`.
 
 **No Appearance Setting.** Light or dark is the Theme's own. A Theme file with both lists follows the Mac; nothing else does.
 
@@ -667,7 +668,7 @@ Decided, but built after v1. From [Later-tier features](https://github.com/start
 
 **Shortcuts screen.** A list in Settings of every Command with its Shortcut. Select a row and press the new keys. Warns when the keys are taken; offers a reset to the default. Writes the `shortcuts` entry v1 already reads. No two-step key sequences, no Shortcuts that differ by View.
 
-**Themes screen.** Copy a Theme, name it, change its twelve colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
+**Themes screen.** Copy a Theme, name it, change its thirteen colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
 
 **Also later tier.**
 

@@ -8,6 +8,7 @@
     "textMuted": "#52524c",
     "textFaint": "#666660",
     "border": "#e2e2de",
+    "noteBorder": "#e2e2de",
     "selection": "#e6e6e1",
     "focus": "#1c1c1a",
     "accent": "#1c1c1a",

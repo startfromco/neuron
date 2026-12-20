@@ -8,6 +8,7 @@ colors:
   pencil: '#52524c'
   graphite: '#666660'
   rule: '#e2e2de'
+  note-rule: '#e2e2de'
   highlight: '#e6e6e1'
   code-paper: '#f0f0ec'
   found: '#d9d9d2'
@@ -18,6 +19,7 @@ colors:
   night-pencil: '#b4b4ae'
   night-graphite: '#989892'
   night-rule: '#30302e'
+  night-note-rule: '#30302e'
   night-highlight: '#2f2f2d'
   night-code-paper: '#252524'
   night-found: '#454541'
@@ -28,6 +30,7 @@ colors:
   carbon-pencil: '#a1a1a1'
   carbon-graphite: '#8a8a8a'
   carbon-rule: '#242424'
+  carbon-note-rule: '#242424'
   carbon-highlight: '#1e1e1e'
   carbon-code-paper: '#0f0f0f'
   carbon-found: '#333333'
@@ -38,6 +41,7 @@ colors:
   sapphire-pencil: '#b9bbc9'
   sapphire-graphite: '#a3a5b6'
   sapphire-rule: '#bfa1f3'
+  sapphire-note-rule: '#3d3a5c'
   sapphire-highlight: '#373947'
   sapphire-code-paper: '#21222c'
   sapphire-found: '#44475a'
@@ -185,7 +189,7 @@ Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is
 
 The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar and no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
-Colour never carries meaning. The palette is one ramp of greys in four built-in Themes (Carbon, Pencil, Sapphire and Paper), plain in three and cast indigo in Sapphire, and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
+Colour never carries meaning. The palette is one ramp of greys in four built-in Themes (Carbon, Pencil, Sapphire and Paper), plain in three and cast indigo in Sapphire, and every text role clears 4.5 to 1 on every background it sits on. Themes may change the thirteen roles and nothing else; type, size and column width are separate Settings.
 
 **Key Characteristics:**
 
@@ -213,7 +217,8 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 - **Ink** ({colors.carbon-ink}; {colors.night-ink}; {colors.sapphire-ink}; {colors.ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in every built-in Theme).
 - **Pencil** ({colors.carbon-pencil}; {colors.night-pencil}; {colors.sapphire-pencil}; {colors.pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
 - **Graphite** ({colors.carbon-graphite}; {colors.night-graphite}; {colors.sapphire-graphite}; {colors.graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
-- **Rule** ({colors.carbon-rule}; {colors.night-rule}; {colors.sapphire-rule}; {colors.rule}): Sidelines in the Explorer, dividers, the palette border, table rules.
+- **Rule** ({colors.carbon-rule}; {colors.night-rule}; {colors.sapphire-rule}; {colors.rule}): Sidelines in the Explorer, dividers, the palette border.
+- **Note rule** ({colors.carbon-note-rule}; {colors.night-note-rule}; {colors.sapphire-note-rule}; {colors.note-rule}): the lines in a Note: horizontal rules, table rules, image edges, the side line of an embed. The same as Rule except in Sapphire, where Rule is bright lavender and the lines in a Note stay quiet indigo.
 - **Highlight** ({colors.carbon-highlight}; {colors.night-highlight}; {colors.sapphire-highlight}; {colors.highlight}): the selected row and selected text.
 - **Code paper** ({colors.carbon-code-paper}; {colors.night-code-paper}; {colors.sapphire-code-paper}; {colors.code-paper}): code blocks, inline code, and a selected row whose list has lost focus.
 - **Found** ({colors.carbon-found}; {colors.night-found}; {colors.sapphire-found}; {colors.found}): Search matches.
@@ -225,7 +230,7 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 
 **The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite.
 
-**The Twelve Roles Rule.** Every colour in the UI is one of the twelve Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no thirteenth.
+**The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth.
 
 ## Typography
 
@@ -282,7 +287,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 
 ## Components
 
-The controls are shadcn/ui components kept as source in `src/renderer/components/ui`, sized to the measurements below. They take every colour from the Theme bridge in `src/renderer/theme.css`, which sets each shadcn colour token to one of the twelve roles; this file's measurements stay the source of truth.
+The controls are shadcn/ui components kept as source in `src/renderer/components/ui`, sized to the measurements below. They take every colour from the Theme bridge in `src/renderer/theme.css`, which sets each shadcn colour token to one of the thirteen roles; this file's measurements stay the source of truth.
 
 **The shadcn Rule.** Every control is built on a shadcn/ui component in `src/renderer/components/ui`. When none fits, add it with `pnpm dlx shadcn@latest add <component>` and restyle it to this file's measurements and the Theme bridge. Never hand-roll a control or use a bare native widget (`<input type="range">`, `<input type="checkbox">`, `<datalist>`); a shadcn wrapper of a native element, such as Native Select, counts as shadcn.
 
@@ -352,7 +357,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Do:
 
-- **Do** take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in every built-in Theme.
+- **Do** take every colour from the thirteen Theme roles, and check each text role at 4.5 to 1 in every built-in Theme.
 - **Do** show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.
 - **Do** keep one centred column at the Editor width, with a 16px gutter.
 - **Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, and a button only where the product owner asked for one (the Explorer header).

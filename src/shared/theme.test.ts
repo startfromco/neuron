@@ -8,6 +8,7 @@ const paper = {
   textMuted: '#52524c',
   textFaint: '#666660',
   border: '#e2e2de',
+  noteBorder: '#e2e2de',
   selection: '#e6e6e1',
   focus: '#1c1c1a',
   accent: '#1c1c1a',
@@ -22,6 +23,7 @@ const pencil = {
   textMuted: '#b4b4ae',
   textFaint: '#989892',
   border: '#30302e',
+  noteBorder: '#30302e',
   selection: '#2f2f2d',
   focus: '#e4e4df',
   accent: '#e4e4df',
@@ -36,6 +38,7 @@ const carbon = {
   textMuted: '#a1a1a1',
   textFaint: '#8a8a8a',
   border: '#242424',
+  noteBorder: '#242424',
   selection: '#1e1e1e',
   focus: '#f5f5f5',
   accent: '#f5f5f5',
@@ -50,6 +53,7 @@ const sapphire = {
   textMuted: '#b9bbc9',
   textFaint: '#a3a5b6',
   border: '#bfa1f3',
+  noteBorder: '#3d3a5c',
   selection: '#373947',
   focus: '#f8f8f2',
   accent: '#f8f8f2',
@@ -106,7 +110,31 @@ test('Increase Contrast moves each grey one step toward text', () => {
     textMuted: paper.text,
     textFaint: paper.textMuted,
     border: paper.textFaint,
+    noteBorder: paper.textFaint,
   });
+});
+
+test('Sapphire draws the lines in a Note quieter than the lines around it', () => {
+  const { colours } = coloursOf(built('sapphire'), false);
+  expect(colours.border).toBe('#bfa1f3');
+  expect(colours.noteBorder).toBe('#3d3a5c');
+});
+
+test("a Theme file that leaves out the lines in a Note draws them in its own border, not the fallback's", () => {
+  const files = {
+    sepia: JSON.stringify({ name: 'Sepia', version: 1, light: { border: '#c8b89a' }, dark: {} }),
+  };
+  const { theme } = themeOf('sepia', files);
+  expect(coloursOf(theme, false).colours.noteBorder).toBe('#c8b89a');
+  expect(coloursOf(theme, true).colours.noteBorder).toBe(carbon.border);
+  const own = {
+    s: JSON.stringify({
+      name: 'S',
+      version: 1,
+      dark: { border: '#ffffff', noteBorder: '#101010' },
+    }),
+  };
+  expect(coloursOf(themeOf('s', own).theme, true).colours.noteBorder).toBe('#101010');
 });
 
 test('a Theme file with both lists follows the Mac; missing light roles fall back to Paper and dark ones to Carbon', () => {

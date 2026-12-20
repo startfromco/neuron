@@ -32,7 +32,7 @@ const colours = new Map(
   [...css.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]),
 );
 
-test('every shadcn colour token is one of the twelve Theme roles', () => {
+test('every shadcn colour token is one of the thirteen Theme roles', () => {
   for (const token of SHADCN) expect(ROLES, `--color-${token}`).toContain(colours.get(token));
 });
 

@@ -1,5 +1,5 @@
 /**
- * Themes (spec section 18): colours only, twelve named roles, a `light` list, a `dark` list or
+ * Themes (spec section 18): colours only, thirteen named roles, a `light` list, a `dark` list or
  * both. The built-in Themes (Carbon, Pencil, Sapphire, Paper) are files of the same shape as a user's
  * `.neuron/themes/<name>.json`, each with one list.
  */
@@ -121,11 +121,14 @@ export function coloursOf(
   const scheme: Scheme =
     theme.light && theme.dark ? (systemDark ? 'dark' : 'light') : theme.dark ? 'dark' : 'light';
   const colours = { ...FALLBACK[scheme], ...theme[scheme] };
+  // A list that leaves out the lines in a Note draws them in its own border, not the fallback's.
+  if (!theme[scheme]?.noteBorder) colours.noteBorder = colours.border;
   if (moreContrast)
     Object.assign(colours, {
       textMuted: colours.text,
       textFaint: colours.textMuted,
       border: colours.textFaint,
+      noteBorder: colours.textFaint,
     });
   return { scheme, colours };
 }

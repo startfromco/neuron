@@ -10,7 +10,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities);
 
 /*
- * Every colour is one of the Theme's twelve roles, set on the page by `look.ts`; the stock
+ * Every colour is one of the Theme's thirteen roles, set on the page by `look.ts`; the stock
  * palette is cleared so no hue can slip in (the No Hue Rule). Names follow DESIGN.md.
  */
 @theme inline {
@@ -28,7 +28,7 @@
   --color-error-ink: var(--error);
 
   /*
-   * The Theme bridge: shadcn's colour tokens, each one of the twelve roles, so the components
+   * The Theme bridge: shadcn's colour tokens, each one of the thirteen roles, so the components
    * take their look from the Theme. `accent` is shadcn's hover and selection fill here; links
    * read `--accent` itself.
    */
@@ -95,10 +95,10 @@
 
 @layer base {
   /*
-   * Every colour is one of the Theme's twelve roles (spec section 18), set on the page as CSS
+   * Every colour is one of the Theme's thirteen roles (spec section 18), set on the page as CSS
    * variables by `look.ts` from a built-in Theme in `src/shared/themes` or the Notebook's Theme file:
-   * --canvas --surface --text --text-muted --text-faint --border --selection --focus --accent
-   * --code-background --search-match --error.
+   * --canvas --surface --text --text-muted --text-faint --border --note-border --selection --focus
+   * --accent --code-background --search-match --error. `--note-border` draws the lines in a Note.
    */
   ::selection {
     background: var(--selection);

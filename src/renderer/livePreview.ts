@@ -1015,7 +1015,7 @@ const rendering = [
       color: 'var(--text-muted)',
       fontStyle: 'italic',
     },
-    '.md-hr': { borderBottom: '1px solid var(--border)', lineHeight: '.8' },
+    '.md-hr': { borderBottom: '1px solid var(--note-border)', lineHeight: '.8' },
     '.md-tag': { color: 'var(--text-muted)' },
     '.md-tab': { display: 'inline-block' },
     '.md-hang *': { textIndent: '0' }, // inline-blocks (bullet, box) would hang their own text
@@ -1035,7 +1035,7 @@ const rendering = [
       display: 'block',
       width: '100%',
       maxWidth: '100%',
-      border: '1px solid var(--border)',
+      border: '1px solid var(--note-border)',
       margin: '.3em 0',
     },
     // Words stay whole (the editor's wrapping breaks anywhere); a grid wider than the column scrolls.
@@ -1051,7 +1051,7 @@ const rendering = [
     '.md-table th, .md-table td': {
       textAlign: 'left',
       padding: '6px 10px',
-      borderBottom: '1px solid var(--border)',
+      borderBottom: '1px solid var(--note-border)',
       minWidth: '40px',
       cursor: 'text',
     },
@@ -1059,7 +1059,7 @@ const rendering = [
     '.md-table-raw': { fontFamily: mono, fontSize: '.88em', color: 'var(--text-muted)' },
     '.md-done': { color: 'var(--text-muted)', textDecoration: 'line-through' },
     '.md-embed': {
-      borderLeft: '2px solid var(--border)',
+      borderLeft: '2px solid var(--note-border)',
       padding: '2px 0 2px 14px',
       margin: '.3em 0',
     },
