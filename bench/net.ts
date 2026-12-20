@@ -301,7 +301,7 @@ const save: Scenario = {
         },
       );
       await t.check(
-        'a Drawing’s saves are on disk and never taken for outside changes',
+        'a Drawing shows the Theme’s canvas, and its saves are on disk with its own background, never taken for outside changes',
         async () => {
           await openByPalette(page, 'Easel', 'Easel.excalidraw');
           const canvas = await page.until<{ x: number; y: number }>(
@@ -325,6 +325,28 @@ const save: Scenario = {
           await eventually(
             () => JSON.parse(read(notebook, 'Easel.excalidraw')).elements.length === 4,
             'four rectangles on disk',
+          );
+          // The board shows the Theme's canvas, not Excalidraw's white (dark: its fixed near-black), and the
+          // file keeps Excalidraw's own background.
+          equal(
+            await page.evaluate(`(() => {
+              const board = document.querySelector('.drawing-board .excalidraw');
+              const canvas = board.querySelector('canvas.excalidraw__canvas:not(.interactive)');
+              const corner = canvas.getContext('2d').getImageData(1, 1, 1, 1).data[3];
+              const probe = document.createElement('i');
+              probe.style.color = 'var(--canvas)';
+              document.body.append(probe);
+              const want = getComputedStyle(probe).color;
+              probe.remove();
+              return { corner, matches: getComputedStyle(board).backgroundColor === want };
+            })()`),
+            { corner: 0, matches: true },
+            'the board',
+          );
+          equal(
+            JSON.parse(read(notebook, 'Easel.excalidraw')).appState.viewBackgroundColor,
+            '#ffffff',
+            'the background on disk',
           );
           await sleep(1500); // past autosave and the watcher's look
           equal(filesIn(notebook), ['Easel.excalidraw', 'Inbox.md', 'Other.md'], 'files');

@@ -89,6 +89,30 @@ async function launch(args: string[]) {
   };
 }
 
+/** A Drawing with Excalidraw's plain white background, a shape and a word, as Excalidraw writes one. */
+const SKETCH = JSON.stringify({
+  type: 'excalidraw',
+  version: 2,
+  source: 'https://excalidraw.com',
+  elements: [
+    { id: 'box', type: 'rectangle', x: 0, y: 0, width: 320, height: 180, strokeColor: '#1e1e1e' },
+    {
+      id: 'word',
+      type: 'text',
+      x: 40,
+      y: 70,
+      width: 240,
+      height: 35,
+      text: 'Plan',
+      originalText: 'Plan',
+      fontSize: 28,
+      strokeColor: '#1e1e1e',
+    },
+  ],
+  appState: { viewBackgroundColor: '#ffffff' },
+  files: {},
+});
+
 try {
   const onboarding = await launch([]);
   await onboarding.until("!!document.querySelector('[role=dialog]')");
@@ -110,6 +134,7 @@ try {
       '# Welcome\n\nSome **bold** text and a link to [[Projects/Plan]].\n\n- [x] done\n- [ ] not done\n\n> A quote\n\n```ts\nconst x = 1;\n```\n',
     );
     writeFileSync(join(dir, 'Projects', 'Plan.md'), '# Plan\n');
+    writeFileSync(join(dir, 'Sketch.excalidraw'), SKETCH);
     mkdirSync(join(dir, 'A', 'B', 'C'), { recursive: true });
     writeFileSync(join(dir, 'A', 'B', 'C', 'deep.md'), '# Deep\n');
     for (let i = 0; i < 8; i++) writeFileSync(join(dir, `Note ${i}.md`), `# Note ${i}\n`);
@@ -134,6 +159,15 @@ try {
     await a.key('Escape');
     await a.key(',', { meta: true });
     await a.shot(`07-settings${s}`);
+    await a.key('Escape');
+    await a.key('E', { meta: true, shift: true });
+    await a.evaluate(
+      "[...document.querySelectorAll('[role=treeitem]')].find(e => e.querySelector('[data-slot=item-title]')?.textContent === 'Sketch')?.click()",
+    );
+    await a.key('Enter');
+    await a.until("!!document.querySelector('[data-drawing]')");
+    await a.shot(`09-drawing${s}`);
+    await a.key('Escape');
     if (theme === 'paper') {
       await a.key('Escape');
       await a.key('E', { meta: true, shift: true });

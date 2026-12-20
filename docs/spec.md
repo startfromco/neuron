@@ -714,6 +714,7 @@ The later ticket wins in each case; the sections above already say the later thi
 | One stock Theme with a light and a dark list, and an `appearance` Setting ([Theming model](https://github.com/startfromco/neuron/issues/21)) | Four built-in Themes of one list each, Carbon the default, and no `appearance` Setting ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 | "Switch appearance", and "Switch theme" only with a Theme file ([Theming model](https://github.com/startfromco/neuron/issues/21)) | "Switch theme" alone, always in the palette ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 | Onboarding's second step picks an Appearance ([Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19)) | It picks a Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
+| In dark, the Drawing board's canvas comes out slightly darker than the Launchbar, accepted ([How the Drawing board looks](https://github.com/startfromco/neuron/issues/86)) | The canvas is the Theme's canvas in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 
 ## 23. Readings confirmed in review
 
@@ -843,7 +844,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - Excalidraw shows only its tool bar (top centre) and its zoom and undo controls (bottom left). Its main menu button, Library button, help button and sidebar are hidden; `UIOptions.canvasActions` turns off load, save, export, image export, clear canvas and the theme toggle. No welcome screen.
 - The Drawing's Title sits on the board at the top right (`renderTopRightUI`).
 - Its interface takes the Notebook's Theme: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple. `theme` follows the Theme's light or dark.
-- In dark, Excalidraw's canvas is a colour filter, so it comes out slightly darker than the Launchbar. Accepted; the Launchbar does not change.
+- Its canvas is the Theme's canvas, the colour of the Launchbar, in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)). A Drawing with Excalidraw's plain white background (or none) is drawn on a transparent canvas, which dark's colour filter leaves transparent; a background chosen in another tool shows as it is. The file keeps its own background either way.
 - No Toolbar on the Drawing board ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).

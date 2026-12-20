@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
+import { shownBackground, withOwnBackground } from './boardLook';
 import { boardKey, cancels } from './boardKeys';
 import type { Command } from './commands';
 import { drawingDiskChanged } from './outside';
@@ -51,14 +52,28 @@ const fit = (api: ExcalidrawImperativeAPI, ready: () => void) => {
   });
 };
 
-/** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
-const parse = (text: string) => objectOf(text) as Parameters<typeof restore>[0] | null;
+type Scene = NonNullable<Parameters<typeof restore>[0]>;
 
-/** The scene as it stands, in-progress stroke included, as a file. */
-const serialize = (api: ExcalidrawImperativeAPI) =>
+/** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
+const parse = (text: string) => objectOf(text) as Scene | null;
+
+/** Excalidraw's background for a file that names none. */
+const DEFAULT_BACKGROUND = '#ffffff';
+
+/** The Drawing's own background. */
+const ownBackground = (scene: Scene) => scene.appState?.viewBackgroundColor ?? DEFAULT_BACKGROUND;
+
+/** `scene` as the board shows it: a plain white background is the Theme's canvas. */
+const shown = (scene: Scene): Scene => ({
+  ...scene,
+  appState: { ...scene.appState, viewBackgroundColor: shownBackground(ownBackground(scene)) },
+});
+
+/** The scene as it stands, in-progress stroke included, as a file with its `own` background. */
+const serialize = (api: ExcalidrawImperativeAPI, own: string) =>
   serializeAsJSON(
     api.getSceneElementsIncludingDeleted(),
-    api.getAppState(),
+    withOwnBackground(api.getAppState(), own),
     api.getFiles(),
     'local',
   );
@@ -130,7 +145,13 @@ export default function DrawingBoard({
     return () => document.removeEventListener('keydown', key, true);
   }, [api, commands, onRun, onAway]);
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
-  const [scene, setScene] = useState<object | null>();
+  const [scene, setScene] = useState<Scene | null>();
+  // The Drawing's own background, which its file keeps; the board may show the Theme's canvas instead.
+  const own = useRef(DEFAULT_BACKGROUND);
+  const load = (next: Scene | null) => {
+    if (next) own.current = ownBackground(next);
+    setScene(next);
+  };
   const board = useRef<ExcalidrawImperativeAPI | null>(null);
   // The bench waits for `data-drawing`: the canvas drawn and ready, as `data-note` is for the Editor.
   const [ready, setReady] = useState(false);
@@ -144,7 +165,7 @@ export default function DrawingBoard({
         (text) => {
           if (!live) return;
           changed.read(text);
-          setScene(parse(text));
+          load(parse(text));
         },
         () => live && setScene(null),
       );
@@ -164,7 +185,7 @@ export default function DrawingBoard({
       if (!outcome) return;
       if (outcome === 'conflict' && api) {
         const copy = await window.neuron
-          .writeConflictedCopy(path, serialize(api))
+          .writeConflictedCopy(path, serialize(api, own.current))
           .catch(() => null);
         if (copy === null) return; // keep the unsaved drawing on the board rather than lose it
         onConflicted(copy);
@@ -175,15 +196,16 @@ export default function DrawingBoard({
         // Unreadable: never written, so nothing unsaved is kept for it. Readable again: loads as on opening.
         if (!json) saver.opened(path, { key: '', toString: () => disk });
         board.current = null;
-        setScene(json);
+        load(json);
         return;
       }
       const { elements, appState, files } = restore(json, null, null);
+      own.current = appState.viewBackgroundColor;
       api.updateScene({
         elements,
         // Zoom and scroll stay; a stroke in progress ends.
         appState: {
-          viewBackgroundColor: appState.viewBackgroundColor,
+          viewBackgroundColor: shownBackground(own.current),
           gridSize: appState.gridSize,
           gridStep: appState.gridStep,
           gridModeEnabled: appState.gridModeEnabled,
@@ -197,8 +219,10 @@ export default function DrawingBoard({
       api.addFiles(Object.values(files));
       api.history.clear();
       // The reloaded scene is the new baseline.
-      changed(hashElementsVersion(api.getSceneElementsIncludingDeleted()), api.getAppState(), () =>
-        serialize(api),
+      changed(
+        hashElementsVersion(api.getSceneElementsIncludingDeleted()),
+        withOwnBackground(api.getAppState(), own.current),
+        () => serialize(api, own.current),
       );
     };
     // One at a time, so the watcher and a refused save never both keep a copy.
@@ -221,7 +245,7 @@ export default function DrawingBoard({
   return (
     <div className="drawing-board h-full" data-drawing={ready ? path : undefined}>
       <Excalidraw
-        initialData={scene}
+        initialData={shown(scene)}
         excalidrawAPI={(a) => {
           board.current = a;
           fit(a, () => setReady(true));
@@ -236,8 +260,8 @@ export default function DrawingBoard({
         onChange={(elements, appState, files) =>
           readOnly || // never written, or the `trashed` entry would go
           appState.isLoading ||
-          changed(hashElementsVersion(elements), appState, () =>
-            serializeAsJSON(elements, appState, files, 'local'),
+          changed(hashElementsVersion(elements), withOwnBackground(appState, own.current), () =>
+            serializeAsJSON(elements, withOwnBackground(appState, own.current), files, 'local'),
           )
         }
       />
