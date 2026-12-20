@@ -62,6 +62,32 @@ const create = (doc: string) =>
     extensions: [extensions, linkContext, listen.of([])],
   });
 
+/**
+ * Draws a small Note off screen and drops it, so the session's first open does not pay for the
+ * Editor's first draw: its styles, the Markdown parser and the browser's first layout of a Note.
+ */
+export function warm() {
+  const parent = document.createElement('div');
+  parent.inert = true;
+  parent.style.cssText =
+    'position:absolute;visibility:hidden;width:40rem;height:20rem;overflow:hidden';
+  parent.className = 'font-note';
+  document.body.append(parent);
+  const view = new EditorView({
+    parent,
+    state: create(
+      '---\ntags: [warm]\n---\n# Warm\n\nA [[Link]], **bold**, `code` and a #tag.\n\n- [ ] one\n',
+    ),
+  });
+  view.requestMeasure({
+    read: () => {},
+    write: () => {
+      view.destroy();
+      parent.remove();
+    },
+  });
+}
+
 /** The view showing each Note: the same Note in both Panes is two views of one Tab, kept in step. */
 const shownIn = new Map<EditorView, string>();
 const mirrored = Annotation.define<boolean>();
@@ -107,8 +133,6 @@ type Props = {
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
-  /** Online-only: "Fetching your note from your cloud sync…" shows until its text has been read. */
-  online: boolean;
   /** Runs the Command `name`, for the Toolbar. */
   onCommand: (name: string) => void;
   /** The Shortcut of the Command `name` as shown to the user, for the Toolbar's tooltips. */
@@ -173,7 +197,6 @@ export function Editor({
   onAttached,
   jump,
   onFollow,
-  online,
   onCommand,
   shortcutOf,
 }: Props) {
@@ -265,6 +288,13 @@ export function Editor({
     const v = view.current!;
     const el = host.current!;
     let current = true;
+    // A Note whose text Neuron does not have yet (new from another Mac, its download still on its way)
+    // is the one open that waits: the Note shown before leaves the page rather than sit under this Title.
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const arrived = () => {
+      clearTimeout(late);
+      el.style.visibility = '';
+    };
     const reading = new Set<string>();
     /** Reads embedded Notes in: an open one's latest text, else the file as saved. */
     const readEmbeds = (paths: string[]) => {
@@ -309,6 +339,7 @@ export function Editor({
         if (unwritten && title.current) title.current.select();
         else v.focus();
       }
+      arrived();
       el.dataset.note = path; // the budget harness waits for this
       setShown(path);
     };
@@ -318,7 +349,8 @@ export function Editor({
       const state = create('');
       states.set(path, state);
       show(state);
-    } else
+    } else {
+      late = setTimeout(() => (el.style.visibility = 'hidden'), 100);
       window.neuron.readNote(path).then(
         (doc) => {
           if (!current) return;
@@ -330,8 +362,10 @@ export function Editor({
         },
         () => current && onUnreadable(path),
       );
+    }
     return () => {
       current = false;
+      arrived();
       shownIn.delete(v);
       setShown(null);
       // A new Note's state is kept on every edit, and once written App puts its Frontmatter in it.
@@ -497,11 +531,6 @@ export function Editor({
                   </button>
                 ))}
             </div>
-          )}
-          {online && shown !== path && (
-            <p className="downloading flex-none text-center text-label text-pencil tabular-nums">
-              Fetching your note from your cloud sync…
-            </p>
           )}
           <div ref={host} />
         </div>

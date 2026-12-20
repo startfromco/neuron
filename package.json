@@ -18,7 +18,8 @@
     "release": "node --experimental-strip-types scripts/release.ts",
     "bench:notebook": "node --experimental-strip-types bench/make-notebook.ts",
     "bench": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/run.ts",
-    "net": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/net.ts"
+    "net": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/net.ts",
+    "bench:online": "pnpm package && node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/online-only.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

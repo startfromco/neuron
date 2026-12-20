@@ -1041,8 +1041,9 @@ const outsideChanges: Scenario = {
       await t.check(
         'after load, no outside change sends the window the whole listing',
         async () => {
+          // `updated` names some of `changed`, when the change detector reported them: paths, never a listing.
           const keys = (await page.evaluate(
-            `window.net.outside.map((m) => m.keys.join(' '))`,
+            `window.net.outside.map((m) => m.keys.filter((key) => key !== 'updated').join(' '))`,
           )) as string[];
           if (!keys.length) throw new Error('no outside change heard');
           equal(

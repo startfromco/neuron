@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
-import type { NeuronApi, OutsideChanges } from '../shared/notebook';
+import type { Downloading, NeuronApi, OutsideChanges } from '../shared/notebook';
 import type { Loaded } from '../shared/settings';
 
 // The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
@@ -30,6 +30,11 @@ const api: NeuronApi = {
     const handler = (_event: unknown, changes: OutsideChanges) => listener(changes);
     ipcRenderer.on('notebook:changed', handler);
     return () => void ipcRenderer.off('notebook:changed', handler);
+  },
+  onDownloading: (listener) => {
+    const handler = (_event: unknown, now: Downloading | null) => listener(now);
+    ipcRenderer.on('notebook:downloading', handler);
+    return () => void ipcRenderer.off('notebook:downloading', handler);
   },
   createNote: (folder, title, text) => ipcRenderer.invoke('note:create', folder, title, text),
   createFolder: (parent, name) => ipcRenderer.invoke('folder:create', parent, name),

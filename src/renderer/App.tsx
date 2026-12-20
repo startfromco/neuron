@@ -45,6 +45,7 @@ import {
   parentOf,
   titleOf,
   type Done,
+  type Downloading,
   type Folder,
   type Made,
   type Opened,
@@ -63,7 +64,7 @@ import {
   type Context,
   type OpenNote,
 } from './commands';
-import { Editor, type Jump } from './Editor';
+import { Editor, warm, type Jump } from './Editor';
 import { itemCount, placeOf, rowMenu, selectionNotes, untitled, type Draft } from './explorer';
 import type { Menu } from './RowMenu';
 import { Item, ItemDescription } from '@/components/ui/item';
@@ -106,7 +107,7 @@ import {
 } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
-import { diskChanged, leftDrawingChanged } from './outside';
+import { diskChanged, leftDrawingChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf } from './palette';
 import { modifiedOf, useListing, wholeReads } from './listing';
@@ -127,6 +128,10 @@ const DrawingBoard = lazy(() => import('./DrawingBoard'));
 
 const SAVE_PAUSE = 300;
 const QUIET = 5000;
+/** Whether the Editor's first draw has been paid for ahead of the first open. */
+let warmed = false;
+/** Downloads at once that the quiet line counts: a Notebook just added, not a file or two fetched again. */
+const MANY_DOWNLOADS = 10;
 
 /** `doc` changed to `text` as one change around what they share, so the cursor stays put. */
 function change(doc: Text, text: string) {
@@ -300,7 +305,6 @@ export function App({ saved }: { saved: Opened }) {
     files,
     bookmarked,
     entries,
-    online,
     bookmarks: bookmarkList,
     links,
   } = listing;
@@ -332,6 +336,9 @@ export function App({ saved }: { saved: Opened }) {
     const timer = setTimeout(() => setQuiet(null), QUIET);
     return () => clearTimeout(timer);
   }, [quiet]);
+  /** How far Neuron has got downloading the Notebook's online-only files; null when none is left. */
+  const [downloading, setDownloading] = useState<Downloading | null>(null);
+  useEffect(() => window.neuron.onDownloading(setDownloading), []);
   /** Puts `text` on the clipboard and says so on the quiet line, or says it could not. */
   const copy = (text: string, what: Copied) =>
     void navigator.clipboard.writeText(text).then(
@@ -529,7 +536,14 @@ export function App({ saved }: { saved: Opened }) {
       if (!next) return;
       changeListing({ type: 'notebook', tree: next });
       // Two frames: the Explorer is painted before the app counts as usable. Main heeds only the first.
-      requestAnimationFrame(() => requestAnimationFrame(() => window.neuron.usable()));
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          window.neuron.usable();
+          // Once, when nothing else is going on: the first Note then opens as fast as any other.
+          if (!warmed) requestIdleCallback(warm, { timeout: 2000 });
+          warmed = true;
+        }),
+      );
     };
     draw(saved.tree);
     void rescan().then((t) => draw(t ?? null));
@@ -889,8 +903,16 @@ export function App({ saved }: { saved: Opened }) {
     const refused = (path: string) => void check(path);
     changedOnDisk.add(refused);
     const stop = window.neuron.onOutsideChanges(
-      async ({ listing, specials, changed, removed, moved, reread }) => {
+      async ({ listing, specials, changed, updated = [], removed, moved, reread }) => {
         if (reread) void refresh(); // another window's action main could not follow
+        // Unsaved typing is kept as a Conflicted copy below, which has a notice of its own.
+        const said = updated.filter((path) => {
+          const state = stateOf(path);
+          const saved = saver.saved(path);
+          return !(isDrawing(path) ? saver.pending(path) : state && saved && !state.doc.eq(saved));
+        });
+        // A line that offers Undo stays.
+        if (said.length) setQuiet((was) => (was?.undo ? was : { text: updatedNotice(said) }));
         if (specials) heard({ notebook: listing, ...specials });
         else wholeRead.heard(listing);
         // Another window's own action tells its Archive and Trash changes too.
@@ -1632,7 +1654,6 @@ export function App({ saved }: { saved: Opened }) {
                       onAttached={loadFiles}
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
-                      online={online.has(shows)}
                       onCommand={(name) => run(commands.find((c) => c.name === name)!)}
                       shortcutOf={(name) => {
                         const key = keyOf(name);
@@ -1712,7 +1733,6 @@ export function App({ saved }: { saved: Opened }) {
                 onRun={run}
                 onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
                 readOnly={putAway(drawing)}
-                online={online.has(drawing)}
                 changedOnDisk={changedOnDisk}
                 onConflicted={setConflicted}
               />
@@ -1732,23 +1752,30 @@ export function App({ saved }: { saved: Opened }) {
             <span className={NOTICE}>
               Couldn’t save. Your text is kept and saving will try again as you type.
             </span>
+          ) : quiet ? (
+            <span className={NOTICE} key={quiet.text}>
+              {quiet.text}
+              {quiet.undo && (
+                <>
+                  {' · '}
+                  <Button
+                    type="button"
+                    className="underline cursor-pointer"
+                    onMouseDown={keepFocus}
+                    onClick={() => void undo()}
+                  >
+                    Undo
+                  </Button>
+                </>
+              )}
+            </span>
           ) : (
-            quiet && (
-              <span className={NOTICE} key={quiet.text}>
-                {quiet.text}
-                {quiet.undo && (
-                  <>
-                    {' · '}
-                    <Button
-                      type="button"
-                      className="underline cursor-pointer"
-                      onMouseDown={keepFocus}
-                      onClick={() => void undo()}
-                    >
-                      Undo
-                    </Button>
-                  </>
-                )}
+            // Only a whole Notebook's worth: a few files fetched again after cloud sync took them away says nothing.
+            downloading &&
+            downloading.total >= MANY_DOWNLOADS &&
+            !conflicted && (
+              <span className={`${NOTICE} tabular-nums`}>
+                Downloading your Notebook: {downloading.done} of {downloading.total}
               </span>
             )
           )}

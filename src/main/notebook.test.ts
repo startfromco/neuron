@@ -17,6 +17,9 @@ import {
   createDrawing,
   createNote,
   dataless,
+  datalessIn,
+  download,
+  downloadLimit,
   drawingProblem,
   freeDrawing,
   inNotebook,
@@ -28,6 +31,7 @@ import {
   readTree,
   renameItem,
   saveAttachment,
+  stamp,
   writeConflictedCopy,
   writeDrawing,
   writeNote,
@@ -280,6 +284,41 @@ test('writeNote with the hash of the text last read refuses to replace a change 
   expect(await readNote(notebook, 'Plan.md')).toBe('mine');
 });
 
+test('a save told what the file holds compares with that, and reads nothing', async () => {
+  // The file here stands for an online-only one: what it holds comes from the caller, never a read.
+  await put('Plan.md', 'not read');
+  await put('Map.excalidraw', 'not read');
+  const expected = await textHash('kept');
+  const holds = (text: string | null) => async () => text;
+  expect(await writeNote(notebook, 'Plan.md', 'mine', expected, holds('theirs'))).toBe(false);
+  expect(await writeDrawing(notebook, 'Map.excalidraw', '{}', expected, holds('theirs'))).toBe(
+    false,
+  );
+  expect(await readNote(notebook, 'Plan.md')).toBe('not read');
+  expect(await writeNote(notebook, 'Plan.md', 'mine', expected, holds('kept'))).toBe(
+    await modifiedOf('Plan.md'),
+  );
+  expect(await writeDrawing(notebook, 'Map.excalidraw', '{}', expected, holds('kept'))).toBe(
+    await modifiedOf('Map.excalidraw'),
+  );
+  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+  // What it holds cannot be told (offline): the save fails, rather than replace a change unseen.
+  const offline = async () => {
+    throw new Error('Not downloaded');
+  };
+  await expect(writeNote(notebook, 'Plan.md', 'again', expected, offline)).rejects.toThrow(
+    'Not downloaded',
+  );
+  expect(await readNote(notebook, 'Plan.md')).toBe('mine');
+});
+
+test('a download gets two minutes, and longer the larger the file', () => {
+  expect(downloadLimit(0)).toBe(120_000);
+  expect(downloadLimit(2 * 1024)).toBe(120_032);
+  // 500 MB at 64 KB a second is a little over two hours.
+  expect(downloadLimit(500 * 1024 * 1024)).toBe(120_000 + 8_192_000);
+});
+
 test('writeNote returns the modified time a walk of the Notebook then reads, so Search need not read the Note again', async () => {
   await put('Plan.md', 'one');
   const modified = await writeNote(notebook, 'Plan.md', 'two');
@@ -439,15 +478,31 @@ test('inNotebook refuses anything outside the Notebook', () => {
   expect(inNotebook(notebook, '/etc/passwd')).toBe(false);
 });
 
-test('finds no online-only Notes in a folder that is all on disk, and lists them all as downloaded', async () => {
+test('finds no online-only files in a folder that is all on disk, and lists them all as downloaded', async () => {
   await put('Plan.md', 'text');
   await put('Projects/Inbox.md');
   await put('.trash/Old.md');
 
   expect(await dataless(notebook)).toEqual(new Set());
+  expect(await datalessIn(notebook, ['.trash', '.archive'])).toEqual(new Set());
   expect(await dataless(notebook, ['Plan.md', 'Gone.md'])).toEqual(new Set());
-  const tree = await readTree(notebook);
-  expect(JSON.stringify(tree)).not.toContain('online');
+  expect(JSON.stringify(await readTree(notebook))).not.toContain('online');
+  expect(await stamp(join(notebook, 'Plan.md'))).toMatchObject({ size: 4, online: false });
+});
+
+test('looks for online-only files outside dot folders and inside the special folders', async () => {
+  vi.mocked(execFile).mockClear();
+  await datalessIn(notebook, ['.archive', 'Trash']);
+  const [, args] = vi.mocked(execFile).mock.calls[0]!;
+  expect(args!.join(' ')).toBe(
+    '. ./.archive ./Trash -mindepth 1 -name .* -prune -o -type f -flags +dataless -print0',
+  );
+});
+
+test('downloading a file reads it outside main, and says when it could not', async () => {
+  await put('Plan.md', 'text');
+  expect(await download(join(notebook, 'Plan.md'))).toBe(true);
+  expect(await download(join(notebook, 'Gone.md'))).toBe(false);
 });
 
 test('asks about thousands of long paths in several finds, each well under the argument limit', async () => {

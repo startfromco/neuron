@@ -1,5 +1,14 @@
 import { Transaction, type EditorState, type Text, type TransactionSpec } from '@codemirror/state';
+import { isDrawing, titleOf } from '../shared/notebook';
 import type { autosave } from './autosave';
+
+/** The quiet line for the Notes and Drawings at `paths`, whose text changed outside Neuron and now shows as it is on disk (spec section 16). */
+export function updatedNotice(paths: readonly string[]): string {
+  if (paths.length === 1) return `Changed elsewhere: “${titleOf(paths[0]!)}” is up to date.`;
+  const drawings = paths.filter(isDrawing).length;
+  const what = !drawings ? 'Notes' : drawings === paths.length ? 'Drawings' : 'Notes and Drawings';
+  return `Changed elsewhere: ${paths.length} ${what} are up to date.`;
+}
 
 /**
  * What an Open note does when its file changed on disk to `disk` (spec section 16), given the text

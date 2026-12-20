@@ -18,7 +18,14 @@ export async function checksum(root: string) {
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(root.length + 1))
     .sort();
-  for (const path of files) hash.update(`${path}\0`).update(await readFile(join(root, path)));
+  for (const path of files) {
+    // Gone since the listing (the temp file of a write under way): not part of the Notebook.
+    const bytes = await readFile(join(root, path)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (bytes) hash.update(`${path}\0`).update(bytes);
+  }
   return hash.digest('hex');
 }
 

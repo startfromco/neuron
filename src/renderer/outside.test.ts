@@ -1,6 +1,6 @@
 import { EditorSelection, EditorState, Text } from '@codemirror/state';
 import { expect, test } from 'vitest';
-import { diskChanged } from './outside';
+import { diskChanged, updatedNotice } from './outside';
 import { livePreview } from './livePreview';
 
 const text = (s: string) => Text.of(s.split('\n'));
@@ -42,4 +42,17 @@ test('a Note that gains Frontmatter on disk keeps the cursor in the body, so the
   const next = state.update(diskChanged(state, text('Body'), '---\na: 1\n---\nBody')!.spec).state;
   const typed = next.update(next.replaceSelection('hi'), { userEvent: 'input.type' }).state;
   expect(typed.doc.toString()).toBe('---\na: 1\n---\nhiBody');
+});
+
+test('the quiet line names one Note changed elsewhere, and counts several', () => {
+  expect(updatedNotice(['Projects/Plan.md'])).toBe('Changed elsewhere: “Plan” is up to date.');
+  expect(updatedNotice(['Plan.md', 'Projects/Inbox.md'])).toBe(
+    'Changed elsewhere: 2 Notes are up to date.',
+  );
+  expect(updatedNotice(['Map.excalidraw', 'Sketch.excalidraw'])).toBe(
+    'Changed elsewhere: 2 Drawings are up to date.',
+  );
+  expect(updatedNotice(['Plan.md', 'Map.excalidraw'])).toBe(
+    'Changed elsewhere: 2 Notes and Drawings are up to date.',
+  );
 });

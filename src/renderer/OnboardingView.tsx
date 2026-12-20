@@ -157,8 +157,8 @@ export function Onboarding({
                 </p>
                 {survey.onlineOnly && (
                   <p className="text-pencil">
-                    Some files here are online-only, so Neuron can’t search them until they
-                    download. In Dropbox, make this folder “Available offline”.
+                    Some files here are online-only. Neuron downloads them once the Notebook is
+                    added, so every Note opens at once.
                   </p>
                 )}
                 {survey.notebooks.length > 0 && (
