@@ -187,8 +187,20 @@ To remove an Open note or Open drawing from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Launchbar**:
-The bar across the top of the window, with the icons that switch between Bookmarks, the Explorer and Search, the icon that starts a new Drawing, and the Notebook's Avatar.
+The bar across the top of the window, with the View icons, a divider, the Action icons, and the Notebook's Avatar.
 _Avoid_: Top bar, toolbar, title bar, header (and "launcher" for one of its icons)
+
+**View icon**:
+A Launchbar icon that switches to a View: the Explorer, Bookmarks or Search. The View icons sit left of the Launchbar's divider.
+_Avoid_: Tab, nav icon, launcher
+
+**Action icon**:
+A Launchbar icon that runs a Command, such as New Drawing. The Action icons sit right of the Launchbar's divider.
+_Avoid_: Button, shortcut, launcher, Toolbar icon
+
+**Launchbar order**:
+The order of the View icons and of the Action icons, which a person can change. An icon moves only among the icons of its own kind and never crosses the divider. It is one of a Notebook's Settings.
+_Avoid_: Layout, arrangement, icon position
 
 **Toolbar**:
 The vertical column of icons at the top right of the Editor, each running a Command on the Open note.
