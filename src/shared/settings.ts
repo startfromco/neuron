@@ -40,6 +40,10 @@ export type Settings = {
   maxTabs: number;
   /** Command names mapped to keys, in TanStack Hotkeys form (`Mod+Shift+K`). */
   shortcuts: Record<string, string>;
+  /** The Launchbar order of the View icons, left of the divider, each by its Command's name. */
+  viewIcons: string[];
+  /** The Launchbar order of the Action icons, right of the divider, each by its Command's name. */
+  actionIcons: string[];
 };
 
 /** `invalid`: the file is not a JSON object. `newer`: its `version` is above `VERSION`. */
@@ -67,6 +71,18 @@ export const DEFAULTS: Settings = {
   trashRetentionDays: 30,
   maxTabs: 20,
   shortcuts: {},
+  viewIcons: ['Explorer', 'Bookmarks', 'Search'],
+  actionIcons: ['New Drawing'],
+};
+
+/**
+ * `order` as a Launchbar order of the icons `known` (a kind's default order): unknown names and
+ * repeats are dropped, and each known icon the order leaves out joins the end, so none is hidden.
+ */
+export const iconOrder = (order: readonly unknown[], known: readonly string[]): string[] => {
+  const kept = known.filter((name) => order.includes(name));
+  kept.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return [...kept, ...known.filter((name) => !kept.includes(name))];
 };
 
 /** The Zoom's range and step, in percent. */
@@ -156,6 +172,8 @@ const checks: { [K in keyof Settings]: Check } = {
   trashRetentionDays: whole,
   maxTabs: (v) => whole(v) && (v as number) >= 1,
   shortcuts: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
+  viewIcons: Array.isArray,
+  actionIcons: Array.isArray,
 };
 
 /** Whether `value` is one the `key` Setting can hold, as the file is read. */
@@ -181,6 +199,8 @@ export const TAKES: { [K in keyof Settings]: string } = {
   trashRetentionDays: 'A whole number of days, 0 or more',
   maxTabs: 'A whole number, 1 or more',
   shortcuts: 'Command names, each with its keys',
+  viewIcons: 'A list of View icons by name',
+  actionIcons: 'A list of Action icons by name',
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -220,6 +240,8 @@ export function readSettings(text: string | undefined): Loaded {
   settings.shortcuts = Object.fromEntries(
     Object.entries(settings.shortcuts as object).filter(([, key]) => typeof key === 'string'),
   );
+  settings.viewIcons = iconOrder(settings.viewIcons as unknown[], DEFAULTS.viewIcons);
+  settings.actionIcons = iconOrder(settings.actionIcons as unknown[], DEFAULTS.actionIcons);
   const read = settings as Settings;
   return { settings: read, problem: read.version > VERSION ? 'newer' : null, ignored };
 }

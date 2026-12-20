@@ -89,6 +89,7 @@ function perform(
     emptyTrash: () => (emptying = true),
     zoom: () => {},
     pinTabs: () => {},
+    resetLaunchbarOrder: () => {},
     checkForUpdates: () => (checking = true),
   };
   if (

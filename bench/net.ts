@@ -135,15 +135,29 @@ async function openByPalette(page: Page, title: string, path: string) {
   await page.key('Enter');
   await page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path} open`);
 }
+/** The Launchbar's icons by name, left to right as they show. */
+const LAUNCHBAR = `[...document.querySelectorAll('[data-icon]')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((b) => b.getAttribute('aria-label')).join()`;
+/** Whether Search's Launchbar icon is lit. */
+const SEARCH_LIT = `document.querySelector('[data-icon][aria-label=Search]').getAttribute('aria-pressed') === 'true'`;
+/** Whether a Launchbar icon took focus, which a click on one never does. */
+const ICON_FOCUSED = `!!document.activeElement?.closest('[data-icon]')`;
+/** The place select of a Launchbar icon in the Settings View's Launchbar section. */
+const PLACE_SELECT = (name: string) =>
+  `[...document.querySelectorAll('label')].find((l) => l.firstElementChild?.textContent === ${JSON.stringify(name)})?.querySelector('select')`;
 /** Drags the mouse from one point of the window to another, as a hand on the trackpad does. */
 async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) {
-  const mouse = (type: string, x: number, y: number, buttons: number) =>
-    page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
-  await mouse('mouseMoved', x0, y0, 0);
-  await mouse('mousePressed', x0, y0, 1);
+  await press(page, x0, y0, x1, y1);
+  await mouse(page, 'mouseReleased', x1, y1, 0);
+}
+/** One mouse event at a point of the window, the left button down while `buttons` is 1. */
+const mouse = (page: Page, type: string, x: number, y: number, buttons: number) =>
+  page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+/** A drag from one point to another, the button still held at the end. */
+async function press(page: Page, x0: number, y0: number, x1: number, y1: number) {
+  await mouse(page, 'mouseMoved', x0, y0, 0);
+  await mouse(page, 'mousePressed', x0, y0, 1);
   for (let step = 1; step <= 5; step++)
-    await mouse('mouseMoved', x0 + ((x1 - x0) * step) / 5, y0 + ((y1 - y0) * step) / 5, 1);
-  await mouse('mouseReleased', x1, y1, 0);
+    await mouse(page, 'mouseMoved', x0 + ((x1 - x0) * step) / 5, y0 + ((y1 - y0) * step) / 5, 1);
 }
 /** Opens a Note or Drawing from its row in the Explorer with Enter. */
 async function openInExplorer(page: Page, path: string) {
@@ -1151,6 +1165,142 @@ const settingsScenario: Scenario = {
     let page = app.page;
     try {
       const ratio = await page.evaluate<number>('devicePixelRatio');
+      /** The middle of a Launchbar icon, at 100% Zoom, where the page's points are the window's. */
+      const at = (name: string) =>
+        page.evaluate<{ x: number; y: number }>(
+          `(() => { const b = document.querySelector('[data-icon][aria-label=${JSON.stringify(name)}]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`,
+        );
+      // Before the checks below change the Zoom.
+      await t.check('dragging a View icon reorders the Launchbar and is saved', async () => {
+        await page.until(
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+          'the default Launchbar order',
+        );
+        const search = await at('Search');
+        const explorerIcon = await at('Explorer');
+        await drag(page, search.x, search.y, explorerIcon.x - 10, search.y);
+        await page.until(
+          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Drawing'`,
+          'Search moved first',
+        );
+        await eventually(
+          () => saved().viewIcons?.join() === 'Search,Explorer,Bookmarks',
+          'viewIcons in the settings file',
+        );
+        // The release that ends a drag is no click: Search stays closed, and focus stays in the Pane.
+        equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the drop');
+        equal(await page.evaluate<boolean>(ICON_FOCUSED), false, 'a Launchbar icon focused');
+        // A plain click still runs the icon, and leaves focus where it was too.
+        const bookmarks = await at('Bookmarks');
+        await drag(page, bookmarks.x, bookmarks.y, bookmarks.x, bookmarks.y);
+        await page.until(
+          `document.querySelector('[data-icon][aria-label=Bookmarks]').getAttribute('aria-pressed') === 'true'`,
+          'Bookmarks shown by a click',
+        );
+        equal(await page.evaluate<boolean>(ICON_FOCUSED), false, 'a Launchbar icon focused');
+        await explorer(page);
+      });
+      await t.check(
+        'Escape during a drag puts the Launchbar order back and saves nothing',
+        async () => {
+          const before = readFileSync(settingsFile, 'utf8');
+          const search = await at('Search');
+          const explorerIcon = await at('Explorer');
+          await press(page, search.x, search.y, explorerIcon.x + 10, search.y);
+          await page.until(
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            'Search moving while dragged',
+          );
+          await page.key('Escape');
+          await page.until(
+            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Drawing'`,
+            'the order from before the drag',
+          );
+          // Let go over Search itself: the release still belongs to the drag, and opens nothing.
+          await mouse(page, 'mouseMoved', search.x, search.y, 1);
+          await mouse(page, 'mouseReleased', search.x, search.y, 0);
+          await sleep(500);
+          equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
+          equal(
+            await page.evaluate<string>(LAUNCHBAR),
+            'Search,Explorer,Bookmarks,New Drawing',
+            'the order after the release',
+          );
+          equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the release');
+          equal(await page.evaluate<boolean>(ICON_FOCUSED), false, 'a Launchbar icon focused');
+        },
+      );
+      await t.check('a place chosen in Settings reorders the Launchbar and is saved', async () => {
+        await page.key(',', { meta: true });
+        await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
+        await page.evaluate(
+          `(() => { const s = ${PLACE_SELECT('Search')}; s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+        );
+        await page.until(
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+          'Search moved last',
+        );
+        await eventually(
+          () => saved().viewIcons?.join() === 'Explorer,Bookmarks,Search',
+          'viewIcons in the settings file',
+        );
+        await explorer(page);
+      });
+      await t.check(
+        'a change from sync during a drag neither ends it nor moves the drop',
+        async () => {
+          const [second, third] = await Promise.all(['Bookmarks', 'Search'].map(at));
+          await press(page, third.x, third.y, second.x - 10, third.y);
+          await page.until(
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            'Search moving while dragged',
+          );
+          // Another device puts Search first while the drag is held.
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), viewIcons: ['Search', 'Explorer', 'Bookmarks'] }, null, 2),
+          );
+          await sleep(800);
+          // The icon under the pointer still shows where the pointer is, and the drag still moves.
+          await mouse(page, 'mouseMoved', second.x - 12, third.y, 1);
+          await page.until(
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            'Search kept under the pointer',
+          );
+          await mouse(page, 'mouseMoved', third.x + 10, third.y, 1);
+          await page.until(
+            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+            'Search following the pointer after the change',
+          );
+          await mouse(page, 'mouseReleased', third.x + 10, third.y, 0);
+          await eventually(
+            () => saved().viewIcons?.join() === 'Explorer,Bookmarks,Search',
+            'the drop in the settings file',
+          );
+          equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the drop');
+        },
+      );
+      await t.check('two places chosen before the first is saved keep both', async () => {
+        await page.key(',', { meta: true });
+        await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
+        const choose = (name: string, place: number) =>
+          `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
+        await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
+        await page.until(
+          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Drawing'`,
+          'both places in the Launchbar',
+        );
+        await eventually(
+          () => saved().viewIcons?.join() === 'Search,Bookmarks,Explorer',
+          'both places in the settings file',
+        );
+        await page.evaluate(choose('Search', 2) + choose('Explorer', 0));
+        await eventually(
+          () => saved().viewIcons?.join() === 'Explorer,Bookmarks,Search',
+          'the order put back',
+        );
+        await explorer(page);
+      });
       await t.check('Zoom in (Command+=) applies and is saved', async () => {
         await page.key('=', { meta: true });
         await page.until(ZOOMED(ratio * 1.1), 'the page zoomed to 110%');

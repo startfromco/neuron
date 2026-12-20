@@ -30,6 +30,8 @@ const defaults = {
   trashRetentionDays: 30,
   maxTabs: 20,
   shortcuts: {},
+  viewIcons: ['Explorer', 'Bookmarks', 'Search'],
+  actionIcons: ['New Drawing'],
 };
 
 test('a Notebook with no file runs on the defaults', () => {
@@ -194,4 +196,36 @@ test('only a change to a Special folder name makes the Special folders differ', 
   expect(specialsDiffer(DEFAULTS, { ...DEFAULTS, trashFolder: 'Bin' })).toBe(true);
   // A change of case is a change: the listing compares names as written.
   expect(specialsDiffer(DEFAULTS, { ...DEFAULTS, trashFolder: '.Trash' })).toBe(true);
+});
+
+test('the Launchbar order is read from the file, one list per kind of icon', () => {
+  const text = JSON.stringify({
+    viewIcons: ['Search', 'Explorer', 'Bookmarks'],
+    actionIcons: ['New Drawing'],
+  });
+  expect(readSettings(text).settings).toMatchObject({
+    viewIcons: ['Search', 'Explorer', 'Bookmarks'],
+    actionIcons: ['New Drawing'],
+  });
+});
+
+test('a Launchbar order never hides an icon or shows one twice', () => {
+  const text = JSON.stringify({
+    // Unknown, repeated, not a name, and an Action icon in the View icons' list.
+    viewIcons: ['Search', 'Timeline', 'Search', 7, 'New Drawing'],
+    actionIcons: [],
+  });
+  expect(readSettings(text)).toMatchObject({
+    // What the list leaves out joins the end of its kind, in the default order.
+    settings: { viewIcons: ['Search', 'Explorer', 'Bookmarks'], actionIcons: ['New Drawing'] },
+    ignored: [],
+  });
+});
+
+test('a Launchbar order that is not a list shows the default and is reported as ignored', () => {
+  const text = JSON.stringify({ viewIcons: 'Search', actionIcons: { 0: 'New Drawing' } });
+  expect(readSettings(text)).toMatchObject({
+    settings: { viewIcons: ['Explorer', 'Bookmarks', 'Search'], actionIcons: ['New Drawing'] },
+    ignored: ['viewIcons', 'actionIcons'],
+  });
 });

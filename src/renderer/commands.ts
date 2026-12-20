@@ -79,6 +79,8 @@ export type Context = {
   zoom: (step: -1 | 0 | 1) => void;
   /** Pins the Tab list so it stays shown, or unpins it. */
   pinTabs: () => void;
+  /** Puts the Launchbar order back to the default. */
+  resetLaunchbarOrder: () => void;
   /** Opens Onboarding: choose a folder, see its Special folders, pick a Theme. */
   addNotebook: () => void;
   /** Checks GitHub for a newer release and opens Settings, which says if there is one. */
@@ -471,6 +473,7 @@ export const commands: Command[] = [
   { name: 'Zoom out', shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
   { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
   { name: 'Pin / unpin Tab list', run: (c) => c.pinTabs() },
+  { name: 'Reset Launchbar order', run: (c) => c.resetLaunchbarOrder() },
   { name: 'Switch theme', inPalette: true, run: (c) => c.choose('theme') },
   { name: 'Show conflicted copies', inPalette: true, run: (c) => c.choose('conflicted') },
   {

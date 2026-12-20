@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -37,6 +38,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { moveIcon } from './launchbar';
 
 type Props = {
   loaded: Loaded;
@@ -48,7 +50,8 @@ type Props = {
   update: string | null;
   /** The built-in Themes, then those in .neuron/themes: the palette's own list. */
   themes: { label: string; value: string }[];
-  onSave: (changes: Partial<Settings>) => void;
+  /** Saves `changes`, or what they make of the latest Settings asked for. */
+  onSave: (changes: Partial<Settings> | ((latest: Settings) => Partial<Settings>)) => void;
   onClose: () => void;
 };
 
@@ -108,6 +111,13 @@ function Field(props: {
     </>
   );
 }
+
+/** 1st, 2nd, 3rd, 4th, … 11th, 12th, 13th, … 21st. */
+const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+};
 
 const FOLDERS = ['attachmentFolder', 'archiveFolder', 'trashFolder'] as const;
 
@@ -523,6 +533,40 @@ export function SettingsView({
                 problem={problemOf('tabListWidth')}
                 onCommit={number('tabListWidth')}
               />
+            </>,
+          )}
+          {section(
+            'Launchbar',
+            <>
+              <p className="mt-0 mb-2 text-pencil">
+                Drag an icon in the Launchbar to move it, or choose its place here.
+              </p>
+              {(['viewIcons', 'actionIcons'] as const).map((kind) => (
+                <Fragment key={kind}>
+                  {s[kind].map((name, place) => (
+                    <Label key={name} className={ROW}>
+                      <span>{name}</span>
+                      <NativeSelect
+                        value={place}
+                        aria-invalid={problemOf(kind) ? true : undefined}
+                        aria-describedby={problemOf(kind) ? `${kind}-problem` : undefined}
+                        onChange={(e) => {
+                          const to = Number(e.currentTarget.value);
+                          // From the latest order asked for, so a second choice before the first is saved keeps both.
+                          onSave((latest) => ({ [kind]: moveIcon(latest[kind], name, to) }));
+                        }}
+                      >
+                        {s[kind].map((_, i) => (
+                          <option key={i} value={i}>
+                            {ordinal(i + 1)} {kind === 'viewIcons' ? 'View icon' : 'Action icon'}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </Label>
+                  ))}
+                  <Problem id={`${kind}-problem`} message={problemOf(kind)} />
+                </Fragment>
+              ))}
             </>,
           )}
           {section(

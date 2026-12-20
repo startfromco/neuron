@@ -186,7 +186,15 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Four centred icons: Bookmarks, Explorer, Search, and the Drawing board's "shapes" icon (section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (the Drawing board's "shapes" icon, section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+
+**Launchbar order** ([#189](https://github.com/startfromco/neuron/issues/189)).
+
+- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Drawing.
+- Dragging an icon starts once the pointer moves a few pixels with the button down; a press that does not move is a click. The other icons take their new places at once as the pointer passes each one's middle, the dragged icon in ink, with no ghost and no motion. Release saves the order shown; Escape puts it back and does not also Put away.
+- An icon's Shortcut, Shortcut hint, hover label and lit bar move with it.
+- The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar order puts the default back.
+- The Notebook's Settings hold the order as two lists of Command names (`viewIcons`, `actionIcons`). A name Neuron does not know, or a repeat, is skipped; an icon a list leaves out joins the end of its kind; a value that is not a list shows the default and is reported. A change to the file from sync or by hand applies at once; during a drag, the drop wins.
 
 **Views.** Each Pane shows one View at a time in one centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Archive or the Trash. The Drawing board is a View too, but fills the window below the Launchbar instead of a Pane (section 26).
 
@@ -211,7 +219,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 **Shortcut hints.** The same ⌘ hold shows the Shortcut of everything on screen that has one.
 
-- Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Bookmarks, Explorer and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
+- Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Explorer, Bookmarks and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
 - With a Row menu open, the hold shows the Shortcuts of that menu's entries only: the Tab list does not slide in, and the Launchbar icons and the Avatar show no caps. A Tab list pinned or shown by the pointer stays, without hints. A hold already showing when the menu opens shows its caps at once. Closing the menu calls the hold off until ⌘ is let go and held again.
 - A hint shows the Shortcut as bound in the Notebook's Settings, and only when it works right now.
 - The pointer at the left edge shows the Tab list without hints. The crosses on Tabs get none.
@@ -850,7 +858,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
-- A fourth Launchbar icon after Search: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
+- An Action icon after the divider: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
 - A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. In the Command palette and the Tab list, which have no icons, a quiet "drawing" label goes where "conflicted copy" goes.
 - Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Bookmark for a Drawing.
 - Search does not look inside Drawings and lists none.

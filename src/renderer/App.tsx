@@ -30,6 +30,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { brokenPath, movedPath } from '../shared/links';
@@ -54,6 +55,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
 import { autosave } from './autosave';
+import { dropIndex, moveIcon } from './launchbar';
 import {
   commands as defaults,
   rebind,
@@ -212,6 +214,11 @@ function trackDrag(
   );
 }
 
+/** The two kinds of Launchbar icon, as the Settings that hold their order. */
+type IconKind = 'viewIcons' | 'actionIcons';
+/** The divider's flex `order`: the View icons take the places before it, the Action icons those after. */
+const DIVIDER = 100;
+
 /** The window: Launchbar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 /** The Folder New Note, New Drawing and New Folder start in: the selection's, or the Note showing's (spec section 13). */
 function newPlace(tree: Folder, nav: Navigation) {
@@ -241,6 +248,21 @@ export function App({ saved }: { saved: Opened }) {
   /** The Tab list's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
   const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
   const latestDrag = useRef(0);
+  /** A Launchbar icon pressed: its kind, its name and the place it would drop at, from the press to its release. */
+  const [iconDrag, setIconDrag] = useState<{
+    kind: IconKind;
+    name: string;
+    to: number;
+    /** The order it moves within, as it stood at the pointer's last move. */
+    order: string[];
+    /** The icons' DOM order at the press, kept while it is held, so its release still lands on the icon pressed. */
+    dom: string[];
+    moved: boolean;
+  } | null>(null);
+  /** Shows the Launchbar again when an icon's save is answered, since a refused one changes no other state. */
+  const [, iconSaved] = useReducer((n: number) => n + 1, 0);
+  /** Whether the last press on a Launchbar icon dragged it: then its release's click, even after Escape, runs nothing. */
+  const dragMoved = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const hold = commandHold(setHeld);
@@ -1109,6 +1131,8 @@ export function App({ saved }: { saved: Opened }) {
     },
     zoom: (step) => void saveSettings((s) => ({ zoom: zoomed(s.zoom, step) })),
     pinTabs: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
+    resetLaunchbarOrder: () =>
+      void saveSettings({ viewIcons: DEFAULTS.viewIcons, actionIcons: DEFAULTS.actionIcons }),
     addNotebook,
     checkForUpdates: () => {
       dispatch({ type: 'settings' });
@@ -1325,6 +1349,94 @@ export function App({ saved }: { saved: Opened }) {
     );
   };
 
+  /** Each Launchbar icon by its Command's name, as the Launchbar order names it. */
+  const launchbarIcons: Record<string, { glyph: ReactNode; pressed: boolean; run: () => void }> = {
+    Explorer: {
+      glyph: <SquareText {...ICON} />,
+      pressed: showing === null && !nav.search && !nav.settings && nav.base === 'explorer',
+      run: () => dispatch({ type: 'icon', view: 'explorer' }),
+    },
+    Bookmarks: {
+      glyph: <Bookmark {...ICON} />,
+      pressed: showing === null && !nav.search && !nav.settings && nav.base === 'bookmarks',
+      run: () => dispatch({ type: 'icon', view: 'bookmarks' }),
+    },
+    Search: {
+      glyph: <SearchIcon {...ICON} />,
+      pressed: nav.search && !nav.settings,
+      run: () => dispatch({ type: 'icon', view: 'search' }),
+    },
+    'New Drawing': {
+      glyph: <Shapes {...ICON} />,
+      pressed: drawing !== null,
+      run: () => void newDrawing(),
+    },
+  };
+
+  /**
+   * Drag a Launchbar icon to a new place among the icons of its kind. The others give way as the
+   * pointer passes their middles; release saves the order shown, Escape puts it back.
+   */
+  const dragIcon = (e: PointerEvent<HTMLButtonElement>, kind: IconKind, name: string) => {
+    if (e.button !== 0) return;
+    const button = e.currentTarget;
+    // The places of the kind's icons, left to right. They are one width, so a place stays where it
+    // is whichever icon shows in it.
+    const middleOf = (box: DOMRect) => box.left + box.width / 2;
+    const middles = [...button.parentElement!.querySelectorAll(`[data-icon="${kind}"]`)]
+      .map((icon) => middleOf(icon.getBoundingClientRect()))
+      .sort((a, b) => a - b);
+    // The place the icon shows in at the press, which a change from sync during the drag does not move.
+    const own = middleOf(button.getBoundingClientRect());
+    const start = middles.indexOf(
+      middles.reduce((a, b) => (Math.abs(b - own) < Math.abs(a - own) ? b : a)),
+    );
+    /** The order the drag moves within: the latest asked for, so a drop still saving or a change from sync counts. */
+    const order = () => requests.latest()[kind];
+    let to = order().indexOf(name);
+    const dom = order();
+    setIconDrag({ kind, name, to, order: dom, dom, moved: false });
+    let dragged = false;
+    let cancelled = false;
+    dragMoved.current = false;
+    // Escape is the drag's alone: it puts the order back at once and does not also Put away.
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancelled = true;
+      setIconDrag({ kind, name, to: order().indexOf(name), order: order(), dom, moved: false });
+    };
+    const move = (ev: globalThis.PointerEvent) => {
+      if (cancelled || ev.pointerId !== e.pointerId) return;
+      // A press that jitters a pixel or two is still a click.
+      if (!dragged && !isDrag(ev.clientX - e.clientX)) return;
+      if (!dragged) window.addEventListener('keydown', onKey, true);
+      dragged = dragMoved.current = true;
+      to = dropIndex(middles, start, ev.clientX);
+      setIconDrag({ kind, name, to, order: order(), dom, moved: true });
+    };
+    // Heard on the window, not through pointer capture, which the icon can lose mid-drag. Not
+    // trackDrag: it cancels the press, and the mousedown that keeps focus in the Pane would never come.
+    const end = (ev: Event) => {
+      if (ev instanceof globalThis.PointerEvent && ev.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', end, true);
+      window.removeEventListener('pointercancel', end, true);
+      window.removeEventListener('keydown', onKey, true);
+      const from = order();
+      // Only a release drops: a cancelled pointer puts the order back.
+      const drop = ev.type === 'pointerup' && dragged && !cancelled;
+      // Asked for before the drag lets go, so the icons show the drop from the latest order asked for.
+      if (drop && moveIcon(from, name, to).join() !== from.join())
+        void saveSettings((s) => ({ [kind]: moveIcon(s[kind], name, to) })).finally(iconSaved);
+      setIconDrag(null);
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', end, true);
+    window.addEventListener('pointercancel', end, true);
+  };
+
   /** Drag the Tab list's right edge to set its width; the Setting is saved when the drag ends. */
   const resizeTabs = (e: PointerEvent<HTMLDivElement>) => {
     // From the width it shows, which pinned in a narrow window is less than the Setting. Whole
@@ -1379,63 +1491,53 @@ export function App({ saved }: { saved: Opened }) {
         className="relative z-20 flex justify-center items-center gap-4 [-webkit-app-region:drag]"
         inert={!!palette}
       >
-        <Toggle
-          aria-label="Bookmarks"
-          title={tip('Bookmarks')}
-          aria-keyshortcuts={formatAria(keyOf('Bookmarks'))}
-          size="bar"
-          className={BAR}
-          pressed={showing === null && !nav.search && !nav.settings && nav.base === 'bookmarks'}
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          onClick={() => dispatch({ type: 'icon', view: 'bookmarks' })}
-        >
-          <Bookmark {...ICON} />
-          {hint('Bookmarks')}
-        </Toggle>
-        <Toggle
-          aria-label="Explorer"
-          title={tip('Explorer')}
-          aria-keyshortcuts={formatAria(keyOf('Explorer'))}
-          size="bar"
-          className={BAR}
-          pressed={showing === null && !nav.search && !nav.settings && nav.base === 'explorer'}
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          onClick={() => dispatch({ type: 'icon', view: 'explorer' })}
-        >
-          <SquareText {...ICON} />
-          {hint('Explorer')}
-        </Toggle>
-        <Toggle
-          aria-label="Search"
-          title={tip('Search')}
-          aria-keyshortcuts={formatAria(keyOf('Search'))}
-          size="bar"
-          className={BAR}
-          pressed={nav.search && !nav.settings}
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          onClick={() => dispatch({ type: 'icon', view: 'search' })}
-        >
-          <SearchIcon {...ICON} />
-          {hint('Search')}
-        </Toggle>
-        <Separator orientation="vertical" className="h-4 data-[orientation=vertical]:self-center" />
-        <Toggle
-          aria-label="New Drawing"
-          title={tip('New Drawing')}
-          aria-keyshortcuts={formatAria(keyOf('New Drawing'))}
-          size="bar"
-          className={BAR}
-          pressed={drawing !== null}
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          onClick={() => void newDrawing()}
-        >
-          <Shapes {...ICON} />
-          {hint('New Drawing')}
-        </Toggle>
+        {(['viewIcons', 'actionIcons'] as const).map((kind) => {
+          // The latest order asked for, so a drop still saving shows and a later press keeps it.
+          const latest = requests.latest()[kind];
+          const held = iconDrag?.kind === kind ? iconDrag : null;
+          const shown = held ? moveIcon(held.order, held.name, held.to) : latest;
+          return (
+            <Fragment key={kind}>
+              {kind === 'actionIcons' && (
+                <Separator
+                  orientation="vertical"
+                  className="h-4 data-[orientation=vertical]:self-center"
+                  style={{ order: DIVIDER }}
+                />
+              )}
+              {(held?.dom ?? latest).map((name) => {
+                const icon = launchbarIcons[name]!;
+                return (
+                  <Toggle
+                    key={name}
+                    data-icon={kind}
+                    data-dragging={held?.moved && held.name === name ? '' : undefined}
+                    aria-label={name}
+                    title={tip(name)}
+                    aria-keyshortcuts={formatAria(keyOf(name))}
+                    size="bar"
+                    className={`${BAR} data-dragging:text-ink`}
+                    // The DOM keeps the order asked for, as VoiceOver reads it; a drag shows its new order by
+                    // `order` alone, so the icon pressed stays the node its release lands on.
+                    style={{
+                      order: (kind === 'actionIcons' ? DIVIDER + 1 : 0) + shown.indexOf(name),
+                    }}
+                    pressed={icon.pressed}
+                    tabIndex={-1}
+                    onMouseDown={keepFocus}
+                    onPointerDown={(e) => dragIcon(e, kind, name)}
+                    // A click with no press behind it (VoiceOver, `detail` 0) always runs the icon.
+                    onClick={(e) => (e.detail > 0 && dragMoved.current ? undefined : icon.run())}
+                  >
+                    {icon.glyph}
+                    {hint(name)}
+                  </Toggle>
+                );
+              })}
+            </Fragment>
+          );
+        })}
+        {/* Out of the row's flow, so the icons stay centred in the window. */}
         <div className="absolute right-3 flex items-center gap-2">
           <span className="max-w-[160px] truncate text-small text-pencil" aria-hidden>
             {saved.name}
