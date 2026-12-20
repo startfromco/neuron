@@ -345,6 +345,41 @@ test('a read for a copy that a move or a removal overtook stores nothing under t
   expect(copies.get('Slow.md')?.text).toBe('slow');
 });
 
+test('a read for a copy stores it when the read that began later stored nothing', async () => {
+  put('Plan.md', 'Steps.');
+  put('Slow.md', 'slow');
+  // Plan is read in a slow batch; meanwhile it is read again, and that read fails.
+  meanwhile.set('Slow.md', async () => {
+    await settled();
+    meanwhile.set('Plan.md', () => {
+      throw new Error('EIO: i/o error');
+    });
+    await keep.refresh(['Plan.md']);
+  });
+  await keep.refresh(['Plan.md', 'Slow.md']);
+  expect(copies.get('Plan.md')?.text).toBe('Steps.');
+});
+
+test('an open keeps its copy through a move of another Note, and a move of its own reads it again', async () => {
+  put('Plan.md', 'Steps.');
+  put('Other.md', 'other');
+  meanwhile.set('Plan.md', () => keep.moved([['Other.md', 'Else.md']]));
+  expect(await keep.read('Plan.md')).toBe('Steps.');
+  expect(copies.get('Plan.md')?.text).toBe('Steps.');
+  // Renamed under the open, and a new Note of the same date and size made at its old path: the
+  // copy is of the file there now, read again behind the open.
+  put('Road.md', 'Road.');
+  meanwhile.set('Road.md', () => {
+    files.set('Away.md', files.get('Road.md')!);
+    put('Road.md', 'Fork.');
+    keep.moved([['Road.md', 'Away.md']]);
+  });
+  await keep.read('Road.md');
+  await settled();
+  expect(copies.get('Road.md')?.text).toBe('Fork.');
+  expect(copies.get('Away.md')).toBeUndefined();
+});
+
 test('a save that cannot tell what the file holds fails, rather than take the file for gone', async () => {
   put('Plan.md', 'theirs', 2);
   meanwhile.set('Plan.md', () => {

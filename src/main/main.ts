@@ -156,6 +156,11 @@ const closeIndex = (notebook: string) => {
   keepers.get(notebook)?.close();
   keepers.delete(notebook);
 };
+/**
+ * The Notebook's keeper, made now if it has none yet, or undefined once the Notebook is closed: a
+ * save or a move that ends after `closeIndex` makes none for a state folder being removed.
+ */
+const openKeeper = (notebook: string) => (indexes.has(notebook) ? keeperOf(notebook) : undefined);
 /** Sends `channel` to each window showing the Notebook but `except`. */
 function sendTo(notebook: string, channel: string, message?: unknown, except?: WebContents) {
   for (const [window, n] of shown)
@@ -262,7 +267,7 @@ async function keepAll(notebook: string, tree: Folder) {
 }
 /** The kept copies follow Neuron's own action: each Note and Drawing to where it went, each rewritten Note read again. */
 function keptMoved(notebook: string, moved: readonly Moved[]) {
-  const keep = keepers.get(notebook);
+  const keep = openKeeper(notebook);
   if (!keep) return; // closed meanwhile: the next launch copies what is there
   keep.moved(copyMoves(moved));
   void keep.refresh(moved.flatMap((done) => Object.keys(done.written)));
@@ -511,8 +516,7 @@ async function keptSave(
   write: Promise<number | false>,
 ) {
   const modified = await write;
-  // A Notebook closed meanwhile has no keeper: none is made for a state folder being removed.
-  if (modified !== false) keepers.get(notebook)?.wrote(path, text, modified);
+  if (modified !== false) openKeeper(notebook)?.wrote(path, text, modified);
   return modified;
 }
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
@@ -522,11 +526,11 @@ ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
   // A Drawing's copy stays unseen, so the watcher reports it and the Explorer shows it.
   if (isDrawing(path)) {
     const drawing = await write();
-    void keeperOf(notebook).refresh([drawing]);
+    void openKeeper(notebook)?.refresh([drawing]);
     return drawing;
   }
   const copy = await indexOf(notebook).created(text, write);
-  void keeperOf(notebook).refresh([copy.path]);
+  void openKeeper(notebook)?.refresh([copy.path]);
   tellOthers(notebook, copy.listings);
   return copy.path;
 });
@@ -623,7 +627,7 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   const done = await indexOf(notebook).created(text, () =>
     createNote(notebook, folder, title, text),
   );
-  void keeperOf(notebook).refresh([done.path]);
+  void openKeeper(notebook)?.refresh([done.path]);
   return made(event, notebook, done);
 });
 /**
@@ -665,7 +669,7 @@ ipcMain.handle('drawing:create', async (event, at: unknown) => {
 /** A blank Drawing Neuron makes with `create`, known to the index as Neuron's own from before it is written. */
 async function drawn(event: IpcMainInvokeEvent, notebook: string, create: () => Promise<string>) {
   const done = await indexOf(notebook).created(BLANK_DRAWING, create);
-  void keeperOf(notebook).refresh([done.path]);
+  void openKeeper(notebook)?.refresh([done.path]);
   return made(event, notebook, done);
 }
 ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {

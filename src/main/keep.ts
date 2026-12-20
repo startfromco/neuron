@@ -183,8 +183,24 @@ export function keeper(
   let closed = false;
   /** Ends the downloads under way when the keeper closes. */
   const stop = new AbortController();
-  /** Counts the moves and removals: a read begun before one may be of a path that means something else now. */
+  /**
+   * The moves and removals, counted, each with the paths it touched (both ends of a move): a read
+   * begun before one that touched its path, or a Folder above it, may be of a file that is somewhere
+   * else now. Only the latest are remembered; a read older than all of them counts as touched.
+   */
   let shifts = 0;
+  const shifted: { at: number; paths: readonly string[] }[] = [];
+  const SHIFTS_KEPT = 256;
+  function shift(paths: readonly string[]) {
+    shifted.push({ at: ++shifts, paths });
+    if (shifted.length > SHIFTS_KEPT) shifted.shift();
+  }
+  const under = (path: string, top: string) => path === top || path.startsWith(`${top}/`);
+  function touched(path: string, since: number) {
+    if (since === shifts) return false;
+    if (!shifted.length || shifted[0]!.at > since + 1) return true;
+    return shifted.some(({ at, paths }) => at > since && paths.some((top) => under(path, top)));
+  }
 
   /** Sets the next try of what failed, unless one is already set. */
   function tryLater() {
@@ -200,15 +216,25 @@ export function keeper(
 
   /**
    * Each taking of a copy, counted by path as it begins: a read of the file for one, or Neuron's
-   * own save. Only the latest to begin stores its copy, so a read that began before a save, or
-   * before a later read, never replaces the newer copy with what it saw.
+   * own save. A taking stores its copy unless one that began later has stored already, so a read
+   * that began before a save, or before a later read, never replaces the newer copy with what it
+   * saw, and one whose later read failed still stores.
    */
   const takes = new Map<string, number>();
+  /** The turn of the copy each path holds now (or of its removal). */
+  const stored = new Map<string, number>();
   const begin = (path: string) => {
     const turn = (takes.get(path) ?? 0) + 1;
     takes.set(path, turn);
     return turn;
   };
+  const newest = (path: string, turn: number) => turn > (stored.get(path) ?? 0);
+  /** Keeps `text`, read in `turn` under `stamp`, as the copy of `path`, unless a newer one is kept. */
+  function keepCopy(path: string, turn: number, text: string, stamp: Stamp) {
+    if (!newest(path, turn)) return;
+    stored.set(path, turn);
+    copies.put(path, text, stamp);
+  }
   const same = (a: Stamp, b: Stamp) => a.modified === b.modified && a.size === b.size;
 
   /**
@@ -236,15 +262,16 @@ export function keeper(
   async function arrive(path: string) {
     if (!kindOf(path)) return false;
     const turn = begin(path);
-    const shift = shifts;
+    const since = shifts;
     const stamp = await disk.stat(path);
     if (!stamp) throw new Error(`Gone: ${path}`);
     // Just downloaded, so this read does not wait, whatever the file's size on disk says.
     const read = await steady(path, stamp);
     if (closed) return false;
     const kept = copies.get(path);
-    if (read.stamp && takes.get(path) === turn && shifts === shift)
-      copies.put(path, read.text, read.stamp);
+    // Moved or removed under the read: the path may name another file now, so it is looked at again.
+    if (touched(path, since)) void refresh([path]).catch(() => {});
+    else if (read.stamp) keepCopy(path, turn, read.text, read.stamp);
     return kept !== undefined && kept.text !== read.text;
   }
 
@@ -323,17 +350,21 @@ export function keeper(
   }
   /** Copies these files as they are on this Mac now, in one write, and forgets those that are gone. */
   async function refresh(paths: readonly string[], tries = TRIES): Promise<void> {
-    const shift = shifts;
+    const since = shifts;
     const turns = paths.map(begin);
     const read = await Promise.all(paths.map((path) => readOne(path).catch(() => undefined)));
     if (closed) return;
-    // Moved or removed since these reads began: a path may name another file now, so they look again.
-    if (shifts !== shift) return tries > 1 ? refresh(paths, tries - 1) : undefined;
-    // Saved by Neuron, or read again, since this read began: that copy is the newer one.
-    const latest = (_: unknown, i: number) => takes.get(paths[i]!) === turns[i];
-    copies.putAll(read.filter(latest).filter((row) => !!row));
-    const gone = paths.filter((_, i) => read[i] === null).filter(latest);
+    // Moved or removed since these reads began: a path may name another file now, so it is looked at again.
+    const moved = paths.filter((path) => touched(path, since));
+    // Saved by Neuron, or read again and kept, since this read began: that copy is the newer one.
+    const fresh = paths.map(
+      (path, i) => read[i] !== undefined && !moved.includes(path) && newest(path, turns[i]!),
+    );
+    paths.forEach((path, i) => fresh[i] && stored.set(path, turns[i]!));
+    copies.putAll(read.flatMap((row, i) => (row && fresh[i] ? [row] : [])));
+    const gone = paths.filter((_, i) => fresh[i] && read[i] === null);
     if (gone.length) copies.drop(gone);
+    if (moved.length && tries > 1) await refresh(moved, tries - 1);
   }
 
   return {
@@ -343,9 +374,8 @@ export function keeper(
      * waits through each try that fails (offline, most likely) until the file is here or gone.
      */
     async read(path: string): Promise<string> {
-      // An open takes a copy only when the one kept is not the file's: it counts as begun here if it does.
-      const turn = takes.get(path);
-      const shift = shifts;
+      const turn = begin(path);
+      const since = shifts;
       const stamp = await disk.stat(path);
       if (!stamp?.online) {
         const text = await disk.read(path); // gone: this says so
@@ -354,11 +384,10 @@ export function keeper(
         if (stamp && !(kept && same(kept, stamp))) {
           const now = await disk.stat(path).catch(() => null);
           if (closed) return text;
-          if (!now || !same(now, stamp)) void refresh([path]).catch(() => {}); // changed under the read: copied again, behind the open
-          else if (takes.get(path) === turn && shifts === shift) {
-            begin(path);
-            copies.put(path, text, stamp);
-          }
+          // Changed, moved or removed under the read: copied again, behind the open.
+          if (!now || !same(now, stamp) || touched(path, since))
+            void refresh([path]).catch(() => {});
+          else keepCopy(path, turn, text, stamp);
         }
         return text;
       }
@@ -455,8 +484,7 @@ export function keeper(
      */
     wrote(path: string, text: string, modified: number) {
       if (closed) return;
-      begin(path);
-      copies.put(path, text, { modified, size: Buffer.byteLength(text) });
+      keepCopy(path, begin(path), text, { modified, size: Buffer.byteLength(text) });
     },
 
     /** These Notes and Drawings changed on disk, or Neuron wrote them without their date: their copies are read again. */
@@ -467,14 +495,14 @@ export function keeper(
     /** Each Note, Drawing or Folder at a `from` of `pairs` is now at its `to`. */
     moved: (pairs: readonly (readonly [string, string])[]) => {
       if (!pairs.length || closed) return;
-      shifts++;
+      shift(pairs.flat());
       copies.moved(pairs);
     },
 
     /** These Notes and Drawings are gone from the Notebook. */
     gone: (paths: readonly string[]) => {
       if (!paths.length || closed) return;
-      shifts++;
+      shift(paths);
       copies.drop(paths);
     },
 
