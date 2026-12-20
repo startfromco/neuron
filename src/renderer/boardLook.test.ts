@@ -1,18 +1,8 @@
 import { expect, test } from 'vitest';
-import { shownBackground, withOwnBackground } from './boardLook';
+import { ownBackground, shownBackground, withOwnBackground } from './boardLook';
 
 test('a plain white background shows as the Theme’s canvas, so a Drawing takes the Theme', () => {
-  for (const white of [
-    '#fff',
-    '#ffffff',
-    '#FFFFFF',
-    '#ffff',
-    '#ffffffff',
-    'white',
-    ' #fff ',
-    undefined,
-    '',
-  ])
+  for (const white of ['#fff', '#ffffff', '#FFFFFF', '#ffff', '#ffffffff', 'white', ' #fff '])
     expect(shownBackground(white)).toBe('transparent');
 });
 
@@ -28,4 +18,10 @@ test('what is saved carries the file’s own background, never what is shown', (
     gridSize: 20,
   });
   expect(shown.viewBackgroundColor).toBe('transparent'); // the board's own state is untouched
+});
+
+test('a file that names no background, or one that is not text, has Excalidraw’s white', () => {
+  for (const none of [undefined, null, '', '  ', 0, 5, {}])
+    expect(ownBackground(none)).toBe('#ffffff');
+  expect(ownBackground('#fffce8')).toBe('#fffce8');
 });

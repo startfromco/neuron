@@ -8,9 +8,12 @@
 
 const WHITE = /^(#f{3,4}|#f{6}|#f{8}|white)$/i;
 
+/** A Drawing's own background from its file's `value`: Excalidraw's white when that names none. */
+export const ownBackground = (value: unknown) =>
+  typeof value === 'string' && value.trim() ? value : '#ffffff';
+
 /** The background to show for a Drawing whose own is `own`. */
-export const shownBackground = (own: string | undefined) =>
-  !own?.trim() || WHITE.test(own.trim()) ? 'transparent' : own;
+export const shownBackground = (own: string) => (WHITE.test(own.trim()) ? 'transparent' : own);
 
 /** The board's `state` as it is saved: with the Drawing's `own` background, not the one shown. */
 export const withOwnBackground = <S extends { viewBackgroundColor: string }>(

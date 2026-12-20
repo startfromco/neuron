@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
-import { shownBackground, withOwnBackground } from './boardLook';
+import { ownBackground, shownBackground, withOwnBackground } from './boardLook';
 import { boardKey, cancels } from './boardKeys';
 import type { Command } from './commands';
 import { drawingDiskChanged } from './outside';
@@ -57,16 +57,13 @@ type Scene = NonNullable<Parameters<typeof restore>[0]>;
 /** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
 const parse = (text: string) => objectOf(text) as Scene | null;
 
-/** Excalidraw's background for a file that names none. */
-const DEFAULT_BACKGROUND = '#ffffff';
-
-/** The Drawing's own background. */
-const ownBackground = (scene: Scene) => scene.appState?.viewBackgroundColor ?? DEFAULT_BACKGROUND;
-
 /** `scene` as the board shows it: a plain white background is the Theme's canvas. */
 const shown = (scene: Scene): Scene => ({
   ...scene,
-  appState: { ...scene.appState, viewBackgroundColor: shownBackground(ownBackground(scene)) },
+  appState: {
+    ...scene.appState,
+    viewBackgroundColor: shownBackground(ownBackground(scene.appState?.viewBackgroundColor)),
+  },
 });
 
 /** The scene as it stands, in-progress stroke included, as a file with its `own` background. */
@@ -147,9 +144,9 @@ export default function DrawingBoard({
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
   const [scene, setScene] = useState<Scene | null>();
   // The Drawing's own background, which its file keeps; the board may show the Theme's canvas instead.
-  const own = useRef(DEFAULT_BACKGROUND);
+  const own = useRef(ownBackground(undefined));
   const load = (next: Scene | null) => {
-    if (next) own.current = ownBackground(next);
+    if (next) own.current = ownBackground(next.appState?.viewBackgroundColor);
     setScene(next);
   };
   const board = useRef<ExcalidrawImperativeAPI | null>(null);
@@ -200,7 +197,7 @@ export default function DrawingBoard({
         return;
       }
       const { elements, appState, files } = restore(json, null, null);
-      own.current = appState.viewBackgroundColor;
+      own.current = ownBackground(appState.viewBackgroundColor);
       api.updateScene({
         elements,
         // Zoom and scroll stay; a stroke in progress ends.

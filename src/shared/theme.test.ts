@@ -141,9 +141,12 @@ test('a Theme file with only one list stays in it', () => {
 });
 
 test('a Theme file named as a built-in Theme is ignored, whatever its case: the built-in wins', () => {
-  for (const name of ['carbon', 'Carbon']) {
-    const files = { [name]: JSON.stringify({ version: 1, dark: { canvas: '#123456' } }) };
-    expect(coloursOf(themeOf(name, files).theme, false).colours).toEqual(carbon);
+  for (const name of [...NAMES, ...NAMES.map((n) => n.toUpperCase()), 'Carbon', 'sApphire']) {
+    const taken = { canvas: '#123456' };
+    const files = { [name]: JSON.stringify({ version: 1, light: taken, dark: taken }) };
+    const built = themeOf(name.toLowerCase(), {}).theme;
+    expect(themeOf(name, files)).toEqual({ theme: built, problem: null });
+    expect(coloursOf(themeOf(name, files).theme, false).colours.canvas).not.toBe('#123456');
     expect(themeChoices(Object.keys(files)).map((t) => t.label)).toEqual([
       'Carbon',
       'Pencil',
