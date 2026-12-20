@@ -1,10 +1,25 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { Downloading, NeuronApi, OutsideChanges } from '../shared/notebook';
 import type { Loaded } from '../shared/settings';
+import { lightsFrom, STOCK_LIGHTS, type Lights } from '../shared/window';
 
 // The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
 let save = async () => true;
 ipcRenderer.on('app:closing', async () => ipcRenderer.send('app:closed', await save()));
+
+// TypeScript's DOM types have no Window Controls Overlay yet.
+type Overlay = { visible: boolean; getTitlebarAreaRect: () => DOMRect };
+// The lights from the window controls overlay (main turns it on), kept from the first look at 100% Zoom or less,
+// where the overlay's pixels give back their points exactly; the page first looks before it sets its Zoom.
+let lights: Lights | undefined;
+function trafficLights() {
+  const overlay = (navigator as { windowControlsOverlay?: Overlay }).windowControlsOverlay;
+  if (!overlay?.visible) return lights ?? STOCK_LIGHTS;
+  const zoom = webFrame.getZoomFactor();
+  const now = lightsFrom(overlay.getTitlebarAreaRect(), zoom);
+  if (zoom <= 1) lights = now;
+  return lights ?? now;
+}
 
 const api: NeuronApi = {
   loadExplorer: () => ipcRenderer.invoke('explorer:load'),
@@ -74,6 +89,7 @@ const api: NeuronApi = {
   update: () => ipcRenderer.invoke('update:get'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
   setZoom: (factor) => webFrame.setZoomFactor(factor),
+  trafficLights,
   saveSettings: (changes) => ipcRenderer.invoke('settings:save', changes),
   onSettings: (changed) => {
     const listener = (_event: unknown, loaded: Loaded) => changed(loaded);

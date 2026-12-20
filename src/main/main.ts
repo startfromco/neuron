@@ -64,6 +64,7 @@ import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { actions, type Action } from './acting';
 import { notebookSettings } from './settings';
 import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/settings';
+import { TRAFFIC_LIGHTS } from '../shared/window';
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { toOthers, toOthersUnfollowed } from './others';
@@ -832,9 +833,11 @@ async function createWindow(notebook: string | null) {
     // The Notebook's own canvas until its page draws: no white window, and no Carbon before Paper.
     backgroundColor,
     title: notebook ? basename(notebook) : 'Neuron',
-    // The traffic lights sit in the app's own 40px Launchbar.
+    // The traffic lights sit in the app's own 40px Launchbar. The overlay draws nothing on macOS: it tells the page
+    // where the lights are, for the icon that pins the Tab list and the Tabs below them (src/shared/window.ts).
     titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 16, y: 14 },
+    trafficLightPosition: TRAFFIC_LIGHTS,
+    titleBarOverlay: true,
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
   window.webContents.setZoomMode('isolated'); // Zoom is a Notebook's Setting, so one window's never reaches another

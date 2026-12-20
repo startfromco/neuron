@@ -1,5 +1,6 @@
 import type { ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
+import type { Lights } from './window';
 
 /**
  * The one rule for what a file in the Notebook is (spec section 26): a Note ends `.md`, a Drawing
@@ -333,9 +334,11 @@ export type NeuronApi = {
   update: () => Promise<string | null>;
   /** Checks GitHub for a newer release again, as `update` reports it. */
   checkForUpdates: () => Promise<string | null>;
-  /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
   /** Draws the whole window at `factor` times its size (1 is 100%). */
   setZoom: (factor: number) => void;
+  /** Where the traffic lights are, in points, as measured at 100% Zoom or less, so the Zoom never moves them (src/shared/window.ts). */
+  trafficLights: () => Lights;
+  /** Writes these Settings into `.neuron/settings.json`, keeping its other keys; refuses a file that is not valid JSON or is from a newer Neuron. */
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
   onSettings: (changed: (loaded: Loaded) => void) => () => void;
