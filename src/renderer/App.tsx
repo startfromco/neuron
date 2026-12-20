@@ -1775,14 +1775,18 @@ export function App({ saved }: { saved: Opened }) {
         </output>
         {/* The left edge: the pointer here calls up the Tab list. */}
         <div className="absolute inset-y-0 left-0 w-2" {...overTabs} />
-        {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not. Its centre is level with the lights' (17.5px down), 22.5px past the green one's, as measured on screen. */}
+        {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not. Its centre is level with the lights' (17.5px down), 22.5px past the green one's, as measured on screen. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
         <Toggle
           size="icon"
           className="fixed top-[3.5px] left-[66px] z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
+          style={{ zoom: 100 / settings.zoom }}
           aria-label="Pin / unpin Tab list"
           pressed={settings.pinTabs}
           tabIndex={-1}
           onMouseDown={keepFocus}
+          // It lies over the Tab list but outside it: the pointer on it keeps a shown Tab list shown, and does not call up a hidden one.
+          onMouseEnter={() => clearTimeout(leaving.current)}
+          onMouseLeave={overTabs.onMouseLeave}
           onPressedChange={() => saveSettings({ pinTabs: !settings.pinTabs })}
         >
           <PanelLeft {...ICON} />
@@ -1790,12 +1794,14 @@ export function App({ saved }: { saved: Opened }) {
         <nav
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
-          // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them. Floating, the Float shadow too.
-          className={`fixed top-1 bottom-1 left-1 z-30 w-(--tab-list-width) px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
+          // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them, at a small Zoom
+          // too (the lights end 26px down whatever the Zoom). Floating, the Float shadow too.
+          className={`fixed top-1 bottom-1 left-1 z-30 w-(--tab-list-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
             hinting || hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
           }`}
+          style={{ paddingTop: `max(40px, ${3000 / settings.zoom - 5}px)` }}
           aria-label="Tabs"
           {...overTabs}
         >
