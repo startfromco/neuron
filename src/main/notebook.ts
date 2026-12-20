@@ -158,13 +158,17 @@ export function datalessIn(
  * takes, and Node has four threads for all of main's file work, so a few such reads in main would
  * hold up every open.
  */
-export async function download(file: string): Promise<boolean> {
+export async function download(file: string, stop?: AbortSignal): Promise<boolean> {
   const size = await stat(file).then(
     (found) => found.size,
     () => 0,
   );
   return new Promise((done) => {
-    const child = spawn('/bin/cat', [file], { stdio: 'ignore', timeout: downloadLimit(size) });
+    const child = spawn('/bin/cat', [file], {
+      stdio: 'ignore',
+      timeout: downloadLimit(size),
+      signal: stop, // the Notebook was closed: nothing waits for it
+    });
     child.once('error', () => done(false));
     child.once('exit', (code) => done(code === 0));
   });

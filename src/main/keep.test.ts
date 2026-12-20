@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { copyStore, keeper } from './keep';
+import { copyMoves, copyStore, keeper } from './keep';
 
 // A test cannot make an online-only file, so the disk is a fake: `online` holds the files whose
 // download cloud sync has taken away, and a download stays unfinished until the test lets it arrive.
@@ -16,8 +16,8 @@ let support: string;
 let copies: ReturnType<typeof copyStore>;
 let keep: ReturnType<typeof keeper>;
 let clock: number;
-/** Runs as a file is read, once: what happens to the file while the read is under way. */
-let meanwhile: (() => void) | undefined;
+/** What happens while a file is read, by path, once: run after the read began and before it gives the text. */
+let meanwhile: Map<string, () => void | Promise<void>>;
 
 function open(parallel = 2) {
   copies = copyStore(join(support, 'copies.db'));
@@ -32,10 +32,11 @@ function open(parallel = 2) {
       read: async (path) => {
         reads.push(path);
         if (online.has(path)) await new Promise(() => {}); // as on disk: it waits for the cloud
+        const during = meanwhile.get(path);
+        meanwhile.delete(path);
+        await during?.();
         const file = files.get(path);
         if (!file) throw new Error(`ENOENT: ${path}`);
-        meanwhile?.();
-        meanwhile = undefined;
         return file.text;
       },
       download: (path) => new Promise((done) => fetching.set(path, done)),
@@ -57,7 +58,7 @@ beforeEach(async () => {
   arrived = [];
   progress = [];
   clock = 0;
-  meanwhile = undefined;
+  meanwhile = new Map();
   support = await mkdtemp(join(tmpdir(), 'neuron-support-'));
   open();
 });
@@ -184,6 +185,17 @@ test('keeping reads only what changed since, and forgets what is gone', async ()
   expect(copies.get('B.md')?.text).toBe('B2');
 });
 
+test('keeping forgets a copy only when its file is gone, not a Note made since the Notebook was walked', async () => {
+  put('Plan.md', 'Steps.');
+  const walked = tree();
+  // Made and saved after the walk, before the copies are brought in line with it.
+  put('New.md', 'Fresh.', 2);
+  keep.wrote('New.md', 'Fresh.', 2);
+  await keep.keep(walked, new Set());
+  expect(copies.get('New.md')?.text).toBe('Fresh.');
+  expect(copies.get('Plan.md')?.text).toBe('Steps.');
+});
+
 test('what Neuron wrote is the copy, and a move takes its copies along', async () => {
   put('Projects/Plan.md', 'Typed.');
   keep.wrote('Projects/Plan.md', 'Typed.', 1);
@@ -262,9 +274,9 @@ test('a copy stands for an online-only file only when it is the text that file h
   await arrive('Plan.md');
   expect(await current).toBe('theirs');
 
-  // A file that changed while it was read for its copy: the text is not that date's.
+  // A file that changed while it was read for its copy: the text is not the date's it began with.
   put('Map.md', 'one', 1);
-  meanwhile = () => put('Map.md', 'two', 2);
+  meanwhile.set('Map.md', () => void put('Map.md', 'two', 2));
   await keep.refresh(['Map.md']);
   put('Map.md', 'one', 1); // put back as it was, date and all, by a restore
   evict('Map.md');
@@ -273,6 +285,103 @@ test('a copy stands for an online-only file only when it is the text that file h
   expect([...fetching.keys()]).toEqual(['Map.md']);
   await arrive('Map.md');
   expect(await map).toBe('one');
+});
+
+test('a file that changed under the read for its copy is read again, so its copy is not left behind', async () => {
+  // Touched while read: the same text under a new date, which no change detector reports.
+  put('Plan.md', 'one', 1);
+  meanwhile.set('Plan.md', () => void put('Plan.md', 'one', 2));
+  await keep.refresh(['Plan.md']);
+  expect(copies.get('Plan.md')).toMatchObject({ text: 'one', modified: 2 });
+  expect(reads).toEqual(['Plan.md', 'Plan.md']);
+
+  // The same on an open, which shows what it read and leaves the copy to follow.
+  put('Map.md', 'here', 1);
+  meanwhile.set('Map.md', () => void put('Map.md', 'here', 2));
+  expect(await keep.read('Map.md')).toBe('here');
+  await settled();
+  expect(copies.get('Map.md')).toMatchObject({ text: 'here', modified: 2 });
+});
+
+test('a copy read from the file never replaces what Neuron saved meanwhile', async () => {
+  put('Plan.md', 'old', 1);
+  put('Slow.md', 'slow', 1);
+  // Plan is read for its copy; before the copies are stored, Neuron saves it.
+  meanwhile.set('Slow.md', async () => {
+    await settled();
+    put('Plan.md', 'new', 2);
+    keep.wrote('Plan.md', 'new', 2);
+  });
+  await keep.refresh(['Plan.md', 'Slow.md']);
+  expect(copies.get('Plan.md')).toMatchObject({ text: 'new', modified: 2 });
+  expect(copies.get('Slow.md')?.text).toBe('slow');
+});
+
+test('of two reads of a file for its copy, the one that began later is the one kept', async () => {
+  put('Plan.md', 'old', 1);
+  put('Slow.md', 'slow', 1);
+  // Plan is read in a slow batch; before that batch stores its copies, Plan changes and is read again.
+  meanwhile.set('Slow.md', async () => {
+    await settled();
+    put('Plan.md', 'new', 2);
+    await keep.refresh(['Plan.md']);
+  });
+  await keep.refresh(['Plan.md', 'Slow.md']);
+  expect(copies.get('Plan.md')).toMatchObject({ text: 'new', modified: 2 });
+});
+
+test('a read for a copy that a move or a removal overtook stores nothing under the old path', async () => {
+  put('Plan.md', 'Steps.');
+  put('Slow.md', 'slow');
+  // Plan is read in a slow batch; before the batch stores its copies, Neuron renames it.
+  meanwhile.set('Slow.md', async () => {
+    await settled();
+    files.set('Road.md', files.get('Plan.md')!);
+    files.delete('Plan.md');
+    keep.moved([['Plan.md', 'Road.md']]);
+  });
+  await keep.refresh(['Plan.md', 'Slow.md']);
+  expect(copies.get('Plan.md')).toBeUndefined();
+  expect(copies.get('Slow.md')?.text).toBe('slow');
+});
+
+test('a save that cannot tell what the file holds fails, rather than take the file for gone', async () => {
+  put('Plan.md', 'theirs', 2);
+  meanwhile.set('Plan.md', () => {
+    throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+  });
+  await expect(keep.current('Plan.md')).rejects.toThrow('EIO');
+  meanwhile.set('Plan.md', () => {
+    files.delete('Plan.md'); // gone between the look and the read
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+  });
+  expect(await keep.current('Plan.md')).toBeNull();
+});
+
+test('copies follow each Note and Drawing a move names, and a Folder only when it names no Drawings', () => {
+  // A rename of a Folder: its Notes by name, whatever else it holds by the Folder.
+  expect(copyMoves([{ from: 'Work', to: 'Jobs', notes: ['Work/Plan.md'], written: {} }])).toEqual([
+    ['Work/Plan.md', 'Jobs/Plan.md'],
+    ['Work', 'Jobs'],
+  ]);
+  // The undo of an archive that merged into a Folder already there: only what moved back, as renamed.
+  expect(
+    copyMoves([
+      {
+        from: '.archive/Projects',
+        to: 'Projects',
+        notes: ['.archive/Projects/Old 2.md'],
+        after: ['Projects/Old.md'],
+        drawings: ['Projects/Sketch.excalidraw'],
+        drawingsBefore: ['.archive/Projects/Sketch 2.excalidraw'],
+        written: {},
+      },
+    ]),
+  ).toEqual([
+    ['.archive/Projects/Old 2.md', 'Projects/Old.md'],
+    ['.archive/Projects/Sketch 2.excalidraw', 'Projects/Sketch.excalidraw'],
+  ]);
+  expect(copyMoves([{ from: 'A.md', to: 'A.md', notes: ['A.md'], written: {} }])).toEqual([]);
 });
 
 test('a save compares with what the file holds without reading an online-only file', async () => {

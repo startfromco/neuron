@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { through } from '../shared/links';
-import { kindOf } from '../shared/notebook';
+import { movedPath, through } from '../shared/links';
+import { kindOf, type Moved } from '../shared/notebook';
 
 /** Bump when the schema changes: copies with another version are thrown away and read again. */
 const SCHEMA = 1;
@@ -18,6 +18,8 @@ const AGAIN = 3;
 const AGAIN_WITHIN = 10 * 60_000;
 /** Files read per step of `keep`, between which main gets the event loop back. */
 const BATCH = 100;
+/** Reads of a file for its copy before giving up on one that keeps changing under them: it is being written. */
+const TRIES = 3;
 
 /**
  * A file's modified date and size, which tell a changed file without reading it. A copy's stamp is
@@ -115,13 +117,33 @@ export function copyStore(file: string) {
   };
 }
 
+/**
+ * Where the copies go after Neuron's own moves, each [path before, path now]: every Note and
+ * Drawing a move names goes by name, as a clash may have renamed it. A move that names no Drawings
+ * (a rename, a move) takes whatever else its Folder holds along; one that names them (archive,
+ * trash, restore) may leave items behind in a Folder that merged, so nothing else follows.
+ */
+export function copyMoves(moved: readonly Moved[]): (readonly [string, string])[] {
+  return moved
+    .flatMap((done) => [
+      ...done.notes.map(
+        (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
+      ),
+      ...(done.drawings
+        ? done.drawings.map((now, i) => [done.drawingsBefore?.[i] ?? now, now] as const)
+        : [[done.from, done.to] as const]),
+    ])
+    .filter(([from, to]) => from !== to);
+}
+
 export type Disk = {
+  /** Every call may reject for a file it cannot look at; only a file that is gone is null (`stat`) or ENOENT (`read`). */
   /** A file's date and size without reading it, and whether it is online-only; null when it is gone. */
   stat: (path: string) => Promise<(Stamp & { online: boolean }) | null>;
   /** A file's text. Reading an online-only file waits on the cloud, so the keeper never does. */
   read: (path: string) => Promise<string>;
-  /** Downloads an online-only file, however long that takes; false when it could not. */
-  download: (path: string) => Promise<boolean>;
+  /** Downloads an online-only file, however long that takes; false when it could not, or when `stop` ended it. */
+  download: (path: string, stop: AbortSignal) => Promise<boolean>;
 };
 
 type Tell = {
@@ -159,9 +181,14 @@ export function keeper(
   /** Opens waiting on a download that failed, each let go at the next try. */
   const retried: (() => void)[] = [];
   let closed = false;
+  /** Ends the downloads under way when the keeper closes. */
+  const stop = new AbortController();
+  /** Counts the moves and removals: a read begun before one may be of a path that means something else now. */
+  let shifts = 0;
 
   /** Sets the next try of what failed, unless one is already set. */
   function tryLater() {
+    if (closed) return;
     retry ??= setTimeout(() => {
       retry = undefined;
       const again = [...failed];
@@ -171,33 +198,63 @@ export function keeper(
     }, retryMs);
   }
 
-  /** Whether the file at `path` is as `stamp` found it: only then is text read since the text of that date and size. */
-  async function still(path: string, stamp: Stamp) {
-    const now = await disk.stat(path).catch(() => null);
-    return !!now && now.modified === stamp.modified && now.size === stamp.size;
+  /**
+   * Each taking of a copy, counted by path as it begins: a read of the file for one, or Neuron's
+   * own save. Only the latest to begin stores its copy, so a read that began before a save, or
+   * before a later read, never replaces the newer copy with what it saw.
+   */
+  const takes = new Map<string, number>();
+  const begin = (path: string) => {
+    const turn = (takes.get(path) ?? 0) + 1;
+    takes.set(path, turn);
+    return turn;
+  };
+  const same = (a: Stamp, b: Stamp) => a.modified === b.modified && a.size === b.size;
+
+  /**
+   * The text of the file at `path`, found as `stamp`, and the stamp it held that text under: read
+   * again when the file changed under the read, since no one else may look at it again (a file
+   * touched keeps its text, and the Archive and Trash are not watched). The stamp is null for a file
+   * that will not hold still or went away: its copy waits for the next look.
+   */
+  async function steady(
+    path: string,
+    stamp: Stamp,
+  ): Promise<{ text: string; stamp: Stamp | null }> {
+    let text = '';
+    for (let tries = 0; tries < TRIES; tries++) {
+      text = await disk.read(path);
+      const now = await disk.stat(path).catch(() => null);
+      if (!now) break;
+      if (same(now, stamp)) return { text, stamp: { modified: now.modified, size: now.size } };
+      stamp = now;
+    }
+    return { text, stamp: null };
   }
 
   /** Copies the Note or Drawing that arrived, and says whether a copy kept before differs from it. */
   async function arrive(path: string) {
     if (!kindOf(path)) return false;
+    const turn = begin(path);
+    const shift = shifts;
     const stamp = await disk.stat(path);
     if (!stamp) throw new Error(`Gone: ${path}`);
     // Just downloaded, so this read does not wait, whatever the file's size on disk says.
-    const text = await disk.read(path);
-    const same = await still(path, stamp);
+    const read = await steady(path, stamp);
     if (closed) return false;
     const kept = copies.get(path);
-    if (same) copies.put(path, text, stamp); // changed while read: the look that follows copies it
-    return kept !== undefined && kept.text !== text;
+    if (read.stamp && takes.get(path) === turn && shifts === shift)
+      copies.put(path, read.text, read.stamp);
+    return kept !== undefined && kept.text !== read.text;
   }
 
   async function start(path: string) {
     running++;
-    const stale = (await disk.download(path).catch(() => false))
+    const stale = (await disk.download(path, stop.signal).catch(() => false))
       ? await arrive(path).catch(() => null)
       : null;
     // A file that is gone is not one to try again.
-    const gone = stale === null && (await disk.stat(path).catch(() => null)) === null;
+    const gone = stale === null && (await disk.stat(path).catch(() => undefined)) === null;
     running--;
     if (closed) return;
     const job = jobs.get(path)!;
@@ -261,16 +318,21 @@ export function keeper(
     const stamp = await disk.stat(path);
     if (!stamp) return null;
     if (stamp.online) return void download(path);
-    const text = await disk.read(path);
-    // Changed while read: the text is not that stamp's, and the change's own look copies it.
-    return (await still(path, stamp)) ? { path, text, ...stamp } : undefined;
+    const read = await steady(path, stamp);
+    return read.stamp ? { path, text: read.text, ...read.stamp } : undefined;
   }
   /** Copies these files as they are on this Mac now, in one write, and forgets those that are gone. */
-  async function refresh(paths: readonly string[]) {
+  async function refresh(paths: readonly string[], tries = TRIES): Promise<void> {
+    const shift = shifts;
+    const turns = paths.map(begin);
     const read = await Promise.all(paths.map((path) => readOne(path).catch(() => undefined)));
     if (closed) return;
-    copies.putAll(read.filter((row) => !!row));
-    const gone = paths.filter((_, i) => read[i] === null);
+    // Moved or removed since these reads began: a path may name another file now, so they look again.
+    if (shifts !== shift) return tries > 1 ? refresh(paths, tries - 1) : undefined;
+    // Saved by Neuron, or read again, since this read began: that copy is the newer one.
+    const latest = (_: unknown, i: number) => takes.get(paths[i]!) === turns[i];
+    copies.putAll(read.filter(latest).filter((row) => !!row));
+    const gone = paths.filter((_, i) => read[i] === null).filter(latest);
     if (gone.length) copies.drop(gone);
   }
 
@@ -281,19 +343,26 @@ export function keeper(
      * waits through each try that fails (offline, most likely) until the file is here or gone.
      */
     async read(path: string): Promise<string> {
+      // An open takes a copy only when the one kept is not the file's: it counts as begun here if it does.
+      const turn = takes.get(path);
+      const shift = shifts;
       const stamp = await disk.stat(path);
       if (!stamp?.online) {
         const text = await disk.read(path); // gone: this says so
+        if (closed) return text;
         const kept = stamp && copies.stamp(path);
-        if (
-          stamp &&
-          (kept?.modified !== stamp.modified || kept.size !== stamp.size) &&
-          (await still(path, stamp)) &&
-          !closed
-        )
-          copies.put(path, text, stamp);
+        if (stamp && !(kept && same(kept, stamp))) {
+          const now = await disk.stat(path).catch(() => null);
+          if (closed) return text;
+          if (!now || !same(now, stamp)) void refresh([path]).catch(() => {}); // changed under the read: copied again, behind the open
+          else if (takes.get(path) === turn && shifts === shift) {
+            begin(path);
+            copies.put(path, text, stamp);
+          }
+        }
         return text;
       }
+      if (closed) throw new Error(`Not downloaded: ${path}`);
       const kept = copies.get(path);
       if (kept) {
         void download(path, true);
@@ -301,7 +370,7 @@ export function keeper(
       }
       while (!(await download(path, true))) {
         // A try that failed is not an unreadable Note: only one that is gone ends the wait.
-        if (closed || !(await disk.stat(path).catch(() => null)))
+        if (closed || (await disk.stat(path).catch(() => undefined)) === null)
           throw new Error(`Not downloaded: ${path}`);
         tryLater();
         await new Promise<void>((again) => retried.push(again));
@@ -314,18 +383,23 @@ export function keeper(
      * What the file at `path` holds now, for a save to compare with what it expects, without
      * main reading an online-only file: one on this Mac is read; an online-only one unchanged
      * since its copy was taken (the same date and size) holds what the copy does; any other is
-     * downloaded first, ahead of every other, and the save fails when it cannot be. Null when the
-     * file is gone or cannot be read.
+     * downloaded first, ahead of every other, and the save fails when it cannot be, or when the
+     * file cannot be read. Null only when the file is gone.
      */
     async current(path: string): Promise<string | null> {
       const stamp = await disk.stat(path);
       if (!stamp) return null;
+      if (closed) throw new Error(`Not downloaded: ${path}`);
       if (stamp.online) {
         const kept = copies.get(path);
-        if (kept && kept.modified === stamp.modified && kept.size === stamp.size) return kept.text;
+        if (kept && same(kept, stamp)) return kept.text;
         if (!(await download(path, true))) throw new Error(`Not downloaded: ${path}`);
       }
-      return disk.read(path).catch(() => null);
+      // Only a file that is gone is null: one that cannot be read may hold a change, and the save fails.
+      return disk.read(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
     },
 
     /** Whether Neuron has a copy of the text at `path`, to open or read in place of an online-only file. */
@@ -351,7 +425,13 @@ export function keeper(
       await after.catch(() => {});
       if (closed) return;
       const known = copies.stamps();
-      const gone = [...known.keys()].filter((path) => !live.has(path));
+      // Not in the walk: gone, or made since the walk, which only the file itself can say.
+      const missing = [...known.keys()].filter((path) => !live.has(path));
+      const found = await Promise.all(
+        missing.map((path) => disk.stat(path).catch(() => undefined)),
+      );
+      if (closed) return;
+      const gone = missing.filter((_, i) => found[i] === null);
       if (gone.length) copies.drop(gone);
       const stale = items
         .filter((item) => !online.has(item.path) && known.get(item.path) !== item.modified)
@@ -370,10 +450,13 @@ export function keeper(
     /**
      * Neuron saved `text` to the Note or Drawing at `path`, which gave the file the date `modified`.
      * The copy takes its stamp from the write, never from the file after it: a change landing since
-     * has another date, so the copy is not taken for it.
+     * has another date, so the copy is not taken for it. Call it as the write ends, before anything
+     * else can look at the file: a read begun after this is taken for the newer.
      */
     wrote(path: string, text: string, modified: number) {
-      if (!closed) copies.put(path, text, { modified, size: Buffer.byteLength(text) });
+      if (closed) return;
+      begin(path);
+      copies.put(path, text, { modified, size: Buffer.byteLength(text) });
     },
 
     /** These Notes and Drawings changed on disk, or Neuron wrote them without their date: their copies are read again. */
@@ -383,17 +466,22 @@ export function keeper(
 
     /** Each Note, Drawing or Folder at a `from` of `pairs` is now at its `to`. */
     moved: (pairs: readonly (readonly [string, string])[]) => {
-      if (pairs.length) copies.moved(pairs);
+      if (!pairs.length || closed) return;
+      shifts++;
+      copies.moved(pairs);
     },
 
     /** These Notes and Drawings are gone from the Notebook. */
     gone: (paths: readonly string[]) => {
-      if (paths.length) copies.drop(paths);
+      if (!paths.length || closed) return;
+      shifts++;
+      copies.drop(paths);
     },
 
     close() {
       closed = true;
       clearTimeout(retry);
+      stop.abort();
       // Nothing is left waiting: an open or a save on a download ends here.
       for (const job of jobs.values()) job.settle(false);
       for (const go of retried.splice(0)) go();

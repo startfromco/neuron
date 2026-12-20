@@ -16,7 +16,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { linkablesIn, movedPath, webAddress } from '../shared/links';
+import { linkablesIn, webAddress } from '../shared/links';
 import {
   isDrawing,
   isIn,
@@ -31,7 +31,7 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import { copyStore, keeper } from './keep';
+import { copyMoves, copyStore, keeper } from './keep';
 import type { Listings } from '../shared/changes';
 import {
   BLANK_DRAWING,
@@ -173,10 +173,14 @@ const keeperOf = (notebook: string) => {
   if (!keep) {
     keep = keeper(
       {
-        stat: (path) => stamp(join(notebook, path)).catch(() => null),
+        stat: (path) =>
+          stamp(join(notebook, path)).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null; // gone
+            throw error;
+          }),
         read: (path) =>
           readFile(join(notebook, path), 'utf8').finally(() => worked(notebook, 'reads')),
-        download: (path) => download(join(notebook, path)),
+        download: (path, stop) => download(join(notebook, path), stop),
       },
       copyStore(join(stateDir(support, notebook), 'copies.db')),
       {
@@ -258,18 +262,9 @@ async function keepAll(notebook: string, tree: Folder) {
 }
 /** The kept copies follow Neuron's own action: each Note and Drawing to where it went, each rewritten Note read again. */
 function keptMoved(notebook: string, moved: readonly Moved[]) {
-  const keep = keeperOf(notebook);
-  keep.moved(
-    moved
-      .flatMap((done) => [
-        ...done.notes.map(
-          (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
-        ),
-        // Whatever else a Folder holds (its Drawings) goes with it.
-        [done.from, done.to] as const,
-      ])
-      .filter(([from, to]) => from !== to),
-  );
+  const keep = keepers.get(notebook);
+  if (!keep) return; // closed meanwhile: the next launch copies what is there
+  keep.moved(copyMoves(moved));
   void keep.refresh(moved.flatMap((done) => Object.keys(done.written)));
 }
 
@@ -479,11 +474,11 @@ ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expe
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  return keptSave(
-    notebook,
-    path,
-    text,
-    await indexOf(notebook).save(path, text, () =>
+  return indexOf(notebook).save(path, text, () =>
+    keptSave(
+      notebook,
+      path,
+      text,
       writeDrawing(notebook, path, text, expected, () => keeperOf(notebook).current(path)),
     ),
   );
@@ -496,18 +491,28 @@ ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expecte
     !(expected === undefined || typeof expected === 'string')
   )
     throw badArguments();
-  return keptSave(
-    notebook,
-    path,
-    text,
-    await indexOf(notebook).save(path, text, () =>
+  return indexOf(notebook).save(path, text, () =>
+    keptSave(
+      notebook,
+      path,
+      text,
       writeNote(notebook, path, text, expected, () => keeperOf(notebook).current(path)),
     ),
   );
 });
-/** Answers a save with when the file was modified, or false when it was refused; the kept copy takes what was written. */
-function keptSave(notebook: string, path: string, text: string, modified: number | false) {
-  if (modified !== false) keeperOf(notebook).wrote(path, text, modified);
+/**
+ * A save as it is written: the kept copy takes the text, with the date the write gave the file, the
+ * moment the write ends, so no look at the file that follows is taken for an older one.
+ */
+async function keptSave(
+  notebook: string,
+  path: string,
+  text: string,
+  write: Promise<number | false>,
+) {
+  const modified = await write;
+  // A Notebook closed meanwhile has no keeper: none is made for a state folder being removed.
+  if (modified !== false) keepers.get(notebook)?.wrote(path, text, modified);
   return modified;
 }
 ipcMain.handle('note:conflict', async (event, path: unknown, text: unknown) => {
