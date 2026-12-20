@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-paint(STOCK, 'system'); // until the Notebook's own Theme is read
+paint(STOCK); // until the Notebook's own Theme is read
 
 void window.neuron
   .loadExplorer()

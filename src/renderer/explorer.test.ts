@@ -439,7 +439,7 @@ test('the Notes a Selection holds: selected Notes, and every Note under a select
 const table = (nav: Navigation) => (name: string) => {
   const c = commands.find((c) => c.name === name)!;
   const notes = nav.paths.filter((p) => p.endsWith('.md'));
-  return !c.when || c.when(nav, { themes: [], note: null, split: false, putAway: false, notes });
+  return !c.when || c.when(nav, { note: null, split: false, putAway: false, notes });
 };
 const inView = (base: Navigation['base'], selected: string, paths: string[] = []): Navigation => ({
   ...restore([], selected),

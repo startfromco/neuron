@@ -1,4 +1,4 @@
-// Photographs Onboarding, an empty Notebook and every View (light and dark) of the packaged app over DevTools.
+// Photographs Onboarding, an empty Notebook and every View (in each built-in Theme) of the packaged app over DevTools.
 // Usage: node --experimental-strip-types bench/ui-shots.ts [shots dir]
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -101,8 +101,8 @@ try {
   await empty.shot('02-empty-notebook');
   empty.close();
 
-  for (const appearance of ['light', 'dark']) {
-    const dir = temp(appearance);
+  for (const theme of ['paper', 'pencil', 'carbon']) {
+    const dir = temp(theme);
     mkdirSync(join(dir, 'Projects'));
     mkdirSync(join(dir, '.neuron'));
     writeFileSync(
@@ -113,8 +113,8 @@ try {
     mkdirSync(join(dir, 'A', 'B', 'C'), { recursive: true });
     writeFileSync(join(dir, 'A', 'B', 'C', 'deep.md'), '# Deep\n');
     for (let i = 0; i < 8; i++) writeFileSync(join(dir, `Note ${i}.md`), `# Note ${i}\n`);
-    writeFileSync(join(dir, '.neuron', 'settings.json'), JSON.stringify({ appearance }));
-    const s = `-${appearance}`;
+    writeFileSync(join(dir, '.neuron', 'settings.json'), JSON.stringify({ theme }));
+    const s = `-${theme}`;
     const a = await launch([dir]);
     await a.until("document.querySelector('header') !== null");
     await sleep(1000);
@@ -134,7 +134,7 @@ try {
     await a.key('Escape');
     await a.key(',', { meta: true });
     await a.shot(`07-settings${s}`);
-    if (appearance === 'light') {
+    if (theme === 'paper') {
       await a.key('Escape');
       await a.key('E', { meta: true, shift: true });
       // The Explorer header's Collapse and Expand all Folders, then folded again for 08's unfolding.

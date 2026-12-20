@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import stock from './default-theme.json';
+import carbon from './themes/carbon.json';
 
 // The renderer's stylesheet: the Theme bridge gives shadcn's colour tokens the Theme's roles.
 const css = readFileSync(join(import.meta.dirname, '../renderer/theme.css'), 'utf8');
-const ROLES = Object.keys(stock.light).map(
+const ROLES = Object.keys(carbon.dark).map(
   (role) => `var(--${role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)})`,
 );
 const SHADCN = [

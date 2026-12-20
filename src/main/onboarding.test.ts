@@ -32,9 +32,10 @@ test('the survey counts the Notes and each root folder’s Notes, writing nothin
     notesInFolder: { Work: 1, '.trash': 1 },
     onlineOnly: false,
     special: ['.attachment', '.archive', '.trash'],
-    appearance: 'system',
+    theme: 'carbon',
   });
   expect(found).not.toHaveProperty('avatar');
+  expect(found).not.toHaveProperty('themeFile');
   expect(await tree()).toEqual(before);
 });
 
@@ -46,26 +47,44 @@ test('an empty folder surveys as a new Notebook with no Notes', async () => {
   expect(await tree()).toEqual([]);
 });
 
-test('a folder that was a Notebook on another Mac shows its own Appearance and folder names', async () => {
+test('a folder that was a Notebook on another Mac shows its own Theme and folder names', async () => {
   await mkdir(join(folder, '.neuron'));
   await writeFile(
     join(folder, '.neuron', 'settings.json'),
-    JSON.stringify({ appearance: 'dark', trashFolder: '_bin_' }),
+    JSON.stringify({ theme: 'pencil', trashFolder: '_bin_' }),
   );
 
   expect(await survey(folder)).toMatchObject({
     special: ['.attachment', '.archive', '_bin_'],
-    appearance: 'dark',
+    theme: 'pencil',
   });
 });
 
-test('the survey gives each Notebook it can copy from its Special folder names and Appearance', async () => {
+test('a folder from before the built-in Themes had names shows Paper where it said light', async () => {
+  await mkdir(join(folder, '.neuron'));
+  await writeFile(
+    join(folder, '.neuron', 'settings.json'),
+    JSON.stringify({ appearance: 'light' }),
+  );
+
+  expect(await survey(folder)).toMatchObject({ theme: 'paper' });
+});
+
+test('a folder whose Theme is one of its Theme files gives the file, so the window can show it', async () => {
+  await mkdir(join(folder, '.neuron', 'themes'), { recursive: true });
+  await writeFile(join(folder, '.neuron', 'settings.json'), JSON.stringify({ theme: 'sepia' }));
+  await writeFile(join(folder, '.neuron', 'themes', 'sepia.json'), '{"light":{}}');
+
+  expect(await survey(folder)).toMatchObject({ theme: 'sepia', themeFile: '{"light":{}}' });
+});
+
+test('the survey gives each Notebook it can copy from its Special folder names and Theme', async () => {
   const other = await mkdtemp(join(tmpdir(), 'neuron-onboarding-other-'));
   try {
     await mkdir(join(other, '.neuron'));
     await writeFile(
       join(other, '.neuron', 'settings.json'),
-      JSON.stringify({ appearance: 'dark', archiveFolder: 'Old' }),
+      JSON.stringify({ theme: 'paper', archiveFolder: 'Old' }),
     );
 
     const { notebooks } = await survey(folder, [{ path: other, label: 'Other' }]);
@@ -75,7 +94,7 @@ test('the survey gives each Notebook it can copy from its Special folder names a
         path: other,
         label: 'Other',
         special: ['.attachment', 'Old', '.trash'],
-        appearance: 'dark',
+        theme: 'paper',
       },
     ]);
   } finally {
@@ -83,12 +102,12 @@ test('the survey gives each Notebook it can copy from its Special folder names a
   }
 });
 
-test('confirming writes the chosen names and Appearance to .neuron/settings.json and adds the Special folders', async () => {
+test('confirming writes the chosen names and Theme to .neuron/settings.json and adds the Special folders', async () => {
   await writeFile(join(folder, 'Inbox.md'), '# Inbox');
 
   await confirm(folder, {
     special: ['.attachment', '.archive', '.trash'],
-    appearance: 'dark',
+    theme: 'pencil',
     copy: null,
   });
 
@@ -98,7 +117,7 @@ test('confirming writes the chosen names and Appearance to .neuron/settings.json
     attachmentFolder: '.attachment',
     archiveFolder: '.archive',
     trashFolder: '.trash',
-    appearance: 'dark',
+    theme: 'pencil',
   });
   expect((await readdir(folder)).sort()).toEqual([
     '.archive',
@@ -113,7 +132,7 @@ test('confirming writes the chosen Special folder names and adds those folders, 
   await mkdir(join(folder, 'Old'));
   await writeFile(join(folder, 'Old', 'Gone.md'), '');
 
-  await confirm(folder, { special: ['Files', 'Old', 'Bin'], appearance: 'system', copy: null });
+  await confirm(folder, { special: ['Files', 'Old', 'Bin'], theme: 'carbon', copy: null });
 
   const written = JSON.parse(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8'));
   expect(written).toMatchObject({
@@ -137,7 +156,7 @@ test('confirming keeps a settings file Neuron cannot write safely, and adds no f
 
   await confirm(folder, {
     special: ['.attachment', '.archive', '.trash'],
-    appearance: 'light',
+    theme: 'paper',
     copy: null,
   });
 
@@ -145,24 +164,24 @@ test('confirming keeps a settings file Neuron cannot write safely, and adds no f
   expect(await readdir(folder)).toEqual(['.neuron']); // the file may name other folders
 });
 
-test('confirming leaves a folder’s own Avatar and Theme as they are', async () => {
+test('confirming leaves a folder’s own Avatar as it is, and the chosen Theme wins over its own', async () => {
   await mkdir(join(folder, '.neuron'));
   await writeFile(
     join(folder, '.neuron', 'settings.json'),
-    JSON.stringify({ avatar: '🌱', theme: 'sepia', appearance: 'dark' }),
+    JSON.stringify({ avatar: '🌱', theme: 'sepia' }),
   );
 
   await confirm(folder, {
     special: ['.attachment', '.archive', '.trash'],
-    appearance: 'light',
+    theme: 'paper',
     copy: null,
   });
 
   const written = JSON.parse(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8'));
-  expect(written).toMatchObject({ avatar: '🌱', theme: 'sepia', appearance: 'light' });
+  expect(written).toMatchObject({ avatar: '🌱', theme: 'paper' });
 });
 
-test('copying another Notebook’s Settings takes all but its Avatar, brings its Theme file, wins over the folder’s own, and the chosen names and Appearance win', async () => {
+test('copying another Notebook’s Settings takes all but its Avatar, brings its Theme file, wins over the folder’s own, and the chosen names and Theme win', async () => {
   const other = await mkdtemp(join(tmpdir(), 'neuron-onboarding-other-'));
   try {
     await mkdir(join(other, '.neuron', 'themes'), { recursive: true });
@@ -171,7 +190,6 @@ test('copying another Notebook’s Settings takes all but its Avatar, brings its
       JSON.stringify({
         avatar: 'O',
         theme: 'sepia',
-        appearance: 'dark',
         textSize: 18,
         font: 'Georgia',
         editorWidth: 800,
@@ -190,14 +208,13 @@ test('copying another Notebook’s Settings takes all but its Avatar, brings its
 
     await confirm(folder, {
       special: ['.attachment', '.archive', 'Bin'],
-      appearance: 'light',
+      theme: 'sepia',
       copy: other,
     });
 
     const written = JSON.parse(await readFile(join(folder, '.neuron', 'settings.json'), 'utf8'));
     expect(written).toMatchObject({
       avatar: 'N',
-      appearance: 'light',
       theme: 'sepia',
       textSize: 18,
       font: 'Georgia',

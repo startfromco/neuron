@@ -35,7 +35,7 @@ Three things together, with equal weight:
 ## Capabilities and Constraints
 
 - `docs/spec.md` is the source of truth for v1 behaviour, the later tier (section 20) and what is left out (section 21).
-- Greys only in the UI. A Theme is a light and a dark list of twelve colours, kept in `.neuron/themes/`. There is no custom CSS.
+- Greys only in the UI. Three Themes are built in: Carbon (the default), Pencil and Paper. A Notebook's own Theme is a light list, a dark list or both, of twelve colours, kept in `.neuron/themes/`. There is no custom CSS.
 - The only prompts are Empty Trash and quitting with a failed save.
 - Performance budgets are release gates, so new UI must not cost frames or launch time.
 - Left out: AI inside the app, plugins, accounts, a server or sync engine, other platforms, drag and drop, a backlinks panel and a property editor.
@@ -57,6 +57,6 @@ Three things together, with equal weight:
 
 ## Accessibility & Inclusion
 
-- WCAG 2.2 AA is the floor, including text and focus contrast within the greys-only palette, in both light and dark appearance and in every Theme Neuron ships.
+- WCAG 2.2 AA is the floor, including text and focus contrast within the greys-only palette, in every Theme Neuron ships, light or dark.
 - Every View (Explorer, Bookmarks, Search, Editor, Command palette, Settings, Onboarding) must work with VoiceOver.
 - Full keyboard access follows from the Command model. Respect macOS Reduce Motion and Increase Contrast.

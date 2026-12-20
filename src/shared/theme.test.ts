@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { TEXT_PAIRS, contrast, coloursOf, themeOf } from './theme';
+import { BUILT_IN, DEFAULT, TEXT_PAIRS, contrast, coloursOf, themeOf } from './theme';
 
-const light = {
+const paper = {
   canvas: '#fafaf8',
   surface: '#ffffff',
   text: '#1c1c1a',
@@ -15,7 +15,7 @@ const light = {
   searchMatch: '#d9d9d2',
   error: '#3a3a37',
 };
-const dark = {
+const pencil = {
   canvas: '#1b1b1a',
   surface: '#232322',
   text: '#e4e4df',
@@ -29,41 +29,67 @@ const dark = {
   searchMatch: '#454541',
   error: '#c9c9c4',
 };
+const carbon = {
+  canvas: '#000000',
+  surface: '#111111',
+  text: '#f5f5f5',
+  textMuted: '#a1a1a1',
+  textFaint: '#8a8a8a',
+  border: '#242424',
+  selection: '#1e1e1e',
+  focus: '#f5f5f5',
+  accent: '#f5f5f5',
+  codeBackground: '#0f0f0f',
+  searchMatch: '#333333',
+  error: '#d4d4d4',
+};
+const NAMES = ['carbon', 'pencil', 'paper'] as const;
+const built = (name: string) => themeOf(name, {}).theme;
 
-const stock = () => themeOf('default', {}).theme;
-
-test('the stock Theme carries the section 18 table', () => {
-  expect(coloursOf(stock(), 'light', true)).toEqual({ scheme: 'light', colours: light });
-  expect(coloursOf(stock(), 'dark', false)).toEqual({ scheme: 'dark', colours: dark });
+test('the three built-in Themes carry the section 18 table, and Carbon is the default', () => {
+  expect(DEFAULT).toBe('carbon');
+  expect(BUILT_IN.map((t) => t.value)).toEqual([...NAMES]);
+  expect(coloursOf(built('carbon'), false)).toEqual({ scheme: 'dark', colours: carbon });
+  expect(coloursOf(built('pencil'), false)).toEqual({ scheme: 'dark', colours: pencil });
+  expect(coloursOf(built('paper'), true)).toEqual({ scheme: 'light', colours: paper });
+  for (const name of NAMES) expect(themeOf(name, {}).problem).toBeNull();
 });
 
-test('system appearance follows the Mac', () => {
-  expect(coloursOf(stock(), 'system', true).scheme).toBe('dark');
-  expect(coloursOf(stock(), 'system', false).scheme).toBe('light');
+test('a built-in Theme keeps its colours whatever the Mac shows', () => {
+  for (const name of NAMES)
+    expect(coloursOf(built(name), true)).toEqual(coloursOf(built(name), false));
 });
 
-test('every stock text role meets 4.5 to 1 on each background it sits on, with or without Increase Contrast', () => {
-  for (const appearance of ['light', 'dark'] as const)
+test('every built-in text role meets 4.5 to 1 on each background it sits on, with or without Increase Contrast', () => {
+  for (const name of NAMES)
     for (const more of [false, true]) {
-      const { colours } = coloursOf(stock(), appearance, false, more);
+      const { colours } = coloursOf(built(name), false, more);
       for (const [fg, bg] of TEXT_PAIRS)
         expect(
           contrast(colours[fg], colours[bg]),
-          `${appearance}${more ? ' more' : ''}: ${fg} on ${bg}`,
+          `${name}${more ? ' more' : ''}: ${fg} on ${bg}`,
         ).toBeGreaterThanOrEqual(4.5);
     }
 });
 
+test('no built-in Theme carries a hue: red, green and blue never differ by more than a faint cast', () => {
+  for (const name of NAMES)
+    for (const [role, colour] of Object.entries(coloursOf(built(name), false).colours)) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+      expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!), `${name} ${role}`).toBeLessThanOrEqual(8);
+    }
+});
+
 test('Increase Contrast moves each grey one step toward text', () => {
-  expect(coloursOf(stock(), 'light', false, true).colours).toEqual({
-    ...light,
-    textMuted: light.text,
-    textFaint: light.textMuted,
-    border: light.textFaint,
+  expect(coloursOf(built('paper'), false, true).colours).toEqual({
+    ...paper,
+    textMuted: paper.text,
+    textFaint: paper.textMuted,
+    border: paper.textFaint,
   });
 });
 
-test('a Theme file is used; its missing roles fall back to the stock Theme', () => {
+test('a Theme file with both lists follows the Mac; missing light roles fall back to Paper and dark ones to Carbon', () => {
   const files = {
     sepia: JSON.stringify({
       name: 'Sepia',
@@ -74,22 +100,29 @@ test('a Theme file is used; its missing roles fall back to the stock Theme', () 
   };
   const { theme, problem } = themeOf('sepia', files);
   expect(problem).toBeNull();
-  expect(coloursOf(theme, 'light', false).colours).toEqual({
-    ...light,
-    canvas: '#f4ecd8',
-    text: '#3b2f1e',
+  expect(coloursOf(theme, false)).toEqual({
+    scheme: 'light',
+    colours: { ...paper, canvas: '#f4ecd8', text: '#3b2f1e' },
   });
-  expect(coloursOf(theme, 'dark', false).colours).toEqual({ ...dark, canvas: '#201a12' });
+  expect(coloursOf(theme, true)).toEqual({
+    scheme: 'dark',
+    colours: { ...carbon, canvas: '#201a12' },
+  });
 });
 
-test('a Theme with only one list stays in that appearance', () => {
+test('a Theme file with only one list stays in it', () => {
   const files = { night: JSON.stringify({ name: 'Night', version: 1, dark: { text: '#ffffff' } }) };
   const { theme } = themeOf('night', files);
-  for (const appearance of ['system', 'light', 'dark'] as const)
-    expect(coloursOf(theme, appearance, false)).toEqual({
+  for (const systemDark of [true, false])
+    expect(coloursOf(theme, systemDark)).toEqual({
       scheme: 'dark',
-      colours: { ...dark, text: '#ffffff' },
+      colours: { ...carbon, text: '#ffffff' },
     });
+});
+
+test('a Theme file named as a built-in Theme is ignored: the built-in wins', () => {
+  const files = { carbon: JSON.stringify({ version: 1, dark: { canvas: '#123456' } }) };
+  expect(coloursOf(themeOf('carbon', files).theme, false).colours).toEqual(carbon);
 });
 
 test('anything but a colour is ignored: no custom CSS', () => {
@@ -99,21 +132,20 @@ test('anything but a colour is ignored: no custom CSS', () => {
       light: { canvas: 'red; background: url(x)', text: '#123', border: 'var(--text)' },
     }),
   };
-  const { colours } = coloursOf(themeOf('sly', files).theme, 'light', false);
-  expect(colours).toEqual({ ...light, text: '#123' });
+  const { colours } = coloursOf(themeOf('sly', files).theme, false);
+  expect(colours).toEqual({ ...paper, text: '#123' });
 });
 
-test('a broken or missing Theme file falls back to the stock Theme, with the problem', () => {
+test('a broken or missing Theme file falls back to Carbon, with the problem', () => {
   for (const [files, problem] of [
     [{}, 'missing'],
     [{ bad: '{ not json' }, 'invalid'],
     [{ bad: '[]' }, 'invalid'],
     [{ bad: '{"name":"No lists","version":1}' }, 'invalid'],
   ] as const) {
-    const name = 'bad';
-    const read = themeOf(name, files);
+    const read = themeOf('bad', files);
     expect(read.problem).toBe(problem);
-    expect(read.theme).toEqual(stock());
+    expect(read.theme).toEqual(built('carbon'));
   }
 });
 
@@ -121,6 +153,6 @@ test('a Theme with text below 4.5 to 1 is still used, with the problem', () => {
   const files = { pale: JSON.stringify({ version: 1, light: { textFaint: '#bbb' } }) };
   const { theme, problem } = themeOf('pale', files);
   expect(problem).toBe('faint');
-  expect(coloursOf(theme, 'light', false).colours.textFaint).toBe('#bbb');
+  expect(coloursOf(theme, false).colours.textFaint).toBe('#bbb');
   expect(contrast('#000', '#fff')).toBeCloseTo(21);
 });

@@ -8,9 +8,8 @@ export const VERSION = 1;
 
 export type Settings = {
   version: number;
-  /** A Theme file's name under `.neuron/themes/`, or `default` for the stock Theme. */
+  /** A built-in Theme (`carbon`, `pencil`, `paper`), or a Theme file's name under `.neuron/themes/`. */
   theme: string;
-  appearance: 'system' | 'light' | 'dark';
   /** The Text font, as a CSS font family; `system-ui` means unset, which follows the Interface font. */
   font: string;
   /** The Interface font, as a CSS font family; empty is the Mac's system font. */
@@ -50,8 +49,7 @@ export type Loaded = { settings: Settings; problem: Problem; ignored: (keyof Set
 
 export const DEFAULTS: Settings = {
   version: VERSION,
-  theme: 'default',
-  appearance: 'system',
+  theme: 'carbon',
   font: 'system-ui',
   interfaceFont: '',
   monospaceFont: '',
@@ -136,13 +134,11 @@ export const specialsOf = ({
 /** Whether two folder names point at one folder on the Mac's case-insensitive disk. */
 export const sameFolder = (a: unknown, b: string) =>
   typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
-export const isAppearance: Check = (v) => v === 'system' || v === 'light' || v === 'dark';
 const whole: Check = (v) => Number.isInteger(v) && (v as number) >= 0;
 
 const checks: { [K in keyof Settings]: Check } = {
   version: whole,
   theme: text,
-  appearance: isAppearance,
   font: text,
   interfaceFont: (v) => typeof v === 'string',
   monospaceFont: (v) => typeof v === 'string',
@@ -168,7 +164,6 @@ export const accepts = (key: keyof Settings, value: unknown) => checks[key](valu
 export const TAKES: { [K in keyof Settings]: string } = {
   version: 'A whole number',
   theme: 'A Theme’s name',
-  appearance: 'System, Light or Dark',
   font: 'A font’s name',
   interfaceFont: 'A font’s name',
   monospaceFont: 'A font’s name',
@@ -190,6 +185,18 @@ export const TAKES: { [K in keyof Settings]: string } = {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/**
+ * The Theme of a file written before the built-in Themes had names, when one stock Theme,
+ * `default`, showed light or dark by an `appearance` key: Paper where that says `light`, Carbon
+ * otherwise. Undefined when the file names its Theme, or holds neither key.
+ */
+export const earlierTheme = (raw: Record<string, unknown>) =>
+  raw.theme === 'default' || (raw.theme === undefined && raw.appearance !== undefined)
+    ? raw.appearance === 'light'
+      ? 'paper'
+      : DEFAULTS.theme
+    : undefined;
+
 /** The Settings in the file's `text`, or the defaults when there is no file. Never throws. */
 export function readSettings(text: string | undefined): Loaded {
   if (text === undefined) return { settings: DEFAULTS, problem: null, ignored: [] };
@@ -206,6 +213,7 @@ export function readSettings(text: string | undefined): Loaded {
     if (check(raw[key])) settings[key] = raw[key];
     else if (raw[key] !== undefined) ignored.push(key as keyof Settings);
   }
+  settings.theme = earlierTheme(raw) ?? settings.theme;
   settings.shortcuts = Object.fromEntries(
     Object.entries(settings.shortcuts as object).filter(([, key]) => typeof key === 'string'),
   );

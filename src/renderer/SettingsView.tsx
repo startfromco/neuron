@@ -46,7 +46,7 @@ type Props = {
   themeProblem: ThemeProblem;
   /** A newer released version, when the update check found one. */
   update: string | null;
-  /** The Themes in .neuron/themes, Default first: the palette's own list. */
+  /** The built-in Themes, then those in .neuron/themes: the palette's own list. */
   themes: { label: string; value: string }[];
   onSave: (changes: Partial<Settings>) => void;
   onClose: () => void;
@@ -402,20 +402,6 @@ export function SettingsView({
             'Look',
             <>
               <Label className={ROW}>
-                <span>Appearance</span>
-                <NativeSelect
-                  value={s.appearance}
-                  onChange={(e) =>
-                    onSave({ appearance: e.currentTarget.value as Settings['appearance'] })
-                  }
-                >
-                  <option value="system">System</option>
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </NativeSelect>
-              </Label>
-              <Problem id="appearance-problem" message={problemOf('appearance')} />
-              <Label className={ROW}>
                 <span>Theme</span>
                 <NativeSelect
                   value={s.theme}
@@ -438,10 +424,10 @@ export function SettingsView({
               {themeProblem && (
                 <p className="text-pencil">
                   {themeProblem === 'missing'
-                    ? `There’s no .neuron/themes/${s.theme}.json, so Neuron shows its stock Theme.`
+                    ? `There’s no .neuron/themes/${s.theme}.json, so Neuron shows Carbon.`
                     : themeProblem === 'faint'
                       ? `Some text in .neuron/themes/${s.theme}.json is below 4.5 to 1 contrast, so it may be hard to read.`
-                      : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows its stock Theme.`}
+                      : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows Carbon.`}
                 </p>
               )}
               <Field

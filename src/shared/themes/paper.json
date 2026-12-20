@@ -1,0 +1,18 @@
+{
+  "name": "Paper",
+  "version": 1,
+  "light": {
+    "canvas": "#fafaf8",
+    "surface": "#ffffff",
+    "text": "#1c1c1a",
+    "textMuted": "#52524c",
+    "textFaint": "#666660",
+    "border": "#e2e2de",
+    "selection": "#e6e6e1",
+    "focus": "#1c1c1a",
+    "accent": "#1c1c1a",
+    "codeBackground": "#f0f0ec",
+    "searchMatch": "#d9d9d2",
+    "error": "#3a3a37"
+  }
+}

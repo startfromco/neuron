@@ -13,8 +13,7 @@ import {
 
 const defaults = {
   version: 1,
-  theme: 'default',
-  appearance: 'system',
+  theme: 'carbon',
   font: 'system-ui',
   interfaceFont: '',
   monospaceFont: '',
@@ -62,7 +61,7 @@ test('a file that is not valid JSON runs on the defaults and says so', () => {
 
 test('a value of the wrong kind falls back to its default', () => {
   const text = JSON.stringify({
-    appearance: 'sepia',
+    theme: 7,
     textSize: 'big',
     editorWidth: -1,
     archiveFolder: '../outside',
@@ -76,7 +75,7 @@ test('a value of the wrong kind falls back to its default', () => {
     problem: null,
     // Each refused value is named, so Settings can say the file disagrees.
     ignored: [
-      'appearance',
+      'theme',
       'textSize',
       'editorWidth',
       'attachmentFolder',
@@ -85,6 +84,22 @@ test('a value of the wrong kind falls back to its default', () => {
       'trashRetentionDays',
     ],
   });
+});
+
+test('a file from before the built-in Themes had names shows Paper where it said light, Carbon otherwise', () => {
+  const theme = (file: object) => readSettings(JSON.stringify(file)).settings.theme;
+  expect(theme({ appearance: 'light' })).toBe('paper');
+  expect(theme({ theme: 'default', appearance: 'light' })).toBe('paper');
+  for (const appearance of ['dark', 'system', undefined])
+    for (const named of [{}, { theme: 'default' }])
+      expect(theme({ ...named, appearance })).toBe('carbon');
+  // A Theme the file names is kept, whatever the old key says.
+  expect(theme({ theme: 'sepia', appearance: 'light' })).toBe('sepia');
+  expect(theme({ theme: 'pencil', appearance: 'light' })).toBe('pencil');
+  // The old key is no Setting: it is neither read into the Settings nor reported.
+  const read = readSettings(JSON.stringify({ appearance: 'sepia' }));
+  expect(read.ignored).toEqual([]);
+  expect(read.settings).not.toHaveProperty('appearance');
 });
 
 test('a file from a newer Neuron is read for the keys v1 knows, and flagged so it is never written', () => {

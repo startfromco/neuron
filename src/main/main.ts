@@ -62,13 +62,7 @@ import { labels, registry } from './registry';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { actions, type Action } from './acting';
 import { notebookSettings } from './settings';
-import {
-  accepts,
-  DEFAULTS,
-  isAppearance,
-  specialProblems,
-  type Settings,
-} from '../shared/settings';
+import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/settings';
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { toOthers, toOthersUnfollowed } from './others';
@@ -772,16 +766,16 @@ ipcMain.handle('explorer:undo', async (event) => {
 });
 ipcMain.handle('notebook:choose', (event) => choose(BrowserWindow.fromWebContents(event.sender)!));
 ipcMain.handle('notebook:add', async (event, choice: unknown) => {
-  const { special, appearance, copy } = (choice ?? {}) as Partial<Record<keyof Choice, unknown>>;
+  const { special, theme, copy } = (choice ?? {}) as Partial<Record<keyof Choice, unknown>>;
   const { notebooks: list } = await notebooks.load();
   if (
     !(Array.isArray(special) && special.length === 3) ||
     specialProblems(special).some(Boolean) ||
-    !isAppearance(appearance) ||
+    !accepts('theme', theme) ||
     !(copy === null || (typeof copy === 'string' && list.includes(copy)))
   )
     throw new Error('Not a choice Onboarding offers');
-  await add(BrowserWindow.fromWebContents(event.sender)!, { special, appearance, copy } as Choice);
+  await add(BrowserWindow.fromWebContents(event.sender)!, { special, theme, copy } as Choice);
 });
 ipcMain.handle('notebook:command', (event, command: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;

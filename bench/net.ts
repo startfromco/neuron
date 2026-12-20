@@ -1061,6 +1061,7 @@ const outsideChanges: Scenario = {
 
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
+const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
 const PINNED = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
@@ -1093,7 +1094,6 @@ const settingsScenario: Scenario = {
     let page = app.page;
     try {
       const ratio = await page.evaluate<number>('devicePixelRatio');
-      const scheme = (await page.evaluate<string>(SCHEME)) === 'dark' ? 'light' : 'dark';
       await t.check('Zoom in (Command+=) applies and is saved', async () => {
         await page.key('=', { meta: true });
         await page.until(ZOOMED(ratio * 1.1), 'the page zoomed to 110%');
@@ -1119,13 +1119,13 @@ const settingsScenario: Scenario = {
         await eventually(() => saved().textSize === 16, 'textSize 16 in the settings file');
         await explorer(page);
       });
-      await t.check('Appearance from the palette applies and is saved', async () => {
-        await choose(page, 'Switch appearance', scheme === 'dark' ? 'Dark' : 'Light');
-        await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
-        await eventually(
-          () => saved().appearance === scheme,
-          `appearance ${scheme} in the settings file`,
-        );
+      await t.check('a new Notebook shows Carbon, the dark default Theme', async () => {
+        await page.until(`${SCHEME} === 'dark' && ${CANVAS} === '#000000'`, 'Carbon on screen');
+      });
+      await t.check('a Theme from the palette applies and is saved', async () => {
+        await choose(page, 'Switch theme', 'Paper');
+        await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
+        await eventually(() => saved().theme === 'paper', 'theme paper in the settings file');
       });
       await t.check('pinning the Tab list from the palette applies and is saved', async () => {
         await paletteRun(page, 'Pin / unpin Tab list');
@@ -1133,14 +1133,14 @@ const settingsScenario: Scenario = {
         await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
       });
       await t.check(
-        'Zoom, Font size, Appearance and the pinned Tab list persist after a relaunch',
+        'Zoom, Font size, Theme and the pinned Tab list persist after a relaunch',
         async () => {
           await app.quit();
           app = await launch({ notebook, support });
           page = app.page;
           await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
-          await page.until(`${SCHEME} === '${scheme}'`, `the ${scheme} scheme`);
+          await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
           await page.until(PINNED, 'the Tab list pinned');
         },
       );

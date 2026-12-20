@@ -96,7 +96,7 @@
 @layer base {
   /*
    * Every colour is one of the Theme's twelve roles (spec section 18), set on the page as CSS
-   * variables by `look.ts` from `src/shared/default-theme.json` or the Notebook's Theme file:
+   * variables by `look.ts` from a built-in Theme in `src/shared/themes` or the Notebook's Theme file:
    * --canvas --surface --text --text-muted --text-faint --border --selection --focus --accent
    * --code-background --search-match --error.
    */

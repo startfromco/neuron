@@ -207,11 +207,11 @@ The View that shows a Notebook's Settings and lets them be changed.
 _Avoid_: Preferences, options
 
 **Theme**:
-The set of colours a Notebook is shown in. Neuron has one stock Theme, and a Notebook can carry others.
+The set of colours a Notebook is shown in. Neuron has three built-in Themes, Carbon (the default), Pencil and Paper, and a Notebook can carry others as Theme files. Carbon and Pencil are dark; Paper is light.
 _Avoid_: Skin, colour scheme, palette
 
 **Appearance**:
-Whether a Notebook shows light or dark, or follows the Mac.
+Whether a Theme shows light or dark. It is the Theme's own, not a Setting: each built-in Theme has one, and only a Theme file with both a light and a dark list follows the Mac.
 _Avoid_: Mode, colour mode, dark mode
 
 **Interface font**:
@@ -243,7 +243,7 @@ A Notebook this Mac knows about and offers to switch to. Removing one forgets it
 _Avoid_: Recent, known vault
 
 **Onboarding**:
-The three-step overlay that adds a Notebook, on first run and after: choose a folder, name the folders Neuron keeps Attachments, the Archive and the Trash in, pick an Appearance.
+The two-step overlay that adds a Notebook, on first run and after: choose a folder and name the folders Neuron keeps Attachments, the Archive and the Trash in, then pick a Theme.
 _Avoid_: Setup wizard, tour
 
 ### Inside Neuron

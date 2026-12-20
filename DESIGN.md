@@ -22,6 +22,16 @@ colors:
   night-code-paper: '#252524'
   night-found: '#454541'
   night-error-ink: '#c9c9c4'
+  carbon-paper: '#000000'
+  carbon-sheet: '#111111'
+  carbon-ink: '#f5f5f5'
+  carbon-pencil: '#a1a1a1'
+  carbon-graphite: '#8a8a8a'
+  carbon-rule: '#242424'
+  carbon-highlight: '#1e1e1e'
+  carbon-code-paper: '#0f0f0f'
+  carbon-found: '#333333'
+  carbon-error-ink: '#d4d4d4'
 typography:
   note-title:
     fontFamily: 'system-ui, -apple-system, sans-serif'
@@ -177,26 +187,32 @@ Colour is deliberately absent. The palette is warm-neutral greys, two lists (lig
 
 ## Colors
 
-Warm paper and ink: a single neutral ramp with a faint yellow-grey cast, mirrored for night.
+Three built-in Themes, each one list of the same ten colours. A Notebook shows one of them, or a Theme file of its own.
+
+- **Carbon**, the default: black and neutral grey, with no cast. Dark.
+- **Pencil**: the warm ramp at night, greys with a faint yellow-grey cast. Dark.
+- **Paper**: the warm ramp by day, paper and ink. Light.
+
+The colour names below (paper, ink, pencil and the rest) name a place in the ramp, not a Theme: in Carbon, paper is black. A Theme is written with a capital, a colour without. Each colour gives its value in Carbon, then Pencil, then Paper.
 
 ### Neutral
 
-- **Paper** ({colors.paper}; night {colors.night-paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
-- **Sheet** ({colors.sheet}; night {colors.night-sheet}): whatever floats above the page: the Command palette, the Tab list, the Row menu, Settings fields.
-- **Ink** ({colors.ink}; night {colors.night-ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in the stock Theme).
-- **Pencil** ({colors.pencil}; night {colors.night-pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
-- **Graphite** ({colors.graphite}; night {colors.night-graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
-- **Rule** ({colors.rule}; night {colors.night-rule}): Sidelines in the Explorer, dividers, the palette border, table rules.
-- **Highlight** ({colors.highlight}; night {colors.night-highlight}): the selected row and selected text.
-- **Code paper** ({colors.code-paper}; night {colors.night-code-paper}): code blocks, inline code, and a selected row whose list has lost focus.
-- **Found** ({colors.found}; night {colors.night-found}): Search matches.
-- **Error ink** ({colors.error-ink}; night {colors.night-error-ink}): error messages; a darker grey, not red.
+- **Paper** ({colors.carbon-paper}; {colors.night-paper}; {colors.paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
+- **Sheet** ({colors.carbon-sheet}; {colors.night-sheet}; {colors.sheet}): whatever floats above the page: the Command palette, the Tab list, the Row menu, Settings fields.
+- **Ink** ({colors.carbon-ink}; {colors.night-ink}; {colors.ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in every built-in Theme).
+- **Pencil** ({colors.carbon-pencil}; {colors.night-pencil}; {colors.pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
+- **Graphite** ({colors.carbon-graphite}; {colors.night-graphite}; {colors.graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
+- **Rule** ({colors.carbon-rule}; {colors.night-rule}; {colors.rule}): Sidelines in the Explorer, dividers, the palette border, table rules.
+- **Highlight** ({colors.carbon-highlight}; {colors.night-highlight}; {colors.highlight}): the selected row and selected text.
+- **Code paper** ({colors.carbon-code-paper}; {colors.night-code-paper}; {colors.code-paper}): code blocks, inline code, and a selected row whose list has lost focus.
+- **Found** ({colors.carbon-found}; {colors.night-found}; {colors.found}): Search matches.
+- **Error ink** ({colors.carbon-error-ink}; {colors.night-error-ink}; {colors.error-ink}): error messages; a grey nearer ink, not red.
 
 ### Named Rules
 
-**The No Hue Rule.** The stock Theme carries no colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
+**The No Hue Rule.** No built-in Theme carries any colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
 
-**The 4.5 Floor Rule.** Every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite.
+**The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite.
 
 **The Twelve Roles Rule.** Every colour in the UI is one of the twelve Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no thirteenth.
 
@@ -335,7 +351,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Don't:
 
-- **Don't** use hue anywhere in the stock Theme: no blue links, no red errors, no coloured badges.
+- **Don't** use hue anywhere in a built-in Theme: no blue links, no red errors, no coloured badges.
 - **Don't** add a sidebar, toolbar or banner, or a right-click menu beyond the two there are: the Row menu on a list row and the Mac's spelling suggestions on a misspelled word.
 - **Don't** put shadows or boxes on anything that is part of the page.
 - **Don't** use rule-coloured edges on fields; they are too faint to find.
