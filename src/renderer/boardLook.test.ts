@@ -60,3 +60,14 @@ test('an SVG copied off the board carries the Drawing’s own background, not th
   expect(svgOverBackground('fill="transparent"', '#ffffff')).toBe('fill="transparent"');
   expect(svgOverBackground(svg('#fffce8'), '#ffffff')).toBe(svg('#fffce8'));
 });
+
+test('plain white chosen on the board is kept as white and shown as the Theme’s canvas again', () => {
+  // The board held a chosen colour, then white is chosen on it.
+  const own = keptBackground('#fffce8', '#ffffff');
+  expect(own).toBe('#ffffff');
+  expect(shownBackground(own)).toBe('transparent'); // what the board is then told to show
+  // Showing that, the Drawing's own stays white: no change is seen, and no loop.
+  expect(keptBackground(own, shownBackground(own))).toBe('#ffffff');
+  // Undo puts the chosen colour back on the board, and it is the Drawing's own again.
+  expect(keptBackground(own, '#fffce8')).toBe('#fffce8');
+});

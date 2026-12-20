@@ -301,13 +301,21 @@ export default function DrawingBoard({
         renderTopRightUI={() => (
           <span className="self-center px-2 text-small text-pencil">{title}</span>
         )}
-        onChange={(elements, appState, files) =>
-          readOnly || // never written, or the `trashed` entry would go
-          appState.isLoading ||
-          changed(hashElementsVersion(elements), kept(appState), () =>
-            serializeAsJSON(elements, kept(appState), files, 'local'),
-          )
-        }
+        onChange={(elements, appState, files) => {
+          // Read-only: never written, or the `trashed` entry would go.
+          if (readOnly || appState.isLoading) return;
+          const state = kept(appState);
+          // Plain white chosen on the board shows as the Theme's canvas too, as it does on opening.
+          const show = shownBackground(own.current);
+          if (appState.viewBackgroundColor !== show)
+            board.current?.updateScene({
+              appState: { viewBackgroundColor: show },
+              captureUpdate: CaptureUpdateAction.NEVER,
+            });
+          changed(hashElementsVersion(elements), state, () =>
+            serializeAsJSON(elements, state, files, 'local'),
+          );
+        }}
       />
     </div>
   );

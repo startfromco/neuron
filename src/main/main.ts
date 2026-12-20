@@ -404,10 +404,6 @@ ipcMain.handle('explorer:load', async (event) => {
     themes.watch((files) => window.webContents.send('themes:changed', files)),
   ];
   unwatch.set(window, () => stops.forEach((stop) => stop()));
-  // A Notebook this window switched to: its canvas, should the page be drawn again.
-  void firstCanvas(notebook, nativeTheme.shouldUseDarkColors).then(
-    (canvas) => window.isDestroyed() || window.setBackgroundColor(canvas),
-  );
   return {
     name: basename(notebook),
     settings: loaded,
@@ -922,9 +918,14 @@ async function show(
   await saveBounds(window);
   shown.set(window, notebook);
   watchShown();
-  const bounds = notebook && (await explorerState(support, notebook).loadBounds());
+  const [bounds, canvas] = await Promise.all([
+    notebook && explorerState(support, notebook).loadBounds(),
+    firstCanvas(notebook, nativeTheme.shouldUseDarkColors),
+  ]);
   if (bounds) window.setBounds(bounds);
   window.setTitle(notebook ? basename(notebook) : 'Neuron');
+  // Before the page is drawn again: the Notebook's own canvas (Carbon's for the add step), never the last one's.
+  window.setBackgroundColor(canvas);
   void saveOpen();
   window.webContents.reload();
   return true;
