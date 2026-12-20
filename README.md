@@ -25,16 +25,16 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Made to share with agents.** Saves are atomic, so an agent never reads a half-written Note. Outside changes show up on their own, and if you and an agent edit the same Note at once, neither version is lost.
 - **Just files.** Notes are `.md`, Drawings are `.excalidraw`, Settings and Themes are JSON in the folder. Neuron changes only the lines it owns, and works side by side with Obsidian and Dropbox.
 - **Keyboard first.** Every action is in the Command palette (⌘P), and most have a Shortcut you can rebind.
-- **Calm.** Monochrome, one centred column, no sidebar, no toolbar, no banners.
+- **Calm.** Greys, or Sapphire's quiet indigo; one centred column, no toolbar, no banners.
 
 ## What's inside
 
-- **Live preview editor.** Markdown marks appear only on the line you're editing. Tables, task lists, code, quotes and images render in place.
+- **Live preview editor.** Markdown marks appear only on the line you're editing. Tables, task lists, code, quotes and images render in place, and the Mac checks your spelling as you write.
 - **Links that keep up.** `[[Title]]` Links, Embeds of images, PDFs and whole Notes. Rename or move a Note and every Link to it is rewritten.
 - **Search as you type** across every Note, with phrases and `#tag` filters, and a live preview of the selected result.
 - **Explorer.** The whole Notebook in one list: multi-select, drag and drop, right-click menu, file icons, one Undo for any batch.
 - **Drawings.** Excalidraw boards that live next to your Notes and link like them.
-- **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard.
+- **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard. Pin the Tab list to keep it beside your Notes.
 - **Themes.** Carbon, Pencil, Sapphire and Paper built in; your own is thirteen colours in a JSON file.
 
 ## Fast, and measured
@@ -76,6 +76,8 @@ brew install --cask startfromco/neuron/neuron
 Open it and pick a folder: one that already has Notes, or an empty one to start fresh. Neuron writes nothing until you choose **Add Notebook**. To update, run `brew upgrade --cask neuron`; Neuron tells you in Settings when a new version is out.
 
 ## Upgrading
+
+**To 1.0.0: the Theme sets light or dark.** The Appearance Setting is gone. A Notebook that was set to light now shows Paper; one set to dark or to follow the Mac shows Carbon. Pick another Theme in Settings or with the Switch theme Command.
 
 **To 0.154.4: Favourites are now Bookmarks.** In your Notebook, change `favourite: true` to `bookmark: true` in each Note by hand (a find and replace across the folder does it). Until you do, those Notes are not listed in Bookmarks; the old line is kept as written.
 
