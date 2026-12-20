@@ -248,15 +248,19 @@ export function App({ saved }: { saved: Opened }) {
   /** The Tab list's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
   const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
   const latestDrag = useRef(0);
-  /** A Launchbar icon being dragged: its kind, its name and the place it would drop at; held until the drop's save lands. */
+  /** A Launchbar icon pressed: its kind, its name and the place it would drop at, from the press to its release. */
   const [iconDrag, setIconDrag] = useState<{
     kind: IconKind;
     name: string;
     to: number;
     /** The order it moves within, as it stood at the pointer's last move. */
     order: string[];
+    /** The icons' DOM order at the press, kept while it is held, so its release still lands on the icon pressed. */
+    dom: string[];
+    moved: boolean;
   } | null>(null);
-  const latestIconDrag = useRef(0);
+  /** Shows the Launchbar again when an icon's save is answered, since a refused one changes no other state. */
+  const [, iconSaved] = useReducer((n: number) => n + 1, 0);
   /** Whether the last press on a Launchbar icon dragged it: then its release's click, even after Escape, runs nothing. */
   const dragMoved = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -1378,51 +1382,59 @@ export function App({ saved }: { saved: Opened }) {
     const button = e.currentTarget;
     // The places of the kind's icons, left to right. They are one width, so a place stays where it
     // is whichever icon shows in it.
+    const middleOf = (box: DOMRect) => box.left + box.width / 2;
     const middles = [...button.parentElement!.querySelectorAll(`[data-icon="${kind}"]`)]
-      .map((icon) => icon.getBoundingClientRect())
-      .map((box) => box.left + box.width / 2)
+      .map((icon) => middleOf(icon.getBoundingClientRect()))
       .sort((a, b) => a - b);
+    // The place the icon shows in at the press, which a change from sync during the drag does not move.
+    const own = middleOf(button.getBoundingClientRect());
+    const start = middles.indexOf(
+      middles.reduce((a, b) => (Math.abs(b - own) < Math.abs(a - own) ? b : a)),
+    );
     /** The order the drag moves within: the latest asked for, so a drop still saving or a change from sync counts. */
     const order = () => requests.latest()[kind];
-    const drag = ++latestIconDrag.current;
-    const done = () => drag === latestIconDrag.current && setIconDrag(null);
     let to = order().indexOf(name);
+    const dom = order();
+    setIconDrag({ kind, name, to, order: dom, dom, moved: false });
     let dragged = false;
     let cancelled = false;
     dragMoved.current = false;
-    // Escape is the drag's alone: it puts the order back and does not also Put away.
+    // Escape is the drag's alone: it puts the order back at once and does not also Put away.
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape') return;
       ev.preventDefault();
       ev.stopPropagation();
       cancelled = true;
-      button.releasePointerCapture(e.pointerId);
+      setIconDrag({ kind, name, to: order().indexOf(name), order: order(), dom, moved: false });
     };
     const move = (ev: globalThis.PointerEvent) => {
-      if (cancelled) return;
+      if (cancelled || ev.pointerId !== e.pointerId) return;
       // A press that jitters a pixel or two is still a click.
       if (!dragged && !isDrag(ev.clientX - e.clientX)) return;
       if (!dragged) window.addEventListener('keydown', onKey, true);
       dragged = dragMoved.current = true;
-      const from = order();
-      to = dropIndex(middles, from.indexOf(name), ev.clientX);
-      setIconDrag({ kind, name, to, order: from });
+      to = dropIndex(middles, start, ev.clientX);
+      setIconDrag({ kind, name, to, order: order(), dom, moved: true });
     };
-    // Not trackDrag: it cancels the press, and the mousedown that keeps focus in the Pane would never come.
-    button.setPointerCapture(e.pointerId);
-    button.addEventListener('pointermove', move);
-    button.addEventListener(
-      'lostpointercapture',
-      () => {
-        button.removeEventListener('pointermove', move);
-        window.removeEventListener('keydown', onKey, true);
-        const from = order();
-        if (!dragged || cancelled || moveIcon(from, name, to).join() === from.join()) return done();
-        // Held until the save lands, so the icons do not flick back to the old order.
-        void saveSettings((s) => ({ [kind]: moveIcon(s[kind], name, to) })).finally(done);
-      },
-      { once: true },
-    );
+    // Heard on the window, not through pointer capture, which the icon can lose mid-drag. Not
+    // trackDrag: it cancels the press, and the mousedown that keeps focus in the Pane would never come.
+    const end = (ev: Event) => {
+      if (ev instanceof globalThis.PointerEvent && ev.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', end, true);
+      window.removeEventListener('pointercancel', end, true);
+      window.removeEventListener('keydown', onKey, true);
+      const from = order();
+      // Only a release drops: a cancelled pointer puts the order back.
+      const drop = ev.type === 'pointerup' && dragged && !cancelled;
+      // Asked for before the drag lets go, so the icons show the drop from the latest order asked for.
+      if (drop && moveIcon(from, name, to).join() !== from.join())
+        void saveSettings((s) => ({ [kind]: moveIcon(s[kind], name, to) })).finally(iconSaved);
+      setIconDrag(null);
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', end, true);
+    window.addEventListener('pointercancel', end, true);
   };
 
   /** Drag the Tab list's right edge to set its width; the Setting is saved when the drag ends. */
@@ -1480,10 +1492,10 @@ export function App({ saved }: { saved: Opened }) {
         inert={!!palette}
       >
         {(['viewIcons', 'actionIcons'] as const).map((kind) => {
-          const shown =
-            iconDrag?.kind === kind
-              ? moveIcon(iconDrag.order, iconDrag.name, iconDrag.to)
-              : settings[kind];
+          // The latest order asked for, so a drop still saving shows and a later press keeps it.
+          const latest = requests.latest()[kind];
+          const held = iconDrag?.kind === kind ? iconDrag : null;
+          const shown = held ? moveIcon(held.order, held.name, held.to) : latest;
           return (
             <Fragment key={kind}>
               {kind === 'actionIcons' && (
@@ -1493,20 +1505,20 @@ export function App({ saved }: { saved: Opened }) {
                   style={{ order: DIVIDER }}
                 />
               )}
-              {settings[kind].map((name) => {
+              {(held?.dom ?? latest).map((name) => {
                 const icon = launchbarIcons[name]!;
                 return (
                   <Toggle
                     key={name}
                     data-icon={kind}
-                    data-dragging={iconDrag?.name === name ? '' : undefined}
+                    data-dragging={held?.moved && held.name === name ? '' : undefined}
                     aria-label={name}
                     title={tip(name)}
                     aria-keyshortcuts={formatAria(keyOf(name))}
                     size="bar"
                     className={`${BAR} data-dragging:text-ink`}
-                    // The DOM keeps the saved order, as VoiceOver reads it; a drag shows its new order by
-                    // `order` alone, since moving the node it holds would let go of the pointer.
+                    // The DOM keeps the order asked for, as VoiceOver reads it; a drag shows its new order by
+                    // `order` alone, so the icon pressed stays the node its release lands on.
                     style={{
                       order: (kind === 'actionIcons' ? DIVIDER + 1 : 0) + shown.indexOf(name),
                     }}

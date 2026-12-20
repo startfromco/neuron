@@ -1246,6 +1246,61 @@ const settingsScenario: Scenario = {
         );
         await explorer(page);
       });
+      await t.check(
+        'a change from sync during a drag neither ends it nor moves the drop',
+        async () => {
+          const [second, third] = await Promise.all(['Bookmarks', 'Search'].map(at));
+          await press(page, third.x, third.y, second.x - 10, third.y);
+          await page.until(
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            'Search moving while dragged',
+          );
+          // Another device puts Search first while the drag is held.
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), viewIcons: ['Search', 'Explorer', 'Bookmarks'] }, null, 2),
+          );
+          await sleep(800);
+          // The icon under the pointer still shows where the pointer is, and the drag still moves.
+          await mouse(page, 'mouseMoved', second.x - 12, third.y, 1);
+          await page.until(
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            'Search kept under the pointer',
+          );
+          await mouse(page, 'mouseMoved', third.x + 10, third.y, 1);
+          await page.until(
+            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+            'Search following the pointer after the change',
+          );
+          await mouse(page, 'mouseReleased', third.x + 10, third.y, 0);
+          await eventually(
+            () => saved().viewIcons?.join() === 'Explorer,Bookmarks,Search',
+            'the drop in the settings file',
+          );
+          equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the drop');
+        },
+      );
+      await t.check('two places chosen before the first is saved keep both', async () => {
+        await page.key(',', { meta: true });
+        await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
+        const choose = (name: string, place: number) =>
+          `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
+        await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
+        await page.until(
+          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Drawing'`,
+          'both places in the Launchbar',
+        );
+        await eventually(
+          () => saved().viewIcons?.join() === 'Search,Bookmarks,Explorer',
+          'both places in the settings file',
+        );
+        await page.evaluate(choose('Search', 2) + choose('Explorer', 0));
+        await eventually(
+          () => saved().viewIcons?.join() === 'Explorer,Bookmarks,Search',
+          'the order put back',
+        );
+        await explorer(page);
+      });
       await t.check('Zoom in (Command+=) applies and is saved', async () => {
         await page.key('=', { meta: true });
         await page.until(ZOOMED(ratio * 1.1), 'the page zoomed to 110%');

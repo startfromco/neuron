@@ -50,7 +50,8 @@ type Props = {
   update: string | null;
   /** The built-in Themes, then those in .neuron/themes: the palette's own list. */
   themes: { label: string; value: string }[];
-  onSave: (changes: Partial<Settings>) => void;
+  /** Saves `changes`, or what they make of the latest Settings asked for. */
+  onSave: (changes: Partial<Settings> | ((latest: Settings) => Partial<Settings>)) => void;
   onClose: () => void;
 };
 
@@ -549,9 +550,11 @@ export function SettingsView({
                         value={place}
                         aria-invalid={problemOf(kind) ? true : undefined}
                         aria-describedby={problemOf(kind) ? `${kind}-problem` : undefined}
-                        onChange={(e) =>
-                          onSave({ [kind]: moveIcon(s[kind], name, Number(e.currentTarget.value)) })
-                        }
+                        onChange={(e) => {
+                          const to = Number(e.currentTarget.value);
+                          // From the latest order asked for, so a second choice before the first is saved keeps both.
+                          onSave((latest) => ({ [kind]: moveIcon(latest[kind], name, to) }));
+                        }}
                       >
                         {s[kind].map((_, i) => (
                           <option key={i} value={i}>
