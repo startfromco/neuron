@@ -93,6 +93,7 @@ import {
   type Settings,
 } from '../shared/settings';
 import { STOCK, themeChoices, themeOf, type Theme } from '../shared/theme';
+import type { Lights } from '../shared/window';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
@@ -162,6 +163,15 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 // Every icon is Lucide's, at one size and weight.
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
+/**
+ * The pin icon's place, in points, as a fourth traffic light: its drawing (1.5px into the 16px icon, in the middle
+ * of the 28px button) starts 9 points past the green light, the lights' own gap, and its middle is level with theirs.
+ */
+const pinPlace = (lights: Lights) => ({ left: lights.right + 9 - 7.5, top: lights.middle - 14 });
+/** The Tab list's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
+const tabsTop = (lights: Lights, zoom: number) =>
+  // Less the panel's 4px inset and 1px border.
+  Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
 // A Launchbar icon, ink with a bar over it while its View is on; the window cannot be dragged by it.
 const BAR =
   'relative text-graphite [-webkit-app-region:no-drag] aria-pressed:bg-transparent aria-pressed:after:absolute aria-pressed:after:inset-x-3 aria-pressed:after:-top-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-ink';
@@ -505,6 +515,8 @@ export function App({ saved }: { saved: Opened }) {
     set('--font', settings.font === DEFAULTS.font ? '' : settings.font);
     set('--monospace-font', settings.monospaceFont);
   }, [settings.interfaceFont, settings.font, settings.monospaceFont]);
+  // Where the traffic lights are, looked up before the Zoom is first set (src/shared/window.ts).
+  const [lights] = useState(() => window.neuron.trafficLights());
   useLayoutEffect(() => window.neuron.setZoom(settings.zoom / 100), [settings.zoom]);
   // Quick font size adjustment: Ctrl+scroll over a Note, which is also how a trackpad pinch arrives.
   useEffect(() => {
@@ -1877,11 +1889,11 @@ export function App({ saved }: { saved: Opened }) {
         </output>
         {/* The left edge: the pointer here calls up the Tab list. */}
         <div className="absolute inset-y-0 left-0 w-2" {...overTabs} />
-        {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not. Its centre is level with the lights' (17.5px down), 22.5px past the green one's, as measured on screen. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
+        {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
         <Toggle
           size="icon"
-          className="fixed top-[3.5px] left-[66px] z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
-          style={{ zoom: 100 / settings.zoom }}
+          className="fixed z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
+          style={{ zoom: 100 / settings.zoom, ...pinPlace(lights) }}
           aria-label="Pin / unpin Tab list"
           pressed={settings.pinTabs}
           tabIndex={-1}
@@ -1897,13 +1909,13 @@ export function App({ saved }: { saved: Opened }) {
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
           // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them, at a small Zoom
-          // too (the lights end 26px down whatever the Zoom). Floating, the Float shadow too.
+          // too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
           className={`fixed top-1 bottom-1 left-1 z-30 w-(--tab-list-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
             hinting || hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
           }`}
-          style={{ paddingTop: `max(40px, ${3000 / settings.zoom - 5}px)` }}
+          style={{ paddingTop: tabsTop(lights, settings.zoom) }}
           aria-label="Tabs"
           {...overTabs}
         >
