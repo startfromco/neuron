@@ -43,12 +43,27 @@ const carbon = {
   searchMatch: '#333333',
   error: '#d4d4d4',
 };
-const NAMES = ['carbon', 'pencil', 'paper'] as const;
+const sapphire = {
+  canvas: '#1e1f35',
+  surface: '#2a2b40',
+  text: '#f8f8f2',
+  textMuted: '#b9bbc9',
+  textFaint: '#a3a5b6',
+  border: '#3d3a5c',
+  selection: '#373947',
+  focus: '#f8f8f2',
+  accent: '#f8f8f2',
+  codeBackground: '#21222c',
+  searchMatch: '#44475a',
+  error: '#dcdde6',
+};
+const NAMES = ['carbon', 'pencil', 'sapphire', 'paper'] as const;
 const built = (name: string) => themeOf(name, {}).theme;
 
-test('the three built-in Themes carry the section 18 table', () => {
+test('the four built-in Themes carry the section 18 table', () => {
   expect(coloursOf(built('carbon'), false)).toEqual({ scheme: 'dark', colours: carbon });
   expect(coloursOf(built('pencil'), false)).toEqual({ scheme: 'dark', colours: pencil });
+  expect(coloursOf(built('sapphire'), false)).toEqual({ scheme: 'dark', colours: sapphire });
   expect(coloursOf(built('paper'), true)).toEqual({ scheme: 'light', colours: paper });
   for (const name of NAMES) expect(themeOf(name, {}).problem).toBeNull();
 });
@@ -70,8 +85,15 @@ test('every built-in text role meets 4.5 to 1 on each background it sits on, wit
     }
 });
 
-test('no built-in Theme carries a hue: red, green and blue never differ by more than a faint cast', () => {
-  for (const name of NAMES)
+test('no built-in Theme uses hue to carry meaning: links and the focus ring are the text colour', () => {
+  for (const name of NAMES) {
+    const { text, accent, focus } = coloursOf(built(name), false).colours;
+    expect([name, accent, focus]).toEqual([name, text, text]);
+  }
+});
+
+test('Carbon, Pencil and Paper are greys: red, green and blue never differ by more than a faint cast', () => {
+  for (const name of ['carbon', 'pencil', 'paper'])
     for (const [role, colour] of Object.entries(coloursOf(built(name), false).colours)) {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
       expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!), `${name} ${role}`).toBeLessThanOrEqual(8);
@@ -125,6 +147,7 @@ test('a Theme file named as a built-in Theme is ignored, whatever its case: the 
     expect(themeChoices(Object.keys(files)).map((t) => t.label)).toEqual([
       'Carbon',
       'Pencil',
+      'Sapphire',
       'Paper',
     ]);
   }
@@ -134,6 +157,7 @@ test('the Themes to choose from are the built-in ones, Carbon first, then the Th
   expect(themeChoices()).toEqual([
     { value: 'carbon', label: 'Carbon' },
     { value: 'pencil', label: 'Pencil' },
+    { value: 'sapphire', label: 'Sapphire' },
     { value: 'paper', label: 'Paper' },
   ]);
   expect(themeChoices(['sepia', 'Night']).map((t) => t.value)).toEqual([

@@ -101,7 +101,7 @@ try {
   await empty.shot('02-empty-notebook');
   empty.close();
 
-  for (const theme of ['paper', 'pencil', 'carbon']) {
+  for (const theme of ['paper', 'pencil', 'sapphire', 'carbon']) {
     const dir = temp(theme);
     mkdirSync(join(dir, 'Projects'));
     mkdirSync(join(dir, '.neuron'));

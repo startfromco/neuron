@@ -9,7 +9,7 @@ export const VERSION = 1;
 
 export type Settings = {
   version: number;
-  /** A built-in Theme (`carbon`, `pencil`, `paper`), or a Theme file's name under `.neuron/themes/`. */
+  /** A built-in Theme (`carbon`, `pencil`, `sapphire`, `paper`), or a Theme file's name under `.neuron/themes/`. */
   theme: string;
   /** The Text font, as a CSS font family; `system-ui` means unset, which follows the Interface font. */
   font: string;

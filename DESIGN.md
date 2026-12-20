@@ -32,6 +32,16 @@ colors:
   carbon-code-paper: '#0f0f0f'
   carbon-found: '#333333'
   carbon-error-ink: '#d4d4d4'
+  sapphire-paper: '#1e1f35'
+  sapphire-sheet: '#2a2b40'
+  sapphire-ink: '#f8f8f2'
+  sapphire-pencil: '#b9bbc9'
+  sapphire-graphite: '#a3a5b6'
+  sapphire-rule: '#3d3a5c'
+  sapphire-highlight: '#373947'
+  sapphire-code-paper: '#21222c'
+  sapphire-found: '#44475a'
+  sapphire-error-ink: '#dcdde6'
 typography:
   note-title:
     fontFamily: 'system-ui, -apple-system, sans-serif'
@@ -175,7 +185,7 @@ Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is
 
 The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar and no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
-Colour is deliberately absent. The palette is neutral greys, in three built-in Themes (Carbon, Pencil and Paper), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
+Colour never carries meaning. The palette is one ramp of greys in four built-in Themes (Carbon, Pencil, Sapphire and Paper), plain in three and cast indigo in Sapphire, and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
 
 **Key Characteristics:**
 
@@ -187,30 +197,31 @@ Colour is deliberately absent. The palette is neutral greys, in three built-in T
 
 ## Colors
 
-Three built-in Themes, each one list of the same ten colours. A Notebook shows one of them, or a Theme file of its own.
+Four built-in Themes, each one list of the same ten colours. A Notebook shows one of them, or a Theme file of its own.
 
 - **Carbon**, the default: black and neutral grey, with no cast. Dark.
 - **Pencil**: the warm ramp at night, greys with a faint yellow-grey cast. Dark.
+- **Sapphire**: the same ramp on a deep indigo ground, every grey cast toward it. Dark. It is the one Theme with a hue, and the hue is only the ground's: nothing is coloured to stand out.
 - **Paper**: the warm ramp by day, paper and ink. Light.
 
-The colour names below (paper, ink, pencil and the rest) name a place in the ramp, not a Theme: in Carbon, paper is black. A Theme is written with a capital, a colour without. Each colour gives its value in Carbon, then Pencil, then Paper.
+The colour names below (paper, ink, pencil and the rest) name a place in the ramp, not a Theme: in Carbon, paper is black. A Theme is written with a capital, a colour without. Each colour gives its value in Carbon, then Pencil, then Sapphire, then Paper.
 
 ### Neutral
 
-- **Paper** ({colors.carbon-paper}; {colors.night-paper}; {colors.paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
-- **Sheet** ({colors.carbon-sheet}; {colors.night-sheet}; {colors.sheet}): whatever floats above the page: the Command palette, the Tab list, the Row menu, Settings fields.
-- **Ink** ({colors.carbon-ink}; {colors.night-ink}; {colors.ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in every built-in Theme).
-- **Pencil** ({colors.carbon-pencil}; {colors.night-pencil}; {colors.pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
-- **Graphite** ({colors.carbon-graphite}; {colors.night-graphite}; {colors.graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
-- **Rule** ({colors.carbon-rule}; {colors.night-rule}; {colors.rule}): Sidelines in the Explorer, dividers, the palette border, table rules.
-- **Highlight** ({colors.carbon-highlight}; {colors.night-highlight}; {colors.highlight}): the selected row and selected text.
-- **Code paper** ({colors.carbon-code-paper}; {colors.night-code-paper}; {colors.code-paper}): code blocks, inline code, and a selected row whose list has lost focus.
-- **Found** ({colors.carbon-found}; {colors.night-found}; {colors.found}): Search matches.
-- **Error ink** ({colors.carbon-error-ink}; {colors.night-error-ink}; {colors.error-ink}): error messages; a grey nearer ink, not red.
+- **Paper** ({colors.carbon-paper}; {colors.night-paper}; {colors.sapphire-paper}; {colors.paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
+- **Sheet** ({colors.carbon-sheet}; {colors.night-sheet}; {colors.sapphire-sheet}; {colors.sheet}): whatever floats above the page: the Command palette, the Tab list, the Row menu, Settings fields.
+- **Ink** ({colors.carbon-ink}; {colors.night-ink}; {colors.sapphire-ink}; {colors.ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in every built-in Theme).
+- **Pencil** ({colors.carbon-pencil}; {colors.night-pencil}; {colors.sapphire-pencil}; {colors.pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
+- **Graphite** ({colors.carbon-graphite}; {colors.night-graphite}; {colors.sapphire-graphite}; {colors.graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
+- **Rule** ({colors.carbon-rule}; {colors.night-rule}; {colors.sapphire-rule}; {colors.rule}): Sidelines in the Explorer, dividers, the palette border, table rules.
+- **Highlight** ({colors.carbon-highlight}; {colors.night-highlight}; {colors.sapphire-highlight}; {colors.highlight}): the selected row and selected text.
+- **Code paper** ({colors.carbon-code-paper}; {colors.night-code-paper}; {colors.sapphire-code-paper}; {colors.code-paper}): code blocks, inline code, and a selected row whose list has lost focus.
+- **Found** ({colors.carbon-found}; {colors.night-found}; {colors.sapphire-found}; {colors.found}): Search matches.
+- **Error ink** ({colors.carbon-error-ink}; {colors.night-error-ink}; {colors.sapphire-error-ink}; {colors.error-ink}): error messages; a grey nearer ink, not red.
 
 ### Named Rules
 
-**The No Hue Rule.** No built-in Theme carries any colour at all. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
+**The No Hue Rule.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast, and nothing in it is a different colour from its neighbours: links and the focus ring are ink, errors are a grey. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
 
 **The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite.
 
@@ -341,7 +352,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Do:
 
-- **Do** take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in Carbon, Pencil and Paper.
+- **Do** take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in every built-in Theme.
 - **Do** show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.
 - **Do** keep one centred column at the Editor width, with a 16px gutter.
 - **Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, and a button only where the product owner asked for one (the Explorer header).
@@ -351,7 +362,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Don't:
 
-- **Don't** use hue anywhere in a built-in Theme: no blue links, no red errors, no coloured badges.
+- **Don't** use hue to say anything in a built-in Theme: no blue links, no red errors, no coloured badges.
 - **Don't** add a sidebar, toolbar or banner, or a right-click menu beyond the two there are: the Row menu on a list row and the Mac's spelling suggestions on a misspelled word.
 - **Don't** put shadows or boxes on anything that is part of the page.
 - **Don't** use rule-coloured edges on fields; they are too faint to find.

@@ -1,11 +1,12 @@
 /**
  * Themes (spec section 18): colours only, twelve named roles, a `light` list, a `dark` list or
- * both. The built-in Themes (Carbon, Pencil, Paper) are files of the same shape as a user's
+ * both. The built-in Themes (Carbon, Pencil, Sapphire, Paper) are files of the same shape as a user's
  * `.neuron/themes/<name>.json`, each with one list.
  */
 import carbon from './themes/carbon.json';
 import paper from './themes/paper.json';
 import pencil from './themes/pencil.json';
+import sapphire from './themes/sapphire.json';
 
 export type Role = keyof typeof carbon.dark;
 export type Colours = Record<Role, string>;
@@ -18,7 +19,7 @@ export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
 export type ThemeProblem = 'missing' | 'invalid' | 'faint' | null;
 
 /** The built-in Themes by the name the `theme` Setting gives them, the default first. */
-const BUILT_IN: Record<string, Theme & { name: string }> = { carbon, pencil, paper };
+const BUILT_IN: Record<string, Theme & { name: string }> = { carbon, pencil, sapphire, paper };
 /**
  * Whether `name` names a built-in Theme, which a Theme file of that name never replaces. Case is
  * ignored, as the Mac's disk ignores it: `Carbon.json` is `carbon.json`.
