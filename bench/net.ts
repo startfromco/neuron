@@ -1155,7 +1155,12 @@ const settingsScenario: Scenario = {
           const { theme: _, ...rest } = saved();
           let since = Date.now();
           writeFileSync(settingsFile, JSON.stringify({ ...rest, theme: 'default' }, null, 2));
-          await seen(page, since, `${CANVAS} === '#000000'`, 'Carbon for the old stock Theme');
+          await seen(
+            page,
+            since,
+            `${CANVAS} === '#000000'`,
+            'Carbon for the Theme once named default',
+          );
           since = Date.now();
           writeFileSync(settingsFile, JSON.stringify({ ...rest, appearance: 'light' }, null, 2));
           await seen(page, since, `${CANVAS} === '#fafaf8'`, 'Paper for an old light Notebook');

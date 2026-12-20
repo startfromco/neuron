@@ -175,7 +175,7 @@ Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is
 
 The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with three icon buttons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar and no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
-Colour is deliberately absent. The palette is warm-neutral greys, two lists (light and dark), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
+Colour is deliberately absent. The palette is neutral greys, in three built-in Themes (Carbon, Pencil and Paper), and every text role clears 4.5 to 1 on every background it sits on. Themes may change the twelve roles and nothing else; type, size and column width are separate Settings.
 
 **Key Characteristics:**
 
@@ -341,7 +341,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Do:
 
-- **Do** take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in light and dark.
+- **Do** take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in Carbon, Pencil and Paper.
 - **Do** show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.
 - **Do** keep one centred column at the Editor width, with a 16px gutter.
 - **Do** add a Command before adding chrome; a new action gets a palette row and a Shortcut, and a button only where the product owner asked for one (the Explorer header).

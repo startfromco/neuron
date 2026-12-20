@@ -17,16 +17,25 @@ export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
  */
 export type ThemeProblem = 'missing' | 'invalid' | 'faint' | null;
 
-const BUILT: Record<string, Theme> = { carbon, pencil, paper };
-/** The built-in Themes as every list of Themes shows them, the default first. */
-export const BUILT_IN = [carbon, pencil, paper].map(({ name }) => ({
-  value: name.toLowerCase(),
-  label: name,
-}));
-/** Whether the `theme` Setting `name` names a built-in Theme, which a Theme file of that name never replaces. */
-export const isBuiltIn = (name: string) => Object.hasOwn(BUILT, name);
-/** The `theme` Setting of a Notebook that has not chosen one. */
-export const DEFAULT = 'carbon';
+/** The built-in Themes by the name the `theme` Setting gives them, the default first. */
+const BUILT_IN: Record<string, Theme & { name: string }> = { carbon, pencil, paper };
+/**
+ * Whether `name` names a built-in Theme, which a Theme file of that name never replaces. Case is
+ * ignored, as the Mac's disk ignores it: `Carbon.json` is `carbon.json`.
+ */
+export const isBuiltIn = (name: string) => Object.hasOwn(BUILT_IN, name.toLowerCase());
+/**
+ * The Themes a Notebook can choose, as every list of them shows: the built-in ones, then its Theme
+ * `files` by name. A file named as a built-in Theme is left out, and so is `default`, the name
+ * Settings files gave the one stock Theme before the built-in Themes had names.
+ */
+export const themeChoices = (files: readonly string[] = []) => [
+  ...Object.entries(BUILT_IN).map(([value, { name }]) => ({ value, label: name })),
+  ...files
+    .filter((name) => !isBuiltIn(name) && name !== 'default')
+    .sort()
+    .map((value) => ({ value, label: value })),
+];
 /** The Theme shown where no Notebook's own can be: Carbon. */
 export const STOCK: Theme = carbon;
 /** What a Theme file's missing roles fall back to, by list. */
@@ -51,7 +60,7 @@ export function themeOf(
   name: string,
   files: Record<string, string>,
 ): { theme: Theme; problem: ThemeProblem } {
-  if (isBuiltIn(name)) return { theme: BUILT[name]!, problem: null };
+  if (isBuiltIn(name)) return { theme: BUILT_IN[name.toLowerCase()]!, problem: null };
   const text = files[name];
   if (text === undefined) return { theme: STOCK, problem: 'missing' };
   let raw: unknown;

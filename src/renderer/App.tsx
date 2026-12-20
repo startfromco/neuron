@@ -91,7 +91,7 @@ import {
   type Loaded,
   type Settings,
 } from '../shared/settings';
-import { BUILT_IN, STOCK, isBuiltIn, themeOf, type Theme } from '../shared/theme';
+import { STOCK, themeChoices, themeOf, type Theme } from '../shared/theme';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { useLook } from './look';
@@ -373,7 +373,7 @@ export function App({ saved }: { saved: Opened }) {
     [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
   const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
 
-  // The Theme, with the one being arrowed through in the palette shown in their place.
+  // The Theme, with the one being arrowed through in the palette shown in its place.
   const [themes, setThemes] = useState(saved.themes);
   useEffect(() => window.neuron.onThemes(setThemes), []);
   const [preview, setPreview] = useState<Partial<Pick<Settings, Look>>>({});
@@ -385,15 +385,8 @@ export function App({ saved }: { saved: Opened }) {
   // Onboarding's second step shows its Theme on the whole window until the overlay closes.
   const [onboardingTheme, setOnboardingTheme] = useState<Theme | null>(null);
   const scheme = useLook(onboardingTheme ?? theme);
-  // The built-in Themes, then the Notebook's Theme files; a file named as a built-in is never shown.
   const choices: Record<Look, { label: string; value: string }[]> = {
-    theme: [
-      ...BUILT_IN,
-      ...Object.keys(themes)
-        .filter((name) => !isBuiltIn(name))
-        .sort()
-        .map((value) => ({ label: value, value })),
-    ],
+    theme: themeChoices(Object.keys(themes)),
   };
   // Esc, or any other way out, puts back the old choice.
   const closePalette = () => {

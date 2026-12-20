@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { BUILT_IN, DEFAULT, TEXT_PAIRS, contrast, coloursOf, themeOf } from './theme';
+import { TEXT_PAIRS, contrast, coloursOf, themeChoices, themeOf } from './theme';
 
 const paper = {
   canvas: '#fafaf8',
@@ -46,9 +46,7 @@ const carbon = {
 const NAMES = ['carbon', 'pencil', 'paper'] as const;
 const built = (name: string) => themeOf(name, {}).theme;
 
-test('the three built-in Themes carry the section 18 table, and Carbon is the default', () => {
-  expect(DEFAULT).toBe('carbon');
-  expect(BUILT_IN.map((t) => t.value)).toEqual([...NAMES]);
+test('the three built-in Themes carry the section 18 table', () => {
   expect(coloursOf(built('carbon'), false)).toEqual({ scheme: 'dark', colours: carbon });
   expect(coloursOf(built('pencil'), false)).toEqual({ scheme: 'dark', colours: pencil });
   expect(coloursOf(built('paper'), true)).toEqual({ scheme: 'light', colours: paper });
@@ -120,9 +118,31 @@ test('a Theme file with only one list stays in it', () => {
     });
 });
 
-test('a Theme file named as a built-in Theme is ignored: the built-in wins', () => {
-  const files = { carbon: JSON.stringify({ version: 1, dark: { canvas: '#123456' } }) };
-  expect(coloursOf(themeOf('carbon', files).theme, false).colours).toEqual(carbon);
+test('a Theme file named as a built-in Theme is ignored, whatever its case: the built-in wins', () => {
+  for (const name of ['carbon', 'Carbon']) {
+    const files = { [name]: JSON.stringify({ version: 1, dark: { canvas: '#123456' } }) };
+    expect(coloursOf(themeOf(name, files).theme, false).colours).toEqual(carbon);
+    expect(themeChoices(Object.keys(files)).map((t) => t.label)).toEqual([
+      'Carbon',
+      'Pencil',
+      'Paper',
+    ]);
+  }
+});
+
+test('the Themes to choose from are the built-in ones, Carbon first, then the Theme files by name', () => {
+  expect(themeChoices()).toEqual([
+    { value: 'carbon', label: 'Carbon' },
+    { value: 'pencil', label: 'Pencil' },
+    { value: 'paper', label: 'Paper' },
+  ]);
+  expect(themeChoices(['sepia', 'Night']).map((t) => t.value)).toEqual([
+    ...NAMES,
+    'Night',
+    'sepia',
+  ]);
+  // `default` once named the stock Theme, so a Settings file cannot name a Theme file by it.
+  expect(themeChoices(['default']).map((t) => t.value)).toEqual([...NAMES]);
 });
 
 test('anything but a colour is ignored: no custom CSS', () => {

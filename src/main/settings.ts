@@ -48,7 +48,7 @@ export function notebookSettings(notebook: string) {
     await mkdir(dir, { recursive: true });
     const temp = join(dir, '.settings.json.saving');
     // A file from before the built-in Themes had names takes the name it shows under, once.
-    const theme = current === undefined ? undefined : earlierTheme(raw);
+    const theme = earlierTheme(raw);
     const next = { ...raw, ...(theme && { theme }), ...changes };
     await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`);
     await rename(temp, file);

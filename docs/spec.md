@@ -622,7 +622,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - A Theme file placed by hand at `.neuron/themes/<name>.json` works in v1 and travels with the Notebook. The `theme` Setting names the file.
 - File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon. A Theme with only one list stays in it; one with both follows the Mac.
 - The built-in Themes are built as files of the same shape.
-- A Theme file named `carbon`, `pencil` or `paper` is ignored: the built-in Theme of that name wins.
+- A Theme file named `carbon`, `pencil` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
 - If some text in the file falls below 4.5 to 1 against a background it sits on, Neuron still uses it and says so quietly in Settings.
 - No custom CSS and no palettes generated from seed colours, ever.

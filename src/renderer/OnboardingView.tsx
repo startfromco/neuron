@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
 import { DEFAULTS, sameFolder, specialProblems } from '../shared/settings';
-import { BUILT_IN, isBuiltIn, themeOf, type Theme } from '../shared/theme';
+import { themeChoices, themeOf, type Theme } from '../shared/theme';
 import { COLUMN, ROW, TITLE } from './SettingsView';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -48,9 +48,7 @@ export function Onboarding({
   }, [step, theme, own, onTheme]);
 
   // The built-in Themes, then the Theme file the folder came with, if that is its Theme.
-  const themes = isBuiltIn(own.theme)
-    ? BUILT_IN
-    : [...BUILT_IN, { value: own.theme, label: own.theme }];
+  const themes = themeChoices([own.theme]);
   /** Prefills the folders and step 2 from a surveyed folder, replacing any edits to them. */
   const prefill = (from: Pick<Survey, 'special' | 'theme' | 'themeFile'>) => {
     setSpecial(from.special);

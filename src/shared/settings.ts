@@ -2,6 +2,7 @@
  * A Notebook's Settings (spec section 17), read from `.neuron/settings.json`. The file is the
  * source of truth; this reads it for the keys v1 knows and leaves every other key alone.
  */
+import { isBuiltIn } from './theme';
 
 /** The file shape this build reads and writes. A file with a higher `version` is read, never written. */
 export const VERSION = 1;
@@ -213,7 +214,9 @@ export function readSettings(text: string | undefined): Loaded {
     if (check(raw[key])) settings[key] = raw[key];
     else if (raw[key] !== undefined) ignored.push(key as keyof Settings);
   }
-  settings.theme = earlierTheme(raw) ?? settings.theme;
+  const theme = earlierTheme(raw) ?? (settings.theme as string);
+  // A built-in Theme is named in lower case, however the file spells it.
+  settings.theme = isBuiltIn(theme) ? theme.toLowerCase() : theme;
   settings.shortcuts = Object.fromEntries(
     Object.entries(settings.shortcuts as object).filter(([, key]) => typeof key === 'string'),
   );

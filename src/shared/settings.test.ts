@@ -96,6 +96,7 @@ test('a file from before the built-in Themes had names shows Paper where it said
   // A Theme the file names is kept, whatever the old key says.
   expect(theme({ theme: 'sepia', appearance: 'light' })).toBe('sepia');
   expect(theme({ theme: 'pencil', appearance: 'light' })).toBe('pencil');
+  expect(theme({ theme: 'Pencil' })).toBe('pencil');
   // The old key is no Setting: it is neither read into the Settings nor reported.
   const read = readSettings(JSON.stringify({ appearance: 'sepia' }));
   expect(read.ignored).toEqual([]);
