@@ -31,7 +31,15 @@ import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, webAddress } from '../shared/links';
 import { drawingTarget } from '../shared/resolver';
-import { follow, followLink, linkContext, NO_LINKS, type Context } from './links';
+import {
+  addressOf,
+  follow,
+  followLink,
+  linkContext,
+  NO_LINKS,
+  ownAddress,
+  type Context,
+} from './links';
 import { markLines, press, pressChanged, type Lines } from './press';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
@@ -635,7 +643,7 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     r.mark(n.to - 2 - extension, n.to);
   },
   Link(n, r) {
-    const url = n.node.getChild('URL');
+    const url = addressOf(n.node);
     const marks = n.node.getChildren('LinkMark');
     const from = r.state.field(linkContext, false)?.path ?? '';
     const target = url && markdownTarget(r.state.sliceDoc(url.from, url.to), from);
@@ -646,6 +654,17 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     if (web) r.add(span('md-link').range(marks[0]!.to, marks[1]!.from));
     else link(r, marks[0]!.to, marks[1]!.from, target!);
     r.mark(marks[1]!.from, n.to);
+  },
+  // A web address written on its own or as `<address>`. Code holds no URL nodes, so one there stays plain text.
+  URL(n, r) {
+    const own = ownAddress(r.state, n.node);
+    if (own) r.add(span('md-link').range(n.from, own.to));
+  },
+  Autolink(n, r) {
+    const url = n.node.getChild('URL');
+    if (!url || !ownAddress(r.state, url)) return;
+    r.mark(n.from, url.from);
+    r.mark(url.to, n.to);
   },
   Paragraph(n, r) {
     // shortcut: only an image alone on its line shows; one beside text stays text. Inline images if asked.
