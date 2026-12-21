@@ -109,13 +109,33 @@ export const openWebAddress = Facet.define<
   ((url: string) => void) | undefined
 >({ combine: (handlers) => handlers[0] });
 
-/** Whether a URL node is a web address written on its own or as `<address>`: not part of a `[text](url)` or an image. */
-export const bare = (url: SyntaxNode) => !['Link', 'Image'].includes(url.parent?.name ?? '');
-
-/** The address of a `[text](url)` node: the URL after its text, not a web address written inside the text. */
+/** The address node of a `[text](url)` or an image: the URL after its text, not a web address written inside the text. */
 export function addressOf(link: SyntaxNode): SyntaxNode | null {
   const close = link.getChildren('LinkMark')[1];
   return (close && link.getChildren('URL').find((url) => url.from >= close.to)) ?? null;
+}
+
+/** Whether a URL node is written on its own or as `<address>`: neither the address of a `[text](url)` or an image nor inside the text of one. */
+function onItsOwn(url: SyntaxNode) {
+  for (let node = url.parent; node; node = node.parent)
+    if ((node.name === 'Link' || node.name === 'Image') && addressOf(node)) return false;
+  return true;
+}
+
+// What closes around an address but the parser keeps on its end: a quote, a semicolon, a `]`.
+const CLOSING = /(?:[.,!?:]*["';\]])+$/;
+
+/**
+ * The http, https or mailto address of a URL node written on its own or as `<address>`, and where
+ * it ends; null if it is neither. Outside `<...>` it ends before a closing quote, semicolon or
+ * unopened `]`.
+ */
+export function ownAddress(state: EditorState, url: SyntaxNode) {
+  if (!onItsOwn(url)) return null;
+  const text = state.sliceDoc(url.from, url.to);
+  const kept = url.parent?.name === 'Autolink' ? text : text.replace(CLOSING, '');
+  const address = webAddress(kept.includes('[') ? text : kept);
+  return address && { address, to: url.from + address.length };
 }
 
 /** The http, https or mailto address at `pos`: a `[text](url)`'s, or one written on its own or as `<address>`; null if there is none. */
@@ -125,9 +145,11 @@ export function webAddressAt(state: EditorState, pos: number): string | null {
     node;
     node = node.parent
   ) {
-    if (node.name === 'URL' && bare(node)) return webAddress(state.sliceDoc(node.from, node.to));
-    if (node.name === 'Link' || node.name === 'Autolink') {
-      const url = node.name === 'Link' ? addressOf(node) : node.getChild('URL');
+    const own = node.name === 'URL' ? node : node.name === 'Autolink' && node.getChild('URL');
+    const found = own && ownAddress(state, own);
+    if (found) return pos < found.to ? found.address : null;
+    if (node.name === 'Link') {
+      const url = addressOf(node);
       return url && webAddress(state.sliceDoc(url.from, url.to));
     }
   }

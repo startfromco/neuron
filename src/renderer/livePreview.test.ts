@@ -267,7 +267,7 @@ test('a web address that is not http, https or mailto is left as text', () => {
   expect(webAddressAt(s, textAt(s, 'y]'))).toBeNull();
 });
 
-test('a bare web address is underlined and followed, without its closing punctuation', () => {
+test('a web address written on its own is underlined and followed, without its closing punctuation', () => {
   const s = note(
     '|\nSee https://example.com/page. Or (http://example.com/a), mailto:me@example.com',
   );
@@ -292,7 +292,7 @@ test('a bare web address is underlined and followed, without its closing punctua
   expect(webAddressAt(s, page + 'https://example.com/page'.length)).toBeNull();
 });
 
-test('<address> shows as a link, its angle brackets hidden off the cursor line and faint on it', () => {
+test('<address> is underlined and followed, its angle brackets hidden off the cursor line and faint on it', () => {
   const s = note('|\n<https://example.com/p> and <mailto:me@example.com>');
   expect(shown(s, 2)).toBe('https://example.com/p and mailto:me@example.com');
   const at = textAt(s, 'https://example.com/p');
@@ -307,7 +307,7 @@ test('<address> shows as a link, its angle brackets hidden off the cursor line a
   expect(classesAt(on, 1, 22)).toEqual(['md-link']);
 });
 
-test('only http, https and mailto addresses written on their own are links', () => {
+test('only an http, https or mailto address written on its own is underlined and followed', () => {
   const text =
     'www.example.com me@example.com ftp://example.com/a <javascript:alert(1)> <file:///etc/passwd> <me@example.com>';
   const s = note(`|\n${text}`);
@@ -333,6 +333,27 @@ test('a web address in inline code or a code block stays plain text', () => {
   }
 });
 
+test('a bracket, quote or semicolon that closes around a web address is not part of it', () => {
+  const text =
+    '[https://example.com/a] "https://example.com/b". (see https://example.com/c]; https://example.com/d;';
+  const s = note(`|\n${text}`);
+  expect(shown(s, 2)).toBe(text);
+  for (const address of [
+    'https://example.com/a',
+    'https://example.com/b',
+    'https://example.com/c',
+    'https://example.com/d',
+  ]) {
+    const at = textAt(s, address);
+    expect(classesAt(s, at, at + address.length)).toEqual(['md-link']);
+    expect(classesAt(s, at + address.length, at + address.length + 1)).toEqual([]);
+    expect(webAddressAt(s, at + 3)).toBe(address);
+    expect(webAddressAt(s, at + address.length)).toBeNull();
+  }
+  const kept = note('|\n<https://example.com/a;>');
+  expect(webAddressAt(kept, textAt(kept, 'https://') + 3)).toBe('https://example.com/a;');
+});
+
 test('a web address inside the text of a [text](address) belongs to that link', () => {
   const s = note(
     '|\n[see https://in.example.com](https://out.example.com) [at https://in.example.com](Plan.md)',
@@ -344,9 +365,16 @@ test('a web address inside the text of a [text](address) belongs to that link', 
   expect(classesAt(s, at, at + 'at https://in.example.com'.length)).toEqual(['md-link']);
   expect(linkAt(s, at + 5)).toEqual({ target: 'Work/Plan', heading: null });
   expect(webAddressAt(s, at + 5)).toBeNull();
+  const styled = note(
+    '|\n[*https://in.example.com*](https://out.example.com) ![*https://in.example.com*](a.png)',
+  );
+  expect(webAddressAt(styled, textAt(styled, 'https://in') + 3)).toBe('https://out.example.com');
+  const alt = styled.doc.toString().lastIndexOf('https://in');
+  expect(classesAt(styled, alt, alt + 5)).not.toContain('md-link');
+  expect(webAddressAt(styled, alt + 3)).toBeNull();
 });
 
-test('a bare web address is a link in a heading, a table cell, Read mode and an embedded Note', () => {
+test('a web address written on its own is underlined in a heading, a table cell, Read mode and an embedded Note', () => {
   const text = '# https://example.com/h\n\n| a |\n|---|\n| https://example.com/t |\n';
   const s = note(`|\n${text}`);
   const h = textAt(s, 'https://example.com/h');

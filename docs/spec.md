@@ -168,9 +168,9 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 **Web addresses** ([#194](https://github.com/startfromco/neuron/issues/194)).
 
 - A web address shows underlined like a Link and opens in the default browser, or the mail app for `mailto:`. It is not a Link: Rename and Move leave it alone, and it is never a Broken link.
-- Three forms are read: `[text](https://...)`, which shows its text; `<https://...>`, whose angle brackets hide off the cursor line and are faint on it; and an address written on its own, `https://example.com/page`.
+- Three forms are read: `[text](https://...)`, which shows its text; `<https://...>`, whose angle brackets hide off the cursor line and are faint on it; and an address written on its own, `https://example.com/page`. One inside the text of a `[text](address)` belongs to that link.
 - Only http, https and mailto addresses open. Any other stays plain text, and so does an address in inline code or a code block.
-- An address written on its own starts at `http://`, `https://` or `mailto:` and needs a dot in its host name, so `https://localhost:3000` is one only inside `<...>`. Punctuation that ends the sentence after it (a full stop, a comma, a closing bracket) is not part of it.
+- An address written on its own starts at `http://`, `https://` or `mailto:` and needs a dot in its host name, so `https://localhost:3000` is one only inside `<...>`. Punctuation that ends the sentence after it (a full stop, a comma, a closing bracket, a closing quote, a semicolon) is not part of it, and an address in square brackets or quotes is one all the same.
 - It is followed the way a Link is: a click off the cursor line, Command-click on the cursor line, Enter with the cursor in it, a plain click in Read mode. With the cursor at its end, Enter starts a new line.
 - The text on disk is never changed: an address is not rewritten into `[text](address)`.
 
