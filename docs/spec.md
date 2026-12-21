@@ -282,6 +282,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 **Edit mode and Read mode.**
 
 - In Edit mode, markdown marks show only on the line the cursor is in, in the faint grey. Every other line is rendered.
+- A click leaves the cursor on the character clicked. While the mouse button is down the marks stay on the lines that showed them at the press, so nothing moves under the pointer; they follow the cursor on release. A pointer that moves less than 4 px during a press is not dragging. A double-click selects the word and a triple-click the line of its first click, though that click moved the marks.
 - Read mode renders the same, never shows marks or a cursor, and hides the "+ tag".
 - Command+E switches between them. Notes in the Archive and Trash open in Read mode only.
 

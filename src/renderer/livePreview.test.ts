@@ -33,6 +33,7 @@ import {
   toggleReadMode,
   walkIn,
 } from './livePreview';
+import { markLines, pressed, released } from './press';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
 const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
@@ -522,6 +523,31 @@ function images(state: EditorState) {
   return out;
 }
 const PHOTO = 'neuron-file://notebook/Users/me/My%20Notes/.attachment/photo.png';
+
+test('a press moves the cursor but nothing it would redraw until the mouse button is up', () => {
+  const text = `![[photo.png]]|\n\n${TABLE}\n\nSetext\n===\n\n**bold** [[Roadmap]]`;
+  const at = note(text);
+  const lines = (state: EditorState) => [1, 3, 8, 9, 11].map((n) => shown(state, n));
+  const before = lines(at);
+  expect(before).toEqual(['![[photo.png]]', '[table]', 'Setext', '', 'bold Roadmap']);
+  // Down on the last line, then a drag up into the table and onto the heading's underline.
+  let s = at.update({ effects: pressed.of(markLines(at)) }).state;
+  s = s.update({ selection: { anchor: s.doc.length }, userEvent: 'select.pointer' }).state;
+  const sink = { anchor: s.doc.length, head: textAt(s, 'Sink') };
+  s = s.update({ selection: sink, userEvent: 'select.pointer' }).state;
+  expect(s.selection.main.head).toBe(textAt(s, 'Sink'));
+  expect(lines(s)).toEqual(before);
+  expect(lineClasses(s, 8)).toEqual(['md-h1']);
+  s = s.update({ effects: released.of(null) }).state;
+  expect(lines(s)).toEqual(['[image]', '| Item | Cost |', 'Setext', '===', '**bold** [[Roadmap]]']);
+  // A click below a table the cursor is in: the table is a grid again once the button is up.
+  s = s.update({ selection: { anchor: textAt(s, 'Sink') } }).state;
+  s = s.update({ effects: pressed.of(markLines(s)) }).state;
+  s = s.update({ selection: { anchor: s.doc.length }, userEvent: 'select.pointer' }).state;
+  expect(grid(s, 3)).toBeNull();
+  s = s.update({ effects: released.of(null) }).state;
+  expect(grid(s, 3)).not.toBeNull();
+});
 
 test('![[image.png]] shows the image off the cursor line, found by filename; |300 sets the width', () => {
   const s = note('|\n![[photo.png]]\n![[Photo.PNG|300]]\n![[missing.png]]');
