@@ -124,7 +124,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 
 - **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy.
 - **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
-- **Clicks**: a click with the pointer moving a little, on text below an image, a table, a Note Embed and a heading whose line holds the cursor and in a line with a long link, each leaving the cursor on the character clicked; a drag across lines whose marks are hidden; a double- and a triple-click; a click on an image.
+- **Clicks**: clicks made as a hand makes them, the pointer moving 3 px while the button is down. Each leaves the cursor on the character clicked: below an image, a table, a Note Embed or a heading whose line holds the cursor, and in a line with a long link. Then a drag across lines whose marks are hidden, a double-click, a triple-click, a drag after a double-click, a click that follows a Link, and a click on an image.
 - **Rename and move**: every Link form rewritten, the Tab and Bookmark following, undo byte for byte.
 - **Archive, trash, restore**: several items and a Drawing, each with its undo, the Drawing byte for byte; a trash that fails part-way on a locked Folder.
 - **Own actions**: a new Note, Folder and Drawing, a rename, a move of a Note and a Folder, Bookmarks on several Notes, archive, unarchive, trash and restore, each undo, and a move that stops part-way on a locked Folder. After each, the Explorer, the Archive, the Trash and Bookmarks list what is on disk, while main sent no listing and walked no Folder but one that moved.

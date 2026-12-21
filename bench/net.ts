@@ -2244,6 +2244,8 @@ const clicks: Scenario = {
       '',
       'below the embed there are plain words',
       '',
+      'see [[Embedded]] for more',
+      '',
     ].join('\n');
     const { notebook, support } = await notebookOf({
       'Clicks.md': text,
@@ -2254,15 +2256,18 @@ const clicks: Scenario = {
     const { page } = app;
     /** Where `find` starts in the Note, plus `plus` characters. */
     const pos = (find: string, plus = 0) => text.indexOf(find) + plus;
-    /** A point of the window just inside the left edge of the character at `at`, scrolled into the middle of the window first. */
+    /** A point of the window just inside the left edge of the character at `at`. */
+    const spot = (at: number) =>
+      page.evaluate<{ x: number; y: number }>(
+        `(() => { const c = ${VIEW}.coordsAtPos(${at}, 1); return { x: c.left + 1.5, y: (c.top + c.bottom) / 2 }; })()`,
+      );
+    /** The same, with the character scrolled into the middle of the window first. */
     const point = async (at: number) => {
       await page.evaluate(
         `void (document.querySelector('.editor').scrollTop += ${VIEW}.coordsAtPos(${at}, 1).top - innerHeight / 2)`,
       );
       await sleep(100);
-      return page.evaluate<{ x: number; y: number }>(
-        `(() => { const c = ${VIEW}.coordsAtPos(${at}, 1); return { x: c.left + 1.5, y: (c.top + c.bottom) / 2 }; })()`,
-      );
+      return spot(at);
     };
     /** Puts the cursor at `from`, waits for the redraw, then clicks the character at `to` as a hand does: the pointer moves 3 px while the button is down. */
     const click = async (from: number, to: number, count = 1) => {
@@ -2296,7 +2301,7 @@ const clicks: Scenario = {
           equal(await count('.md-image'), 1, 'images drawn once the cursor has left the line');
         },
       );
-      await t.check('the same two lines below the image', async () => {
+      await t.check('a click two lines below that image leaves the cursor there', async () => {
         await click(pos('![[pic'), pos('and a second', 6));
         equal(await page.evaluate(SELECTION), String(pos('and a second', 6)), 'the cursor');
       });
@@ -2331,9 +2336,7 @@ const clicks: Scenario = {
           await sleep(200);
           const [from, to] = [pos('## Heading', 3), pos('tail words', 4)];
           const b = await point(to);
-          const a = await page.evaluate<{ x: number; y: number }>(
-            `(() => { const c = ${VIEW}.coordsAtPos(${from}, 1); return { x: c.left + 1.5, y: (c.top + c.bottom) / 2 }; })()`,
-          );
+          const a = await spot(from);
           await press(page, a.x, a.y, b.x, b.y);
           equal(await count('.md-mark'), 0, 'marks shown while the button is down');
           await mouse(page, 'mouseReleased', b.x, b.y, 0);
@@ -2354,6 +2357,48 @@ const clicks: Scenario = {
             await page.evaluate(PICKED),
             'below the image there are plain words\n',
             'the line below the image',
+          );
+        },
+      );
+      await t.check(
+        'a drag after a double-click selects whole words on from the word clicked',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const { x, y } = await point(pos('tail words', 2));
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await mouse(page, 'mousePressed', x, y, 1);
+          await mouse(page, 'mouseReleased', x, y, 0);
+          await sleep(80);
+          await mouse(page, 'mousePressed', x, y, 1, 2);
+          equal(await page.evaluate(PICKED), 'tail', 'the word at the second press');
+          for (let step = 1; step <= 4; step++)
+            await mouse(page, 'mouseMoved', x + step * 15, y, 1, 2);
+          const held = await page.evaluate<string>(PICKED);
+          await mouse(page, 'mouseReleased', x + 60, y, 0, 2);
+          await sleep(200);
+          const picked = await page.evaluate<string>(PICKED);
+          equal(picked, held, 'the selection after release');
+          const whole = picked.length > 4 && picked.includes('tail') && /^\S.*\S$/s.test(picked);
+          equal(whole, true, `whole words around "tail" selected, got ${JSON.stringify(picked)}`);
+        },
+      );
+      await t.check(
+        'a Note left by a click on a Link shows the marks on the cursor’s line when it is back',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const { x, y } = await point(pos('[[Embedded]] for', 4));
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await mouse(page, 'mousePressed', x, y, 1);
+          await page.until(`${SHOWING} === 'Embedded.md'`, 'the Link followed');
+          await sleep(200); // the Note is put away with the button still down
+          await mouse(page, 'mouseReleased', x, y, 0);
+          await openByPalette(page, 'Clicks', 'Clicks.md');
+          await cursor(page, pos('tail words', 2));
+          await page.until(
+            `document.querySelectorAll('.editor .md-mark').length === 6`,
+            'the marks on the cursor’s line',
           );
         },
       );
