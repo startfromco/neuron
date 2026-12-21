@@ -1,6 +1,6 @@
 import { EditorState } from '@codemirror/state';
 import { expect, test } from 'vitest';
-import { clickRange, dragging, markLines, press, pressed, released } from './press';
+import { clickRange, dragRange, dragging, markLines, press, pressed, released } from './press';
 
 const TEXT = 'one\ntwo\nthree\nfour';
 
@@ -66,14 +66,27 @@ test('selecting with the keyboard is never held back', () => {
 
 test('a double-click selects the word at the first click, a triple-click its line', () => {
   const state = EditorState.create({ doc: 'one\ntwo words, here\nthree' });
-  const range = (at: number, assoc: -1 | 1, clicks: number) => {
-    const { from, to } = clickRange(state, at, assoc, clicks);
+  const range = (at: number, assoc: -1 | 1, unit: 'word' | 'line') => {
+    const { from, to } = clickRange(state, at, assoc, unit);
     return state.sliceDoc(from, to);
   };
-  expect(range(9, 1, 2)).toBe('words');
+  expect(range(9, 1, 'word')).toBe('words');
   // Between a word and what follows it, the side of the cursor the click was on decides.
-  expect(range(13, -1, 2)).toBe('words');
-  expect(range(13, 1, 2)).toBe(',');
-  expect(range(9, 1, 3)).toBe('two words, here\n');
-  expect(range(20, 1, 3)).toBe('three');
+  expect(range(13, -1, 'word')).toBe('words');
+  expect(range(13, 1, 'word')).toBe(',');
+  expect(range(9, 1, 'line')).toBe('two words, here\n');
+  expect(range(20, 1, 'line')).toBe('three');
+});
+
+test('a drag after a double-click selects whole words from the word clicked to the pointer', () => {
+  const state = EditorState.create({ doc: 'one\ntwo words, here\nthree' });
+  const words = clickRange(state, 9, 1, 'word');
+  const text = (at: number, unit: 'word' | 'line') => {
+    const range = dragRange(state, words, at, unit);
+    return [state.sliceDoc(range.from, range.to), range.head === range.to ? 'end' : 'start'];
+  };
+  expect(text(16, 'word')).toEqual(['words, here', 'end']);
+  expect(text(5, 'word')).toEqual(['two words', 'start']);
+  expect(text(10, 'word')).toEqual(['words', 'end']);
+  expect(text(1, 'line')).toEqual(['one\ntwo words', 'start']);
 });

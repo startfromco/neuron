@@ -527,7 +527,8 @@ const PHOTO = 'neuron-file://notebook/Users/me/My%20Notes/.attachment/photo.png'
 test('a press moves the cursor but nothing it would redraw until the mouse button is up', () => {
   const text = `![[photo.png]]|\n\n${TABLE}\n\nSetext\n===\n\n**bold** [[Roadmap]]`;
   const at = note(text);
-  const before = [1, 3, 8, 9, 11].map((n) => shown(at, n));
+  const lines = (state: EditorState) => [1, 3, 8, 9, 11].map((n) => shown(state, n));
+  const before = lines(at);
   expect(before).toEqual(['![[photo.png]]', '[table]', 'Setext', '', 'bold Roadmap']);
   // Down on the last line, then a drag up into the table and onto the heading's underline.
   let s = at.update({ effects: pressed.of(markLines(at)) }).state;
@@ -536,16 +537,10 @@ test('a press moves the cursor but nothing it would redraw until the mouse butto
   const sink = { anchor: s.doc.length, head: textAt(s, 'Sink') };
   s = s.update({ selection: sink, userEvent: 'select.pointer' }).state;
   expect(s.selection.main.head).toBe(textAt(s, 'Sink'));
-  expect([1, 3, 8, 9, 11].map((n) => shown(s, n))).toEqual(before);
+  expect(lines(s)).toEqual(before);
   expect(lineClasses(s, 8)).toEqual(['md-h1']);
   s = s.update({ effects: released.of(null) }).state;
-  expect([1, 8, 9, 11].map((n) => shown(s, n))).toEqual([
-    '[image]',
-    'Setext',
-    '===',
-    '**bold** [[Roadmap]]',
-  ]);
-  expect(grid(s, 3)).toBeNull();
+  expect(lines(s)).toEqual(['[image]', '| Item | Cost |', 'Setext', '===', '**bold** [[Roadmap]]']);
   // A click below a table the cursor is in: the table is a grid again once the button is up.
   s = s.update({ selection: { anchor: textAt(s, 'Sink') } }).state;
   s = s.update({ effects: pressed.of(markLines(s)) }).state;
