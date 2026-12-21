@@ -5,7 +5,13 @@ import { Copy, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
 import { attachments, pastedImages } from './attachments';
-import { codeBlockPointer, leftCopyIcon, onPointedCode, type PointedCode } from './codeBlock';
+import {
+  codeBlockPointer,
+  leftCopyIcon,
+  movedOnCopyIcon,
+  onPointedCode,
+  type PointedCode,
+} from './codeBlock';
 import { editingKeys } from './editingKeys';
 import { pasteAddress } from './formatting';
 import type { OpenNote } from './commands';
@@ -573,13 +579,16 @@ export function Editor({
                   type="button"
                   size="corner"
                   data-copy-code
-                  className={`${HOVER} pointer-events-auto sticky top-2 bg-code-paper`}
+                  // Search in Note floats over the same corner: while it is open the icon stops below it.
+                  className={`${HOVER} pointer-events-auto sticky ${row.search ? 'top-12' : 'top-2'} bg-code-paper`}
                   aria-label="Copy Code block"
                   // No Shortcut beside the name: a Shortcut copies the block the cursor is in, which need not be this one.
                   title="Copy Code block"
                   tabIndex={-1} // the Command serves the keyboard
                   onMouseDown={(e) => e.preventDefault()} // focus and the cursor stay where they are
-                  onMouseLeave={(e) => leftCopyIcon(view.current!, e.relatedTarget)}
+                  onMouseMove={(e) => movedOnCopyIcon(view.current!, e)}
+                  // The browser's own event: React names the nearest element it drew, which the Note's text is not.
+                  onMouseLeave={(e) => leftCopyIcon(view.current!, e.nativeEvent.relatedTarget)}
                   onClick={() => onCommand('Copy Code block', pointed.code)}
                 >
                   <Copy size={14} strokeWidth={1.3} aria-hidden />

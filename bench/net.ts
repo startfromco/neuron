@@ -2699,6 +2699,50 @@ const codeBlocks: Scenario = {
         },
       );
       await t.check(
+        'a scroll with the pointer on the icon goes by where the pointer is, not where it left the text',
+        async () => {
+          await pointAtCode(page, 'log(a)');
+          await clickCopyIcon(page); // onto the icon, three lines above
+          await page.evaluate(
+            `void (document.querySelector('.editor').scrollTop += 2.2 * ${CODE_LINE('log(a)')}.getBoundingClientRect().height)`,
+          );
+          await sleep(200);
+          equal(
+            await page.evaluate(`!!${COPY_ICON}`),
+            true,
+            'an icon, the pointer still on the block',
+          );
+          equal(await clickCopyIcon(page), ['const a = 1;\n\nlog(a);'], 'the clipboard');
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
+        },
+      );
+      await t.check('Search in Note does not cover the icon of a tall block', async () => {
+        await page.key('f', { meta: true });
+        const FIELD = `document.querySelector('input[aria-label="Search in Note"]')`;
+        await page.until(FIELD, 'Search in Note');
+        await page.evaluate(
+          `void (document.querySelector('.editor').scrollTop = document.querySelector('.editor').scrollHeight)`,
+        );
+        await page.until(CODE_LINE('tall 79'), 'the tall block drawn');
+        await page.evaluate(`void ${CODE_LINE('tall 79')}.scrollIntoView({ block: 'end' })`);
+        await sleep(100);
+        const [x, y] = await page.evaluate<[number, number]>(
+          `(() => { const r = ${CODE_LINE('tall 79')}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+        );
+        await mouse(page, 'mouseMoved', x, y, 0);
+        await page.until(COPY_ICON, 'the icon');
+        equal(
+          await page.evaluate(
+            `(() => { const r = ${COPY_ICON}.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + 1)?.closest('[data-copy-code]') && r.top >= ${FIELD}.parentElement.getBoundingClientRect().bottom; })()`,
+          ),
+          true,
+          'the icon clear of the field',
+        );
+        await page.key('Escape');
+        await page.until(`!${FIELD}`, 'Search in Note closed');
+        await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
+      });
+      await t.check(
         'the palette offers Copy Code block only with the cursor in a block, and it copies that block',
         async () => {
           await cursor(page, 0);

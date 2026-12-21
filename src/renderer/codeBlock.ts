@@ -181,6 +181,12 @@ export const codeBlockPointer = ViewPlugin.fromClass(
   },
 );
 
+/** The pointer moved on the copy icon, which lies outside the Note's text: a scroll then looks at where it is now. */
+export function movedOnCopyIcon(view: EditorView, e: { clientX: number; clientY: number }) {
+  const plugin = view.plugin(codeBlockPointer);
+  if (plugin?.pointer) plugin.pointer = { x: e.clientX, y: e.clientY };
+}
+
 /** The pointer left the copy icon for `to`: unless that is the Note's text, it is on no code block now. */
 export function leftCopyIcon(view: EditorView, to: EventTarget | null) {
   if (!(to instanceof Node && view.dom.contains(to))) view.plugin(codeBlockPointer)?.clear();
