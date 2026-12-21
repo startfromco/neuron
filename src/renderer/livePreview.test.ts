@@ -33,7 +33,7 @@ import {
   toggleReadMode,
   walkIn,
 } from './livePreview';
-import { dragging, markLines, pressed, released } from './press';
+import { markLines, pressed, released } from './press';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
 const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
@@ -533,7 +533,6 @@ test('a press moves the cursor but nothing it would redraw until the mouse butto
   // Down on the last line, then a drag up into the table and onto the heading's underline.
   let s = at.update({ effects: pressed.of(markLines(at)) }).state;
   s = s.update({ selection: { anchor: s.doc.length }, userEvent: 'select.pointer' }).state;
-  s = s.update({ effects: dragging.of(null) }).state;
   const sink = { anchor: s.doc.length, head: textAt(s, 'Sink') };
   s = s.update({ selection: sink, userEvent: 'select.pointer' }).state;
   expect(s.selection.main.head).toBe(textAt(s, 'Sink'));

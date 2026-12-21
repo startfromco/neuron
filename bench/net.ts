@@ -2384,6 +2384,47 @@ const clicks: Scenario = {
         },
       );
       await t.check(
+        'a click where the cursor already is leaves it there, though the pointer moves onto the next character',
+        async () => {
+          const at = pos('plain words', 1); // an l: 3 px on from its left edge is past its middle
+          await click(0, at);
+          const { x, y } = await spot(at);
+          await sleep(600); // a click of its own, not a double-click's second
+          await drag(page, x, y, x + 3, y);
+          await sleep(200);
+          equal(await page.evaluate(SELECTION), String(at), 'the cursor');
+        },
+      );
+      await t.check(
+        'a drag after a Shift double-click keeps the start of the selection it extends',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const { x, y } = await point(pos('tail words', 2));
+          const shift = (type: string, dx: number, buttons: number, clickCount: number) =>
+            page.send('Input.dispatchMouseEvent', {
+              type,
+              x: x + dx,
+              y,
+              button: 'left',
+              buttons,
+              clickCount,
+              modifiers: 8,
+            });
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await shift('mousePressed', 0, 1, 1);
+          await shift('mouseReleased', 0, 0, 1);
+          await sleep(80);
+          await shift('mousePressed', 0, 1, 2);
+          for (const dx of [5, 10, 15]) await shift('mouseMoved', dx, 1, 2);
+          await shift('mouseReleased', 15, 0, 2);
+          await sleep(200);
+          const [anchor, head] = (await page.evaluate<string>(SELECTION)).split('..').map(Number);
+          equal(anchor, 0, 'the start of the selection');
+          equal(head! >= pos('tail words'), true, `the end is past the long link, at ${head}`);
+        },
+      );
+      await t.check(
         'a Note left by a click on a Link shows the marks on the cursor’s line when it is back',
         async () => {
           await cursor(page, 0);
