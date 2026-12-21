@@ -307,6 +307,20 @@ test('<address> is underlined and followed, its angle brackets hidden off the cu
   expect(classesAt(on, 1, 22)).toEqual(['md-link']);
 });
 
+test('what closes around a web address written on its own is not part of it, however much there is', () => {
+  const followed = (text: string) => {
+    const s = note(`|\n${text}`);
+    return webAddressAt(s, textAt(s, 'https://') + 3);
+  };
+  expect(followed('"(https://example.com/a)"')).toBe('https://example.com/a');
+  expect(followed('[(see https://example.com/a.)]')).toBe('https://example.com/a');
+  expect(followed('(https://example.com/a);')).toBe('https://example.com/a');
+  // Brackets the address opens stay in it.
+  expect(followed('"https://example.com/a_(b)"')).toBe('https://example.com/a_(b)');
+  expect(followed('"https://example.com/a[1]"')).toBe('https://example.com/a[1]');
+  expect(followed('[https://example.com/a[1]]')).toBe('https://example.com/a[1]');
+});
+
 test('only an http, https or mailto address written on its own is underlined and followed', () => {
   const text =
     'www.example.com me@example.com ftp://example.com/a <javascript:alert(1)> <file:///etc/passwd> <me@example.com>';
