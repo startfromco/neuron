@@ -150,9 +150,9 @@ async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) 
   await press(page, x0, y0, x1, y1);
   await mouse(page, 'mouseReleased', x1, y1, 0);
 }
-/** One mouse event at a point of the window, the left button down while `buttons` is 1. */
-const mouse = (page: Page, type: string, x: number, y: number, buttons: number) =>
-  page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+/** One mouse event at a point of the window, the left button down while `buttons` is 1; `clickCount` 2 is a double-click's second press. */
+const mouse = (page: Page, type: string, x: number, y: number, buttons: number, clickCount = 1) =>
+  page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount });
 /** A drag from one point to another, the button still held at the end. */
 async function press(page: Page, x0: number, y0: number, x1: number, y1: number) {
   await mouse(page, 'mouseMoved', x0, y0, 0);
@@ -2211,9 +2211,180 @@ const ownActions: Scenario = {
   },
 };
 
+/** The Editor's selection: a cursor as its position, a range as `anchor..head`. */
+const SELECTION = `(() => { const s = ${VIEW}.state.selection.main; return s.empty ? String(s.head) : s.anchor + '..' + s.head; })()`;
+/** The selected text. */
+const PICKED = `(() => { const v = ${VIEW}; return v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to); })()`;
+
+// A click changes which lines show their marks, so the text moves under the pointer (#193).
+const clicks: Scenario = {
+  name: 'Clicks',
+  async run(t) {
+    const text = [
+      'first line',
+      '',
+      '![[pic.png|120]]',
+      '',
+      'below the image there are plain words',
+      'and a second line of plain words',
+      '',
+      '## Heading with words',
+      '',
+      'below the heading there are plain words',
+      '',
+      'A [link text](https://example.com/a/long/address/that/goes/on/and/on) then **bold words** and ==marked words== before the tail words',
+      '',
+      '| a | b |',
+      '| --- | --- |',
+      '| 1 | 2 |',
+      '',
+      'below the table there are plain words',
+      '',
+      '![[Embedded]]',
+      '',
+      'below the embed there are plain words',
+      '',
+    ].join('\n');
+    const { notebook, support } = await notebookOf({
+      'Clicks.md': text,
+      'Embedded.md': 'shown in place\n\nover\n\nseveral\n\nlines\n',
+      '.attachment/pic.png': PNG,
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    /** Where `find` starts in the Note, plus `plus` characters. */
+    const pos = (find: string, plus = 0) => text.indexOf(find) + plus;
+    /** A point of the window just inside the left edge of the character at `at`, scrolled into the middle of the window first. */
+    const point = async (at: number) => {
+      await page.evaluate(
+        `void (document.querySelector('.editor').scrollTop += ${VIEW}.coordsAtPos(${at}, 1).top - innerHeight / 2)`,
+      );
+      await sleep(100);
+      return page.evaluate<{ x: number; y: number }>(
+        `(() => { const c = ${VIEW}.coordsAtPos(${at}, 1); return { x: c.left + 1.5, y: (c.top + c.bottom) / 2 }; })()`,
+      );
+    };
+    /** Puts the cursor at `from`, waits for the redraw, then clicks the character at `to` as a hand does: the pointer moves 3 px while the button is down. */
+    const click = async (from: number, to: number, count = 1) => {
+      await cursor(page, from);
+      await sleep(200);
+      const { x, y } = await point(to);
+      await mouse(page, 'mouseMoved', x, y, 0);
+      for (let n = 1; n <= count; n++) {
+        await mouse(page, 'mousePressed', x, y, 1, n);
+        await sleep(40);
+        await mouse(page, 'mouseMoved', x + 3, y, 1, n);
+        await sleep(40);
+        await mouse(page, 'mouseReleased', x + 3, y, 0, n);
+        await sleep(60);
+      }
+      await sleep(200);
+    };
+    const count = (selector: string) =>
+      page.evaluate<number>(`document.querySelectorAll('.editor ${selector}').length`);
+    try {
+      await openByPalette(page, 'Clicks', 'Clicks.md');
+      await page.until(
+        `document.querySelector('.editor .md-image')?.naturalWidth`,
+        'the image drawn',
+      );
+      await t.check(
+        'a click on text below an image whose line holds the cursor leaves the cursor on the character clicked',
+        async () => {
+          await click(pos('![[pic'), pos('below the image', 10));
+          equal(await page.evaluate(SELECTION), String(pos('below the image', 10)), 'the cursor');
+          equal(await count('.md-image'), 1, 'images drawn once the cursor has left the line');
+        },
+      );
+      await t.check('the same two lines below the image', async () => {
+        await click(pos('![[pic'), pos('and a second', 6));
+        equal(await page.evaluate(SELECTION), String(pos('and a second', 6)), 'the cursor');
+      });
+      await t.check('a click below a table that holds the cursor', async () => {
+        await click(pos('| 1 |', 2), pos('below the table', 10));
+        equal(await page.evaluate(SELECTION), String(pos('below the table', 10)), 'the cursor');
+        equal(await count('.md-table'), 1, 'grids drawn once the cursor has left the table');
+      });
+      await t.check('a click below a Note Embed whose line holds the cursor', async () => {
+        await click(pos('![[Embedded'), pos('below the embed', 10));
+        equal(await page.evaluate(SELECTION), String(pos('below the embed', 10)), 'the cursor');
+        equal(await count('.md-embed'), 1, 'Embeds drawn once the cursor has left the line');
+      });
+      await t.check('a click below a heading that holds the cursor', async () => {
+        await click(pos('## Heading', 5), pos('below the heading', 10));
+        equal(await page.evaluate(SELECTION), String(pos('below the heading', 10)), 'the cursor');
+      });
+      await t.check(
+        'a click in a line with a long link and bold spans, which then shows its marks',
+        async () => {
+          await click(0, pos('tail words', 2));
+          equal(await page.evaluate(SELECTION), String(pos('tail words', 2)), 'the cursor');
+          equal(await count('.md-mark'), 6, 'marks shown on the cursor’s line');
+          await click(0, pos('bold words', 2));
+          equal(await page.evaluate(SELECTION), String(pos('bold words', 2)), 'the cursor');
+        },
+      );
+      await t.check(
+        'a drag across lines whose marks are hidden selects what was under the pointer',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const [from, to] = [pos('## Heading', 3), pos('tail words', 4)];
+          const b = await point(to);
+          const a = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const c = ${VIEW}.coordsAtPos(${from}, 1); return { x: c.left + 1.5, y: (c.top + c.bottom) / 2 }; })()`,
+          );
+          await press(page, a.x, a.y, b.x, b.y);
+          equal(await count('.md-mark'), 0, 'marks shown while the button is down');
+          await mouse(page, 'mouseReleased', b.x, b.y, 0);
+          await sleep(200);
+          equal(await page.evaluate(SELECTION), `${from}..${to}`, 'the selection');
+          equal(await count('.md-mark'), 7, 'marks shown on the selected lines');
+        },
+      );
+      await t.check(
+        'a double-click selects the word clicked and a triple-click its line, though the first click moved them',
+        async () => {
+          await click(pos('![[pic'), pos('below the image', 12), 2);
+          equal(await page.evaluate(PICKED), 'image', 'the word below the image');
+          await click(0, pos('tail words', 2), 2);
+          equal(await page.evaluate(PICKED), 'tail', 'the word after the long link');
+          await click(pos('![[pic'), pos('below the image', 12), 3);
+          equal(
+            await page.evaluate(PICKED),
+            'below the image there are plain words\n',
+            'the line below the image',
+          );
+        },
+      );
+      await t.check(
+        'a click on an image still shows its source, with the cursor in it',
+        async () => {
+          await cursor(page, 0);
+          await page.evaluate(
+            `document.querySelector('.editor .md-image').scrollIntoView({ block: 'center' })`,
+          );
+          await sleep(200);
+          const at = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const r = document.querySelector('.editor .md-image').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+          );
+          await drag(page, at.x, at.y, at.x + 3, at.y);
+          await sleep(200);
+          equal(await page.evaluate(SELECTION), String(pos('![[pic')), 'the cursor');
+          equal(await count('.md-image'), 0, 'images drawn');
+        },
+      );
+      equal(read(notebook, 'Clicks.md'), text, 'the Note on disk, which no click changed');
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
   links,
+  clicks,
   renameAndMove,
   archiveTrashRestore,
   ownActions,
