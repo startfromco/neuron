@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { basename, join } from 'node:path';
+import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
 import type { Work } from '../src/shared/notebook.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
@@ -1474,6 +1475,84 @@ const settingsScenario: Scenario = {
 /** Rows the Explorer shows as selected. */
 const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
 
+// ---- The pin icon beside the traffic lights, as the screen shows it ----
+
+/** Sets the Zoom as Settings does and waits until the window is drawn at it. */
+async function zoomTo(page: Page, zoom: number, base: number) {
+  await page.evaluate(`window.neuron.saveSettings({ zoom: ${zoom} })`);
+  await page.until(`Math.abs(devicePixelRatio / ${base} - ${zoom / 100}) < 0.001`, `Zoom ${zoom}`);
+  await sleep(150);
+}
+
+/** What is out of place in the corner of app `pid`'s window at `zoom`, or nothing. */
+async function misplaced(pid: number, page: Page, zoom: number) {
+  // In front, the lights are in colour; another app may take the front between bringing it there and the photograph.
+  let c: Awaited<ReturnType<typeof corner>> | undefined;
+  for (let tries = 5; !c; tries--) {
+    front(pid);
+    await sleep(150);
+    c = await corner(page, zoom).catch((error: Error) => {
+      if (tries === 1 || !error.message.startsWith('no traffic lights')) throw error;
+      return undefined;
+    });
+  }
+  const wrong = [
+    Math.abs(c.pinGap - c.lightGap) > 1 &&
+      `the pin is ${c.pinGap.toFixed(1)}pt past the green light, not ${c.lightGap.toFixed(1)}pt`,
+    Math.abs(c.pinLow) > 1 && `the pin's middle is ${c.pinLow.toFixed(1)}pt off the lights'`,
+    c.tabsBelow < 3 && `the Tabs start ${c.tabsBelow.toFixed(1)}pt below the lights`,
+  ].filter(Boolean);
+  return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
+}
+
+const lightsScenario: Scenario = {
+  name: 'Traffic lights',
+  async run(t) {
+    const { notebook, support } = await notebookOf({ 'Note.md': 'note\n' });
+    let app = await launch({ notebook, support });
+    try {
+      try {
+        front(app.pid);
+      } catch (error) {
+        skip(`could not bring the window to the front: ${String(error)}`);
+      }
+      const base = await app.page.evaluate<number>('devicePixelRatio');
+      for (const width of [760, 1400])
+        await t.check(
+          `at ${width}pt wide, the pin sits a light's gap past the green light, level with the lights, at every Zoom, and the Tabs start below them`,
+          async () => {
+            resize(app.pid, width, 700);
+            const wrong: string[] = [];
+            for (let zoom = 50; zoom <= 200; zoom += 10) {
+              await zoomTo(app.page, zoom, base);
+              wrong.push(...(await misplaced(app.pid, app.page, zoom)));
+            }
+            if (wrong.length) throw new Error(wrong.join('; '));
+          },
+        );
+      await t.check('the pin keeps its place when the page reloads at 190% Zoom', async () => {
+        await zoomTo(app.page, 190, base);
+        await app.page.evaluate('location.reload()');
+        await app.page.until(`document.querySelector('[role=tree]') !== null`, 'the Explorer');
+        await sleep(300);
+        const wrong = await misplaced(app.pid, app.page, 190);
+        if (wrong.length) throw new Error(wrong.join('; '));
+      });
+      await t.check('the pin is in place when the app opens at 190% Zoom', async () => {
+        await app.quit();
+        app = await launch({ notebook, support });
+        front(app.pid);
+        await app.page.until(`Math.abs(devicePixelRatio / ${base} - 1.9) < 0.001`, 'Zoom 190');
+        await sleep(300);
+        const wrong = await misplaced(app.pid, app.page, 190);
+        if (wrong.length) throw new Error(wrong.join('; '));
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const launchScenario: Scenario = {
   name: 'Launch',
   async run(t) {
@@ -2142,6 +2221,7 @@ const scenarios = [
   listingUpdate,
   settingsScenario,
   launchScenario,
+  lightsScenario,
   twoWindows,
   oneNotebookTwoWindows,
 ];
