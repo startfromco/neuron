@@ -267,6 +267,103 @@ test('a web address that is not http, https or mailto is left as text', () => {
   expect(webAddressAt(s, textAt(s, 'y]'))).toBeNull();
 });
 
+test('a bare web address is underlined and followed, without its closing punctuation', () => {
+  const s = note(
+    '|\nSee https://example.com/page. Or (http://example.com/a), mailto:me@example.com',
+  );
+  expect(shown(s, 2)).toBe(
+    'See https://example.com/page. Or (http://example.com/a), mailto:me@example.com',
+  );
+  const page = textAt(s, 'https://example.com/page');
+  expect(classesAt(s, page, page + 'https://example.com/page'.length)).toEqual(['md-link']);
+  expect(
+    classesAt(
+      s,
+      page + 'https://example.com/page'.length,
+      page + 'https://example.com/page.'.length,
+    ),
+  ).toEqual([]);
+  expect(webAddressAt(s, page)).toBe('https://example.com/page');
+  expect(webAddressAt(s, page + 10)).toBe('https://example.com/page');
+  expect(webAddressAt(s, textAt(s, 'http://example.com/a') + 3)).toBe('http://example.com/a');
+  expect(webAddressAt(s, textAt(s, 'mailto:') + 3)).toBe('mailto:me@example.com');
+  expect(linkAt(s, page)).toBeNull();
+  // Enter after an address just typed starts a new line; it does not open the address.
+  expect(webAddressAt(s, page + 'https://example.com/page'.length)).toBeNull();
+});
+
+test('<address> shows as a link, its angle brackets hidden off the cursor line and faint on it', () => {
+  const s = note('|\n<https://example.com/p> and <mailto:me@example.com>');
+  expect(shown(s, 2)).toBe('https://example.com/p and mailto:me@example.com');
+  const at = textAt(s, 'https://example.com/p');
+  expect(classesAt(s, at, at + 'https://example.com/p'.length)).toEqual(['md-link']);
+  expect(webAddressAt(s, at)).toBe('https://example.com/p');
+  expect(webAddressAt(s, at - 1)).toBe('https://example.com/p');
+  expect(webAddressAt(s, textAt(s, 'mailto:'))).toBe('mailto:me@example.com');
+  const on = note('<https://example.com/p>|');
+  expect(shown(on, 1)).toBe('<https://example.com/p>');
+  expect(classesAt(on, 0, 1)).toEqual(['md-mark']);
+  expect(classesAt(on, 22, 23)).toEqual(['md-mark']);
+  expect(classesAt(on, 1, 22)).toEqual(['md-link']);
+});
+
+test('only http, https and mailto addresses written on their own are links', () => {
+  const text =
+    'www.example.com me@example.com ftp://example.com/a <javascript:alert(1)> <file:///etc/passwd> <me@example.com>';
+  const s = note(`|\n${text}`);
+  expect(shown(s, 2)).toBe(text);
+  for (let pos = s.doc.line(2).from; pos < s.doc.length; pos++) {
+    expect(classesAt(s, pos, pos + 1)).toEqual([]);
+    expect(webAddressAt(s, pos)).toBeNull();
+  }
+});
+
+test('a web address in inline code or a code block stays plain text', () => {
+  const s = note(
+    '|\n`https://example.com/a`\n\n```\nhttps://example.com/b\n```\n\n    https://example.com/c',
+  );
+  for (const address of [
+    'https://example.com/a',
+    'https://example.com/b',
+    'https://example.com/c',
+  ]) {
+    const at = textAt(s, address);
+    expect(classesAt(s, at, at + address.length)).not.toContain('md-link');
+    expect(webAddressAt(s, at + 3)).toBeNull();
+  }
+});
+
+test('a web address inside the text of a [text](address) belongs to that link', () => {
+  const s = note(
+    '|\n[see https://in.example.com](https://out.example.com) [at https://in.example.com](Plan.md)',
+  );
+  expect(shown(s, 2)).toBe('see https://in.example.com at https://in.example.com');
+  expect(webAddressAt(s, textAt(s, 'https://in'))).toBe('https://out.example.com');
+  expect(webAddressAt(s, textAt(s, 'see'))).toBe('https://out.example.com');
+  const at = textAt(s, 'at https://in');
+  expect(classesAt(s, at, at + 'at https://in.example.com'.length)).toEqual(['md-link']);
+  expect(linkAt(s, at + 5)).toEqual({ target: 'Work/Plan', heading: null });
+  expect(webAddressAt(s, at + 5)).toBeNull();
+});
+
+test('a bare web address is a link in a heading, a table cell, Read mode and an embedded Note', () => {
+  const text = '# https://example.com/h\n\n| a |\n|---|\n| https://example.com/t |\n';
+  const s = note(`|\n${text}`);
+  const h = textAt(s, 'https://example.com/h');
+  expect(classesAt(s, h, h + 'https://example.com/h'.length)).toEqual(['md-link']);
+  expect(grid(s, 4)!.rows[1]![0]!.parts).toEqual([
+    {
+      text: 'https://example.com/t',
+      cls: 'md-link',
+      at: textAt(s, 'https://example.com/t') - textAt(s, '| a |'),
+    },
+  ]);
+  const read = s.update({ effects: toggleReadMode.of(null) }).state;
+  expect(classesAt(read, h, h + 'https://example.com/h'.length)).toEqual(['md-link']);
+  const embedded = embedState('Roadmap.md', 'at https://example.com/e.', s.field(linkContext));
+  expect(classesAt(embedded, 3, 3 + 'https://example.com/e'.length)).toEqual(['md-link']);
+});
+
 test('linkAt finds the Link at a position, with its heading', () => {
   const s = note('|[[Roadmap#Next|r]] and [x](../Roadmap.md) and [[New]]');
   expect(linkAt(s, 3)).toEqual({ target: 'Roadmap', heading: 'Next' });

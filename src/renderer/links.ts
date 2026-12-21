@@ -73,7 +73,7 @@ export function linkAt(state: EditorState, pos: number): Followed | null {
         return { target, heading };
       }
       if (node.name === 'Link') {
-        const url = node.getChild('URL');
+        const url = addressOf(node);
         const target =
           url && markdownTarget(state.sliceDoc(url.from, url.to), state.field(linkContext).path);
         return target ? { target, heading: null } : null;
@@ -103,23 +103,34 @@ export function attachmentAt(state: EditorState, pos: number): string | null {
   return null;
 }
 
-/** What following a `[text](https://...)` does: main opens it in the default browser. */
+/** What following a web address does: main opens it in the default browser or mail app. */
 export const openWebAddress = Facet.define<
   (url: string) => void,
   ((url: string) => void) | undefined
 >({ combine: (handlers) => handlers[0] });
 
-/** The http, https or mailto address of the `[text](url)` at `pos`; null if there is none. */
+/** Whether a URL node is a web address written on its own or as `<address>`: not part of a `[text](url)` or an image. */
+export const bare = (url: SyntaxNode) => !['Link', 'Image'].includes(url.parent?.name ?? '');
+
+/** The address of a `[text](url)` node: the URL after its text, not a web address written inside the text. */
+export function addressOf(link: SyntaxNode): SyntaxNode | null {
+  const close = link.getChildren('LinkMark')[1];
+  return (close && link.getChildren('URL').find((url) => url.from >= close.to)) ?? null;
+}
+
+/** The http, https or mailto address at `pos`: a `[text](url)`'s, or one written on its own or as `<address>`; null if there is none. */
 export function webAddressAt(state: EditorState, pos: number): string | null {
   for (
     let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
     node;
     node = node.parent
-  )
-    if (node.name === 'Link') {
-      const url = node.getChild('URL');
+  ) {
+    if (node.name === 'URL' && bare(node)) return webAddress(state.sliceDoc(node.from, node.to));
+    if (node.name === 'Link' || node.name === 'Autolink') {
+      const url = node.name === 'Link' ? addressOf(node) : node.getChild('URL');
       return url && webAddress(state.sliceDoc(url.from, url.to));
     }
+  }
   return null;
 }
 

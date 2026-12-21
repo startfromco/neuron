@@ -165,6 +165,15 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 **Links to Drawings** carry the extension, `[[Plan.excalidraw]]`, and open the Drawing board (section 26).
 
+**Web addresses** ([#194](https://github.com/startfromco/neuron/issues/194)).
+
+- A web address shows underlined like a Link and opens in the default browser, or the mail app for `mailto:`. It is not a Link: Rename and Move leave it alone, and it is never a Broken link.
+- Three forms are read: `[text](https://...)`, which shows its text; `<https://...>`, whose angle brackets hide off the cursor line and are faint on it; and an address written on its own, `https://example.com/page`.
+- Only http, https and mailto addresses open. Any other stays plain text, and so does an address in inline code or a code block.
+- An address written on its own starts at `http://`, `https://` or `mailto:` and needs a dot in its host name, so `https://localhost:3000` is one only inside `<...>`. Punctuation that ends the sentence after it (a full stop, a comma, a closing bracket) is not part of it.
+- It is followed the way a Link is: a click off the cursor line, Command-click on the cursor line, Enter with the cursor in it, a plain click in Read mode. With the cursor at its end, Enter starts a new line.
+- The text on disk is never changed: an address is not rewritten into `[text](address)`.
+
 **Archived and trashed targets.** Links stay untouched in the text. A Link to an archived Note opens it in the Archive, read-only. A Link to a trashed Note shows as a Broken link and works again once the Note is restored.
 
 **Embeds.**
