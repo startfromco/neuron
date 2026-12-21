@@ -122,19 +122,33 @@ function onItsOwn(url: SyntaxNode) {
   return true;
 }
 
-// What closes around an address but the parser keeps on its end: a quote, a semicolon, a `]`.
-const CLOSING = /(?:[.,!?:]*["';\]])+$/;
+/**
+ * `text` without what closes around an address but the parser may keep on its end: punctuation,
+ * a quote, a semicolon, or a `)` or `]` the address does not open.
+ */
+function withoutClosing(text: string) {
+  const count = (c: string) => text.split(c).length;
+  for (;;) {
+    const last = text.at(-1);
+    const closes =
+      last === ')'
+        ? count(')') > count('(')
+        : last === ']'
+          ? count(']') > count('[')
+          : /[.,!?:"';]$/.test(text);
+    if (!closes) return text;
+    text = text.slice(0, -1);
+  }
+}
 
 /**
  * The http, https or mailto address of a URL node written on its own or as `<address>`, and where
- * it ends; null if it is neither. Outside `<...>` it ends before a closing quote, semicolon or
- * unopened `]`.
+ * it ends; null if it is neither. Outside `<...>` it ends before what closes around it.
  */
 export function ownAddress(state: EditorState, url: SyntaxNode) {
   if (!onItsOwn(url)) return null;
   const text = state.sliceDoc(url.from, url.to);
-  const kept = url.parent?.name === 'Autolink' ? text : text.replace(CLOSING, '');
-  const address = webAddress(kept.includes('[') ? text : kept);
+  const address = webAddress(url.parent?.name === 'Autolink' ? text : withoutClosing(text));
   return address && { address, to: url.from + address.length };
 }
 

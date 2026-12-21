@@ -1,6 +1,6 @@
-import { EditorState } from '@codemirror/state';
+import { EditorSelection, EditorState } from '@codemirror/state';
 import { expect, test } from 'vitest';
-import { clickRange, dragRange, dragging, markLines, press, pressed, released } from './press';
+import { clickRange, dragRange, markLines, press, pressed, released } from './press';
 
 const TEXT = 'one\ntwo\nthree\nfour';
 
@@ -29,14 +29,8 @@ test('on release the marks follow the cursor again', () => {
   expect(markLines(up(point(down(note()), 9)))).toEqual([[3, 3]]);
 });
 
-test('a pointer that has not moved far enough to drag does not change what the press selected', () => {
-  const state = point(point(down(note()), 9), 9, 2);
-  expect(state.selection.main).toMatchObject({ anchor: 9, head: 9 });
-});
-
 test('a drag selects, with the marks still where they were at the press', () => {
-  const placed = point(down(note()), 9);
-  const state = point(placed.update({ effects: dragging.of(null) }).state, 9, 16);
+  const state = point(point(down(note()), 9), 9, 16);
   expect(state.selection.main).toMatchObject({ anchor: 9, head: 16 });
   expect(markLines(state)).toEqual([[1, 1]]);
   expect(markLines(up(state))).toEqual([[3, 4]]);
@@ -80,13 +74,22 @@ test('a double-click selects the word at the first click, a triple-click its lin
 
 test('a drag after a double-click selects whole words from the word clicked to the pointer', () => {
   const state = EditorState.create({ doc: 'one\ntwo words, here\nthree' });
-  const words = clickRange(state, 9, 1, 'word');
+  const first = clickRange(state, 9, 1, 'word');
   const text = (at: number, unit: 'word' | 'line') => {
-    const range = dragRange(state, words, at, unit);
+    const range = dragRange(state, { unit, first }, at);
     return [state.sliceDoc(range.from, range.to), range.head === range.to ? 'end' : 'start'];
   };
   expect(text(16, 'word')).toEqual(['words, here', 'end']);
   expect(text(5, 'word')).toEqual(['two words', 'start']);
   expect(text(10, 'word')).toEqual(['words', 'end']);
   expect(text(1, 'line')).toEqual(['one\ntwo words', 'start']);
+});
+
+test('a drag after a Shift double-click keeps the anchor of the selection it extends', () => {
+  const state = EditorState.create({ doc: 'one\ntwo words, here\nthree' });
+  const first = clickRange(state, 9, 1, 'word');
+  const extended = EditorSelection.range(1, 9);
+  const drag = (at: number) => dragRange(state, { unit: 'word', first, extended }, at);
+  expect(drag(16)).toMatchObject({ anchor: 1, head: 19 });
+  expect(drag(5)).toMatchObject({ anchor: 1, head: 7 });
 });

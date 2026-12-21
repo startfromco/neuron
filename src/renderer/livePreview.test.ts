@@ -33,7 +33,7 @@ import {
   toggleReadMode,
   walkIn,
 } from './livePreview';
-import { dragging, markLines, pressed, released } from './press';
+import { markLines, pressed, released } from './press';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
 const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
@@ -305,6 +305,20 @@ test('<address> is underlined and followed, its angle brackets hidden off the cu
   expect(classesAt(on, 0, 1)).toEqual(['md-mark']);
   expect(classesAt(on, 22, 23)).toEqual(['md-mark']);
   expect(classesAt(on, 1, 22)).toEqual(['md-link']);
+});
+
+test('what closes around a web address written on its own is not part of it, however much there is', () => {
+  const followed = (text: string) => {
+    const s = note(`|\n${text}`);
+    return webAddressAt(s, textAt(s, 'https://') + 3);
+  };
+  expect(followed('"(https://example.com/a)"')).toBe('https://example.com/a');
+  expect(followed('[(see https://example.com/a.)]')).toBe('https://example.com/a');
+  expect(followed('(https://example.com/a);')).toBe('https://example.com/a');
+  // Brackets the address opens stay in it.
+  expect(followed('"https://example.com/a_(b)"')).toBe('https://example.com/a_(b)');
+  expect(followed('"https://example.com/a[1]"')).toBe('https://example.com/a[1]');
+  expect(followed('[https://example.com/a[1]]')).toBe('https://example.com/a[1]');
 });
 
 test('only an http, https or mailto address written on its own is underlined and followed', () => {
@@ -658,7 +672,6 @@ test('a press moves the cursor but nothing it would redraw until the mouse butto
   // Down on the last line, then a drag up into the table and onto the heading's underline.
   let s = at.update({ effects: pressed.of(markLines(at)) }).state;
   s = s.update({ selection: { anchor: s.doc.length }, userEvent: 'select.pointer' }).state;
-  s = s.update({ effects: dragging.of(null) }).state;
   const sink = { anchor: s.doc.length, head: textAt(s, 'Sink') };
   s = s.update({ selection: sink, userEvent: 'select.pointer' }).state;
   expect(s.selection.main.head).toBe(textAt(s, 'Sink'));

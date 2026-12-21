@@ -14,45 +14,33 @@ export type Lines = readonly (readonly [number, number])[];
 
 /** The mouse button went down in the Note's text, while these lines showed their marks. */
 export const pressed = StateEffect.define<Lines>();
-/** The pointer has moved far enough from where it was pressed to be dragging. */
-export const dragging = StateEffect.define<null>();
 /** The mouse button is up again. */
 export const released = StateEffect.define<null>();
 
 /** How far the pointer moves, in px, before a press is a drag; a hand moves it a little during any click. */
 const SLOP = 4;
 
-type Hold = {
-  lines: Lines;
-  /** Whether the press has set the selection yet. */
-  placed: boolean;
-  dragging: boolean;
-};
-
 /**
  * The press under way. Lines show their marks only under the cursor, so the cursor a press places
  * would move the text under the pointer, and CodeMirror reads the pointer again on its next
  * movement: a click would select from the clicked character to whatever slid under it (#193).
- * So the marks stay where they were until the button is up.
+ * So the marks stay where they were, on these lines, until the button is up.
  */
-const hold = StateField.define<Hold | null>({
+const hold = StateField.define<Lines | null>({
   create: () => null,
   update(held, tr) {
     for (const e of tr.effects) {
-      if (e.is(pressed)) held = { lines: e.value, placed: false, dragging: false };
-      else if (e.is(dragging)) held &&= { ...held, dragging: true };
+      if (e.is(pressed)) held = e.value;
       else if (e.is(released)) held = null;
     }
-    if (tr.docChanged) return null; // the lines may have moved
-    if (held && !held.placed && tr.isUserEvent('select.pointer')) return { ...held, placed: true };
-    return held;
+    return tr.docChanged ? null : held; // the lines may have moved
   },
 });
 
 /** The lines that show their marks: those the selection touches, or during a press those that did at the press. */
 export function markLines(state: EditorState): Lines {
   const held = state.field(hold, false);
-  if (held) return held.lines;
+  if (held) return held;
   return state.selection.ranges.map((r) => [
     state.doc.lineAt(r.from).number,
     state.doc.lineAt(r.to).number,
@@ -61,16 +49,12 @@ export function markLines(state: EditorState): Lines {
 
 /** Whether a press began or ended between two states, so the marks may show on other lines with the selection as it was. */
 export const pressChanged = (a: EditorState, b: EditorState) =>
-  a.field(hold, false)?.lines !== b.field(hold, false)?.lines;
-
-/** Once a press has placed the cursor, the pointer moves the selection again only as a drag. */
-const ignoreJitter = EditorState.transactionFilter.of((tr) => {
-  const held = tr.startState.field(hold, false);
-  return held?.placed && !held.dragging && tr.isUserEvent('select.pointer') ? [] : tr;
-});
+  a.field(hold, false) !== b.field(hold, false);
 
 /** What a double-click selects, or a triple-click. */
 type Unit = 'word' | 'line';
+/** A double- or triple-click under way: what it selected, and the selection it extends if Shift was held. */
+type Multi = { unit: Unit; first: SelectionRange; extended?: SelectionRange };
 
 /**
  * What a double- or triple-click selects when its first click put the cursor at `at`, on the `assoc`
@@ -96,9 +80,18 @@ export function clickRange(state: EditorState, at: number, assoc: number, unit: 
   return EditorSelection.range(line.from + from, line.from + to);
 }
 
-/** What a drag selects after a double- or triple-click selected `first`: from it through the word or line at `at`, its head on the pointer's side. */
-export function dragRange(state: EditorState, first: SelectionRange, at: number, unit: Unit) {
+/**
+ * What a drag selects after a double- or triple-click selected `first`: from it through the word or
+ * line at `at`, its head on the pointer's side. With Shift held at the press, `extended` is the
+ * selection it extends, whose anchor stays.
+ */
+export function dragRange(
+  state: EditorState,
+  { unit, first, extended }: Multi,
+  at: number,
+): SelectionRange {
   const there = clickRange(state, at, 1, unit);
+  if (extended) return extended.extend(there.from, there.to);
   return there.from < first.from
     ? EditorSelection.range(first.to, there.from)
     : EditorSelection.range(first.from, Math.max(first.to, there.to));
@@ -121,8 +114,10 @@ const mouse = ViewPlugin.fromClass(
       doc: Text;
       selection: EditorSelection;
     } | null = null;
-    /** The double- or triple-click this selects for itself, press under way: what it selected, to drag on from. */
-    multi: { unit: Unit; first: SelectionRange } | null = null;
+    /** The double- or triple-click this selects for itself, press under way, to drag on from. */
+    multi: Multi | null = null;
+    /** Whether the pointer has moved far enough from `origin` to be dragging. */
+    dragging = false;
     gone = false;
     constructor(readonly view: EditorView) {
       // Captured above the text, so it runs before an image or grid that has slid under the pointer takes the press.
@@ -153,7 +148,7 @@ const mouse = ViewPlugin.fromClass(
       const unit = e.detail === 2 ? 'word' : 'line';
       const first = clickRange(state, last.at, last.assoc, unit);
       const { main } = state.selection;
-      this.multi = { unit, first };
+      this.multi = { unit, first, extended: e.shiftKey ? main : undefined };
       this.press(e);
       this.view.dispatch({
         selection: e.shiftKey ? main.extend(first.from, first.to) : first,
@@ -166,8 +161,9 @@ const mouse = ViewPlugin.fromClass(
       const { state } = this.view;
       if (e.button !== 0 || state.readOnly) return;
       this.origin = { x: e.clientX, y: e.clientY };
+      this.dragging = false;
       this.view.dispatch({ effects: pressed.of(markLines(state)) });
-      // Captured at the window, so the press is a drag before CodeMirror reads this movement; and on the
+      // Captured at the window, so CodeMirror never reads a movement too small to be a drag; and on the
       // window as it bubbles, so the marks move only after CodeMirror has read where the button came up.
       this.win.addEventListener('mousemove', this.move, true);
       this.win.addEventListener('mouseup', this.up);
@@ -175,16 +171,13 @@ const mouse = ViewPlugin.fromClass(
     }
     move = (e: MouseEvent) => {
       const { view, origin, multi } = this;
-      const held = view.state.field(hold, false);
-      if (e.buttons === 0 || !held) return this.up(); // the button came up outside the window
-      if (!held.dragging) {
-        if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < SLOP) return;
-        view.dispatch({ effects: dragging.of(null) });
-      }
+      if (e.buttons === 0 || !view.state.field(hold, false)) return this.up(); // the button came up outside the window
+      this.dragging ||= Math.hypot(e.clientX - origin.x, e.clientY - origin.y) >= SLOP;
+      if (!this.dragging) return e.stopPropagation();
       if (!multi) return;
       const at = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
       view.dispatch({
-        selection: dragRange(view.state, multi.first, at, multi.unit),
+        selection: dragRange(view.state, multi, at),
         userEvent: 'select.pointer',
       });
     };
@@ -199,7 +192,7 @@ const mouse = ViewPlugin.fromClass(
       else if (this.multi && this.last) this.last = { ...this.last, selection: state.selection };
       else
         this.last = {
-          lines: held.lines,
+          lines: held,
           at: head,
           assoc,
           doc: state.doc,
@@ -229,4 +222,4 @@ const mouse = ViewPlugin.fromClass(
 );
 
 /** A click leaves the cursor on the character clicked: nothing moves under the pointer while the button is down. */
-export const press = [hold, ignoreJitter, mouse];
+export const press = [hold, mouse];
