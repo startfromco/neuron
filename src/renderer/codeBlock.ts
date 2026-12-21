@@ -137,7 +137,8 @@ export const codeBlockPointer = ViewPlugin.fromClass(
       this.view.requestMeasure({
         key: this,
         read: () => {
-          const { x, y } = this.pointer!;
+          if (!this.pointer) return null; // it left the Note since this was asked for
+          const { x, y } = this.pointer;
           const under = this.view.dom.ownerDocument.elementFromPoint(x, y);
           // On the icon the block is the one it is on, which the text under it need not be.
           if (!under?.closest(ICON))
