@@ -1,0 +1,79 @@
+import { EditorState } from '@codemirror/state';
+import { expect, test } from 'vitest';
+import { clickRange, dragging, markLines, press, pressed, released } from './press';
+
+const TEXT = 'one\ntwo\nthree\nfour';
+
+/** A Note with the cursor on line 1. */
+const note = () => EditorState.create({ doc: TEXT, extensions: [press] });
+/** The state after the mouse selects `anchor` to `head`, as CodeMirror's mouse selection does. */
+const point = (state: EditorState, anchor: number, head = anchor) =>
+  state.update({ selection: { anchor, head }, userEvent: 'select.pointer' }).state;
+/** The state after the mouse button goes down, before the press moves the cursor. */
+const down = (state: EditorState) => state.update({ effects: pressed.of(markLines(state)) }).state;
+const up = (state: EditorState) => state.update({ effects: released.of(null) }).state;
+
+test('the lines that show their marks are the ones the selection touches', () => {
+  expect(markLines(note())).toEqual([[1, 1]]);
+  const state = note().update({ selection: { anchor: 5, head: 16 } }).state;
+  expect(markLines(state)).toEqual([[2, 4]]);
+});
+
+test('while the mouse button is down the marks stay where they were at the press', () => {
+  const state = point(down(note()), 9);
+  expect(state.selection.main.head).toBe(9);
+  expect(markLines(state)).toEqual([[1, 1]]);
+});
+
+test('on release the marks follow the cursor again', () => {
+  expect(markLines(up(point(down(note()), 9)))).toEqual([[3, 3]]);
+});
+
+test('a pointer that has not moved far enough to drag does not change what the press selected', () => {
+  const state = point(point(down(note()), 9), 9, 2);
+  expect(state.selection.main).toMatchObject({ anchor: 9, head: 9 });
+});
+
+test('a drag selects, with the marks still where they were at the press', () => {
+  const placed = point(down(note()), 9);
+  const state = point(placed.update({ effects: dragging.of(null) }).state, 9, 16);
+  expect(state.selection.main).toMatchObject({ anchor: 9, head: 16 });
+  expect(markLines(state)).toEqual([[1, 1]]);
+  expect(markLines(up(state))).toEqual([[3, 4]]);
+});
+
+test('a click after a release places the cursor again', () => {
+  const state = point(down(up(point(down(note()), 9))), 2);
+  expect(state.selection.main.head).toBe(2);
+});
+
+test('a press that starts inside the selection places the cursor on release', () => {
+  // CodeMirror selects nothing at such a press, in case it starts a drag of the text.
+  const selected = note().update({ selection: { anchor: 4, head: 7 } }).state;
+  const state = point(down(selected), 5);
+  expect(state.selection.main).toMatchObject({ anchor: 5, head: 5 });
+});
+
+test('a change to the text ends the press: its lines may have moved', () => {
+  const state = point(down(note()), 9).update({ changes: { from: 0, insert: 'zero\n' } }).state;
+  expect(markLines(state)).toEqual([[4, 4]]);
+});
+
+test('selecting with the keyboard is never held back', () => {
+  const state = point(down(note()), 9).update({ selection: { anchor: 9, head: 2 } }).state;
+  expect(state.selection.main).toMatchObject({ anchor: 9, head: 2 });
+});
+
+test('a double-click selects the word at the first click, a triple-click its line', () => {
+  const state = EditorState.create({ doc: 'one\ntwo words, here\nthree' });
+  const range = (at: number, assoc: -1 | 1, clicks: number) => {
+    const { from, to } = clickRange(state, at, assoc, clicks);
+    return state.sliceDoc(from, to);
+  };
+  expect(range(9, 1, 2)).toBe('words');
+  // Between a word and what follows it, the side of the cursor the click was on decides.
+  expect(range(13, -1, 2)).toBe('words');
+  expect(range(13, 1, 2)).toBe(',');
+  expect(range(9, 1, 3)).toBe('two words, here\n');
+  expect(range(20, 1, 3)).toBe('three');
+});

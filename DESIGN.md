@@ -254,7 +254,7 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 
 ### Named Rules
 
-**The Marks Fade Rule.** Markdown marks (`#`, `**`, `>`) show in graphite at weight 400 while the cursor is on their line and vanish elsewhere. The text, not the syntax, carries the weight.
+**The Marks Fade Rule.** Markdown marks (`#`, `**`, `>`) show in graphite at weight 400 while the cursor is on their line and vanish elsewhere. While the mouse button is down they stay where they were, so the text never moves under the pointer; they follow the cursor on release. The text, not the syntax, carries the weight.
 
 **The Weight Not Size Rule.** A new level of emphasis is a step in weight or shade first; a new size is the last resort.
 

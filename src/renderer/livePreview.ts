@@ -32,6 +32,7 @@ import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, webAddress } from '../shared/links';
 import { drawingTarget } from '../shared/resolver';
 import { follow, followLink, linkContext, NO_LINKS, type Context } from './links';
+import { markLines, press, pressChanged, type Lines } from './press';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
@@ -502,15 +503,14 @@ function grid(state: EditorState, node: SyntaxNodeRef) {
   return rows;
 }
 
-/** The tables the selection's lines touch, in Edit mode: they show their pipe text. */
+/** The tables the lines that show their marks touch: they show their pipe text. */
 function rawTables(state: EditorState) {
-  if (state.field(readMode)) return '';
   const tree = syntaxTree(state);
   let out = '';
-  for (const r of state.selection.ranges)
+  for (const [a, b] of activeLines(state))
     tree.iterate({
-      from: state.doc.lineAt(r.from).from,
-      to: state.doc.lineAt(r.to).to,
+      from: state.doc.line(a).from,
+      to: state.doc.line(b).to,
       enter: (n) => {
         if (n.name === 'Table') out += `${n.from},`;
         if (n.type.is('LeafBlock')) return false;
@@ -706,13 +706,9 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   },
 };
 
-/** The lines the selection touches, in Edit mode: they show their marks. */
-function activeLines(state: EditorState): [number, number][] {
-  if (state.field(readMode)) return [];
-  return state.selection.ranges.map((r) => [
-    state.doc.lineAt(r.from).number,
-    state.doc.lineAt(r.to).number,
-  ]);
+/** The lines that show their marks, in Edit mode: those the selection touches, held still while the mouse button is down. */
+function activeLines(state: EditorState): Lines {
+  return state.field(readMode) ? [] : markLines(state);
 }
 
 const none = () => {};
@@ -847,6 +843,7 @@ const marks = ViewPlugin.fromClass(
         u.docChanged ||
         u.viewportChanged ||
         u.selectionSet ||
+        pressChanged(u.state, u.startState) ||
         u.transactions.some((tr) => tr.effects.some((e) => e.is(toggleReadMode))) ||
         u.state.field(linkContext, false) !== u.startState.field(linkContext, false) ||
         syntaxTree(u.state) !== syntaxTree(u.startState)
@@ -1074,7 +1071,7 @@ const rendering = [
   }),
 ];
 
-export const livePreview = [rendering, embeds];
+export const livePreview = [rendering, embeds, press];
 
 /** How a Note's text is set, in the Editor and in the Peek: wrapped, at the Note's line height, with no padding or focus outline. */
 export const noteTextStyle = [
