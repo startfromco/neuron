@@ -14,6 +14,7 @@ import {
 import { redo, selectAll, undo } from '@codemirror/commands';
 import type { EditorState, TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+import { codeBlockAt } from './codeBlock';
 import * as format from './formatting';
 import { insertLink } from './links';
 import { bodyStart, readMode, toggleReadMode } from './livePreview';
@@ -30,7 +31,7 @@ export type OpenNote = {
 };
 
 /** What a copy Command puts on the clipboard, as the quiet line names it. */
-export type Copied = 'path' | 'Markdown';
+export type Copied = 'path' | 'Markdown' | 'code';
 
 /** What a Command can read and do. */
 export type Context = {
@@ -123,7 +124,8 @@ export type Command = {
   menu?: Partial<Record<View, readonly Clicked[]>>;
   /** Its words in the Row menu when not its name, by View and whether every Note of the Selection is a Bookmark. */
   label?: (view: View, bookmarked: boolean) => string;
-  run: (c: Context) => void;
+  /** `code` is the code of the block whose copy icon was clicked; left out, the Command acts at the cursor. */
+  run: (c: Context, code?: string) => void;
 };
 
 const showing = (nav: Navigation) => nav.active !== null;
@@ -423,6 +425,20 @@ export const commands: Command[] = [
     run: ({ note, copy }) => {
       const { state } = note!.view;
       copy(state.sliceDoc(state.field(bodyStart)).replace(/^\n+/, ''), 'Markdown');
+    },
+  },
+  {
+    name: 'Copy Code block',
+    // In either mode: an archived or trashed Note has code to copy too.
+    when: (_, { note }) =>
+      note !== null && codeBlockAt(note.view.state, note.view.state.selection.main.head) !== null,
+    // The code as written, without the fences, the language name, or a list's or quote's indentation.
+    // The icon on a block hands over that block's code, wherever the cursor is.
+    run: ({ note, copy }, code) => {
+      code ??= note
+        ? codeBlockAt(note.view.state, note.view.state.selection.main.head)?.code
+        : undefined;
+      if (code !== undefined) copy(code, 'code');
     },
   },
   edit('Format: Bold', format.bold, 'Mod+B'),

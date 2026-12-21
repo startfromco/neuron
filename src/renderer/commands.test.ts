@@ -43,6 +43,7 @@ function perform(
   nav: Navigation | Panes,
   note: OpenNote | null = null,
   putAway = false,
+  code?: string,
 ) {
   const command = named(name);
   let w = 'panes' in nav ? nav : panesOf(nav);
@@ -102,7 +103,7 @@ function perform(
     })
   )
     return null;
-  command.run(context);
+  command.run(context, code);
   return {
     nav: w.panes[w.focus]!,
     panes: w,
@@ -267,6 +268,32 @@ test('Copy Markdown copies the body without the Frontmatter, and names what it c
     ['No frontmatter', 'Markdown'],
   ]);
   expect(perform('Copy Markdown', showingB)).toBeNull();
+});
+
+test('Copy Code block copies the code of the block the cursor is in, and applies only there', () => {
+  const doc = 'Text\n\n```js\nconst a = 1;\n```\n\n- item\n  ```\n  b\n  ```\n';
+  const note = open(doc);
+  note.view.dispatch({ selection: { anchor: doc.indexOf('const') } });
+  expect(perform('Copy Code block', showingB, note)?.copied).toEqual([['const a = 1;', 'code']]);
+  note.view.dispatch({ selection: { anchor: doc.indexOf('  b') } });
+  expect(perform('Copy Code block', showingB, note)?.copied).toEqual([['b', 'code']]);
+  note.view.dispatch({ selection: { anchor: 1 } });
+  expect(perform('Copy Code block', showingB, note)).toBeNull();
+  expect(perform('Copy Code block', showingB)).toBeNull();
+});
+
+test('Copy Code block works in Read mode, as on an archived or trashed Note', () => {
+  const note = { ...open('```\na\n```'), readOnly: true };
+  note.view.dispatch({ effects: toggleReadMode.of(null), selection: { anchor: 5 } });
+  expect(perform('Copy Code block', showingB, note, true)?.copied).toEqual([['a', 'code']]);
+});
+
+test("Copy Code block run from a block's icon copies that block and leaves the cursor where it is", () => {
+  const note = open('```\na\n```\n\nText\n\n```\nb\n```');
+  note.view.dispatch({ selection: { anchor: 5 } });
+  const { selection } = note.view.state;
+  expect(perform('Copy Code block', showingB, note, false, 'b')?.copied).toEqual([['b', 'code']]);
+  expect(note.view.state.selection.eq(selection)).toBe(true);
 });
 
 test('Expand and Collapse all Folders act on the Explorer only, with no Shortcut', () => {
@@ -600,6 +627,7 @@ test('while a Drawing shows, Note-only Commands are hidden', () => {
         'Switch Read mode and Edit mode',
         'Search in Note',
         'Copy Markdown',
+        'Copy Code block',
       ].includes(c.name),
   );
   expect(hidden.length).toBeGreaterThan(20);

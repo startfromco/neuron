@@ -2491,11 +2491,221 @@ const pasteScenario: Scenario = {
   },
 };
 
+/** A code block's line that shows `text`, in the Editor. */
+const CODE_LINE = (text: string) =>
+  `[...document.querySelectorAll('.editor .md-codeblock')].find((l) => l.textContent.includes(${JSON.stringify(text)}))`;
+const COPY_ICON = `document.querySelector('.editor [data-copy-code]')`;
+/** Where every line of the Note is drawn, to tell whether one moved. */
+const LINE_TOPS = `[...document.querySelectorAll('.editor .cm-line')].map((l) => Math.round(l.getBoundingClientRect().top)).join()`;
+/** What a click must leave alone: the text, the selection, the scroll and the focus. */
+const UNTOUCHED = `JSON.stringify([${TEXT}, ${VIEW}.state.selection.toJSON(), document.querySelector('.editor').scrollTop, document.activeElement === ${VIEW}.contentDOM])`;
+/** Moves the pointer onto the code line that shows `text` and waits for the copy icon on its block. */
+async function pointAtCode(page: Page, text: string) {
+  const [x, y] = await page.until<[number, number]>(
+    `(() => { const r = ${CODE_LINE(text)}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+    `the code line ${text}`,
+  );
+  await mouse(page, 'mouseMoved', x, y, 0);
+  // At the top right of the block: on its first line, which the line pointed at follows without a gap.
+  await page.until(
+    `(() => { let first = ${CODE_LINE(text)}; const line = first.getBoundingClientRect();
+      while (first.previousElementSibling?.classList.contains('md-codeblock')) first = first.previousElementSibling;
+      const top = first.getBoundingClientRect(), icon = ${COPY_ICON}.getBoundingClientRect();
+      return icon.top >= top.top && icon.top <= top.top + 4 && icon.right <= line.right && icon.right >= line.right - 8; })()`,
+    `the copy icon at the top right of the block with ${text}`,
+  );
+}
+/** Clicks the copy icon with the mouse and gives what reached the clipboard. */
+async function clickCopyIcon(page: Page) {
+  await page.evaluate(`void (window.net.text = null)`);
+  const [x, y] = await page.evaluate<[number, number]>(
+    `(() => { const r = ${COPY_ICON}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+  );
+  await mouse(page, 'mouseMoved', x, y, 0);
+  await mouse(page, 'mousePressed', x, y, 1);
+  await mouse(page, 'mouseReleased', x, y, 0);
+  return page.until<string[]>(`window.net.text !== null && [window.net.text]`, 'the copy');
+}
+
+/** Copy Code block: from the icon on a block and from the Command (#196). */
+const codeBlocks: Scenario = {
+  name: 'Code blocks',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Code.md': [
+        'Intro [[Old]]',
+        '',
+        '```js',
+        'const a = 1;',
+        '',
+        'log(a);',
+        '```',
+        '',
+        '- step',
+        '',
+        '  ```py',
+        '  def f():',
+        '      return 2',
+        '  ```',
+        '',
+        '> ```',
+        '> quoted',
+        '> ```',
+        '',
+        '![[Inner]]',
+        '',
+        ...Array.from({ length: 60 }, (_, i) => `line ${i}`),
+        '',
+        '    indented();',
+        '',
+        'end',
+      ].join('\n'),
+      'Inner.md': 'inner\n\n```\nembedded();\n```\n',
+      '.archive/Old.md': 'old\n\n```sh\nold --flag\n```\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    try {
+      await openByPalette(page, 'Code', 'Code.md');
+      // Copies are caught in the page: the Mac's clipboard is left alone.
+      await page.evaluate(
+        `void (navigator.clipboard.writeText = async (text) => { window.net.text = text; })`,
+      );
+      await cursor(page, 0);
+      await t.check('no icon shows until the pointer is on a code block', async () => {
+        const [x, y] = await page.evaluate<[number, number]>(
+          `(() => { const r = document.querySelector('.editor .cm-line').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+        );
+        await mouse(page, 'mouseMoved', x, y, 0);
+        await sleep(100);
+        equal(await page.evaluate(`!!${COPY_ICON}`), false, 'an icon off a code block');
+      });
+      await t.check(
+        'the icon shows at the block’s top right, names its Command, and moves no line',
+        async () => {
+          const tops = await page.evaluate(LINE_TOPS);
+          await pointAtCode(page, 'log(a)');
+          equal(await page.evaluate(`${COPY_ICON}.title`), 'Copy Code block', 'its tooltip');
+          equal(await page.evaluate(LINE_TOPS), tops, 'where the lines are');
+        },
+      );
+      await t.check(
+        'a click copies the code without the fences and says so, and the Note stays as it was',
+        async () => {
+          const before = await page.evaluate(UNTOUCHED);
+          const tops = await page.evaluate(LINE_TOPS);
+          equal(await clickCopyIcon(page), ['const a = 1;\n\nlog(a);'], 'the clipboard');
+          await page.until(`${NOTICE}.includes('Copied code')`, 'the quiet line');
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+          equal(await page.evaluate(LINE_TOPS), tops, 'where the lines are');
+        },
+      );
+      await t.check('a block in a list or a quote copies without their indentation', async () => {
+        await pointAtCode(page, 'return 2');
+        equal(await clickCopyIcon(page), ['def f():\n    return 2'], 'the list’s block');
+        await pointAtCode(page, 'quoted');
+        equal(await clickCopyIcon(page), ['quoted'], 'the quote’s block');
+      });
+      await t.check(
+        'an embedded Note’s block has the icon too, and the click does not land on the Embed',
+        async () => {
+          const before = await page.evaluate(UNTOUCHED);
+          await pointAtCode(page, 'embedded()');
+          equal(await clickCopyIcon(page), ['embedded();'], 'the clipboard');
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+        },
+      );
+      await t.check(
+        'the icon stays on its block while the cursor comes and goes, and leaves with the pointer',
+        async () => {
+          await pointAtCode(page, 'log(a)');
+          await cursor(page, 12); // onto the opening fence, which now shows its marks
+          await pointAtCode(page, 'log(a)');
+          await cursor(page, 0);
+          await pointAtCode(page, 'log(a)');
+          const [x, y] = await page.evaluate<[number, number]>(
+            `(() => { const r = document.querySelector('.editor .cm-line').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+          );
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await page.until(`!${COPY_ICON}`, 'the icon gone');
+        },
+      );
+      await t.check(
+        'a scrolled Note does not scroll on a click, and an indented block copies without its four spaces',
+        async () => {
+          // The block is far down the Note, and drawn only once scrolled to.
+          await page.evaluate(
+            `void (document.querySelector('.editor').scrollTop = document.querySelector('.editor').scrollHeight)`,
+          );
+          await page.until(CODE_LINE('indented()'), 'the indented block drawn');
+          await sleep(100);
+          if (!(await page.evaluate<number>(`document.querySelector('.editor').scrollTop`)))
+            throw new Error('the Note did not scroll');
+          const before = await page.evaluate(UNTOUCHED);
+          await pointAtCode(page, 'indented()');
+          equal(await clickCopyIcon(page), ['indented();'], 'the clipboard');
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
+        },
+      );
+      await t.check(
+        'the palette offers Copy Code block only with the cursor in a block, and it copies that block',
+        async () => {
+          await cursor(page, 0);
+          equal(
+            (await paletteRows(page, '>Copy Code')).filter((row) =>
+              row.includes('Copy Code block'),
+            ),
+            [],
+            'its rows with the cursor in a paragraph',
+          );
+          const text = await page.evaluate<string>(TEXT);
+          await cursor(page, text.indexOf('return 2'));
+          await page.evaluate(`void (window.net.text = null)`);
+          await paletteRun(page, 'Copy Code block');
+          equal(
+            await page.until<string[]>(`window.net.text !== null && [window.net.text]`, 'the copy'),
+            ['def f():\n    return 2'],
+            'the clipboard',
+          );
+          await page.until(`${NOTICE}.includes('Copied code')`, 'the quiet line');
+        },
+      );
+      await t.check('in Read mode the icon shows and copies', async () => {
+        await page.key('e', { meta: true });
+        await page.until(`${VIEW}.state.readOnly`, 'Read mode');
+        await pointAtCode(page, 'log(a)');
+        equal(await clickCopyIcon(page), ['const a = 1;\n\nlog(a);'], 'the clipboard');
+        await page.key('e', { meta: true });
+        await page.until(`!${VIEW}.state.readOnly`, 'Edit mode');
+      });
+      await t.check('an archived Note’s code block copies from its icon', async () => {
+        await followLink(page, 'Old');
+        await page.until(`${SHOWING} === '.archive/Old.md'`, '.archive/Old.md open');
+        await pointAtCode(page, 'old --flag');
+        equal(await clickCopyIcon(page), ['old --flag'], 'the clipboard');
+        await page.until(`${NOTICE}.includes('Copied code')`, 'the quiet line');
+      });
+      await t.check('nothing was written to the Note', async () => {
+        equal(
+          read(notebook, 'Code.md').startsWith('Intro [[Old]]\n\n```js\nconst a = 1;'),
+          true,
+          'Code.md',
+        );
+        equal(read(notebook, '.archive/Old.md'), 'old\n\n```sh\nold --flag\n```\n', 'Old.md');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
   pasteScenario,
   links,
   clicks,
+  codeBlocks,
   renameAndMove,
   archiveTrashRestore,
   ownActions,

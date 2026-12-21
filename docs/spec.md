@@ -283,6 +283,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 - Tables are hairline rows with a heavier line under the header, no outer box and no stripes.
 - Task boxes are grey outlines; a done task is filled, struck through and muted. A click ticks the box in Edit mode and does nothing in Read mode.
 - Inline code and code blocks sit on `codeBackground` in the system monospace font. A code block whose fence names a language is highlighted in greys: keywords bold, comments italic and muted, strings and numbers muted.
+- A code block shows a copy icon at its top right while the pointer is over the block, in Edit mode and Read mode, on an archived or trashed Note and on a block of an embedded Note. Its tooltip names its Command, Copy Code block. A click puts the block's code on the clipboard and says "Copied code" on the quiet line: the code comes without the fences and the language name, and without the indentation or quote marks of a list or quote the block sits in. The icon is drawn over the block and takes no room, so no line moves when it shows, and a click on it does not move the cursor, change the selection or scroll the Note. The Peek has no icon: it takes no clicks.
 - Quotes are italic and muted with a thin line on the left.
 - Highlight (`==text==`) is a grey tint.
 - Images fill the column width with a hairline border.
@@ -429,7 +430,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 
 **Palette only, no Shortcut.**
 
-- Notes: Move, Restore, Close other Tabs.
+- Notes: Move, Restore, Close other Tabs, Copy Code block.
 - Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
 - Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
 - Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
@@ -438,6 +439,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 
 **Rules.**
 
+- Copy Code block copies the code of the block the cursor is in, as that block's copy icon does, and says "Copied code" on the quiet line. The palette offers it only while the cursor is in a code block, in Edit mode or Read mode.
 - Command+number shows that Tab in the focused Pane. Command+9 is the ninth Tab, not the last.
 - Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
 - Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
@@ -911,7 +913,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Commands while a Drawing shows** ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 
 - Apply as for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Close other Tabs, Go to Tab 1 to 9, Next and Previous Tab. Archive and Trash are palette rows only here, and are left out for an archived or trashed Drawing.
-- Hidden: Toggle Bookmark, Split, Switch Pane, Open in other Pane, Switch Read mode and Edit mode, Search in Note, Copy Markdown, and every Format, Paragraph, Insert and Editing Command.
+- Hidden: Toggle Bookmark, Split, Switch Pane, Open in other Pane, Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command.
 - Everything that does not depend on what shows is unchanged.
 - No Excalidraw actions in the palette.
 

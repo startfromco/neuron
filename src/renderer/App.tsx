@@ -1167,14 +1167,14 @@ export function App({ saved }: { saved: Opened }) {
   // its focus trap would pull focus away from what the Command focuses (a name field, a Title).
   // One that turns the palette into a choice list runs now, so the palette stays open.
   const chosen = useRef<Command | null>(null);
-  const run = (c: Command) => {
+  const run = (c: Command, code?: string) => {
     if (palette && c.name !== 'Command palette') {
       setPalette(false);
       if (c.inPalette) return c.run(context);
       chosen.current = c;
       return;
     }
-    c.run(context);
+    c.run(context, code);
   };
   useEffect(() => {
     if (palette || !chosen.current) return;
@@ -1755,7 +1755,12 @@ export function App({ saved }: { saved: Opened }) {
                       onAttached={loadFiles}
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
-                      onCommand={(name) => run(commands.find((c) => c.name === name)!)}
+                      onCommand={(name, code) =>
+                        run(
+                          commands.find((c) => c.name === name)!,
+                          code,
+                        )
+                      }
                       shortcutOf={(name) => {
                         const key = keyOf(name);
                         return key && (format(key, { separatorToken: '' }) as string);
