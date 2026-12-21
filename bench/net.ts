@@ -2499,6 +2499,14 @@ const COPY_ICON = `document.querySelector('.editor [data-copy-code]')`;
 const LINE_TOPS = `[...document.querySelectorAll('.editor .cm-line')].map((l) => Math.round(l.getBoundingClientRect().top)).join()`;
 /** What a click must leave alone: the text, the selection, the scroll and the focus. */
 const UNTOUCHED = `JSON.stringify([${TEXT}, ${VIEW}.state.selection.toJSON(), document.querySelector('.editor').scrollTop, document.activeElement === ${VIEW}.contentDOM])`;
+/** A point on the Note's first line, which is not code. */
+const FIRST_LINE = `(() => { const r = document.querySelector('.editor .cm-line').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`;
+/** Forgets the last copy, then gives the next one to reach the clipboard once `act` has run. */
+async function copied(page: Page, act: () => Promise<unknown>) {
+  await page.evaluate(`void (window.net.text = null)`);
+  await act();
+  return page.until<string[]>(`window.net.text !== null && [window.net.text]`, 'the copy');
+}
 /** Moves the pointer onto the code line that shows `text` and waits for the copy icon on its block. */
 async function pointAtCode(page: Page, text: string) {
   const [x, y] = await page.until<[number, number]>(
@@ -2516,16 +2524,15 @@ async function pointAtCode(page: Page, text: string) {
   );
 }
 /** Clicks the copy icon with the mouse and gives what reached the clipboard. */
-async function clickCopyIcon(page: Page) {
-  await page.evaluate(`void (window.net.text = null)`);
-  const [x, y] = await page.evaluate<[number, number]>(
-    `(() => { const r = ${COPY_ICON}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
-  );
-  await mouse(page, 'mouseMoved', x, y, 0);
-  await mouse(page, 'mousePressed', x, y, 1);
-  await mouse(page, 'mouseReleased', x, y, 0);
-  return page.until<string[]>(`window.net.text !== null && [window.net.text]`, 'the copy');
-}
+const clickCopyIcon = (page: Page) =>
+  copied(page, async () => {
+    const [x, y] = await page.evaluate<[number, number]>(
+      `(() => { const r = ${COPY_ICON}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+    );
+    await mouse(page, 'mouseMoved', x, y, 0);
+    await mouse(page, 'mousePressed', x, y, 1);
+    await mouse(page, 'mouseReleased', x, y, 0);
+  });
 
 /** Copy Code block: from the icon on a block and from the Command (#196). */
 const codeBlocks: Scenario = {
@@ -2556,6 +2563,10 @@ const codeBlocks: Scenario = {
         '',
         ...Array.from({ length: 60 }, (_, i) => `line ${i}`),
         '',
+        '```',
+        ...Array.from({ length: 80 }, (_, i) => `tall ${i}`),
+        '```',
+        '',
         '    indented();',
         '',
         'end',
@@ -2573,9 +2584,7 @@ const codeBlocks: Scenario = {
       );
       await cursor(page, 0);
       await t.check('no icon shows until the pointer is on a code block', async () => {
-        const [x, y] = await page.evaluate<[number, number]>(
-          `(() => { const r = document.querySelector('.editor .cm-line').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
-        );
+        const [x, y] = await page.evaluate<[number, number]>(FIRST_LINE);
         await mouse(page, 'mouseMoved', x, y, 0);
         await sleep(100);
         equal(await page.evaluate(`!!${COPY_ICON}`), false, 'an icon off a code block');
@@ -2623,11 +2632,31 @@ const codeBlocks: Scenario = {
           await pointAtCode(page, 'log(a)');
           await cursor(page, 0);
           await pointAtCode(page, 'log(a)');
-          const [x, y] = await page.evaluate<[number, number]>(
-            `(() => { const r = document.querySelector('.editor .cm-line').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
-          );
+          const [x, y] = await page.evaluate<[number, number]>(FIRST_LINE);
           await mouse(page, 'mouseMoved', x, y, 0);
           await page.until(`!${COPY_ICON}`, 'the icon gone');
+        },
+      );
+      await t.check(
+        'a Note scrolled under a still pointer shows the icon of the block now under it',
+        async () => {
+          await pointAtCode(page, 'log(a)');
+          const [x, y] = await page.evaluate<[number, number]>(
+            `(() => { const r = ${CODE_LINE('log(a)')}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+          );
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 150)`);
+          // The pointer has not moved: the list's block, further down the Note, is under it now.
+          await page.until(
+            `document.elementFromPoint(${x}, ${y}).closest('.md-codeblock')?.parentElement.textContent.includes('def f()')`,
+            'the list’s block under the pointer',
+          );
+          await page.until(
+            `(() => { const icon = ${COPY_ICON}?.getBoundingClientRect(), line = ${CODE_LINE('def f()')}.getBoundingClientRect();
+              return icon && Math.abs(icon.top - line.top) < 40; })()`,
+            'the icon on the list’s block',
+          );
+          equal(await clickCopyIcon(page), ['def f():\n    return 2'], 'the clipboard');
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
         },
       );
       await t.check(
@@ -2645,6 +2674,27 @@ const codeBlocks: Scenario = {
           await pointAtCode(page, 'indented()');
           equal(await clickCopyIcon(page), ['indented();'], 'the clipboard');
           equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+        },
+      );
+      await t.check(
+        'a tall block scrolled part-way out keeps its icon in reach, at the top of what shows',
+        async () => {
+          const [x, y] = await page.evaluate<[number, number]>(
+            `(() => { const r = ${CODE_LINE('tall 79')}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+          );
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await page.until(
+            `(() => { const icon = ${COPY_ICON}.getBoundingClientRect(), pane = document.querySelector('.editor').getBoundingClientRect();
+              return !${CODE_LINE('tall 0')} && icon.top >= pane.top && icon.top <= pane.top + 16; })()`,
+            'the icon at the top of the Pane',
+          );
+          const before = await page.evaluate(UNTOUCHED);
+          equal(
+            await clickCopyIcon(page),
+            [Array.from({ length: 80 }, (_, i) => `tall ${i}`).join('\n')],
+            'the clipboard',
+          );
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
           await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
         },
       );
@@ -2661,10 +2711,8 @@ const codeBlocks: Scenario = {
           );
           const text = await page.evaluate<string>(TEXT);
           await cursor(page, text.indexOf('return 2'));
-          await page.evaluate(`void (window.net.text = null)`);
-          await paletteRun(page, 'Copy Code block');
           equal(
-            await page.until<string[]>(`window.net.text !== null && [window.net.text]`, 'the copy'),
+            await copied(page, () => paletteRun(page, 'Copy Code block')),
             ['def f():\n    return 2'],
             'the clipboard',
           );

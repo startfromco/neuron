@@ -5,11 +5,11 @@ import { Copy, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
 import { attachments, pastedImages } from './attachments';
-import { codeBlockPointer, leftCopyIcon, onCodeBlock, type Pointed } from './codeBlock';
+import { codeBlockPointer, leftCopyIcon, onPointedCode, type PointedCode } from './codeBlock';
 import { editingKeys } from './editingKeys';
 import { pasteAddress } from './formatting';
 import type { OpenNote } from './commands';
-import { Toolbar } from './Toolbar';
+import { HOVER, Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
 import { TAG, tagSuggestions } from '../shared/search-query';
 import { typeName } from './explorer';
@@ -252,7 +252,7 @@ export function Editor({
   });
   const [adding, setAdding] = useState(false);
   /** The code block under the pointer, which gets the copy icon. */
-  const [code, setCode] = useState<Pointed | null>(null);
+  const [pointed, setPointed] = useState<PointedCode | null>(null);
   // The "+ tag" field: what is typed, the Notebook's Tags as fetched when it opened, the highlighted one.
   const [typed, setTyped] = useState('');
   const [known, setKnown] = useState<string[]>([]);
@@ -344,7 +344,7 @@ export function Editor({
           followLink.of((link) => latest.current.onFollow(link, path)),
           openAttachment.of((file) => void window.neuron.openAttachment(file)),
           openWebAddress.of((url) => void window.neuron.openWebAddress(url)),
-          onCodeBlock.of(setCode),
+          onPointedCode.of(setPointed),
           attachments(path, () => latest.current.onAttached()),
           EditorView.updateListener.of((u) => {
             readEmbeds(embedsIn(u.state, true));
@@ -357,7 +357,7 @@ export function Editor({
       readEmbeds(embedsIn(v.state)); // afresh each time it shows: embedded Notes may have been saved since
       sync(state);
       setAdding(false);
-      setCode(null);
+      setPointed(null);
       land(v, path);
       if (latest.current.focused) {
         if (unwritten && title.current) title.current.select();
@@ -558,23 +558,33 @@ export function Editor({
           )}
           <div className="relative">
             <div ref={host} />
-            {code && (
+            {pointed && (
               // Over the block's top right corner, outside the Note's own text: it takes no room and no click reaches the text.
-              <Button
-                type="button"
-                size="icon"
-                data-copy-code
-                className="absolute size-6 bg-code-paper text-graphite enabled:hover:text-ink"
-                style={{ top: code.top + 2, right: code.right + 4 }}
-                aria-label="Copy Code block"
-                title="Copy Code block"
-                tabIndex={-1} // the Command serves the keyboard
-                onMouseDown={(e) => e.preventDefault()} // focus and the cursor stay where they are
-                onMouseLeave={(e) => leftCopyIcon(view.current!, e.relatedTarget)}
-                onClick={() => onCommand('Copy Code block', code.code)}
+              // As tall as the block, so the icon stays in reach at the top of a block scrolled part-way out.
+              <div
+                className="pointer-events-none absolute"
+                style={{
+                  top: pointed.top + 2,
+                  right: pointed.right + 4,
+                  height: pointed.height - 4,
+                }}
               >
-                <Copy size={14} strokeWidth={1.3} aria-hidden />
-              </Button>
+                <Button
+                  type="button"
+                  size="corner"
+                  data-copy-code
+                  className={`${HOVER} pointer-events-auto sticky top-2 bg-code-paper`}
+                  aria-label="Copy Code block"
+                  // No Shortcut beside the name: a Shortcut copies the block the cursor is in, which need not be this one.
+                  title="Copy Code block"
+                  tabIndex={-1} // the Command serves the keyboard
+                  onMouseDown={(e) => e.preventDefault()} // focus and the cursor stay where they are
+                  onMouseLeave={(e) => leftCopyIcon(view.current!, e.relatedTarget)}
+                  onClick={() => onCommand('Copy Code block', pointed.code)}
+                >
+                  <Copy size={14} strokeWidth={1.3} aria-hidden />
+                </Button>
+              </div>
             )}
           </div>
         </div>

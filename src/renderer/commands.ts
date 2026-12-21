@@ -140,6 +140,9 @@ const inEditor = (_: Navigation, { note }: Notebook) => note !== null;
 const onBoard = (nav: Navigation) => drawingOf(panesOf(nav)) !== null;
 /** Archive and Trash on the board: palette rows only, and none for a Drawing already put there. */
 const canPutAway = (nav: Navigation, { putAway }: Notebook) => !onBoard(nav) || !putAway;
+/** The code block the cursor is in, in either mode: an archived or trashed Note has code to copy too. */
+const codeAtCursor = (note: OpenNote | null) =>
+  note && codeBlockAt(note.view.state, note.view.state.selection.main.head);
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
 
@@ -429,15 +432,10 @@ export const commands: Command[] = [
   },
   {
     name: 'Copy Code block',
-    // In either mode: an archived or trashed Note has code to copy too.
-    when: (_, { note }) =>
-      note !== null && codeBlockAt(note.view.state, note.view.state.selection.main.head) !== null,
+    when: (_, { note }) => codeAtCursor(note) !== null,
     // The code as written, without the fences, the language name, or a list's or quote's indentation.
     // The icon on a block hands over that block's code, wherever the cursor is.
-    run: ({ note, copy }, code) => {
-      code ??= note
-        ? codeBlockAt(note.view.state, note.view.state.selection.main.head)?.code
-        : undefined;
+    run: ({ note, copy }, code = codeAtCursor(note)?.code) => {
       if (code !== undefined) copy(code, 'code');
     },
   },

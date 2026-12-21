@@ -66,6 +66,6 @@ test('an indented code block comes without its four spaces', () => {
   expect(at('- item\n\n      a|\n      b\n')?.code).toBe('a\nb');
 });
 
-test('where the block starts', () => {
-  expect(at('Text\n\n```\na|\n```')?.from).toBe(6);
+test('where the block starts and ends', () => {
+  expect(at('Text\n\n```\na|\n```\n\nAfter')).toMatchObject({ from: 6, to: 15 });
 });

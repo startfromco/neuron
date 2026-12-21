@@ -1,12 +1,15 @@
-/** A Note's code blocks as text: what Copy Code block puts on the clipboard (spec section 11). */
+/**
+ * A Note's code blocks (spec sections 9 and 12): the code of one as Copy Code block puts it on the
+ * clipboard, and which one the pointer is on, for the copy icon the Editor draws over it.
+ */
 import { syntaxTree } from '@codemirror/language';
 import { Facet, type EditorState } from '@codemirror/state';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { bodyStart } from './livePreview';
 
-/** A code block: where it starts, and its code. */
-export type CodeBlock = { from: number; code: string };
+/** A code block: where it starts and ends, and its code. */
+export type CodeBlock = { from: number; to: number; code: string };
 
 /**
  * The code block whose lines hold `pos`, a fence line included; null when `pos` is in none. The code
@@ -30,12 +33,12 @@ export function codeBlockAt(state: EditorState, pos: number): CodeBlock | null {
   // The parser leaves list indentation and quote marks out of the code's text nodes.
   const texts = node.getChildren('CodeText');
   let code = texts.map((text) => state.sliceDoc(text.from, text.to)).join('');
-  if (node.name !== 'FencedCode') return { from: node.from, code };
+  if (node.name !== 'FencedCode') return { from: node.from, to: node.to, code };
   // A Note that ends inside a fence left open: its last line break is the file's, not the code's.
   if (node.getChildren('CodeMark').length < 2) code = code.replace(/\n$/, '');
   const indent = fenceIndent(state, node.from, texts);
   if (indent) code = code.replace(new RegExp(`^ {1,${indent}}`, 'gm'), '');
-  return { from: node.from, code };
+  return { from: node.from, to: node.to, code };
 }
 
 /**
@@ -60,17 +63,26 @@ function fenceIndent(state: EditorState, fence: number, texts: readonly SyntaxNo
   return Math.max(0, Math.min(here, first === undefined ? 0 : column(fence) - first, 3));
 }
 
-/** The code block under the pointer, for its copy icon: its code, and how far its top right corner is from the Editor's. */
-export type Pointed = { code: string; top: number; right: number };
+/** The code block under the pointer, for its copy icon: its code, how far its top right corner is from the Editor's, and how tall it is. */
+export type PointedCode = { code: string; top: number; right: number; height: number };
 
-/** Told the code block under the pointer each time it changes or moves, and null when the pointer is on none. */
-export const onCodeBlock = Facet.define<
-  (block: Pointed | null) => void,
-  ((block: Pointed | null) => void) | undefined
+/** Told the code block under the pointer each time it changes, moves or grows, and null when the pointer is on none. */
+export const onPointedCode = Facet.define<
+  (block: PointedCode | null) => void,
+  ((block: PointedCode | null) => void) | undefined
 >({ combine: (handlers) => handlers[0] });
 
-const same = (a: Pointed | null, b: Pointed | null) =>
-  a === b || (!!a && !!b && a.code === b.code && a.top === b.top && a.right === b.right);
+const samePlace = (a: PointedCode | null, b: PointedCode | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.code === b.code &&
+    a.top === b.top &&
+    a.right === b.right &&
+    a.height === b.height);
+
+/** What marks the copy icon in the page, so the pointer on it counts as on its block. */
+const ICON = '[data-copy-code]';
 
 /**
  * Follows the pointer over the Note's code blocks, an embedded Note's too, in the Editor only. It only
@@ -79,64 +91,92 @@ const same = (a: Pointed | null, b: Pointed | null) =>
 export const codeBlockPointer = ViewPlugin.fromClass(
   class {
     /** The block under the pointer: the view that draws it (an embedded Note has its own) and where it starts there. */
-    at: { view: EditorView; from: number } | null = null;
+    block: { view: EditorView; from: number } | null = null;
+    /** Where the pointer is in the window; null while it is off the Note. */
+    pointer: { x: number; y: number } | null = null;
     /** The line under the pointer, so a move along it costs nothing. */
     line: Element | null = null;
-    told: Pointed | null = null;
+    /** What the Editor was last told. */
+    told: PointedCode | null = null;
     constructor(readonly view: EditorView) {
-      view.dom.addEventListener('mousemove', this.move);
-      view.dom.addEventListener('mouseleave', this.leave);
+      view.dom.addEventListener('mousemove', this.moved);
+      view.dom.addEventListener('mouseleave', this.left);
+      // Scrolling does not bubble, and the Note scrolls in the Pane, not in the view.
+      view.dom.ownerDocument.addEventListener('scroll', this.scrolled, true);
     }
-    move = (e: MouseEvent) => {
+    moved = (e: MouseEvent) => {
+      this.pointer = { x: e.clientX, y: e.clientY };
       const line = e.target instanceof Element ? e.target.closest('.md-codeblock') : null;
       if (line === this.line) return;
+      this.find(line);
+      this.tell(this.measure());
+    };
+    left = (e: MouseEvent) => {
+      // Onto the icon is still on the block.
+      if (e.relatedTarget instanceof Element && e.relatedTarget.closest(ICON)) return;
+      this.clear();
+    };
+    /** The Note moved under a pointer that did not. */
+    scrolled = () => {
+      if (this.pointer) this.look();
+    };
+    clear() {
+      this.pointer = this.block = this.line = null;
+      this.tell(null);
+    }
+    /** Takes `line` as the line under the pointer, and its block as the one pointed at. */
+    find(line: Element | null) {
       this.line = line;
       const editor = line?.closest<HTMLElement>('.cm-editor');
       const view = editor ? EditorView.findFromDOM(editor) : null;
       const block = view && codeBlockAt(view.state, view.posAtDOM(line!));
-      this.at = block ? { view, from: block.from } : null;
-      this.tell(this.measure());
-    };
-    leave = (e: MouseEvent) => {
-      // Onto the icon is still on the block.
-      if (e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-copy-code]')) return;
-      this.clear();
-    };
-    clear() {
-      this.at = this.line = null;
-      this.tell(null);
+      this.block = block ? { view, from: block.from } : null;
     }
-    measure(): Pointed | null {
-      if (!this.at) return null;
-      const { view } = this.at;
-      // An embedded Note read again is drawn afresh, and its old view is gone.
-      const block = view.dom.isConnected ? codeBlockAt(view.state, this.at.from) : null;
-      if (!block) return (this.at = this.line = null);
-      const host = this.view.dom.getBoundingClientRect();
-      return {
-        code: block.code,
-        top: view.lineBlockAt(block.from).top + view.documentTop - host.top,
-        right: host.right - view.contentDOM.getBoundingClientRect().right,
-      };
-    }
-    tell(block: Pointed | null) {
-      if (same(block, this.told)) return;
-      this.told = block;
-      this.view.state.facet(onCodeBlock)?.(block);
-    }
-    update(u: ViewUpdate) {
-      if (!this.at) return;
-      // Typing above the block moves it, and the cursor coming or going changes line heights.
-      if (this.at.view === this.view) this.at.from = u.changes.mapPos(this.at.from, 1);
+    /** Looks again at what is under the pointer, once the page is laid out: the text may have moved or changed. */
+    look() {
       this.view.requestMeasure({
         key: this,
-        read: () => this.measure(),
+        read: () => {
+          const { x, y } = this.pointer!;
+          const under = this.view.dom.ownerDocument.elementFromPoint(x, y);
+          // On the icon the block is the one it is on, which the text under it need not be.
+          if (!under?.closest(ICON))
+            this.find(this.view.dom.contains(under) ? under!.closest('.md-codeblock') : null);
+          return this.measure();
+        },
         write: (block) => this.tell(block),
       });
     }
+    measure(): PointedCode | null {
+      if (!this.block) return null;
+      const { view } = this.block;
+      // An embedded Note read again is drawn afresh, and its old view is gone.
+      const block = view.dom.isConnected ? codeBlockAt(view.state, this.block.from) : null;
+      if (!block) return (this.block = this.line = null);
+      const host = this.view.dom.getBoundingClientRect();
+      const top = view.lineBlockAt(block.from).top;
+      return {
+        code: block.code,
+        top: top + view.documentTop - host.top,
+        right: host.right - view.contentDOM.getBoundingClientRect().right,
+        height: view.lineBlockAt(block.to).bottom - top,
+      };
+    }
+    tell(block: PointedCode | null) {
+      if (samePlace(block, this.told)) return;
+      this.told = block;
+      this.view.state.facet(onPointedCode)?.(block);
+    }
+    update(u: ViewUpdate) {
+      // With the pointer on the icon the block is kept by where it starts, so typing above it carries it along.
+      if (this.block?.view === this.view) this.block.from = u.changes.mapPos(this.block.from, 1);
+      // Typing moves and changes blocks, and the cursor coming or going changes line heights.
+      if (this.pointer) this.look();
+    }
     destroy() {
-      this.view.dom.removeEventListener('mousemove', this.move);
-      this.view.dom.removeEventListener('mouseleave', this.leave);
+      this.view.dom.removeEventListener('mousemove', this.moved);
+      this.view.dom.removeEventListener('mouseleave', this.left);
+      this.view.dom.ownerDocument.removeEventListener('scroll', this.scrolled, true);
     }
   },
 );

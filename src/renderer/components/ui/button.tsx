@@ -14,6 +14,8 @@ const buttonVariants = cva(
         bar: 'h-6 px-3 py-1 rounded-row',
         // The Toolbar: a 16px icon in a 28px square, 6px corners.
         icon: 'size-7 rounded-row',
+        // A code block's copy icon: a 14px icon in a 24px square, 6px corners.
+        corner: 'size-6 rounded-row',
         // Dialog and empty-state buttons: 28px tall, 14px sides, 6px corners.
         action: 'h-7 px-3.5 rounded-row',
       },
