@@ -316,6 +316,24 @@ const save: Scenario = {
         },
       );
       await t.check(
+        'a web address pasted over a selection makes it a link, and one Undo takes it back',
+        async () => {
+          const before = await page.evaluate<string>(TEXT);
+          // The paste event is made in the page: the Mac's clipboard is left alone.
+          const pasted = await page.evaluate<{ text: string; cursor: number }>(
+            `(() => { const v = ${VIEW}; v.dispatch({ selection: { anchor: 9, head: 18 } }); v.focus();
+              const data = new DataTransfer(); data.setData('text/plain', 'https://neuron.app/net');
+              v.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+              return { text: v.state.doc.toString(), cursor: v.state.selection.main.head }; })()`,
+          );
+          const linked = '[zebracorn](https://neuron.app/net)';
+          equal(pasted.text, before.replace('zebracorn', linked), 'the Editor');
+          equal(pasted.cursor, 9 + linked.length, 'the cursor');
+          await page.key('z', { meta: true });
+          equal(await page.evaluate(TEXT), before, 'the Editor after Undo');
+        },
+      );
+      await t.check(
         'a Drawing shows the Theme’s canvas, and its saves are on disk with its own background, never taken for outside changes',
         async () => {
           // Copies off the board are caught in the page, for the check after this one: the Mac's clipboard is left alone.

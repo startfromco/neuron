@@ -12,6 +12,7 @@ import {
   horizontalRule,
   italic,
   paragraph,
+  pasteAddress,
   strikethrough,
   table,
 } from './formatting';
@@ -124,4 +125,99 @@ test('Insert: Code block writes an empty fenced block, or wraps the selection', 
 test('Insert: External link puts the selection in brackets, the cursor where the address goes', () => {
   expect(apply(externalLink, 'a {site} b')).toBe('a [site](^) b');
   expect(apply(externalLink, '^')).toBe('[](^)');
+});
+
+/** Pastes `clipboard` into `text`; undefined when the paste is left to the Editor, which replaces the selection. */
+const paste = (text: string, clipboard = 'https://neuron.app/a') => {
+  let handled = true;
+  const out = apply((s) => pasteAddress(s, clipboard) ?? ((handled = false), {}), text);
+  return handled ? out : undefined;
+};
+
+test('pasting a web address over a selection makes the selection a link to it', () => {
+  expect(paste('a {site} b')).toBe('a [site](https://neuron.app/a)^ b');
+  expect(paste('a {site} b', 'http://neuron.app')).toBe('a [site](http://neuron.app)^ b');
+  expect(paste('a {me} b', 'mailto:me@neuron.app')).toBe('a [me](mailto:me@neuron.app)^ b');
+  expect(paste('# {Title}')).toBe('# [Title](https://neuron.app/a)^');
+});
+
+test('a paste that is not one web address, or has no selection to link, is left alone', () => {
+  expect(paste('a ^ b')).toBeUndefined();
+  expect(paste('a {site} b', 'just text')).toBeUndefined();
+  expect(paste('a {site} b', 'see https://neuron.app/a')).toBeUndefined();
+  expect(paste('a {site} b', 'https://neuron.app/a https://neuron.app/b')).toBeUndefined();
+  expect(paste('a {site} b', 'https://neuron.app/a\nhttps://neuron.app/b')).toBeUndefined();
+  expect(paste('a {site} b', 'ftp://neuron.app/a')).toBeUndefined();
+  expect(paste('a {site} b', 'www.neuron.app')).toBeUndefined();
+  expect(paste('a {site} b', 'https://')).toBeUndefined();
+  expect(paste('a { } b')).toBeUndefined();
+  // A line break after the address, as a terminal copies it, is not part of it.
+  expect(paste('a {site} b', 'https://neuron.app/a\n')).toBe('a [site](https://neuron.app/a)^ b');
+});
+
+test('a selection in code, or over more than one line, is replaced and not linked', () => {
+  expect(paste('a `{code}` b')).toBeUndefined();
+  expect(paste('a `some {code} here` b')).toBeUndefined();
+  expect(paste('```\n{code}\n```')).toBeUndefined();
+  expect(paste('```js\nconst {a} = 1;\n```')).toBeUndefined();
+  expect(paste('text\n\n    {indented} code')).toBeUndefined();
+  expect(paste('one {two\nthree} four')).toBeUndefined();
+  expect(paste('{one\n\ntwo}')).toBeUndefined();
+  // Code that the selection holds whole is linked with the rest.
+  expect(paste('a {the `code` here} b')).toBe('a [the `code` here](https://neuron.app/a)^ b');
+});
+
+test('a selection that is itself a web address is replaced and not linked', () => {
+  expect(paste('a {https://old.example/x} b')).toBeUndefined();
+  expect(paste('a {mailto:old@example.com} b')).toBeUndefined();
+  expect(paste('a {www.old.example} b')).toBeUndefined();
+  expect(paste('a {<https://old.example/x>} b')).toBeUndefined();
+  expect(paste('a { https://old.example/x } b')).toBeUndefined();
+});
+
+test('a selection that a link would break, or that would break the link, is replaced', () => {
+  // Already a link, or part of one.
+  expect(paste('a [{site}](https://old.example) b')).toBeUndefined();
+  expect(paste('a {[site](https://old.example)} b')).toBeUndefined();
+  expect(paste('a {see [[Note]]} b')).toBeUndefined();
+  expect(paste('a [[{Note}]] b')).toBeUndefined();
+  expect(paste('{![[image.png]]}')).toBeUndefined();
+  expect(paste('{![alt](image.png)}')).toBeUndefined();
+  // Half of a pair of marks.
+  expect(paste('a **{bold** b}')).toBeUndefined();
+  expect(paste('a **{bold}** b')).toBe('a **[bold](https://neuron.app/a)^** b');
+  expect(paste('a {**bold**} b')).toBe('a [**bold**](https://neuron.app/a)^ b');
+  // The marks that make a line a heading, a list item, a quote or a table row.
+  expect(paste('{# Title}')).toBeUndefined();
+  expect(paste('{- item}')).toBeUndefined();
+  expect(paste('- {item}')).toBe('- [item](https://neuron.app/a)^');
+  expect(paste('{> quote}')).toBeUndefined();
+  expect(paste('| a | b |\n|---|---|\n| {c | d} |')).toBeUndefined();
+  expect(paste('| a | b |\n|---|---|\n| {c} | d |')).toBe(
+    '| a | b |\n|---|---|\n| [c](https://neuron.app/a)^ | d |',
+  );
+  // Brackets that would end the link's text early.
+  expect(paste('a {b ] c} d')).toBeUndefined();
+  expect(paste('a {b [ c} d')).toBeUndefined();
+  expect(paste('a {b\\} c')).toBeUndefined();
+  expect(paste('a {[b]} c')).toBeUndefined(); // `[[b]]` would be a Link to a Note
+  expect(paste('{a [b] c}')).toBeUndefined();
+  expect(paste('---\ntitle: {x}\n---\nbody')).toBeUndefined();
+  expect(paste('a {<b>} c')).toBeUndefined();
+});
+
+test('an address with brackets of its own still makes one link', () => {
+  expect(paste('{wiki}', 'https://en.wikipedia.org/wiki/A_(b)')).toBe(
+    '[wiki](https://en.wikipedia.org/wiki/A_(b))^',
+  );
+  expect(paste('{odd}', 'https://neuron.app/a)b')).toBe('[odd](https://neuron.app/a%29b)^');
+  expect(paste('{odd}', 'https://neuron.app/(a')).toBe('[odd](https://neuron.app/%28a)^');
+});
+
+test('with several selections, each becomes a link, or none does', () => {
+  expect(paste('{one} and {two}')).toBe(
+    '[one](https://neuron.app/a)^ and [two](https://neuron.app/a)^',
+  );
+  expect(paste('{one} and ^')).toBeUndefined();
+  expect(paste('{one} and `{two}`')).toBeUndefined();
 });

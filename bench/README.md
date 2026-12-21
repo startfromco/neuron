@@ -122,7 +122,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 
 `net.ts` drives the packaged app through what a person does and checks the result on disk and on screen. It checks behaviour, not timing. Each scenario gets its own Notebook and support folder in the OS temp dir, which are removed at exit:
 
-- **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy.
+- **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy, a web address pasted over a selection.
 - **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
 - **Clicks**: clicks made as a hand makes them, the pointer moving 3 px while the button is down. Each leaves the cursor on the character clicked: below an image, a table, a Note Embed or a heading whose line holds the cursor, and in a line with a long link. Then a drag across lines whose marks are hidden, a double-click, a triple-click, a drag after a double-click, a click that follows a Link, and a click on an image.
 - **Rename and move**: every Link form rewritten, the Tab and Bookmark following, undo byte for byte.

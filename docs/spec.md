@@ -307,7 +307,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 
 ## 10. Formatting Commands
 
-From [Formatting Commands](https://github.com/startfromco/neuron/issues/30). Shortcuts are in section 12.
+From [Formatting Commands](https://github.com/startfromco/neuron/issues/30) and [Pasting a web address over selected text makes it a link](https://github.com/startfromco/neuron/issues/195). Shortcuts are in section 12.
 
 | Group | Commands |
 |---|---|
@@ -325,6 +325,7 @@ From [Formatting Commands](https://github.com/startfromco/neuron/issues/30). Sho
 - **Code block**: an empty fenced block with the cursor inside, or the selection wrapped.
 - **Link**: `[[]]` with the cursor inside and Note Titles suggested while typing.
 - **External link**: `[selection]()` with the cursor in the brackets for the address.
+- **Paste** of exactly one web address (http, https or mailto) over selected text makes the selection a link to it, `[selection](address)`, with the cursor after it; one Undo puts the text back. The selection is replaced, not linked, when it spans more than one line, is in inline code or a code block, is itself a web address, or could not be a link's text: a Link, a link or an image, half of a pair of marks, or the marks that start a heading, list item or quote. With nothing selected, or anything else on the clipboard, Paste is as it was; a pasted image is saved as an Attachment (section 6). **Paste as plain text** always replaces the selection.
 
 ## 11. Search
 
