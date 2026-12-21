@@ -2,7 +2,7 @@
  * The Formatting Commands' text transforms (spec section 10). Each takes the editor state and
  * returns one transaction, so a single Undo takes it back; each applies to every selection.
  */
-import { syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import {
   ChangeSet,
   EditorSelection,
@@ -10,6 +10,7 @@ import {
   type EditorState,
   type SelectionRange,
 } from '@codemirror/state';
+import { bodyStart } from './livePreview';
 
 /** How many `ch` in a row `s` starts with (or ends with, `fromEnd`). */
 function run(s: string, ch: string, fromEnd = false) {
@@ -188,3 +189,78 @@ export const externalLink = (state: EditorState) =>
       range: EditorSelection.cursor(r.from + text.length + 3),
     };
   });
+
+/** A clipboard that holds one web address and nothing else: http, https or mailto. */
+const PASTED_ADDRESS = /^(?:https?:\/\/|mailto:)\S+$/i;
+/** Selected text that is a web address already, written any way a Note shows one. */
+const SELECTED_ADDRESS = /^<?(?:https?:\/\/|mailto:|www\.)\S+$/i;
+/**
+ * Syntax a link's text cannot hold, or that a link cannot sit inside. Matched by part of the name, so
+ * a node this does not know of is replaced, as every paste was, rather than linked wrongly.
+ */
+const NOT_LINK_TEXT = /Link|Image|URL|Embed|HTML|Comment|Processing|Code|TableDelimiter|TaskMarker/;
+
+/** Whether every `open` in `text` has its `close` after it, counting neither after a `\`. */
+function pairs(text: string, open: string, close: string) {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === open) depth++;
+    else if (text[i] === close && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
+/** Whether the syntax under the selection `r` leaves it free to be a link's text. */
+function plainIn(state: EditorState, r: SelectionRange) {
+  const tree = ensureSyntaxTree(state, r.to, 50);
+  if (!tree) return false; // not read this far yet, so it may be code
+  let plain = true;
+  tree.iterate({
+    from: r.from,
+    to: r.to,
+    enter(node) {
+      if (!plain || node.to <= r.from || node.from >= r.to) return false;
+      const inside = node.from >= r.from && node.to <= r.to;
+      if (node.name === 'InlineCode' && inside) return false; // whole, so it goes in the link as it is
+      if (/Mark$/.test(node.name)) {
+        // Half of a pair of marks, or the mark that makes the line a heading, list item or quote.
+        const parent = node.node.parent!;
+        if (parent.type.is('Block') || parent.from < r.from || parent.to > r.to) plain = false;
+      } else if (NOT_LINK_TEXT.test(node.name)) plain = false;
+      else if (!inside && (node.from > r.from || node.to < r.to)) plain = false; // cuts through it
+      return plain;
+    },
+  });
+  return plain;
+}
+
+/** Whether the selection `r` can become the text of a link: plain text on one line, outside code. */
+function linkable(state: EditorState, r: SelectionRange) {
+  const text = state.sliceDoc(r.from, r.to);
+  if (!text.trim() || text.includes('\n') || SELECTED_ADDRESS.test(text.trim())) return false;
+  // A `\` at the end would escape the link's closing bracket, as a lone `]` would end it early.
+  if (run(text, '\\', true) % 2 === 1 || !pairs(text, '[', ']')) return false;
+  return r.from >= (state.field(bodyStart, false) ?? 0) && plainIn(state, r);
+}
+
+/**
+ * Editing: Paste of one web address over selected text: `[selection](address)` with the cursor after
+ * it. Undefined when the paste is not that, and the Editor then pastes as it always has, replacing
+ * the selection.
+ */
+export function pasteAddress(state: EditorState, clipboard: string) {
+  let address = clipboard.trim();
+  if (!PASTED_ADDRESS.test(address) || !state.selection.ranges.every((r) => linkable(state, r)))
+    return undefined;
+  // What would end the link early, or escape its closing bracket, goes in as the address encodes it.
+  address = address.replace(/\\/g, '%5C');
+  if (!pairs(address, '(', ')')) address = address.replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return state.changeByRange((r) => {
+    const insert = `[${state.sliceDoc(r.from, r.to)}](${address})`;
+    return {
+      changes: { from: r.from, to: r.to, insert },
+      range: EditorSelection.cursor(r.from + insert.length),
+    };
+  });
+}

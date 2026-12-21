@@ -2467,8 +2467,74 @@ const clicks: Scenario = {
   },
 };
 
+/** Selects the first `text` in the open Note. */
+const selectText = (page: Page, text: string) =>
+  page.evaluate(
+    `(() => { const v = ${VIEW}; const at = v.state.doc.toString().indexOf(${JSON.stringify(text)});
+      v.dispatch({ selection: { anchor: at, head: at + ${text.length} } }); v.focus(); })()`,
+  );
+/** A paste event made in the page, so the Mac's clipboard is left alone; `image` adds a PNG to it. */
+const pasteEvent = (page: Page, text: string, image = false) =>
+  page.evaluate<{ text: string; cursor: number }>(
+    `(() => { const v = ${VIEW}; const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
+      if (${image}) data.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' }));
+      v.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      return { text: v.state.doc.toString(), cursor: v.state.selection.main.head }; })()`,
+  );
+
+const pasteScenario: Scenario = {
+  name: 'Paste',
+  async run(t) {
+    const before = 'see the site here';
+    const address = 'https://neuron.app/net';
+    const { notebook, support } = await notebookOf({ 'Inbox.md': before });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    try {
+      await openByPalette(page, 'Inbox', 'Inbox.md');
+      await t.check(
+        'a web address pasted over a selection makes it a link, and one Undo takes it back',
+        async () => {
+          await selectText(page, 'site');
+          const pasted = await pasteEvent(page, address);
+          equal(pasted.text, `see the [site](${address}) here`, 'the Editor');
+          equal(pasted.cursor, `see the [site](${address})`.length, 'the cursor');
+          await page.key('z', { meta: true });
+          equal(await page.evaluate(TEXT), before, 'the Editor after Undo');
+        },
+      );
+      await t.check('Paste as plain text over a selection replaces it', async () => {
+        await page.evaluate(
+          `void (navigator.clipboard.readText = async () => ${JSON.stringify(address)})`,
+        );
+        await selectText(page, 'site');
+        await page.key('v', { meta: true, shift: true });
+        await page.until(`${TEXT} === 'see the ${address} here'`, 'the address in place of it');
+        await page.key('z', { meta: true });
+        equal(await page.evaluate(TEXT), before, 'the Editor after Undo');
+      });
+      await t.check('an image pasted with a web address is saved as an Attachment', async () => {
+        await selectText(page, 'site');
+        await pasteEvent(page, address, true);
+        await eventually(
+          () => filesIn(notebook).some((p) => /^\.attachment\/Pasted image \d+\.png$/.test(p)),
+          'the Attachment on disk',
+        );
+        const text = await page.until<string>(
+          `${TEXT}.includes('![[Pasted image') && ${TEXT}`,
+          'the Embed',
+        );
+        equal(text.includes(address), false, 'the address written');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
+  pasteScenario,
   links,
   clicks,
   renameAndMove,
