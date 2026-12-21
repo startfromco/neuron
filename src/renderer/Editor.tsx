@@ -4,9 +4,9 @@ import { EditorView, keymap } from '@codemirror/view';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
-import { attachments } from './attachments';
+import { attachments, pastedImages } from './attachments';
 import { editingKeys } from './editingKeys';
-import { linkOnPaste } from './formatting';
+import { pasteAddress } from './formatting';
 import type { OpenNote } from './commands';
 import { Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
@@ -37,6 +37,21 @@ import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchI
 import { Input } from '@/components/ui/input';
 import { Command, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+
+/**
+ * A web address pasted over selected text makes it a link. Editing: Paste comes this way too; Editing:
+ * Paste as plain text does not. A paste that carries an image is left to become an Attachment.
+ */
+const linkOnPaste = EditorView.domEventHandlers({
+  paste(e, view) {
+    if (view.state.readOnly || pastedImages(e).length) return false;
+    const linked = pasteAddress(view.state, e.clipboardData?.getData('text/plain') ?? '');
+    if (!linked) return false;
+    e.preventDefault();
+    view.dispatch(linked, { userEvent: 'input.paste', scrollIntoView: true });
+    return true;
+  },
+});
 
 const extensions = [
   livePreview,
