@@ -662,7 +662,9 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire`, `neon` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
-- If some text in the file falls below 4.5 to 1 against a background it sits on, Neuron still uses it and says so quietly in Settings. A code role the file sets is text on `codeBackground` and on `selection`.
+- Settings names what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Three things are named: a colour that is not plain hex, a name that is no role (with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
+- Text needs 4.5 to 1, a code role included, which sits on `codeBackground` and on `selection`. `accent` is text on `canvas`, where it is a Link, and on `selection`. `focus` and a `fieldBorder` the file sets need 3 to 1 on `canvas` and `surface`.
+- A file whose `version` is newer than Neuron knows is shown as far as Neuron can read it, and Settings says so. Neuron never writes to it.
 - No custom CSS and no palettes generated from seed colours, ever.
 
 **Settings files from before the built-in Themes had names.** Then there was one stock Theme, `default`, and an `appearance` Setting of `system`, `light` or `dark`. A file whose `theme` is `default`, or that has no `theme` but has `appearance`, shows Paper where `appearance` is `light` and Carbon otherwise. Reading does not rewrite the file; the next save of any Setting writes the Theme's name. The `appearance` key is left in the file and never read again once `theme` names a Theme. The file's `version` stays 1.
@@ -813,7 +815,6 @@ Each ticket's unverified points, as things to test once the app exists.
 - Whether an outside rename or delete can always be told apart from Dropbox's file swaps.
 - Two real Macs both offline; deletes and renames arriving from the other device; a conflict on a Note open in the Editor.
 - Attachments in `.attachment` do not show when the same Notebook is opened in Obsidian; the folder name Setting is the way out.
-- What v1 does with a Settings or Theme file whose `version` is newer than it knows.
 
 **Drawings**
 
@@ -881,7 +882,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 - Excalidraw shows only its tool bar (top centre) and its zoom and undo controls (bottom left). Its main menu button, Library button, help button and sidebar are hidden; `UIOptions.canvasActions` turns off load, save, export, image export, clear canvas and the theme toggle. No welcome screen.
 - The Drawing's Title sits on the board at the top right (`renderTopRightUI`).
-- Its interface takes the Notebook's Theme: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple. `theme` follows the Theme's light or dark.
+- Its interface takes the Notebook's Theme: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple, and its greys (hint text, key hints, borders, icons) are the Theme's own. `theme` follows the Theme's light or dark.
 - Its canvas is the Theme's canvas, the colour of the Launchbar, in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)). A Drawing with Excalidraw's plain white background (or none) is drawn on a transparent canvas, which dark's colour filter leaves transparent; a background chosen in another tool shows as it is. The file keeps its own background either way: a save writes it, a background changed on the board becomes it, and Excalidraw's own "Copy to clipboard as PNG" and "as SVG" carry it.
 - No Toolbar on the Drawing board ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 

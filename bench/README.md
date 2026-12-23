@@ -130,6 +130,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 
 - **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy.
 - **Paste**: a web address pasted over a selection and its Undo, Paste as plain text, and an image pasted with an address.
+- **Drawing board colours**: Excalidraw's hint text, key hints and zoom buttons in the Theme's own colours, only picked options filled, and its words in the Interface font, in Carbon, Neon and Paper.
 - **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
 - **Clicks**: clicks made as a hand makes them, the pointer moving 3 px while the button is down. Each leaves the cursor on the character clicked: below an image, a table, a Note Embed or a heading whose line holds the cursor, and in a line with a long link. Then a drag across lines whose marks are hidden, a double-click, a triple-click, a drag after a double-click and after a Shift double-click, a second click in the same place, a click that follows a Link, and a click on an image.
 - **Code blocks**: the copy icon on a block under the pointer (at its top right, moving no line), a click copying the code without fences or a list's or quote's indentation while the text, selection, scroll and focus stay as they were, a block of an embedded Note, an indented block in a scrolled Note, a Note scrolled under a still pointer, a tall block scrolled part-way out, Read mode, an archived Note, and Copy Code block offered in the palette only with the cursor in a block.
@@ -137,7 +138,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Archive, trash, restore**: several items and a Drawing, each with its undo, the Drawing byte for byte; a trash that fails part-way on a locked Folder.
 - **Own actions**: a new Note, Folder and Drawing, a rename, a move of a Note and a Folder, Bookmarks on several Notes, archive, unarchive, trash and restore, each undo, and a move that stops part-way on a locked Folder. After each, the Explorer, the Archive, the Trash and Bookmarks list what is on disk, while main sent no listing and walked no Folder but one that moved.
 - **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, an outside change over unsaved typing, Folders made, renamed and removed outside (an empty one included), and no outside change sending the window the whole listing.
-- **Settings**: Zoom, Font size, the Theme, the pinned Tab list, a hand edit, a renamed Special folder.
+- **Settings**: Zoom, Font size, the Theme, what is wrong in a Theme file, the pinned Tab list, a hand edit, a renamed Special folder.
 - **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 - **Tab list**: unpinned from its icon, the palette and the settings file, each hiding it with the pointer over it, its left border included; two quick clicks on the icon; and the left edge calling it up.

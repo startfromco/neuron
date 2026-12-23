@@ -21,7 +21,8 @@ import {
   type Loaded,
   type Settings,
 } from '../shared/settings';
-import type { ThemeProblem } from '../shared/theme';
+import type { ThemeRead } from '../shared/theme';
+import { faultLines } from './themeFaults';
 import { withShortcut, type Command } from './commands';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,8 +45,8 @@ type Props = {
   loaded: Loaded;
   /** The Commands with the Notebook's overrides applied. */
   commands: Command[];
-  /** Why the Theme the `theme` Setting names is not shown, if it is not. */
-  themeProblem: ThemeProblem;
+  /** The Theme the `theme` Setting names, why it is not shown if it is not, and what is wrong in its file. */
+  themeRead: ThemeRead;
   /** A newer released version, when the update check found one. */
   update: string | null;
   /** The built-in Themes, then those in .neuron/themes: the palette's own list. */
@@ -276,13 +277,15 @@ const MESSAGES = {
 export function SettingsView({
   loaded,
   commands,
-  themeProblem,
+  themeRead,
   update,
   themes,
   onSave,
   onClose,
 }: Props) {
   const { settings: s, problem, ignored } = loaded;
+  const { light, dark } = themeRead.theme;
+  const faults = faultLines(themeRead.faults, !!light && !!dark);
   // A typed value the file could not hold, and the value it was typed over: shown until that changes.
   const [refused, setRefused] = useState<Partial<Record<keyof Settings, [string, unknown]>>>({});
   const root = useRef<HTMLDivElement>(null);
@@ -431,14 +434,26 @@ export function SettingsView({
                 </NativeSelect>
               </Label>
               <Problem id="theme-problem" message={problemOf('theme')} />
-              {themeProblem && (
+              {themeRead.problem && (
                 <p className="text-pencil">
-                  {themeProblem === 'missing'
-                    ? `There’s no .neuron/themes/${s.theme}.json, so Neuron shows Carbon.`
-                    : themeProblem === 'faint'
-                      ? `Some text in .neuron/themes/${s.theme}.json is below 4.5 to 1 contrast, so it may be hard to read.`
-                      : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows Carbon.`}
+                  {
+                    {
+                      missing: `There’s no .neuron/themes/${s.theme}.json, so Neuron shows Carbon.`,
+                      invalid: `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows Carbon.`,
+                      newer: `.neuron/themes/${s.theme}.json is from a newer Neuron, so some of it may not show.`,
+                    }[themeRead.problem]
+                  }
                 </p>
+              )}
+              {faults.length > 0 && (
+                <div className="py-1 text-small text-error-ink wrap-anywhere">
+                  Some colours in .neuron/themes/{s.theme}.json need a look:
+                  <ul className="m-0 list-none p-0">
+                    {faults.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
               )}
               <Field
                 id="editorWidth"
