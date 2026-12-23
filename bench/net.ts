@@ -1623,6 +1623,130 @@ const tabListScenario: Scenario = {
   },
 };
 
+const smallParts: Scenario = {
+  name: 'Notices, Tags and images',
+  async run(t) {
+    // As long as a file name may be, near enough, so the line about it is wider than a narrow window.
+    const long = `Spare ${'words '.repeat(35)}end`;
+    const { notebook, support } = await notebookOf({
+      'Note.md': '---\ntags: [alpha, beta]\n---\n\nnote text\n\n![[pic.png]]\n',
+      'Spare.md': 'spare\n',
+      [`${long}.md`]: 'spare\n',
+      '.attachment/pic.png': PNG,
+      '.neuron/settings.json': '{ bad json',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    type Line = { top: number; bottom: number; left: number; right: number; ground: string };
+    /** The notices shown, the top one first. */
+    const notices = () =>
+      page.evaluate<Line[]>(
+        `[...document.querySelectorAll('.save-notice')].map((n) => { const { top, bottom, left, right } = n.getBoundingClientRect(); return { top, bottom, left, right, ground: getComputedStyle(n).backgroundColor }; }).sort((a, b) => a.top - b.top)`,
+      );
+    /** Two notices, neither over the other, each with the window's colour behind its words. */
+    const apart = async () => {
+      const lines = await notices();
+      equal(lines.length, 2, 'notices');
+      equal(lines[0]!.bottom <= lines[1]!.top, true, 'the notices apart');
+      const paper = await page.evaluate(
+        `(() => { const el = document.createElement('i'); el.style.color = 'var(--canvas)'; document.body.append(el); const { color } = getComputedStyle(el); el.remove(); return color; })()`,
+      );
+      for (const { ground } of lines) equal(ground, paper, 'the colour behind a notice');
+      return lines;
+    };
+    try {
+      await t.check(
+        'two notices at once stand one above the other, on the window’s colour',
+        async () => {
+          await select(page, ['Spare.md']);
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('Archived Spare')`, 'the Archived line');
+          await apart();
+        },
+      );
+      await t.check(
+        'a long notice wraps inside a narrow window, and clicks beside a notice reach what is under it',
+        async () => {
+          await select(page, [`${long}.md`]);
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('words end')`, 'the long Archived line');
+          await page.send('Emulation.setDeviceMetricsOverride', {
+            width: 640,
+            height: 600,
+            deviceScaleFactor: 0,
+            mobile: false,
+          });
+          try {
+            await page.until('innerWidth === 640', 'the narrow window');
+            const lines = await apart();
+            for (const { left, right } of lines)
+              equal(left >= 0 && right <= 640, true, 'the notice inside the window');
+            const heights = lines.map((l) => l.bottom - l.top).sort((a, b) => a - b);
+            equal(heights[1]! > heights[0]! * 1.5, true, 'the long notice on more than one line');
+            // Beside the short one, at the level of its words.
+            const short = lines.find((l) => l.bottom - l.top === heights[0])!;
+            const beside = `document.elementFromPoint(${short.left - 8}, ${(short.top + short.bottom) / 2})`;
+            equal(await page.evaluate(`!!${beside}.closest('.notices')`), false, 'in the way');
+            equal(
+              await page.evaluate(
+                `(() => { const undo = [...document.querySelectorAll('.save-notice button')].at(-1); const r = undo.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === undo; })()`,
+              ),
+              true,
+              'Undo takes a click',
+            );
+          } finally {
+            await page.send('Emulation.clearDeviceMetricsOverride');
+          }
+        },
+      );
+      await t.check('an image keeps its right edge inside the column', async () => {
+        await openInExplorer(page, 'Note.md');
+        const image = `document.querySelector('.md-image')`;
+        await page.until(`${image}?.complete`, 'the image');
+        equal(
+          await page.evaluate(
+            `${image}.getBoundingClientRect().right <= ${image}.parentElement.getBoundingClientRect().right`,
+          ),
+          true,
+          'the image inside the column',
+        );
+      });
+      await t.check('a Tag is removed from the keyboard, and focus goes on to + tag', async () => {
+        await openInExplorer(page, 'Note.md');
+        const cross = `document.querySelector('[aria-label="Remove tag beta"]')`;
+        // Shift+Tab back from "+ tag", as a hand on the keyboard gets there.
+        await page.evaluate(
+          `[...document.querySelectorAll('.editor button')].find((b) => b.textContent === '+ tag').focus()`,
+        );
+        await page.press('Tab', 9, { shift: true });
+        equal(
+          await page.evaluate(
+            `document.activeElement === ${cross} && getComputedStyle(${cross}).opacity`,
+          ),
+          '1',
+          'the cross focused and shown at once',
+        );
+        await page.press('Enter', 13);
+        await page.until(`!${cross}`, 'the Tag gone');
+        equal(await page.evaluate('document.activeElement.textContent'), '+ tag', 'focus');
+        await eventually(() => !read(notebook, 'Note.md').includes('beta'), 'the Tag off the file');
+      });
+      await t.check('a Tag’s cross is a 24px target', async () => {
+        // What takes a click 11px from the cross's middle, on each side.
+        equal(
+          await page.evaluate(
+            `(() => { const cross = document.querySelector('[aria-label="Remove tag alpha"]'); const r = cross.getBoundingClientRect(); const [x, y] = [r.x + r.width / 2, r.y + r.height / 2]; return [[-11, 0], [11, 0], [0, -11], [0, 11]].map(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) === cross); })()`,
+          ),
+          [true, true, true, true],
+          'left, right, above and below',
+        );
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const lightsScenario: Scenario = {
   name: 'Traffic lights',
   async run(t) {
@@ -2964,6 +3088,7 @@ const scenarios = [
   launchScenario,
   tabListScenario,
   lightsScenario,
+  smallParts,
   twoWindows,
   oneNotebookTwoWindows,
 ];
