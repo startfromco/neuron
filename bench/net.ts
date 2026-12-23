@@ -1140,6 +1140,13 @@ const outsideChanges: Scenario = {
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
 const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
+/** A built-in Theme's canvas, from its file, which Node cannot import as the app does. */
+const canvasOf = (name: string, scheme: 'light' | 'dark'): string =>
+  JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'))[
+    scheme
+  ].canvas;
+const CARBON_SHOWN = `${CANVAS} === '${canvasOf('carbon', 'dark')}'`;
+const PAPER_SHOWN = `${CANVAS} === '${canvasOf('paper', 'light')}'`;
 const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
@@ -1334,11 +1341,11 @@ const settingsScenario: Scenario = {
         await explorer(page);
       });
       await t.check('a new Notebook shows Carbon, the dark default Theme', async () => {
-        await page.until(`${SCHEME} === 'dark' && ${CANVAS} === '#000000'`, 'Carbon on screen');
+        await page.until(`${SCHEME} === 'dark' && ${CARBON_SHOWN}`, 'Carbon on screen');
       });
       await t.check('a Theme from the palette applies and is saved', async () => {
         await choose(page, 'Switch theme', 'Paper');
-        await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
+        await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
         await eventually(() => saved().theme === 'paper', 'theme paper in the settings file');
       });
       await t.check('pinning the Tab list from the palette applies and is saved', async () => {
@@ -1354,7 +1361,7 @@ const settingsScenario: Scenario = {
           page = app.page;
           await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
-          await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
+          await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
           await page.until(TAB_LIST_SHOWN, 'the Tab list pinned');
         },
       );
@@ -1369,15 +1376,10 @@ const settingsScenario: Scenario = {
           const { theme: _, ...rest } = saved();
           let since = Date.now();
           writeFileSync(settingsFile, JSON.stringify({ ...rest, theme: 'default' }, null, 2));
-          await seen(
-            page,
-            since,
-            `${CANVAS} === '#000000'`,
-            'Carbon for the Theme once named default',
-          );
+          await seen(page, since, CARBON_SHOWN, 'Carbon for the Theme once named default');
           since = Date.now();
           writeFileSync(settingsFile, JSON.stringify({ ...rest, appearance: 'light' }, null, 2));
-          await seen(page, since, `${CANVAS} === '#fafaf8'`, 'Paper for an old light Notebook');
+          await seen(page, since, PAPER_SHOWN, 'Paper for an old light Notebook');
           if (saved().theme !== undefined) throw new Error('reading rewrote the settings file');
         },
       );

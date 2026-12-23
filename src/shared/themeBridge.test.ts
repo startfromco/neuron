@@ -1,13 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import carbon from './themes/carbon.json';
+import { REQUIRED_ROLES, variable } from './themeRoles';
 
 // The renderer's stylesheet: the Theme bridge gives shadcn's colour tokens the Theme's roles.
 const css = readFileSync(join(import.meta.dirname, '../renderer/theme.css'), 'utf8');
-const ROLES = Object.keys(carbon.dark).map(
-  (role) => `var(--${role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)})`,
-);
+const ROLES = REQUIRED_ROLES.map((role) => `var(${variable(role)})`);
 /** The edges of fields and checkboxes: an optional role, over the grey role that stands in for it. */
 const EDGES = ['var(--field-border, var(--text-faint))', 'var(--field-border, var(--text-muted))'];
 const SHADCN = [

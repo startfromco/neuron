@@ -12,6 +12,8 @@ The test Notebook (`test-notebook.ts`) is 10,000 Notes in nested Folders, with L
 
 A check FAILs when its number misses the budget by more than 20%. Anything a check records (a true cold start, raw runs) is printed but never fails the run.
 
+Node runs these files directly, so every module they reach, in `src` too, must load in plain Node: imports with their `.ts` extension, and no JSON file imported as Vite takes it. `budget.test.ts` checks it.
+
 ## Launch
 
 The renderer calls `window.neuron.usable()` two frames after it has painted the Explorer. When `NEURON_BENCH=1` is set, main then prints `neuron:usable <ms since process start>` to stdout, and `launch()` in `budget.ts` reads it.

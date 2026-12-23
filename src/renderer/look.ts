@@ -1,5 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { OPTIONAL_ROLES, coloursOf, type Theme } from '../shared/theme';
+import { coloursOf, type Theme } from '../shared/theme';
+import { OPTIONAL_ROLES, variable } from '../shared/themeRoles';
 
 const mac = matchMedia('(prefers-color-scheme: dark)');
 const contrast = matchMedia('(prefers-contrast: more)'); // the Mac's Increase Contrast
@@ -11,8 +12,6 @@ const subscribe = (changed: () => void) => {
     contrast.removeEventListener('change', changed);
   };
 };
-
-const variable = (role: string) => `--${role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 
 /**
  * Sets each colour role as a CSS variable on the page (`textMuted` → `--text-muted`), and clears

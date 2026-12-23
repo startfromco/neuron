@@ -1,103 +1,21 @@
 import { expect, test } from 'vitest';
-import {
-  CODE_GROUNDS,
-  CODE_ROLES,
-  OPTIONAL_ROLES,
-  TEXT_PAIRS,
-  contrast,
-  coloursOf,
-  themeChoices,
-  themeOf,
-} from './theme';
+import { TEXT_PAIRS, contrast, coloursOf, themeChoices, themeOf } from './theme';
+import { CODE_ROLES, OPTIONAL_ROLES } from './themeRoles';
+import carbonFile from './themes/carbon.json';
+import neonFile from './themes/neon.json';
+import paperFile from './themes/paper.json';
+import pencilFile from './themes/pencil.json';
+import sapphireFile from './themes/sapphire.json';
 
-const paper = {
-  canvas: '#fafaf8',
-  surface: '#ffffff',
-  text: '#1c1c1a',
-  textMuted: '#52524c',
-  textFaint: '#666660',
-  border: '#e2e2de',
-  noteBorder: '#e2e2de',
-  selection: '#e6e6e1',
-  focus: '#1c1c1a',
-  accent: '#1c1c1a',
-  codeBackground: '#f0f0ec',
-  searchMatch: '#d9d9d2',
-  error: '#3a3a37',
-};
-const pencil = {
-  canvas: '#1b1b1a',
-  surface: '#232322',
-  text: '#e4e4df',
-  textMuted: '#b4b4ae',
-  textFaint: '#989892',
-  border: '#30302e',
-  noteBorder: '#30302e',
-  selection: '#2f2f2d',
-  focus: '#e4e4df',
-  accent: '#e4e4df',
-  codeBackground: '#252524',
-  searchMatch: '#454541',
-  error: '#c9c9c4',
-};
-const carbon = {
-  canvas: '#000000',
-  surface: '#111111',
-  text: '#f5f5f5',
-  textMuted: '#a1a1a1',
-  textFaint: '#8a8a8a',
-  border: '#242424',
-  noteBorder: '#242424',
-  selection: '#1e1e1e',
-  focus: '#f5f5f5',
-  accent: '#f5f5f5',
-  codeBackground: '#0f0f0f',
-  searchMatch: '#333333',
-  error: '#d4d4d4',
-};
-const sapphire = {
-  canvas: '#1e1f35',
-  surface: '#2a2b40',
-  text: '#f8f8f2',
-  textMuted: '#b9bbc9',
-  textFaint: '#a3a5b6',
-  border: '#bfa1f3',
-  noteBorder: '#3d3a5c',
-  selection: '#373947',
-  focus: '#f8f8f2',
-  accent: '#f8f8f2',
-  codeBackground: '#21222c',
-  searchMatch: '#44475a',
-  error: '#dcdde6',
-};
-const neon = {
-  canvas: '#111927',
-  surface: '#1a2332',
-  text: '#d7e4ff',
-  textMuted: '#a4b1cd',
-  textFaint: '#8e9bb8',
-  border: '#9fef00',
-  noteBorder: '#9fef00',
-  selection: '#1f3818',
-  focus: '#ffffff',
-  accent: '#9fef00',
-  codeBackground: '#1a2332',
-  searchMatch: '#2f4a00',
-  error: '#c5d1eb',
-  fieldBorder: '#9fef00',
-  codeKeyword: '#ff8484',
-  codeString: '#c5f467',
-  codeNumber: '#5cb2ff',
-  codeFunction: '#ffcc5c',
-  codeType: '#cf8dfb',
-  codeComment: '#8e9bb8',
-};
+// The values themselves are checked against docs/spec.md and DESIGN.md in themeDocs.test.ts.
+const [paper, pencil, carbon] = [paperFile.light, pencilFile.dark, carbonFile.dark];
+const [sapphire, neon] = [sapphireFile.dark, neonFile.dark];
 const NAMES = ['carbon', 'pencil', 'sapphire', 'neon', 'paper'] as const;
 /** The built-in Themes with no accent colour and no coloured code: every one but Neon. */
 const GREYS = NAMES.filter((name) => name !== 'neon');
 const built = (name: string) => themeOf(name, {}).theme;
 
-test('the five built-in Themes carry the section 18 table', () => {
+test('each built-in Theme shows the colours of its file, in its own scheme', () => {
   expect(coloursOf(built('carbon'), false)).toEqual({ scheme: 'dark', colours: carbon });
   expect(coloursOf(built('pencil'), false)).toEqual({ scheme: 'dark', colours: pencil });
   expect(coloursOf(built('sapphire'), false)).toEqual({ scheme: 'dark', colours: sapphire });
@@ -111,27 +29,13 @@ test('a built-in Theme keeps its colours whatever the Mac shows', () => {
     expect(coloursOf(built(name), true)).toEqual(coloursOf(built(name), false));
 });
 
-test('every built-in text role meets 4.5 to 1 on each background it sits on, with or without Increase Contrast', () => {
-  for (const name of NAMES)
-    for (const more of [false, true]) {
-      const { colours } = coloursOf(built(name), false, more);
-      for (const [fg, bg] of TEXT_PAIRS)
-        expect(
-          contrast(colours[fg], colours[bg]),
-          `${name}${more ? ' more' : ''}: ${fg} on ${bg}`,
-        ).toBeGreaterThanOrEqual(4.5);
-    }
-});
-
-test('every code role a built-in Theme sets meets 4.5 to 1 on the code background and on selected text, with or without Increase Contrast', () => {
+test('every text and code role of a built-in Theme meets 4.5 to 1 on each background it sits on, with or without Increase Contrast', () => {
   const faint = NAMES.flatMap((name) =>
     [false, true].flatMap((more) => {
       const { colours } = coloursOf(built(name), false, more);
-      return CODE_ROLES.flatMap((role) =>
-        CODE_GROUNDS.filter(
-          (bg) => colours[role] && contrast(colours[role], colours[bg]) < 4.5,
-        ).map((bg) => `${name}${more ? ' more' : ''}: ${role} on ${bg}`),
-      );
+      return TEXT_PAIRS.filter(
+        ([role, bg]) => colours[role] && contrast(colours[role], colours[bg]) < 4.5,
+      ).map(([role, bg]) => `${name}${more ? ' more' : ''}: ${role} on ${bg}`);
     }),
   );
   expect(faint).toEqual([]);
@@ -140,10 +44,10 @@ test('every code role a built-in Theme sets meets 4.5 to 1 on the code backgroun
 test('Neon draws every line and links in its lime, colours code, and keeps focus and errors apart from both', () => {
   const { colours } = coloursOf(built('neon'), false);
   const { accent, border, noteBorder, fieldBorder } = colours;
-  expect(new Set([accent, border, noteBorder, fieldBorder])).toEqual(new Set(['#9fef00']));
+  expect(new Set([accent, border, noteBorder, fieldBorder]).size).toBe(1);
   expect(CODE_ROLES.every((role) => colours[role])).toBe(true);
   // A focused field changes only its edge, so the ring cannot be the lime of every other edge.
-  expect(colours.focus).toBe('#ffffff');
+  expect(colours.focus).not.toBe(accent);
   // Not red: the error colour leans blue, as the ground and every grey on it do.
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(colours.error.slice(i, i + 2), 16));
   expect(r! < g! && g! < b!).toBe(true);
@@ -189,9 +93,8 @@ test('Increase Contrast moves each grey one step toward text', () => {
 });
 
 test('Sapphire draws the lines in a Note quieter than the lines around it', () => {
-  const { colours } = coloursOf(built('sapphire'), false);
-  expect(colours.border).toBe('#bfa1f3');
-  expect(colours.noteBorder).toBe('#3d3a5c');
+  const { border, noteBorder, canvas } = coloursOf(built('sapphire'), false).colours;
+  expect(contrast(noteBorder, canvas)).toBeLessThan(contrast(border, canvas));
 });
 
 test("a Theme file that leaves out the lines in a Note draws them in its own border, not the fallback's", () => {
@@ -309,25 +212,25 @@ test('a Theme with text below 4.5 to 1 is still used, with the problem', () => {
 });
 
 const CODE = {
-  codeKeyword: '#ff8484',
-  codeString: '#c5f467',
-  codeNumber: '#5cb2ff',
-  codeFunction: '#ffcc5c',
-  codeType: '#cf8dfb',
-  codeComment: '#8e9bb8',
+  codeKeyword: neon.codeKeyword,
+  codeString: neon.codeString,
+  codeNumber: neon.codeNumber,
+  codeFunction: neon.codeFunction,
+  codeType: neon.codeType,
+  codeComment: neon.codeComment,
 };
 
 test('a Theme file can set the code roles; one it leaves out is not filled in from another Theme', () => {
   expect([...CODE_ROLES]).toEqual(Object.keys(CODE));
   const files = {
     all: JSON.stringify({ version: 1, dark: CODE }),
-    some: JSON.stringify({ version: 1, dark: { codeString: '#c5f467' }, light: {} }),
+    some: JSON.stringify({ version: 1, dark: { codeString: neon.codeString }, light: {} }),
   };
   const all = themeOf('all', files);
   expect(all.problem).toBe(null);
   expect(coloursOf(all.theme, true).colours).toEqual({ ...carbon, ...CODE });
   const some = themeOf('some', files).theme;
-  expect(coloursOf(some, true).colours).toEqual({ ...carbon, codeString: '#c5f467' });
+  expect(coloursOf(some, true).colours).toEqual({ ...carbon, codeString: neon.codeString });
   expect(coloursOf(some, false).colours).toEqual(paper);
 });
 
@@ -361,10 +264,10 @@ test('Increase Contrast leaves the code roles alone', () => {
 });
 
 test('a Theme file can set the edges of fields; without it they are left to the greys', () => {
-  const files = { lit: JSON.stringify({ version: 1, dark: { fieldBorder: '#9fef00' } }) };
+  const files = { lit: JSON.stringify({ version: 1, dark: { fieldBorder: neon.fieldBorder } }) };
   const { theme, problem } = themeOf('lit', files);
   expect(problem).toBe(null);
-  expect(coloursOf(theme, true).colours).toEqual({ ...carbon, fieldBorder: '#9fef00' });
+  expect(coloursOf(theme, true).colours).toEqual({ ...carbon, fieldBorder: neon.fieldBorder });
 });
 
 test('contrast is of the colour as it shows: a translucent one is blended over its ground', () => {
