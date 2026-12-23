@@ -96,6 +96,7 @@ function Colour(props: {
           <ColourInput
             aria-labelledby={`${role}-label`}
             value={long?.slice(0, 7)}
+            chosen={isColour(value)}
             onChange={(e) => {
               // The picker takes over from what was typed, and from what was wrong with it.
               typed.current = null;

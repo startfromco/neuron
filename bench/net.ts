@@ -1739,6 +1739,37 @@ const themesScenario: Scenario = {
           );
         },
       );
+      await t.check('the picker can choose the colour it opens on for a role not set', async () => {
+        // The real picker: a popup that the page passes its keys to. Its fifth stop is the blue field.
+        const open = async (role: string) => {
+          await page.evaluate(`${swatch(role)}.scrollIntoView({ block: 'center' })`);
+          const at = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const r = ${swatch(role)}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+          );
+          await mouse(page, 'mousePressed', at.x, at.y, 1);
+          await mouse(page, 'mouseReleased', at.x, at.y, 0);
+          await sleep(700); // the popup draws; the page cannot see it
+        };
+        const before = text();
+        await open('fieldBorder');
+        await page.press('Enter', 13);
+        await sleep(400); // long enough for a save, had one been made
+        equal(text(), before, 'the file after only looking');
+        await open('fieldBorder');
+        for (let i = 0; i < 5; i++) await page.press('Tab', 9);
+        await page.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: '0',
+          code: 'Digit0',
+          text: '0',
+          windowsVirtualKeyCode: 48,
+        });
+        await page.press('Enter', 13);
+        await eventually(() => file().light.fieldBorder === '#000000', 'black in the file');
+        await type('fieldBorder', '');
+        await page.key('Enter');
+        await eventually(() => !('fieldBorder' in file().light), 'the role out of the file');
+      });
       await t.check(
         'a value that is no colour is refused, and an emptied field leaves',
         async () => {
