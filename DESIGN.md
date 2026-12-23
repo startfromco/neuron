@@ -46,18 +46,19 @@ colors:
   sapphire-code-paper: '#21222c'
   sapphire-found: '#44475a'
   sapphire-error-ink: '#dcdde6'
-  neon-paper: '#141d2b'
+  neon-paper: '#111927'
   neon-sheet: '#1a2332'
-  neon-ink: '#c5d1eb'
+  neon-ink: '#d7e4ff'
   neon-pencil: '#a4b1cd'
   neon-graphite: '#8e9bb8'
-  neon-rule: '#313f55'
-  neon-note-rule: '#313f55'
-  neon-highlight: '#243044'
-  neon-code-paper: '#111927'
-  neon-found: '#313f55'
-  neon-error-ink: '#d7e4ff'
+  neon-rule: '#9fef00'
+  neon-note-rule: '#9fef00'
+  neon-highlight: '#1f3818'
+  neon-code-paper: '#1a2332'
+  neon-found: '#2f4a00'
+  neon-error-ink: '#c5d1eb'
   neon-lime: '#9fef00'
+  neon-focus: '#ffffff'
   neon-code-keyword: '#ff8484'
   neon-code-string: '#c5f467'
   neon-code-number: '#5cb2ff'
@@ -207,11 +208,11 @@ Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is
 
 The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with the View icons, a divider, the Action icons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar and no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
-Colour never carries meaning. The palette is one ramp of greys in five built-in Themes (Carbon, Pencil, Sapphire, Neon and Paper), plain in three, cast indigo in Sapphire and cast navy in Neon, and every text role clears 4.5 to 1 on every background it sits on. Neon alone adds colour on top of its greys, a lime on links and the focus ring and six colours in code, and never relies on it. Themes may change the thirteen roles, and colour code through six optional code roles, and nothing else; type, size and column width are separate Settings.
+Colour never carries meaning. The palette is one ramp of greys in five built-in Themes (Carbon, Pencil, Sapphire, Neon and Paper), plain in three, cast indigo in Sapphire and cast navy in Neon, and every text role clears 4.5 to 1 on every background it sits on. Neon alone adds colour on top of its greys, a lime on every edge, on links and on what is lit, and six colours in code, and never relies on it. Themes may change the thirteen roles, light the edges of fields through an optional one, and colour code through six more, and nothing else; type, size and column width are separate Settings.
 
 **Key Characteristics:**
 
-- Greys only, outside Neon: links are underlined, destructive Commands are plain words, focus is an ink ring. In Neon the underline and the ring are lime, and they are still an underline and a ring.
+- Greys only, outside Neon: links are underlined, destructive Commands are plain words, focus is an ink ring. In Neon the underline is lime and the ring white, and they are still an underline and a ring.
 - One column, centred, at the Editor width (680px by default); the canvas runs edge to edge as one flat colour.
 - The system font everywhere; hierarchy by weight (400, 600, 650, 700) and by shade.
 - Flat: depth appears only on things that float above the page (the Command palette, Search in Note).
@@ -224,7 +225,7 @@ Five built-in Themes, each one list of the same colours. A Notebook shows one of
 - **Carbon**, the default: black and neutral grey, with no cast. Dark.
 - **Pencil**: the warm ramp at night, greys with a faint yellow-grey cast. Dark.
 - **Sapphire**: the same ramp on a deep indigo ground, every grey cast toward it. Dark. Its hue is only the ground's: nothing is coloured to stand out.
-- **Neon**: the same ramp on a dark navy ground, every grey cast toward it, with one loud colour, a lime green on links and the focus ring, and coloured code. Dark. It is the one Theme where something is coloured to stand out. After the Hack The Box theme for VS Code.
+- **Neon**: the same ramp on the darkest navy, every grey cast toward it, with every edge drawn in one loud lime: dividers, panels, fields, checkboxes and the lines in a Note. Links, the current View's bar, filled buttons and the caret are the same lime, the selected row and Search matches are dark limes, and code is coloured. Dark. It is the one Theme where something is coloured to stand out. After the Hack The Box theme for VS Code.
 - **Paper**: the warm ramp by day, paper and ink. Light.
 
 The colour names below (paper, ink, pencil and the rest) name a place in the ramp, not a Theme: in Carbon, paper is black. A Theme is written with a capital, a colour without. Each colour gives its value in Carbon, then Pencil, then Sapphire, then Neon, then Paper.
@@ -233,9 +234,9 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 
 - **Paper** ({colors.carbon-paper}; {colors.night-paper}; {colors.sapphire-paper}; {colors.neon-paper}; {colors.paper}): the window and top bar. One flat colour, no translucency, no vibrancy.
 - **Sheet** ({colors.carbon-sheet}; {colors.night-sheet}; {colors.sapphire-sheet}; {colors.neon-sheet}; {colors.sheet}): whatever floats above the page: the Command palette, the Row menu, Settings fields.
-- **Ink** ({colors.carbon-ink}; {colors.night-ink}; {colors.sapphire-ink}; {colors.neon-ink}; {colors.ink}): body text, Titles, the focus ring and links (the `focus` and `accent` roles share it in every built-in Theme but Neon).
+- **Ink** ({colors.carbon-ink}; {colors.night-ink}; {colors.sapphire-ink}; {colors.neon-ink}; {colors.ink}): body text, Titles, the focus ring, links, the current View's bar, filled buttons and the caret (the `focus` and `accent` roles share it in every built-in Theme but Neon).
 - **Pencil** ({colors.carbon-pencil}; {colors.night-pencil}; {colors.sapphire-pencil}; {colors.neon-pencil}; {colors.pencil}): dates, counts, Tags, the quote bar's text, inactive Tabs.
-- **Graphite** ({colors.carbon-graphite}; {colors.night-graphite}; {colors.sapphire-graphite}; {colors.neon-graphite}; {colors.graphite}): placeholders, Markdown marks, quiet labels and the edge of every field. Never body text.
+- **Graphite** ({colors.carbon-graphite}; {colors.night-graphite}; {colors.sapphire-graphite}; {colors.neon-graphite}; {colors.graphite}): placeholders, Markdown marks, quiet labels and the edge of every field (lime in Neon). Never body text.
 - **Rule** ({colors.carbon-rule}; {colors.night-rule}; {colors.sapphire-rule}; {colors.neon-rule}; {colors.rule}): Sidelines in the Explorer, dividers, the palette border.
 - **Note rule** ({colors.carbon-note-rule}; {colors.night-note-rule}; {colors.sapphire-note-rule}; {colors.neon-note-rule}; {colors.note-rule}): the lines in a Note: horizontal rules, table rules, image edges, the side line of an embed. The same as Rule except in Sapphire, where Rule is bright lavender and the lines in a Note stay quiet indigo.
 - **Highlight** ({colors.carbon-highlight}; {colors.night-highlight}; {colors.sapphire-highlight}; {colors.neon-highlight}; {colors.highlight}): the selected row and selected text.
@@ -247,16 +248,17 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 
 Only Neon has these. Each meets 4.5 to 1 on every background it sits on.
 
-- **Lime** ({colors.neon-lime}): links and the focus ring, through the `accent` and `focus` roles. A link is still underlined and the ring is still a ring.
+- **Lime** ({colors.neon-lime}): every edge, through `border`, `noteBorder` and the optional `fieldBorder` (fields, bordered buttons, checkboxes and their fill, the slider, the quote bar, the line under a table's headings); and links, the current View's bar, the focused Pane's bar, filled buttons and the caret, through `accent`. A link is still underlined.
+- **Focus white** ({colors.neon-focus}): the focus ring and a focused field's edge. White, not lime: every edge around it is lime already, so a lime ring would not show.
 - **Code colours**, through the six code roles, in a code block whose fence names a language: keywords and HTML tag names ({colors.neon-code-keyword}), strings ({colors.neon-code-string}), numbers, booleans, constants and attribute names ({colors.neon-code-number}), function names ({colors.neon-code-function}), type and class names ({colors.neon-code-type}) and comments ({colors.neon-code-comment}). Keywords stay 650 and comments italic, as in every Theme.
 
 ### Named Rules
 
-**The No Hue Rule.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast, and nothing in it is a different colour from its neighbours: links and the focus ring are ink, errors are a grey. Neon is the one Theme with an accent colour and with coloured code, and it never relies on either: a lime link is underlined, a coloured keyword is bold, a comment is italic, and its errors are a grey, not red. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
+**The No Hue Rule.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast, and nothing in it is a different colour from its neighbours: links and the focus ring are ink, errors are a grey. Neon is the one Theme with an accent colour and with coloured code, and it never relies on either: its lime edges are where every Theme has an edge, a lime link is underlined, a coloured keyword is bold, a comment is italic, and its errors are a grey, not red. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
 
 **The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite.
 
-**The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth. The one exception is the code in a code block: six optional code roles (`--code-keyword`, `--code-string`, `--code-number`, `--code-function`, `--code-type`, `--code-comment`) colour its tokens in a Theme that sets them, and nothing else may use them.
+**The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth. Two things take optional roles instead, where a Theme sets them. `--field-border` draws the edges of fields, checkboxes and the quote bar, which are graphite or pencil without it. The six code roles (`--code-keyword`, `--code-string`, `--code-number`, `--code-function`, `--code-type`, `--code-comment`) colour the code in a code block, and nothing else may use them.
 
 ## Typography
 
@@ -319,8 +321,8 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Buttons
 
-- **Character:** icons and plain words in the chrome (top bar, Toolbar, Tab list); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only; in Neon the focus ring alone is lime.
-- **Filled (the default action):** ink fill, paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
+- **Character:** icons and plain words in the chrome (top bar, Toolbar, Tab list); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only, outside Neon.
+- **Filled (the default action):** ink fill (the `accent` role, so lime in Neon), paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
 - **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons: New Drawing, the top bar's one make-new button (New Note and New Folder are in the Explorer header, not the top bar). Every icon has a hover label: its name and Shortcut.
 - **Launchbar order:** an icon dragged sideways moves among the icons of its kind and never past the divider. It is drawn in ink while dragged; the others jump to their new places as the pointer passes each one's middle. No ghost, no insertion line, no motion. The Settings View's Launchbar section sets the same order with a place select per icon.

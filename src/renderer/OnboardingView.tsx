@@ -122,7 +122,7 @@ export function Onboarding({
                   aria-hidden
                   className={`inline-flex size-5 items-center justify-center rounded-full text-label ${
                     i === step
-                      ? 'bg-ink text-paper'
+                      ? 'bg-lit text-paper'
                       : i < step
                         ? 'bg-highlight text-ink'
                         : 'border border-solid border-rule'

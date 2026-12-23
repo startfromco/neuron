@@ -23,9 +23,13 @@
   --color-rule: var(--border);
   --color-highlight: var(--selection);
   --color-focus: var(--focus);
+  --color-lit: var(--accent);
   --color-code-paper: var(--code-background);
   --color-found: var(--search-match);
   --color-error-ink: var(--error);
+  /* The edge of a field, and of a checkbox: the Theme's `fieldBorder`, or a grey without one. */
+  --color-field: var(--field-border, var(--text-faint));
+  --color-box-edge: var(--field-border, var(--text-muted));
 
   /*
    * The Theme bridge: shadcn's colour tokens, each one of the thirteen roles, so the components
@@ -99,6 +103,7 @@
    * variables by `look.ts` from a built-in Theme in `src/shared/themes` or the Notebook's Theme file:
    * --canvas --surface --text --text-muted --text-faint --border --note-border --selection --focus
    * --accent --code-background --search-match --error. `--note-border` draws the lines in a Note.
+   * A Theme may also set --field-border, the edges of fields, checkboxes and the quote bar.
    * A Theme that colours code also sets some of --code-keyword --code-string --code-number
    * --code-function --code-type --code-comment, which only the code in a code block reads.
    */
@@ -116,6 +121,7 @@
     margin: 0;
     background: var(--canvas);
     color: var(--text);
+    caret-color: var(--accent);
     font:
       14px/1.5 var(--interface-font, system-ui),
       -apple-system,

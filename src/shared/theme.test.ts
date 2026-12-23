@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   CODE_GROUNDS,
   CODE_ROLES,
+  OPTIONAL_ROLES,
   TEXT_PAIRS,
   contrast,
   coloursOf,
@@ -70,19 +71,20 @@ const sapphire = {
   error: '#dcdde6',
 };
 const neon = {
-  canvas: '#141d2b',
+  canvas: '#111927',
   surface: '#1a2332',
-  text: '#c5d1eb',
+  text: '#d7e4ff',
   textMuted: '#a4b1cd',
   textFaint: '#8e9bb8',
-  border: '#313f55',
-  noteBorder: '#313f55',
-  selection: '#243044',
-  focus: '#9fef00',
+  border: '#9fef00',
+  noteBorder: '#9fef00',
+  selection: '#1f3818',
+  focus: '#ffffff',
   accent: '#9fef00',
-  codeBackground: '#111927',
-  searchMatch: '#313f55',
-  error: '#d7e4ff',
+  codeBackground: '#1a2332',
+  searchMatch: '#2f4a00',
+  error: '#c5d1eb',
+  fieldBorder: '#9fef00',
   codeKeyword: '#ff8484',
   codeString: '#c5f467',
   codeNumber: '#5cb2ff',
@@ -95,7 +97,7 @@ const NAMES = ['carbon', 'pencil', 'sapphire', 'neon', 'paper'] as const;
 const GREYS = NAMES.filter((name) => name !== 'neon');
 const built = (name: string) => themeOf(name, {}).theme;
 
-test('the four built-in Themes carry the section 18 table', () => {
+test('the five built-in Themes carry the section 18 table', () => {
   expect(coloursOf(built('carbon'), false)).toEqual({ scheme: 'dark', colours: carbon });
   expect(coloursOf(built('pencil'), false)).toEqual({ scheme: 'dark', colours: pencil });
   expect(coloursOf(built('sapphire'), false)).toEqual({ scheme: 'dark', colours: sapphire });
@@ -135,23 +137,30 @@ test('every code role a built-in Theme sets meets 4.5 to 1 on the code backgroun
   expect(faint).toEqual([]);
 });
 
-test('Neon is the one built-in Theme with an accent colour and coloured code; its errors are a grey of its ground', () => {
+test('Neon draws every line and links in its lime, colours code, and keeps focus and errors apart from both', () => {
   const { colours } = coloursOf(built('neon'), false);
-  expect([colours.accent, colours.focus]).toEqual(['#9fef00', '#9fef00']);
+  const { accent, border, noteBorder, fieldBorder } = colours;
+  expect(new Set([accent, border, noteBorder, fieldBorder])).toEqual(new Set(['#9fef00']));
   expect(CODE_ROLES.every((role) => colours[role])).toBe(true);
+  // A focused field changes only its edge, so the ring cannot be the lime of every other edge.
+  expect(colours.focus).toBe('#ffffff');
   // Not red: the error colour leans blue, as the ground and every grey on it do.
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(colours.error.slice(i, i + 2), 16));
   expect(r! < g! && g! < b!).toBe(true);
 });
 
-test('with Increase Contrast, Neon moves its greys one step and keeps its green and its code colours', () => {
+test('with Increase Contrast, Neon moves its greys one step and keeps its lime lines and its code colours', () => {
   expect(coloursOf(built('neon'), false, true).colours).toEqual({
     ...neon,
     textMuted: neon.text,
     textFaint: neon.textMuted,
-    border: neon.textFaint,
-    noteBorder: neon.textFaint,
   });
+});
+
+test('with Increase Contrast, no line gets weaker: a bright one stays, a quiet one takes the faint grey', () => {
+  const { colours } = coloursOf(built('sapphire'), false, true);
+  expect(colours.border).toBe(sapphire.border);
+  expect(colours.noteBorder).toBe(sapphire.textFaint);
 });
 
 test('no built-in Theme but Neon uses hue: links and the focus ring are the text colour', () => {
@@ -322,9 +331,9 @@ test('a Theme file can set the code roles; one it leaves out is not filled in fr
   expect(coloursOf(some, false).colours).toEqual(paper);
 });
 
-test('no built-in Theme but Neon sets a code role', () => {
+test('no built-in Theme but Neon sets an optional role', () => {
   for (const name of GREYS)
-    for (const role of CODE_ROLES)
+    for (const role of OPTIONAL_ROLES)
       expect(coloursOf(built(name), false).colours[role], `${name} ${role}`).toBeUndefined();
 });
 
@@ -349,4 +358,11 @@ test('a Theme with a code role below 4.5 to 1 on the code background or on selec
 test('Increase Contrast leaves the code roles alone', () => {
   const { theme } = themeOf('all', { all: JSON.stringify({ version: 1, dark: CODE }) });
   expect(coloursOf(theme, true, true).colours).toMatchObject(CODE);
+});
+
+test('a Theme file can set the edges of fields; without it they are left to the greys', () => {
+  const files = { lit: JSON.stringify({ version: 1, dark: { fieldBorder: '#9fef00' } }) };
+  const { theme, problem } = themeOf('lit', files);
+  expect(problem).toBe(null);
+  expect(coloursOf(theme, true).colours).toEqual({ ...carbon, fieldBorder: '#9fef00' });
 });

@@ -1,7 +1,7 @@
 /**
- * Themes (spec section 18): colours only, thirteen named roles and six optional code roles, a
- * `light` list, a `dark` list or both. The built-in Themes (Carbon, Pencil, Sapphire, Neon, Paper) are files of the same shape as a user's
- * `.neuron/themes/<name>.json`, each with one list.
+ * Themes (spec section 18): colours only, thirteen named roles and seven optional ones, a `light`
+ * list, a `dark` list or both. The built-in Themes (Carbon, Pencil, Sapphire, Neon, Paper) are
+ * files of the same shape as a user's `.neuron/themes/<name>.json`, each with one list.
  */
 import carbon from './themes/carbon.json';
 import neon from './themes/neon.json';
@@ -22,8 +22,13 @@ export const CODE_ROLES = [
   'codeType',
   'codeComment',
 ] as const;
-export type CodeRole = (typeof CODE_ROLES)[number];
-export type Colours = Record<Role, string> & Partial<Record<CodeRole, string>>;
+/**
+ * Every role a Theme may leave out. `fieldBorder` draws the edges of fields and checkboxes and the
+ * quote bar, which are greys of the text without it.
+ */
+export const OPTIONAL_ROLES = ['fieldBorder', ...CODE_ROLES] as const;
+export type OptionalRole = (typeof OPTIONAL_ROLES)[number];
+export type Colours = Record<Role, string> & Partial<Record<OptionalRole, string>>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
 /**
@@ -69,7 +74,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const list = (v: unknown): Partial<Colours> | undefined =>
   isObject(v)
     ? Object.fromEntries(
-        [...Object.keys(carbon.dark), ...CODE_ROLES].flatMap((role) => {
+        [...Object.keys(carbon.dark), ...OPTIONAL_ROLES].flatMap((role) => {
           const colour = v[role];
           return typeof colour === 'string' && COLOUR.test(colour) ? [[role, colour]] : [];
         }),
@@ -143,7 +148,8 @@ const readable = (theme: Theme) =>
 
 /**
  * The colours to show: a Theme with one list stays in it; one with both follows the Mac. With
- * the Mac's Increase Contrast on, each grey moves one step toward `text`.
+ * the Mac's Increase Contrast on, each grey moves one step toward `text`; a line already stronger
+ * than the grey it would move to stays as it is.
  */
 export function coloursOf(
   theme: Theme,
@@ -155,12 +161,16 @@ export function coloursOf(
   const colours = { ...FALLBACK[scheme], ...theme[scheme] };
   // A list that leaves out the lines in a Note draws them in its own border, not the fallback's.
   if (!theme[scheme]?.noteBorder) colours.noteBorder = colours.border;
-  if (moreContrast)
+  if (moreContrast) {
+    const { canvas, text, textMuted, textFaint } = colours;
+    const line = (colour: string) =>
+      contrast(colour, canvas) > contrast(textFaint, canvas) ? colour : textFaint;
     Object.assign(colours, {
-      textMuted: colours.text,
-      textFaint: colours.textMuted,
-      border: colours.textFaint,
-      noteBorder: colours.textFaint,
+      textMuted: text,
+      textFaint: textMuted,
+      border: line(colours.border),
+      noteBorder: line(colours.noteBorder),
     });
+  }
   return { scheme, colours };
 }

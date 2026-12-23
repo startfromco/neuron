@@ -1,5 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { CODE_ROLES, coloursOf, type Theme } from '../shared/theme';
+import { OPTIONAL_ROLES, coloursOf, type Theme } from '../shared/theme';
 
 const mac = matchMedia('(prefers-color-scheme: dark)');
 const contrast = matchMedia('(prefers-contrast: more)'); // the Mac's Increase Contrast
@@ -16,13 +16,13 @@ const variable = (role: string) => `--${role.replace(/[A-Z]/g, (c) => `-${c.toLo
 
 /**
  * Sets each colour role as a CSS variable on the page (`textMuted` → `--text-muted`), and clears
- * each code role the Theme leaves out, so the last Theme's code colours never stay.
+ * each optional role the Theme leaves out, so the last Theme's colours never stay.
  */
 function paint(theme: Theme, dark = mac.matches, more = contrast.matches) {
   const { scheme, colours } = coloursOf(theme, dark, more);
   const style = document.documentElement.style;
   style.colorScheme = scheme; // scrollbars and form controls follow the Theme, not the Mac
-  for (const role of CODE_ROLES) if (!colours[role]) style.removeProperty(variable(role));
+  for (const role of OPTIONAL_ROLES) if (!colours[role]) style.removeProperty(variable(role));
   for (const [role, colour] of Object.entries(colours)) style.setProperty(variable(role), colour);
 }
 

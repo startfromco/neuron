@@ -9,7 +9,7 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        'grid size-[0.85em] shrink-0 place-content-center rounded-[3px] border-[1.5px] border-pencil bg-transparent p-0 data-[state=checked]:bg-pencil data-[state=checked]:text-sheet disabled:opacity-50',
+        'grid size-[0.85em] shrink-0 place-content-center rounded-[3px] border-[1.5px] border-box-edge bg-transparent p-0 data-[state=checked]:bg-box-edge data-[state=checked]:text-sheet disabled:opacity-50',
         className,
       )}
       {...props}

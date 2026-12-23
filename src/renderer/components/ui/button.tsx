@@ -22,10 +22,10 @@ const buttonVariants = cva(
       variant: {
         plain: '',
         // DESIGN.md "Filled": the one default action of a dialog or empty state.
-        filled: 'bg-ink text-paper font-medium enabled:hover:bg-pencil disabled:opacity-40',
+        filled: 'bg-lit text-paper font-medium enabled:hover:bg-pencil disabled:opacity-40',
         // DESIGN.md "Bordered": every other action beside it.
         bordered:
-          'border border-solid border-graphite text-ink enabled:hover:bg-code-paper disabled:opacity-40',
+          'border border-solid border-field text-ink enabled:hover:bg-code-paper disabled:opacity-40',
       },
     },
     defaultVariants: { size: 'default', variant: 'plain' },

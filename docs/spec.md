@@ -613,25 +613,27 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 
 From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor look and feel](https://github.com/startfromco/neuron/issues/12) and [Built-in Themes](https://github.com/startfromco/neuron/issues/182).
 
-**A Theme is colours only**: thirteen named roles, and six optional code roles for the code in a code block. Font, text size and editor width stay separate Settings.
+**A Theme is colours only**: thirteen named roles, and seven optional ones: `fieldBorder` for the edges of fields, and six code roles for the code in a code block. Font, text size and editor width stay separate Settings.
 
 **Five built-in Themes.** Carbon is the default; a Notebook that has not chosen a Theme shows it. Each has one colour list, so it shows the same whatever the Mac shows. The `theme` Setting holds `carbon`, `pencil`, `sapphire`, `neon`, `paper`, or the name of a Theme file. A window is its Notebook's canvas colour from its first frame, before the page has read the Settings: a Notebook in Paper never opens dark.
 
 | Role | Used for | Carbon (dark) | Pencil (dark) | Sapphire (dark) | Neon (dark) | Paper (light) |
 |---|---|---|---|---|---|---|
-| `canvas` | the window and Launchbar: one flat colour, no translucency | `#000000` | `#1b1b1a` | `#1e1f35` | `#141d2b` | `#fafaf8` |
+| `canvas` | the window and Launchbar: one flat colour, no translucency | `#000000` | `#1b1b1a` | `#1e1f35` | `#111927` | `#fafaf8` |
 | `surface` | the Command palette and menus | `#111111` | `#232322` | `#2a2b40` | `#1a2332` | `#ffffff` |
-| `text` | body text | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#c5d1eb` | `#1c1c1a` |
+| `text` | body text | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#d7e4ff` | `#1c1c1a` |
 | `textMuted` | dates, counts, Tags | `#a1a1a1` | `#b4b4ae` | `#b9bbc9` | `#a4b1cd` | `#52524c` |
 | `textFaint` | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#8a8a8a` | `#989892` | `#a3a5b6` | `#8e9bb8` | `#666660` |
-| `border` | Sidelines and dividers | `#242424` | `#30302e` | `#bfa1f3` | `#313f55` | `#e2e2de` |
-| `noteBorder` | the lines in a Note: rules, table lines, image edges and the side line of an embed; a Theme file that leaves it out uses its own `border` | `#242424` | `#30302e` | `#3d3a5c` | `#313f55` | `#e2e2de` |
-| `selection` | selected rows and selected text | `#1e1e1e` | `#2f2f2d` | `#373947` | `#243044` | `#e6e6e1` |
-| `focus` | the keyboard focus ring | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#9fef00` | `#1c1c1a` |
-| `accent` | Links; the same as `text` in every built-in Theme but Neon | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#9fef00` | `#1c1c1a` |
-| `codeBackground` | code blocks and inline code | `#0f0f0f` | `#252524` | `#21222c` | `#111927` | `#f0f0ec` |
-| `searchMatch` | highlighted matches | `#333333` | `#454541` | `#44475a` | `#313f55` | `#d9d9d2` |
-| `error` | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#d7e4ff` | `#3a3a37` |
+| `border` | Sidelines and dividers | `#242424` | `#30302e` | `#bfa1f3` | `#9fef00` | `#e2e2de` |
+| `noteBorder` | the lines in a Note: rules, table lines, image edges and the side line of an embed; a Theme file that leaves it out uses its own `border` | `#242424` | `#30302e` | `#3d3a5c` | `#9fef00` | `#e2e2de` |
+| `selection` | selected rows and selected text | `#1e1e1e` | `#2f2f2d` | `#373947` | `#1f3818` | `#e6e6e1` |
+| `focus` | the keyboard focus ring | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#ffffff` | `#1c1c1a` |
+| `accent` | Links, the bars over the current View and the focused Pane, filled buttons and the caret; the same as `text` in every built-in Theme but Neon | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#9fef00` | `#1c1c1a` |
+| `codeBackground` | code blocks and inline code | `#0f0f0f` | `#252524` | `#21222c` | `#1a2332` | `#f0f0ec` |
+| `searchMatch` | highlighted matches | `#333333` | `#454541` | `#44475a` | `#2f4a00` | `#d9d9d2` |
+| `error` | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#c5d1eb` | `#3a3a37` |
+
+**Field edges.** `fieldBorder` is optional and draws the edges of fields, bordered buttons and checkboxes, a done checkbox's fill, the slider, the quote bar and the line under a table's headings. A Theme that leaves it out shows them in `textFaint`, and checkboxes and the slider in `textMuted`. Of the built-in Themes only Neon sets it, to `#9fef00`.
 
 **Code roles.** Six more roles colour the code in a code block whose fence names a language. Each is optional, role by role: a Theme that leaves one out shows that kind of token in greys, as below, and nothing fills it in from another Theme. Of the built-in Themes only Neon sets them.
 
@@ -646,16 +648,16 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 
 Keywords are bold and comments italic in every Theme, whether or not their roles are set, so code never relies on colour alone. Variables and punctuation are `text`. Inline code has no language and stays `text`, and so does HTML written in a Note's own text.
 
-Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque colours and with its blue, red and amber replaced by greys. Sapphire is the indigo ground and off-white text of a Dracula theme as T3 Code shows it, with a bright lavender `border` around the page and a quiet indigo one inside a Note, with its purple, blue and red replaced by greys of the same cast, and its muted greys lightened to meet 4.5 to 1. Neon is after the Hack The Box theme for VS Code by silofy (MIT licence): its navy grounds, its lime green on links and the focus ring, and its syntax colours in code. Its body text is the source's brighter variable colour and its `selection` sits between the source's two greys, so that three tiers of text meet 4.5 to 1; its `error` is a grey in place of the source's red; types take the source's purple, which the source gives to control keywords, and comments take `textFaint`, since the source's comments are near 2.8 to 1. The source's mint punctuation is left out.
+Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque colours and with its blue, red and amber replaced by greys. Sapphire is the indigo ground and off-white text of a Dracula theme as T3 Code shows it, with a bright lavender `border` around the page and a quiet indigo one inside a Note, with its purple, blue and red replaced by greys of the same cast, and its muted greys lightened to meet 4.5 to 1. Neon is after the Hack The Box theme for VS Code by silofy (MIT licence): its deepest navy as the page, with its side bar's navy for what is lifted off it (panels, fields and code); its lime green on every line and edge, on links, on the current View's bar, on filled buttons and on the caret, where the source has it on links, active borders, buttons and the cursor; and its syntax colours in code. Its `text` is the source's comment colour made opaque, so that three tiers of text meet 4.5 to 1. `selection` and `searchMatch` are its lime darkened until text on them meets 4.5 to 1. `focus` is white, since a lime ring would not show among lime edges. `error` is a grey in place of the source's red. Types take the source's purple, which the source gives to control keywords, and comments take `textFaint`, since the source's comments are near 2.8 to 1. The source's mint punctuation is left out.
 
-**Monochrome.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper are greys with no colour; Sapphire's ground and greys share one indigo cast, and `accent` and `focus` are its `text`. Neon is the one built-in Theme with an accent colour and with coloured code, and it never relies on either: its links are lime and underlined, its keywords coloured and bold, its comments italic, its errors a grey. Outside Neon, links are underlined, not coloured, and code blocks use weight, italics and shades of grey. Destructive Commands use plain words, no red, in every Theme. Every text role in a built-in Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`; Neon's code roles meet it on `codeBackground` and `selection`. With the Mac's Increase Contrast on, each grey moves one step toward `text`: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` and `noteBorder` as `textFaint`; the code roles do not move.
+**Monochrome.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper are greys with no colour; Sapphire's ground and greys share one indigo cast, and `accent` and `focus` are its `text`. Neon is the one built-in Theme with an accent colour and with coloured code, and it never relies on either: its lime edges are where every Theme has an edge, its links are lime and underlined, its keywords coloured and bold, its comments italic, its errors a grey. Outside Neon, links are underlined, not coloured, and code blocks use weight, italics and shades of grey. Destructive Commands use plain words, no red, in every Theme. Every text role in a built-in Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`; Neon's code roles meet it on `codeBackground` and `selection`. With the Mac's Increase Contrast on, each grey moves one step toward `text`: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` and `noteBorder` as `textFaint`, unless they already stand out more than it against `canvas`, as Sapphire's `border` and Neon's lines do; `fieldBorder` and the code roles do not move.
 
 **No Appearance Setting.** Light or dark is the Theme's own. A Theme file with both lists follows the Mac; nothing else does.
 
 **Theme files.**
 
 - A Theme file placed by hand at `.neuron/themes/<name>.json` works in v1 and travels with the Notebook. The `theme` Setting names the file.
-- File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon; a missing code role falls back to nothing and shows in greys. The code roles did not change the `version`: it stays 1, and a Neuron from before them ignores them. A Theme with only one list stays in it; one with both follows the Mac.
+- File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon; a missing optional role falls back to nothing and shows in greys. The optional roles did not change the `version`: it stays 1, and a Neuron from before them ignores them. A Theme with only one list stays in it; one with both follows the Mac.
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire`, `neon` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
