@@ -1511,6 +1511,60 @@ async function misplaced(pid: number, page: Page, zoom: number) {
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
 }
 
+const boardColours: Scenario = {
+  name: 'Drawing board colours',
+  async run(t) {
+    const { notebook, support } = await notebookOf({ 'Easel.excalidraw': DRAWING });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    /** The colour a Theme role paints, as the browser writes it. */
+    const role = (name: string) =>
+      page.evaluate<string>(
+        `(() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--${name})'; const c = getComputedStyle(e).color; e.remove(); return c; })()`,
+      );
+    const style = (selector: string, key: string) =>
+      page.evaluate<string>(
+        `getComputedStyle(document.querySelector(${JSON.stringify(`.drawing-board ${selector}`)}))[${JSON.stringify(key)}]`,
+      );
+    try {
+      for (const theme of ['Carbon', 'Neon', 'Paper'])
+        await t.check(`Excalidraw's words and buttons take ${theme}'s colours`, async () => {
+          await explorer(page);
+          await choose(page, 'Switch theme', theme);
+          await openInExplorer(page, 'Easel.excalidraw');
+          await page.evaluate(`document.querySelector('[data-testid=toolbar-arrow]').click()`);
+          await page.until(`document.querySelector('.HintViewer')`, 'the hint');
+          const faint = await role('text-faint');
+          equal(await style('.HintViewer', 'color'), faint, 'the hint');
+          equal(await style('.ToolIcon__keybinding', 'color'), faint, 'the key hints');
+          // The buttons fade between fills, so wait for the last one.
+          await sleep(300);
+          const surface = await role('surface');
+          equal(await style('.zoom-button', 'backgroundColor'), surface, 'the zoom buttons');
+          const option = '.App-menu__left .buttonList label';
+          equal(
+            await style(`${option}.active`, 'backgroundColor'),
+            await role('selection'),
+            'a picked option',
+          );
+          equal(
+            await style(`${option}:not(.active)`, 'backgroundColor'),
+            'rgba(0, 0, 0, 0)',
+            'an option not picked',
+          );
+          equal(
+            await style('.HintViewer', 'fontFamily'),
+            await page.evaluate<string>('getComputedStyle(document.body).fontFamily'),
+            'the font of the hint',
+          );
+          await page.evaluate(`document.querySelector('[data-testid=toolbar-selection]').click()`);
+        });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const tabListScenario: Scenario = {
   name: 'Tab list',
   async run(t) {
@@ -2952,6 +3006,7 @@ const codeBlocks: Scenario = {
 const scenarios = [
   save,
   pasteScenario,
+  boardColours,
   links,
   clicks,
   codeBlocks,
