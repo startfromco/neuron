@@ -189,7 +189,7 @@ Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is
 
 The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with the View icons, a divider, the Action icons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar and no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
-Colour never carries meaning. The palette is one ramp of greys in four built-in Themes (Carbon, Pencil, Sapphire and Paper), plain in three and cast indigo in Sapphire, and every text role clears 4.5 to 1 on every background it sits on. Themes may change the thirteen roles and nothing else; type, size and column width are separate Settings.
+Colour never carries meaning. The palette is one ramp of greys in four built-in Themes (Carbon, Pencil, Sapphire and Paper), plain in three and cast indigo in Sapphire, and every text role clears 4.5 to 1 on every background it sits on. Themes may change the thirteen roles, and colour code through six optional code roles, and nothing else; type, size and column width are separate Settings.
 
 **Key Characteristics:**
 
@@ -230,7 +230,7 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 
 **The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite.
 
-**The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth.
+**The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth. The one exception is the code in a code block: six optional code roles (`--code-keyword`, `--code-string`, `--code-number`, `--code-function`, `--code-type`, `--code-comment`) colour its tokens in a Theme that sets them, and nothing else may use them.
 
 ## Typography
 

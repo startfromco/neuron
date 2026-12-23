@@ -35,7 +35,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Explorer.** The whole Notebook in one list: multi-select, drag and drop, right-click menu, file icons, one Undo for any batch.
 - **Drawings.** Excalidraw boards that live next to your Notes and link like them.
 - **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard. Pin the Tab list to keep it beside your Notes.
-- **Themes.** Carbon, Pencil, Sapphire and Paper built in; your own is thirteen colours in a JSON file.
+- **Themes.** Carbon, Pencil, Sapphire and Paper built in; your own is thirteen colours in a JSON file, and six more if you want coloured code.
 
 ## Fast, and measured
 
