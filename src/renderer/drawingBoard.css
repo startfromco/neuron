@@ -83,3 +83,8 @@
   --button-bg: transparent;
   --button-hover-bg: var(--selection);
 }
+
+/* In dark, Excalidraw inverts a colour swatch and the focus ring in it; inverted again, the ring is the Theme's focus colour. */
+.drawing-board .excalidraw .color-picker__button:focus-visible::after {
+  filter: var(--theme-filter);
+}
