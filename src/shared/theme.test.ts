@@ -387,6 +387,21 @@ test('translucent text, and text on a translucent background, are judged as they
     themeOf('t', { t: JSON.stringify({ version: 1, dark }) }).problem;
   expect(problem({ textFaint: '#ffffff40' })).toBe('faint');
   expect(problem({ textFaint: '#ffffffb0' })).toBe(null);
-  // White at a tenth over a black canvas is nearly black: the greys on it still read.
-  expect(problem({ selection: '#ffffff1a' })).toBe(null);
+  // White at a twentieth is nearly black on the canvas and in the palette: the greys still read.
+  expect(problem({ selection: '#ffffff0d' })).toBe(null);
+  // At a tenth it reads on the canvas, but not in the lighter palette.
+  expect(problem({ selection: '#ffffff1a' })).toBe('faint');
+});
+
+test('a translucent background is judged on everything it is painted on, not the canvas alone', () => {
+  const problem = (dark: object) =>
+    themeOf('t', { t: JSON.stringify({ version: 1, dark }) }).problem;
+  const lifted = { textMuted: '#c8c8c8', textFaint: '#c8c8c8' };
+  // Half of a mid grey reads on the black canvas; over a lighter code block or panel it does not.
+  expect(problem({ ...lifted, selection: '#80808080' })).toBe(null);
+  expect(problem({ ...lifted, selection: '#80808080', codeBackground: '#404040' })).toBe('faint');
+  expect(problem({ ...lifted, selection: '#80808080', surface: '#404040' })).toBe('faint');
+  // A Search match in a selected row.
+  expect(problem({ ...lifted, searchMatch: '#80808080' })).toBe(null);
+  expect(problem({ ...lifted, searchMatch: '#80808080', selection: '#404040' })).toBe('faint');
 });

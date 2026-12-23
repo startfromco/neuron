@@ -132,8 +132,9 @@ export function contrast(colour: string, ground: string) {
 }
 
 const GROUNDS = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
+type Ground = (typeof GROUNDS)[number] | 'searchMatch';
 /** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts, and a match in a Note is `text`. */
-export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
+export const TEXT_PAIRS: readonly (readonly [Role, Ground])[] = [
   ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
     GROUNDS.map((bg) => [fg, bg] as const),
   ),
@@ -145,15 +146,33 @@ export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
 export const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
 
 /**
+ * What each background is painted on: a selected row on the page or in the palette, selected text
+ * in a code block, a Search match in any of them. It matters only to a translucent one.
+ */
+const UNDER: Record<Ground, readonly Ground[]> = {
+  canvas: [],
+  surface: ['canvas'],
+  codeBackground: ['canvas', 'surface'],
+  selection: ['canvas', 'surface', 'codeBackground'],
+  searchMatch: ['canvas', 'surface', 'codeBackground', 'selection'],
+};
+/** Every colour the background `bg` can show as, whatever it is painted on. */
+const shown = (colours: Colours, bg: Ground): string[] => {
+  const under = UNDER[bg].flatMap((below) => shown(colours, below));
+  return under.length
+    ? [...new Set(under.map((below) => over(colours[bg], below)))]
+    : [colours[bg]];
+};
+
+/**
  * Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each list it has,
  * and so does each code role it sets.
  */
 const readable = (theme: Theme) =>
   [false, true].every((systemDark) => {
     const { colours } = coloursOf(theme, systemDark);
-    // A translucent background shows the canvas through it.
-    const reads = (colour: string, bg: Role) =>
-      contrast(colour, over(colours[bg], colours.canvas)) >= 4.5;
+    const reads = (colour: string, bg: Ground) =>
+      shown(colours, bg).every((ground) => contrast(colour, ground) >= 4.5);
     return (
       TEXT_PAIRS.every(([fg, bg]) => reads(colours[fg], bg)) &&
       CODE_ROLES.every((role) => {
