@@ -36,9 +36,17 @@
       {
         "rule": "tiny-text",
         "value": "*",
-        "files": ["packaging/Credits.html"],
+        "files": [
+          "packaging/Credits.html"
+        ],
         "createdAt": "2026-12-16T14:49:01.381Z",
         "reason": "agent decided: this file is the macOS About panel credits line, not a web page; 11px matches the panel's native version line, as specified in issue #155"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none placeholder:text-graphite',",
+        "createdAt": "2026-12-23T15:47:27.171Z",
+        "reason": "agent: false positive, the matched text is Tailwind's [font-family:inherit] and the classes after it, which declares no font"
       }
     ]
   }
