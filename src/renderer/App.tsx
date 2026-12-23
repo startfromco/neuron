@@ -96,7 +96,9 @@ import { STOCK, themeChoices, themeOf, type Theme } from '../shared/theme';
 import type { Lights } from '../shared/window';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
-import { useLook } from './look';
+import { schemeOf, useLook } from './look';
+import { ThemesView } from './ThemesView';
+import type { ThemeEdit } from '../shared/themeFile';
 import {
   drawingOf,
   overCap,
@@ -513,6 +515,14 @@ export function App({ saved }: { saved: Opened }) {
     },
     [requests, applySettings],
   );
+
+  /** Saves one colour of a Theme file and shows main's answer. */
+  const editTheme = (edit: ThemeEdit) =>
+    void window.neuron
+      .setThemeColour(edit)
+      .then(setThemes, (error: unknown) =>
+        setQuiet({ text: `Couldn’t save the Theme: ${whyNot(error)}` }),
+      );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
   useLayoutEffect(() => {
@@ -1808,7 +1818,19 @@ export function App({ saved }: { saved: Opened }) {
                       )}
                     </div>
                   )}
-                  {p.settings && (
+                  {p.settings && p.themes && (
+                    <ThemesView
+                      name={settings.theme}
+                      read={themeRead}
+                      scheme={schemeOf(themeRead.theme)}
+                      themes={choices.theme}
+                      locked={loaded.problem !== null}
+                      onChoose={(name) => void saveSettings({ theme: name })}
+                      onEdit={editTheme}
+                      onClose={closeSettings}
+                    />
+                  )}
+                  {p.settings && !p.themes && (
                     <SettingsView
                       loaded={loaded}
                       commands={commands}

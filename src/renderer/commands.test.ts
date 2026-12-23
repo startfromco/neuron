@@ -353,6 +353,12 @@ test('Switch theme always applies, Theme files or none; Appearance is no Command
   expect(commands.some((c) => c.name === 'Switch appearance')).toBe(false);
 });
 
+test('Themes is palette-only and shows the Themes screen from anywhere', () => {
+  expect(named('Themes').shortcut).toBeUndefined();
+  for (const nav of [threeTabs, showingB, { ...showingB, search: true }])
+    expect(perform('Themes', nav)?.nav).toMatchObject({ settings: true, themes: true });
+});
+
 test('Show conflicted copies lists them in the palette, from anywhere', () => {
   expect(perform('Show conflicted copies', threeTabs)?.choosing).toBe('conflicted');
   expect(perform('Show conflicted copies', showingB)?.choosing).toBe('conflicted');
@@ -427,6 +433,7 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Remove Notebook',
     'Open Notebook in new window',
     'Switch theme',
+    'Themes',
     'Check for updates',
   ])
     expect([name, names.has(name)]).toEqual([name, true]);
