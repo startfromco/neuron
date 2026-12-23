@@ -80,6 +80,17 @@ export function Problem(props: { id: string; message: string | null }) {
   );
 }
 
+/** What is wrong in a Theme file, a line for each fault. */
+export function FaultList({ lines }: { lines: readonly string[] }) {
+  return (
+    <ul className="m-0 list-none p-0 text-small text-error-ink wrap-anywhere">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** The row that chooses the Theme that shows. */
 export function ThemeChoice({
   name,
@@ -434,11 +445,7 @@ export function SettingsView({
               {faults.length > 0 && (
                 <div className="py-1 text-small text-error-ink wrap-anywhere">
                   Some colours in .neuron/themes/{s.theme}.json need a look:
-                  <ul className="m-0 list-none p-0">
-                    {faults.map((line, i) => (
-                      <li key={i}>{line}</li>
-                    ))}
-                  </ul>
+                  <FaultList lines={faults} />
                 </div>
               )}
               <Field

@@ -12,7 +12,7 @@ import {
 import type { ThemeEdit } from '../shared/themeFile';
 import { OPTIONAL_ROLES, REQUIRED_ROLES, ROLES, type AnyRole } from '../shared/themeRoles';
 import { useFieldKeys } from './fieldKeys';
-import { COLUMN, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
+import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
 import { faultLines, faultText, problemText } from './themeFaults';
 import { ColourInput } from '@/components/ui/colour-input';
 import { Input } from '@/components/ui/input';
@@ -172,13 +172,7 @@ export function ThemesView({
                 theme.dark &&
                 ` These are the Theme’s ${scheme} colours, which show while the Mac is ${scheme}.`}
             </p>
-            {others.length > 0 && (
-              <ul className="m-0 list-none p-0 text-small text-error-ink wrap-anywhere">
-                {others.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            )}
+            {others.length > 0 && <FaultList lines={others} />}
             {section('Colours', REQUIRED_ROLES)}
             {section('Optional colours', OPTIONAL_ROLES)}
           </>
