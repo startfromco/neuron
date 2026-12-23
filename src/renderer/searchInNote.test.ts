@@ -1,7 +1,7 @@
 import { EditorState } from '@codemirror/state';
 import { expect, test } from 'vitest';
 import { livePreview } from './livePreview';
-import { findIn, searchInNote, setSearch, stepSearch } from './searchInNote';
+import { findIn, searchInNote, setSearch, stepSearch, visible } from './searchInNote';
 
 const note = (doc: string, anchor = 0) =>
   EditorState.create({ doc, selection: { anchor }, extensions: [livePreview, searchInNote] });
@@ -55,4 +55,33 @@ test('editing the Note keeps the matches and the current one up to date', () => 
   const edited = s.update({ changes: { from: 0, insert: 'ab ' } }).state;
   expect(findIn(edited)!.matches).toHaveLength(4);
   expect(findIn(edited)!.current).toBe(2);
+});
+
+test('a match is left out when any hidden range overlaps it, whatever order the ranges come in', () => {
+  const at = (from: number, to: number) => ({ from, to });
+  const matches = [at(0, 2), at(4, 6), at(8, 10), at(12, 14)];
+  expect(visible(matches, [])).toEqual(matches);
+  // Touching is not overlapping.
+  expect(visible(matches, [at(2, 4), at(6, 8)])).toEqual(matches);
+  // Out of order, one inside another, and an empty one in the middle of a match.
+  expect(visible(matches, [at(9, 9), at(0, 5), at(1, 2)])).toEqual([at(12, 14)]);
+});
+
+test('leaves out the same matches as checking every match against every hidden range', () => {
+  // A small fixed-seed generator, so a failure comes back the same.
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let run = 0; run < 300; run++) {
+    const matches = Array.from({ length: 20 }, (_, i) => ({
+      from: i * 5,
+      to: i * 5 + 1 + random(5),
+    }));
+    const hidden = Array.from({ length: random(12) }, () => {
+      const from = random(100);
+      return { from, to: from + random(15) };
+    });
+    expect(visible(matches, hidden)).toEqual(
+      matches.filter((m) => !hidden.some((h) => h.from < m.to && m.from < h.to)),
+    );
+  }
 });

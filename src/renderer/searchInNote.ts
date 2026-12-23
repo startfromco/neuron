@@ -15,17 +15,36 @@ export const stepSearch = StateEffect.define<1 | -1>();
 /** Whether matching first finishes the parse (if quick), so matches in hidden marks are skipped; the Peek turns it off for long Notes. */
 export const finishParse = Facet.define<boolean, boolean>({ combine: (on) => on.every(Boolean) });
 
+/** `ranges` in order, with those that touch or overlap joined into one. */
+function joined(ranges: readonly Match[]): Match[] {
+  const out: Match[] = [];
+  for (const { from, to } of [...ranges].sort((a, b) => a.from - b.from)) {
+    const last = out.at(-1);
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else out.push({ from, to });
+  }
+  return out;
+}
+
+/** The `matches`, in order, that no `hidden` range overlaps. One pass over both, however many of each. */
+export function visible(matches: readonly Match[], hidden: readonly Match[]): Match[] {
+  const ranges = joined(hidden);
+  let i = 0;
+  return matches.filter((m) => {
+    while (i < ranges.length && ranges[i]!.to <= m.from) i++;
+    return i === ranges.length || ranges[i]!.from >= m.to;
+  });
+}
+
 function matchesOf(state: EditorState, query: string): Match[] {
   if (!query) return [];
   const re = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
   if (state.facet(finishParse)) ensureSyntaxTree(state, state.doc.length, 200); // marks come from the parse, so finish it if quick
-  const hidden = hiddenRanges(state);
-  const out: Match[] = [];
-  for (const m of state.doc.toString().matchAll(re)) {
-    const at = { from: m.index, to: m.index + m[0].length };
-    if (!hidden.some((h) => h.from < at.to && at.from < h.to)) out.push(at);
-  }
-  return out;
+  const found = Array.from(state.doc.toString().matchAll(re), (m) => ({
+    from: m.index,
+    to: m.index + m[0].length,
+  }));
+  return visible(found, hiddenRanges(state));
 }
 
 /** The first match at or after `pos`, else the first. */
