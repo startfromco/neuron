@@ -19,6 +19,7 @@ import {
 import {
   bodyStart,
   codeHighlighter,
+  codeLanguage,
   embedState,
   embedsIn,
   hiddenRanges,
@@ -147,6 +148,46 @@ test('code in a fenced block is highlighted by its language; the markdown around
   expect([...styled.keys()].filter((text) => !['const', '"b"', '// note'].includes(text))).toEqual(
     [],
   );
+});
+
+test('each kind of token in a code block is styled apart: keyword, string, number, function, type and comment', async () => {
+  await LanguageDescription.matchLanguageName(languages, 'ts')!.load();
+  const s = note('|\n```ts\nclass Box { size = 42; }\nfunction run() { return "x"; } // note\n```');
+  const styled = new Map<string, string>();
+  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to, cls) =>
+    styled.set(s.sliceDoc(from, to), cls),
+  );
+  const kinds = ['class', '"x"', '42', 'run', 'Box', '// note'].map((text) => styled.get(text));
+  expect(kinds.every(Boolean)).toBe(true);
+  expect(new Set(kinds).size).toBe(6);
+  expect(styled.get('function')).toBe(styled.get('class'));
+  // Plain names and punctuation stay the text colour.
+  expect(styled.has('size')).toBe(false);
+  expect(styled.has('{')).toBe(false);
+});
+
+test('a fence names its language by name, by alias or as a file extension', () => {
+  const named = (info: string) => codeLanguage(info)?.name;
+  expect(['python', 'py', 'Python'].map(named)).toEqual(['Python', 'Python', 'Python']);
+  expect(['ts', 'typescript', 'js', 'sh', 'yml'].map(named)).toEqual([
+    'TypeScript',
+    'TypeScript',
+    'JavaScript',
+    'Shell',
+    'YAML',
+  ]);
+  expect(['rs', 'kt', 'hs'].map(named)).toEqual(['Rust', 'Kotlin', 'Haskell']);
+  expect(codeLanguage('nonsense')).toBe(null);
+});
+
+test('code in a block fenced by a file extension is highlighted', async () => {
+  await codeLanguage('py')!.load();
+  const s = note('|\n```py\ndef f(x):\n    return 1\n```');
+  const styled: string[] = [];
+  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to) =>
+    styled.push(s.sliceDoc(from, to)),
+  );
+  expect(styled).toEqual(['def', 'f', 'return', '1']);
 });
 
 test('task boxes render; a done task is struck through', () => {

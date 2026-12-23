@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { TEXT_PAIRS, contrast, coloursOf, themeChoices, themeOf } from './theme';
+import { CODE_ROLES, TEXT_PAIRS, contrast, coloursOf, themeChoices, themeOf } from './theme';
 
 const paper = {
   canvas: '#fafaf8',
@@ -230,4 +230,56 @@ test('a Theme with text below 4.5 to 1 is still used, with the problem', () => {
   expect(problem).toBe('faint');
   expect(coloursOf(theme, false).colours.textFaint).toBe('#bbb');
   expect(contrast('#000', '#fff')).toBeCloseTo(21);
+});
+
+const CODE = {
+  codeKeyword: '#ff8484',
+  codeString: '#c5f467',
+  codeNumber: '#5cb2ff',
+  codeFunction: '#ffcc5c',
+  codeType: '#cf8dfb',
+  codeComment: '#8e9bb8',
+};
+
+test('a Theme file can set the code roles; one it leaves out is not filled in from another Theme', () => {
+  expect([...CODE_ROLES]).toEqual(Object.keys(CODE));
+  const files = {
+    all: JSON.stringify({ version: 1, dark: CODE }),
+    some: JSON.stringify({ version: 1, dark: { codeString: '#c5f467' }, light: {} }),
+  };
+  const all = themeOf('all', files);
+  expect(all.problem).toBe(null);
+  expect(coloursOf(all.theme, true).colours).toEqual({ ...carbon, ...CODE });
+  const some = themeOf('some', files).theme;
+  expect(coloursOf(some, true).colours).toEqual({ ...carbon, codeString: '#c5f467' });
+  expect(coloursOf(some, false).colours).toEqual(paper);
+});
+
+test('no built-in Theme of greys sets a code role', () => {
+  for (const name of ['carbon', 'pencil', 'sapphire', 'paper'])
+    for (const role of CODE_ROLES)
+      expect(coloursOf(built(name), false).colours[role], `${name} ${role}`).toBeUndefined();
+});
+
+test('a code role that is not a plain colour is ignored', () => {
+  const files = {
+    sly: JSON.stringify({ version: 1, dark: { codeKeyword: 'red', codeType: 'var(--text)' } }),
+  };
+  expect(coloursOf(themeOf('sly', files).theme, true).colours).toEqual(carbon);
+});
+
+test('a Theme with a code role below 4.5 to 1 on the code background or on selected text is still used, with the problem', () => {
+  for (const dark of [
+    { codeComment: '#555555' }, // faint on both
+    { codeKeyword: '#8a8a8a', codeBackground: '#000000', selection: '#444444' }, // on selected text only
+  ]) {
+    const { theme, problem } = themeOf('dim', { dim: JSON.stringify({ version: 1, dark }) });
+    expect(problem).toBe('faint');
+    expect(coloursOf(theme, true).colours).toMatchObject(dark);
+  }
+});
+
+test('Increase Contrast leaves the code roles alone', () => {
+  const { theme } = themeOf('all', { all: JSON.stringify({ version: 1, dark: CODE }) });
+  expect(coloursOf(theme, true, true).colours).toMatchObject(CODE);
 });

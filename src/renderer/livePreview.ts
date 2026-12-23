@@ -1,6 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import {
   HighlightStyle,
+  LanguageDescription,
   languageDataProp,
   syntaxHighlighting,
   syntaxTree,
@@ -964,15 +965,32 @@ const hangingIndent = ViewPlugin.fromClass(
 
 const mono = 'var(--monospace-font, ui-monospace), SFMono-Regular, Menlo, monospace';
 
-/** Code in fenced blocks: weight, italics and greys only (spec: Monochrome). */
+/**
+ * Code in fenced blocks: weight and italics in every Theme, and each kind of token in its code
+ * role's colour where the Theme sets one, in greys where it does not (spec: Monochrome). A `--tok`
+ * variable holds a code role's colour inside a code block only (see `.md-codeblock`), so HTML
+ * written in a Note's own text is never coloured; an unset one leaves the colour inherited.
+ */
 const codeStyle = HighlightStyle.define([
-  { tag: tags.keyword, fontWeight: '650' },
-  { tag: tags.comment, color: 'var(--text-muted)', fontStyle: 'italic' },
+  { tag: tags.keyword, color: 'var(--tok-keyword)', fontWeight: '650' },
+  { tag: tags.tagName, color: 'var(--tok-keyword)' },
+  { tag: tags.comment, color: 'var(--tok-comment, var(--text-muted))', fontStyle: 'italic' },
+  { tag: [tags.string, tags.regexp], color: 'var(--tok-string, var(--text-muted))' },
+  { tag: [tags.number, tags.bool, tags.atom], color: 'var(--tok-number, var(--text-muted))' },
+  { tag: [tags.constant(tags.name), tags.attributeName], color: 'var(--tok-number)' },
   {
-    tag: [tags.string, tags.regexp, tags.number, tags.bool, tags.atom],
-    color: 'var(--text-muted)',
+    tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
+    color: 'var(--tok-function)',
   },
+  { tag: [tags.typeName, tags.className], color: 'var(--tok-type)' },
 ]);
+/**
+ * The language a fence names: by its name or an alias (`python`, `ts`), or else as a file
+ * extension (`py`, `rs`, `kt`), which a language's names leave out.
+ */
+export const codeLanguage = (info: string) =>
+  LanguageDescription.matchLanguageName(languages, info, true) ??
+  LanguageDescription.matchFilename(languages, `x.${info}`);
 /** Skips markdown's own tree, so its HTML comments and link titles stay plain text. */
 export const codeHighlighter: Highlighter = {
   style: codeStyle.style,
@@ -988,7 +1006,7 @@ const rendering = [
   codeHighlight,
   markdown({
     base: markdownLanguage,
-    codeLanguages: languages,
+    codeLanguages: codeLanguage,
     extensions: [highlight, tag, wikiLink],
     addKeymap: false,
     completeHTMLTags: false,
@@ -1024,6 +1042,12 @@ const rendering = [
       fontSize: '.88em',
       background: 'var(--code-background)',
       padding: '0 14px !important',
+      '--tok-keyword': 'var(--code-keyword)',
+      '--tok-string': 'var(--code-string)',
+      '--tok-number': 'var(--code-number)',
+      '--tok-function': 'var(--code-function)',
+      '--tok-type': 'var(--code-type)',
+      '--tok-comment': 'var(--code-comment)',
     },
     '.md-quote': {
       borderLeft: '2px solid var(--text-faint)',

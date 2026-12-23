@@ -219,7 +219,7 @@ The View that shows a Notebook's Settings and lets them be changed.
 _Avoid_: Preferences, options
 
 **Theme**:
-The set of colours a Notebook is shown in. Neuron has four built-in Themes, Carbon (the default), Pencil, Sapphire and Paper, and a Notebook can carry others as Theme files. Carbon, Pencil and Sapphire are dark; Paper is light.
+The set of colours a Notebook is shown in. Neuron has four built-in Themes, Carbon (the default), Pencil, Sapphire and Paper, and a Notebook can carry others as Theme files. Carbon, Pencil and Sapphire are dark; Paper is light. A Theme can also colour the code in a code block; none of the built-in Themes does.
 _Avoid_: Skin, colour scheme, palette
 
 **Appearance**:

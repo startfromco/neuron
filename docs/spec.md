@@ -282,7 +282,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 - Links are underlined in the text colour. A `#tag` in the body is muted grey.
 - Tables are hairline rows with a heavier line under the header, no outer box and no stripes.
 - Task boxes are grey outlines; a done task is filled, struck through and muted. A click ticks the box in Edit mode and does nothing in Read mode.
-- Inline code and code blocks sit on `codeBackground` in the system monospace font. A code block whose fence names a language is highlighted in greys: keywords bold, comments italic and muted, strings and numbers muted.
+- Inline code and code blocks sit on `codeBackground` in the system monospace font. A code block whose fence names a language is highlighted: keywords bold, comments italic and muted, strings and numbers muted, and in a Theme that sets code roles (section 18) each kind of token in its role's colour. The fence names the language by its name, an alias or a file extension: `python` and `py` are the same.
 - A code block shows a copy icon at its top right while the pointer is over the block, in Edit mode and Read mode, on an archived or trashed Note and on a block of an embedded Note. Its tooltip names its Command, Copy Code block. A click puts the block's code on the clipboard and says "Copied code" on the quiet line: the code comes without the fences and the language name, and without the indentation or quote marks of a list or quote the block sits in. The icon is drawn over the block and takes no room, so no line moves when it shows, and a click on it does not move the cursor, change the selection or scroll the Note. On a block scrolled part-way out of the Pane it stays at the top of the part that shows. The Peek has no icon: it takes no clicks.
 - Quotes are italic and muted with a thin line on the left.
 - Highlight (`==text==`) is a grey tint.
@@ -613,7 +613,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 
 From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor look and feel](https://github.com/startfromco/neuron/issues/12) and [Built-in Themes](https://github.com/startfromco/neuron/issues/182).
 
-**A Theme is colours only**: thirteen named roles. Font, text size and editor width stay separate Settings.
+**A Theme is colours only**: thirteen named roles, and six optional code roles for the code in a code block. Font, text size and editor width stay separate Settings.
 
 **Four built-in Themes.** Carbon is the default; a Notebook that has not chosen a Theme shows it. Each has one colour list, so it shows the same whatever the Mac shows. The `theme` Setting holds `carbon`, `pencil`, `sapphire`, `paper`, or the name of a Theme file. A window is its Notebook's canvas colour from its first frame, before the page has read the Settings: a Notebook in Paper never opens dark.
 
@@ -633,20 +633,33 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 | `searchMatch` | highlighted matches | `#333333` | `#454541` | `#44475a` | `#d9d9d2` |
 | `error` | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#3a3a37` |
 
+**Code roles.** Six more roles colour the code in a code block whose fence names a language. Each is optional, role by role: a Theme that leaves one out shows that kind of token in greys, as below, and nothing fills it in from another Theme. No built-in Theme sets one.
+
+| Role | Colours | Left out |
+|---|---|---|
+| `codeKeyword` | keywords and HTML tag names | `text`; keywords bold |
+| `codeString` | strings and regular expressions | `textMuted` |
+| `codeNumber` | numbers, booleans, constants and attribute names | `textMuted` for numbers and booleans, `text` for the rest |
+| `codeFunction` | function names | `text` |
+| `codeType` | type and class names | `text` |
+| `codeComment` | comments | `textMuted`; italic |
+
+Keywords are bold and comments italic in every Theme, whether or not their roles are set, so code never relies on colour alone. Variables and punctuation are `text`. Inline code has no language and stays `text`, and so does HTML written in a Note's own text.
+
 Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque colours and with its blue, red and amber replaced by greys. Sapphire is the indigo ground and off-white text of a Dracula theme as T3 Code shows it, with a bright lavender `border` around the page and a quiet indigo one inside a Note, with its purple, blue and red replaced by greys of the same cast, and its muted greys lightened to meet 4.5 to 1.
 
-**Monochrome.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper are greys with no colour; Sapphire's ground and greys share one indigo cast, and `accent` and `focus` are its `text`. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Every text role in a built-in Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`. With the Mac's Increase Contrast on, each grey moves one step toward `text`: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` and `noteBorder` as `textFaint`.
+**Monochrome.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper are greys with no colour; Sapphire's ground and greys share one indigo cast, and `accent` and `focus` are its `text`. Links are underlined, not coloured. Destructive Commands use plain words, no red. Code blocks use weight, italics and shades of grey. Every text role in a built-in Theme meets 4.5 to 1 contrast against each background it sits on: `canvas`, `surface`, `codeBackground`, `selection`, and for `text` and `textMuted` also `searchMatch`. With the Mac's Increase Contrast on, each grey moves one step toward `text`: `textMuted` shows as `text`, `textFaint` as `textMuted`, and `border` and `noteBorder` as `textFaint`; the code roles do not move.
 
 **No Appearance Setting.** Light or dark is the Theme's own. A Theme file with both lists follows the Mac; nothing else does.
 
 **Theme files.**
 
 - A Theme file placed by hand at `.neuron/themes/<name>.json` works in v1 and travels with the Notebook. The `theme` Setting names the file.
-- File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon. A Theme with only one list stays in it; one with both follows the Mac.
+- File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon; a missing code role falls back to nothing and shows in greys. The code roles did not change the `version`: it stays 1, and a Neuron from before them ignores them. A Theme with only one list stays in it; one with both follows the Mac.
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
-- If some text in the file falls below 4.5 to 1 against a background it sits on, Neuron still uses it and says so quietly in Settings.
+- If some text in the file falls below 4.5 to 1 against a background it sits on, Neuron still uses it and says so quietly in Settings. A code role the file sets is text on `codeBackground` and on `selection`.
 - No custom CSS and no palettes generated from seed colours, ever.
 
 **Settings files from before the built-in Themes had names.** Then there was one stock Theme, `default`, and an `appearance` Setting of `system`, `light` or `dark`. A file whose `theme` is `default`, or that has no `theme` but has `appearance`, shows Paper where `appearance` is `light` and Carbon otherwise. Reading does not rewrite the file; the next save of any Setting writes the Theme's name. The `appearance` key is left in the file and never read again once `theme` names a Theme. The file's `version` stays 1.
@@ -689,7 +702,7 @@ Decided, but built after v1. From [Later-tier features](https://github.com/start
 
 **Shortcuts screen.** A list in Settings of every Command with its Shortcut. Select a row and press the new keys. Warns when the keys are taken; offers a reset to the default. Writes the `shortcuts` entry v1 already reads. No two-step key sequences, no Shortcuts that differ by View.
 
-**Themes screen.** Copy a Theme, name it, change its thirteen colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
+**Themes screen.** Copy a Theme, name it, change its colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
 
 **Also later tier.**
 

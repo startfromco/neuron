@@ -1,6 +1,6 @@
 /**
- * Themes (spec section 18): colours only, thirteen named roles, a `light` list, a `dark` list or
- * both. The built-in Themes (Carbon, Pencil, Sapphire, Paper) are files of the same shape as a user's
+ * Themes (spec section 18): colours only, thirteen named roles and six optional code roles, a
+ * `light` list, a `dark` list or both. The built-in Themes (Carbon, Pencil, Sapphire, Paper) are files of the same shape as a user's
  * `.neuron/themes/<name>.json`, each with one list.
  */
 import carbon from './themes/carbon.json';
@@ -9,7 +9,20 @@ import pencil from './themes/pencil.json';
 import sapphire from './themes/sapphire.json';
 
 export type Role = keyof typeof carbon.dark;
-export type Colours = Record<Role, string>;
+/**
+ * The code roles, which colour the code in a code block. Optional: a Theme that leaves one out
+ * shows that kind of token in greys, and no built-in list is a fallback for them.
+ */
+export const CODE_ROLES = [
+  'codeKeyword',
+  'codeString',
+  'codeNumber',
+  'codeFunction',
+  'codeType',
+  'codeComment',
+] as const;
+export type CodeRole = (typeof CODE_ROLES)[number];
+export type Colours = Record<Role, string> & Partial<Record<CodeRole, string>>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
 /**
@@ -49,7 +62,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const list = (v: unknown): Partial<Colours> | undefined =>
   isObject(v)
     ? Object.fromEntries(
-        Object.keys(carbon.dark).flatMap((role) => {
+        [...Object.keys(carbon.dark), ...CODE_ROLES].flatMap((role) => {
           const colour = v[role];
           return typeof colour === 'string' && COLOUR.test(colour) ? [[role, colour]] : [];
         }),
@@ -102,11 +115,23 @@ export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
   ['textMuted', 'searchMatch'],
 ];
 
-/** Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each list it has. */
+/** The backgrounds code sits on: its own, and `selection` while it is selected. */
+export const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
+
+/**
+ * Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each list it has,
+ * and so does each code role it sets.
+ */
 const readable = (theme: Theme) =>
   [false, true].every((systemDark) => {
     const { colours } = coloursOf(theme, systemDark);
-    return TEXT_PAIRS.every(([fg, bg]) => contrast(colours[fg], colours[bg]) >= 4.5);
+    return (
+      TEXT_PAIRS.every(([fg, bg]) => contrast(colours[fg], colours[bg]) >= 4.5) &&
+      CODE_ROLES.every((role) => {
+        const colour = colours[role];
+        return !colour || CODE_GROUNDS.every((bg) => contrast(colour, colours[bg]) >= 4.5);
+      })
+    );
   });
 
 /**
