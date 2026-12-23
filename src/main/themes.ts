@@ -1,10 +1,11 @@
 import { watch } from 'node:fs';
-import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { coloursOf, isBuiltIn, STOCK, themeOf } from '../shared/theme';
 import { withColour, type ThemeEdit } from '../shared/themeFile';
 import { inTurn } from './in-turn';
 import { settingsIn } from './onboarding';
+import { replaceFile } from './replace-file';
 
 /** A Notebook's Theme files, `.neuron/themes/<name>.json`, as text by name. */
 export function notebookThemes(notebook: string) {
@@ -36,9 +37,7 @@ export function notebookThemes(notebook: string) {
         const next = text === undefined ? null : withColour(text, edit);
         if (next === null)
           throw new Error('the Theme file is missing, broken or from a newer Neuron');
-        const temp = join(dir, '.theme.saving');
-        await writeFile(temp, next);
-        await rename(temp, join(dir, `${name}.json`));
+        await replaceFile(join(dir, `${name}.json`), next, join(dir, '.theme.saving'));
         return { ...files, [name]: next };
       }),
 

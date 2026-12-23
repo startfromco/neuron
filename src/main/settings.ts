@@ -1,5 +1,5 @@
 import { watch } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   earlierTheme,
@@ -9,6 +9,7 @@ import {
   type Settings,
 } from '../shared/settings';
 import { inTurn } from './in-turn';
+import { replaceFile } from './replace-file';
 
 /**
  * A Notebook's `.neuron/settings.json`. Only that exact name is read, so Conflicted copies beside
@@ -44,12 +45,10 @@ export function notebookSettings(notebook: string) {
     if (problem) throw new Error(`Settings not saved: the file is ${problem}`);
     const raw = current === undefined ? { version: VERSION } : JSON.parse(current);
     await mkdir(dir, { recursive: true });
-    const temp = join(dir, '.settings.json.saving');
     // A file from before the built-in Themes had names takes the name it shows under, once.
     const theme = earlierTheme(raw);
     const next = { ...raw, ...(theme && { theme }), ...changes };
-    await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`);
-    await rename(temp, file);
+    await replaceFile(file, `${JSON.stringify(next, null, 2)}\n`);
     return load();
   }
 

@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Rectangle } from 'electron';
 import type { ExplorerState, Folder, Tabs } from '../shared/notebook';
+import { replaceFile } from './replace-file.ts'; // the bench loads this file in Node, which needs the extension
 
 /** Where this Mac keeps one Notebook's own files under `support`: its remembered state and Search index. */
 export const stateDir = (support: string, notebook: string) =>
@@ -12,8 +13,7 @@ export const stateDir = (support: string, notebook: string) =>
 export async function writeJson(dir: string, name: string, value: unknown) {
   await mkdir(dir, { recursive: true });
   const temp = join(dir, `${name}.${randomUUID()}.tmp`); // unique: two writes of one file may overlap
-  await writeFile(temp, JSON.stringify(value));
-  await rename(temp, join(dir, name));
+  await replaceFile(join(dir, name), JSON.stringify(value), temp);
 }
 
 /**
