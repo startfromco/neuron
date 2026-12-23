@@ -6,6 +6,7 @@ import {
   ALL_ROLES,
   CODE_ROLES,
   REQUIRED_ROLES,
+  specOf,
   variable,
   type AnyRole,
   type Role,
@@ -50,10 +51,22 @@ test('every built-in Theme file is offered, holds one list, and sets every requi
   }
 });
 
+/** Each role of `roles` with the name the screen has for it. */
+const named = (roles: readonly AnyRole[]) => roles.map((role) => [role, specOf(role).label]);
+
+test('spec section 18 gives each role the name the screen has for it', () => {
+  for (const [head, roles] of [
+    ['| Role | On screen | Used for |', REQUIRED_ROLES],
+    ['| Role | On screen | Colours |', CODE_ROLES],
+  ] as const)
+    expect(table(head).rows.map((cells) => cells.slice(0, 2))).toEqual(named(roles));
+  expect(spec).toContain(`**${specOf('fieldBorder').label}.** \`fieldBorder\` is optional`);
+});
+
 test("the role table in spec section 18 has every required role in order, and each built-in Theme's colours", () => {
-  const { headings, rows } = table('| Role | Used for |');
+  const { headings, rows } = table('| Role | On screen | Used for |');
   const columns = files.map((file) => `${file.name} (${file.light ? 'light' : 'dark'})`);
-  expect(headings.slice(2).sort()).toEqual(columns.sort());
+  expect(headings.slice(3).sort()).toEqual(columns.sort());
   for (const file of files) {
     const column = headings.findIndex((cell) => cell.startsWith(`${file.name} (`));
     expect(
@@ -64,7 +77,7 @@ test("the role table in spec section 18 has every required role in order, and ea
 });
 
 test("the code role table in spec section 18 has every code role in order, and Neon's colours", () => {
-  const { headings, rows } = table('| Role | Colours |');
+  const { headings, rows } = table('| Role | On screen | Colours |');
   const neon = coloursIn(files.find((file) => file.id === 'neon')!);
   expect(headings.at(-1)).toBe('Neon');
   expect(rows.map((cells) => [cells[0], cells.at(-1)])).toEqual(

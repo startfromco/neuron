@@ -1412,9 +1412,9 @@ const settingsScenario: Scenario = {
           await page.key(',', { meta: true });
           const lines = `[...document.querySelectorAll('fieldset li')].map((li) => li.textContent).join('\\n')`;
           const said = [
-            'textmuted isn’t a Theme colour, so it is ignored. Did you mean textMuted?',
-            'text is "red", not a hex colour such as "#1c1c1a", so it is ignored.',
-            'accent is 1.1 to 1 on selection. It needs 4.5 to 1.',
+            '“textmuted” isn’t a Theme colour, so it is ignored. Did you mean Secondary text?',
+            'Text: “red” isn’t a hex colour such as #1c1c1a, so it is ignored.',
+            'Links and accents: 1.1 to 1 on Selection. It needs 4.5 to 1.',
           ];
           await page.until(`${lines} === ${JSON.stringify(said.join('\n'))}`, 'three faults named');
           write({ name: 'Harbour', version: 2, dark: { canvas: '#0d0d0d' } });
@@ -1587,7 +1587,7 @@ const themesScenario: Scenario = {
         'a faint colour is named under its row, a bad list above the rows',
         async () => {
           await page.until(
-            `${problem('textFaint')}.startsWith('textFaint is 1.') && ${problem('textFaint')}.endsWith('It needs 4.5 to 1.')`,
+            `${problem('textFaint')}.startsWith('Faint text: 1.') && ${problem('textFaint')}.endsWith('It needs 4.5 to 1.')`,
             'the faint colour named',
           );
           await page.until(
@@ -1596,6 +1596,18 @@ const themesScenario: Scenario = {
           );
         },
       );
+      await t.check('the rows and their messages use plain names, never a code name', async () => {
+        const said = await page.evaluate<string[]>(
+          `[...document.querySelector('h1').parentElement.querySelectorAll('h2, p, li, output, [id$="-label"]')].map((e) => e.textContent)`,
+        );
+        for (const name of ['Window background', 'Faint text', 'Code: comments'])
+          if (!said.some((s) => s.startsWith(name))) throw new Error(`no row for ${name}`);
+        equal(
+          said.filter((s) => /[a-z][A-Z]/.test(s)),
+          [],
+          'code names on screen',
+        );
+      });
       await t.check(
         'a colour shows while it is dragged and is saved once it rests, the rest kept',
         async () => {

@@ -9,7 +9,7 @@ import {
   type ThemeRead,
 } from '../shared/theme';
 import type { ThemeEdit } from '../shared/themeFile';
-import { OPTIONAL_ROLES, REQUIRED_ROLES, ROLES, type AnyRole } from '../shared/themeRoles';
+import { OPTIONAL_ROLES, REQUIRED_ROLES, specOf, type AnyRole } from '../shared/themeRoles';
 import { useFieldKeys } from './fieldKeys';
 import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
 import { faultLines, faultText, fieldText, problemText } from './themeFaults';
@@ -64,6 +64,7 @@ function Colour(props: {
   onChange: (colour: string | null) => void;
 }) {
   const { role, scheme, value, shown } = props;
+  const { label, use } = specOf(role);
   const field = useRef<HTMLInputElement>(null);
   const typed = useRef<Typed | null>(null);
   // A typed value that is not a colour, and what it was typed over: said until that changes.
@@ -90,7 +91,8 @@ function Colour(props: {
       {/* Centred: a swatch has no baseline for the label to sit on. */}
       <div className={cn(ROW, 'items-center')}>
         <span id={`${role}-label`}>
-          {role} <span className="text-small text-pencil">{ROLES[role].use}</span>
+          {label}
+          {use && <span className="text-small text-pencil"> {use}</span>}
         </span>
         <span className="flex w-50 shrink-0 items-center gap-2">
           <ColourInput
