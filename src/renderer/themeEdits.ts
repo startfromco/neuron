@@ -1,5 +1,8 @@
 import { withColour, type ThemeEdit } from '../shared/themeFile';
 
+/** How long a colour rests, in ms, before it is saved. */
+const REST = 250;
+
 /** Theme files as text, by name. */
 type Files = Record<string, string>;
 
@@ -16,18 +19,17 @@ export function themeEdits(
     show: (files: Files) => void;
     refused: (error: unknown) => void;
   },
-  rest = 250,
 ) {
   let base = files;
   /** The latest change of each colour that main has not saved. */
-  const out = new Map<string, ThemeEdit>();
+  const unsaved = new Map<string, ThemeEdit>();
   /** Each change main is saving, until it has answered. */
   const sent = new Map<ThemeEdit, Promise<void>>();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const show = () => {
     const next = { ...base };
-    for (const edit of out.values()) {
+    for (const edit of unsaved.values()) {
       const text = next[edit.name];
       if (text !== undefined) next[edit.name] = withColour(text, edit) ?? text;
     }
@@ -40,13 +42,13 @@ export function themeEdits(
       on.refused(error);
     }
     sent.delete(edit);
-    if (out.get(key) === edit) out.delete(key); // unless it was changed again meanwhile
+    if (unsaved.get(key) === edit) unsaved.delete(key); // unless it was changed again meanwhile
     show();
   };
   /** Saves every colour not yet sent, resting or not. Resolves once main has answered every save. */
   const flush = async () => {
     clearTimeout(timer);
-    for (const [key, edit] of out) if (!sent.has(edit)) sent.set(edit, save(key, edit));
+    for (const [key, edit] of unsaved) if (!sent.has(edit)) sent.set(edit, save(key, edit));
     await Promise.all(sent.values());
   };
   return {
@@ -57,10 +59,10 @@ export function themeEdits(
       show();
     },
     change(edit: ThemeEdit) {
-      out.set(JSON.stringify([edit.name, edit.scheme, edit.role]), edit);
+      unsaved.set(JSON.stringify([edit.name, edit.scheme, edit.role]), edit);
       show();
       clearTimeout(timer);
-      timer = setTimeout(() => void flush(), rest);
+      timer = setTimeout(() => void flush(), REST);
     },
   };
 }
