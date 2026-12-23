@@ -17,6 +17,14 @@ test('a value that is not a hex colour is shown as written', () => {
   );
 });
 
+test('a list that is not one is named by its scheme alone, whichever lists the file has', () => {
+  const fault = { kind: 'list', scheme: 'dark', value: '"x"' } as const;
+  for (const both of [false, true])
+    expect(faultText(fault, both)).toBe(
+      'dark is "x", not a list of colours in { }, so it is ignored.',
+    );
+});
+
 test('a long value or name is cut short, so one entry never fills Settings', () => {
   const long = 'x'.repeat(500);
   const value = faultText({ kind: 'colour', scheme: 'dark', role: 'canvas', value: long }, false);

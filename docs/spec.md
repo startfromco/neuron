@@ -661,7 +661,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire`, `neon` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
-- Settings names what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Three things are named: a colour that is not plain hex, a name that is no role (with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
+- Settings names what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Four things are named: a `light` or `dark` that is not a list of colours where the other one is, a colour that is not plain hex, a name that is no role (with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
 - Text needs 4.5 to 1, a code role included, which sits on `codeBackground` and on `selection`. `accent` is text on `canvas`, where it is a Link, and on `selection`. `focus` and a `fieldBorder` the file sets need 3 to 1 on `canvas` and `surface`.
 - A file whose `version` is newer than Neuron knows is shown as far as Neuron can read it, and Settings says so. Neuron never writes to it.
 - No custom CSS and no palettes generated from seed colours, ever.

@@ -34,7 +34,9 @@ export type ThemeFault =
   /** `value` is not a plain hex colour, so `role` is left out. */
   | { kind: 'colour'; scheme: Scheme; role: AnyRole; value: string }
   /** `key` names no role. */
-  | { kind: 'unknown'; scheme: Scheme; key: string };
+  | { kind: 'unknown'; scheme: Scheme; key: string }
+  /** `value`, where the `scheme` list belongs, is not an object, so the Theme has no such list. */
+  | { kind: 'list'; scheme: Scheme; value: string };
 /** What a Theme name shows, and what is wrong with its file. */
 export type ThemeRead = { theme: Theme; problem: ThemeProblem; faults: ThemeFault[] };
 
@@ -102,7 +104,11 @@ export function themeOf(name: string, files: Record<string, string>): ThemeRead 
   const faults: ThemeFault[] = [];
   for (const scheme of ['light', 'dark'] as const) {
     const colours = raw[scheme];
-    if (!isObject(colours)) continue;
+    if (colours === undefined) continue;
+    if (!isObject(colours)) {
+      faults.push({ kind: 'list', scheme, value: JSON.stringify(colours) });
+      continue;
+    }
     const read = list(colours, scheme);
     theme[scheme] = read.colours;
     faults.push(...read.faults, ...faintIn(theme, scheme));

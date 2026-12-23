@@ -45,6 +45,8 @@ export function faultText(fault: ThemeFault, both: boolean): string {
       const meant = likely(fault.key);
       return `${brief(fault.key)}${where} isn’t a Theme colour, so it is ignored.${meant ? ` Did you mean ${meant}?` : ''}`;
     }
+    case 'list':
+      return `${fault.scheme} is ${brief(fault.value)}, not a list of colours in { }, so it is ignored.`;
   }
 }
 
