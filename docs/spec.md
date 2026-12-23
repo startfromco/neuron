@@ -571,7 +571,7 @@ From [External changes, autosave and sync conflicts](https://github.com/startfro
 
 **Drawings** follow this section too, with the differences in section 26.
 
-**A save that fails.** The text stays in the Tab with a quiet notice until a retry succeeds. Neuron retries on the next edit and never discards the text. Quitting in that state asks once.
+**A save that fails.** The text stays in the Tab with a quiet notice until a retry succeeds. Neuron retries on the next edit and never discards the text. Quitting, closing the window or switching Notebook in that state asks once, as it does for a Setting or a Theme colour that could not be saved then; Cancel keeps what was not saved in the window.
 
 ## 17. Notebooks, Onboarding and Settings
 
@@ -670,7 +670,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 **Themes screen.** The Command Themes shows it in the Pane, as Settings shows; Esc returns to where you were. It changes the colours of a Theme file that is there, and nothing else: a built-in Theme stays as it is.
 
 - It lists the Themes, as Settings does, to choose which shows.
-- Below, for a Theme file, a row for each role: its name, what it colours, the Mac's colour picker and its hex. The thirteen roles come first, then the optional ones; one the file leaves out says "Not set". The window shows a colour while it is dragged, and the file is saved once, when the colour rests for a quarter of a second; closing the screen or the window, switching Notebook and quitting save it first. A save that fails is said on the quiet line, and the window shows the file again. A change to the file by another app shows at once.
+- Below, for a Theme file, a row for each role: its name, what it colours, the Mac's colour picker and its hex. The thirteen roles come first, then the optional ones; one the file leaves out says "Not set". The window shows a colour while it is dragged, and the file is saved once, when the colour rests for a quarter of a second; closing the screen or the window, switching Notebook and quitting save it first, and a hex value still being typed with it. A save that fails is said on the quiet line, and the window shows the file again; one that fails on closing the window, switching Notebook or quitting asks first, as for a Note (section 16). A change to the file by another app shows at once, but never in a field being typed in; nor does the Mac turning light or dark, and what was typed is saved to the list it was typed for.
 - A typed value that is not plain hex is refused, saying so. An empty field takes the role out of the file. What Settings says of a colour is said under its row; what it says of a name that is no role, or of a list that is not one, is said above the rows.
 - With both lists in the file, the rows are the list on screen, and the screen says which that is. It never adds a list, which would make the Theme follow the Mac.
 - A save changes that one colour and keeps every other key of the file, so an agent can edit it at the same time. It touches only a file the themes folder lists.

@@ -1368,6 +1368,18 @@ const settingsScenario: Scenario = {
           await page.until(TAB_LIST_SHOWN, 'the Tab list pinned');
         },
       );
+      await t.check('a Settings field typed in just before quitting is saved', async () => {
+        await page.key(',', { meta: true });
+        const width = `[...document.querySelectorAll('label')].find((l) => l.textContent === 'Editor width (px)')?.querySelector('input')`;
+        await page.until(width, 'the field');
+        await page.evaluate(`${width}.focus(), ${width}.select()`);
+        await page.type('700');
+        await app.quit();
+        app = await launch({ notebook, support });
+        page = app.page;
+        equal(saved().editorWidth, 700, 'editorWidth in the settings file');
+        await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
+      });
       await t.check('a hand edit of the settings file applies on save', async () => {
         const since = Date.now();
         writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 21 }, null, 2));
@@ -1897,6 +1909,56 @@ const themesScenario: Scenario = {
           app = await launch({ notebook, support });
           page = app.page;
           await page.until(CANVAS_SHOWN('#ffffe0'), 'the colour after a launch');
+        },
+      );
+      await t.check('a hex value typed just before quitting is saved', async () => {
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen');
+        await type('canvas', '#ffe0ff');
+        await app.quit();
+        app = await launch({ notebook, support });
+        page = app.page;
+        equal(file().light.canvas, '#ffe0ff', 'the colour in the file');
+      });
+      await t.check(
+        'a colour that cannot be saved on quitting is asked about, and kept on Cancel',
+        async () => {
+          await paletteRun(page, 'Themes');
+          await page.until(`!!${swatch('canvas')}`, 'the screen');
+          chmodSync(folder, 0o555);
+          try {
+            await type('canvas', '#e0ffe0');
+            process.kill(app.pid, 'SIGTERM');
+            // The question is a native dialog, reached through Accessibility, which sees no window while the Mac is locked.
+            const app_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
+            const quit = () => {
+              try {
+                return !process.kill(app.pid, 0);
+              } catch {
+                return true;
+              }
+            };
+            let clicked = null;
+            for (let i = 0; i < 40 && clicked === null && !quit(); i++, await sleep(100))
+              clicked = osascript(`${app_} to click button "Cancel" of sheet 1 of window 1`);
+            if (quit()) throw new Error('the app quit without asking');
+            if (clicked === null) {
+              const windows = Number(osascript(`${app_} to count windows`));
+              process.kill(app.pid, 'SIGKILL'); // the dialog holds it up
+              if (windows) throw new Error('no question to cancel');
+              skip('Accessibility sees no window here, so the dialog cannot be answered');
+            }
+            equal(
+              await page.evaluate(`[${CANVAS}, ${field('canvas')}.value]`),
+              ['#e0ffe0', '#e0ffe0'],
+              'the colour still on screen',
+            );
+          } finally {
+            chmodSync(folder, 0o755);
+          }
+          await page.evaluate(drag('text', `'#101010'`));
+          await eventually(() => file().light.text === '#101010', 'a colour changed after Cancel');
+          equal(file().light.canvas, '#e0ffe0', 'the colour kept');
         },
       );
     } finally {

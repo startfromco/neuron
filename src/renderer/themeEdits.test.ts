@@ -117,3 +117,40 @@ test('closing saves a colour still resting, and waits for every save to be answe
   await vi.advanceTimersByTimeAsync(5000);
   expect(saves).toHaveLength(2);
 });
+
+test('a save refused while closing is told, and its colour kept until a later save takes it', async () => {
+  const { edits, saves, window, refused } = setup();
+  edits.change(edit('canvas', '#111111'));
+  const closed = edits.close();
+  saves[0]!.fail();
+  expect(await closed).toBe(false);
+  expect(refused).toHaveBeenCalledOnce();
+  expect(window.files).toEqual({ Mine: file({ canvas: '#111111' }) });
+  edits.reopen(); // Cancel
+  const again = edits.close();
+  expect(saves.map((s) => s.colour)).toEqual(['#111111', '#111111']);
+  saves[1]!.ok({ Mine: file({ canvas: '#111111' }) });
+  expect(await again).toBe(true);
+});
+
+test('a save already out is refused as closing starts: that is told too', async () => {
+  const { edits, saves } = setup();
+  edits.change(edit('canvas', '#111111'));
+  vi.advanceTimersByTime(250);
+  const closed = edits.close();
+  saves[0]!.fail();
+  expect(await closed).toBe(false);
+});
+
+test('no colour is taken once closing starts, until closing is cancelled', async () => {
+  const { edits, saves, window } = setup();
+  expect(await edits.close()).toBe(true);
+  edits.change(edit('canvas', '#111111'));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(saves).toEqual([]);
+  expect(window.files).toEqual({ Mine: file({ canvas: '#000000' }) });
+  edits.reopen();
+  edits.change(edit('canvas', '#222222'));
+  vi.advanceTimersByTime(250);
+  expect(saves.map((s) => s.colour)).toEqual(['#222222']);
+});

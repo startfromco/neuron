@@ -23,8 +23,10 @@ export function themeEdits(
   let base = files;
   /** The latest change of each colour that main has not saved. */
   const unsaved = new Map<string, ThemeEdit>();
-  /** Each change main is saving, until it has answered. */
-  const sent = new Map<ThemeEdit, Promise<void>>();
+  /** Each change main is saving, until it has answered; false when it refused. */
+  const sent = new Map<ThemeEdit, Promise<boolean>>();
+  /** The window is closing or switching Notebook, so a change could reach the wrong one. */
+  let closing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const show = () => {
@@ -36,29 +38,43 @@ export function themeEdits(
     on.show(next);
   };
   const save = async (key: string, edit: ThemeEdit) => {
+    let saved = true;
     try {
       base = await on.save(edit);
     } catch (error) {
+      saved = false;
       on.refused(error);
     }
     sent.delete(edit);
-    if (unsaved.get(key) === edit) unsaved.delete(key); // unless it was changed again meanwhile
+    // Let go, unless it was changed again meanwhile, or refused while closing: Cancel then still has it.
+    if (unsaved.get(key) === edit && (saved || !closing)) unsaved.delete(key);
     show();
+    return saved;
   };
-  /** Saves every colour not yet sent, resting or not. Resolves once main has answered every save. */
+  /** Saves every colour not yet sent, resting or not. Resolves once main has answered every save, false if it refused one. */
   const flush = async () => {
     clearTimeout(timer);
     for (const [key, edit] of unsaved) if (!sent.has(edit)) sent.set(edit, save(key, edit));
-    await Promise.all(sent.values());
+    return (await Promise.all(sent.values())).every(Boolean);
   };
   return {
     flush,
+    /** As `flush`, for a window about to close: takes no change until `reopen`, and keeps a refused colour. */
+    close() {
+      closing = true;
+      return flush();
+    },
+    /** Closing was cancelled. */
+    reopen() {
+      closing = false;
+    },
     /** The files as read again: changed by another app, or by a save. */
     loaded(files: Files) {
       base = files;
       show();
     },
     change(edit: ThemeEdit) {
+      if (closing) return;
       unsaved.set(JSON.stringify([edit.name, edit.scheme, edit.role]), edit);
       show();
       clearTimeout(timer);

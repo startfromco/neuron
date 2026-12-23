@@ -866,7 +866,7 @@ async function createWindow(notebook: string | null) {
   shown.set(window, notebook);
   watchShown();
   void saveOpen();
-  // Closing waits for the page to save every Note (spec section 16), asks once if a save failed, then saves the window's bounds.
+  // Closing waits for the page to save everything (spec section 16), asks once if a save failed, then saves the window's bounds.
   let closing = false;
   window.on('close', (event) => {
     event.preventDefault();
@@ -894,7 +894,7 @@ async function createWindow(notebook: string | null) {
   else void window.loadFile(`${__dirname}/../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
 }
 
-/** Asks the window's page to save every Note; resolves false if one could not be saved. */
+/** Asks the window's page to save everything; resolves false if something could not be saved. */
 function flush(window: BrowserWindow) {
   return new Promise<boolean>((done) => {
     window.webContents.ipc.once('app:closed', (_event, ok: unknown) => done(ok === true));
@@ -902,19 +902,23 @@ function flush(window: BrowserWindow) {
   });
 }
 
-/** Saves every Note in the window; if one could not be saved, asks once whether to go on and lose it (spec section 16). */
+/**
+ * Saves everything unsaved in the window: Notes, Drawings, Settings and Theme colours. If something
+ * could not be saved, asks once whether to go on and lose it (spec section 16).
+ */
 async function saved(window: BrowserWindow, [doing, anyway]: readonly [string, string]) {
-  return (
-    (await flush(window)) ||
+  if (await flush(window)) return true;
+  const goOn =
     dialog.showMessageBoxSync(window, {
       type: 'warning',
-      message: 'Some Notes could not be saved.',
-      detail: `Their latest text is still in their Tabs. ${doing} now loses it.`,
+      message: 'Some changes could not be saved.',
+      detail: `They are still in this window. ${doing} now loses them.`,
       buttons: ['Cancel', anyway],
       defaultId: 0,
       cancelId: 0,
-    }) === 1
-  );
+    }) === 1;
+  if (!goOn) window.webContents.send('app:stayed');
+  return goOn;
 }
 
 /** Shows another Notebook (or the add step) in this window; false when a failed save made the user stay. */
@@ -924,7 +928,7 @@ async function show(
   leaving: readonly [string, string] = ['Switching', 'Switch Anyway'],
 ) {
   if (!(await saved(window, leaving))) return false;
-  await saveBounds(window);
+  await saveBounds(window).catch(() => {}); // the page takes no more changes, so there is no staying now
   shown.set(window, notebook);
   watchShown();
   const [bounds, canvas] = await Promise.all([

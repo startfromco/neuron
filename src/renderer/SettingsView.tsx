@@ -418,7 +418,7 @@ export function SettingsView({
   );
 
   return (
-    <div ref={root} className={VIEW} tabIndex={-1}>
+    <div ref={root} data-fields className={VIEW} tabIndex={-1}>
       <div className={COLUMN}>
         <h1 className={TITLE}>Settings</h1>
         {update && (
