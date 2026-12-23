@@ -174,6 +174,20 @@ Measured in the packaged app with the 10,000-Note test Notebook: 1,000 Notes mov
 
 **Then spiky, and fixed.** With all of that, the moves measured 350 ms or 1.0–1.3 s and the undos 300 ms or 1.6–1.8 s, at random. The watcher's look at one action's file events ran into the next action, read files it was moving before the index knew of them, and reported Neuron's own moves as outside changes (8 in 12 moves and undos). The detector now looks only once no action of Neuron's own is under way (`actions` on the index, from `ownWrites` to its `end`), and looks again when one began while it compared. Six moves back to back then measured 350–391 ms, and their undos 260–307 ms.
 
+### Search in Note: 3.3 s to 57 ms per letter in a 1 MB Note (December 2026)
+
+Measured in the packaged app on AC power, in a Note of every block and inline style: one letter typed in Search in Note to its matches marked and laid out, the median of 20, or of 8 at 1 MB. At 100 and 300 KB, the slower of two runs.
+
+| Note         | Before     | After     |
+| ------------ | ---------- | --------- |
+| 100 KB       | 43 ms      | 8 ms      |
+| 300 KB       | 319 ms     | 17 ms     |
+| **1 MB**     | **3.3 s**  | **57 ms** |
+
+**Cause.** A match inside a hidden mark is left out, and each match was checked against every hidden range in the Note, so the cost grew with the square of the Note's length. The same work ran on every keystroke in the Note while Search in Note was open.
+
+**Fix.** Both lists are walked once, side by side (`visible`, `src/renderer/searchInNote.ts`): the hidden ranges are sorted and joined first, and the matches already come in order.
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.

@@ -375,6 +375,12 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Tag row
 
 - **Style:** plain `#tag` words in pencil at 13px under the Title, then a graphite "+ tag". No chips, no pills.
+- **Remove:** a graphite cross after a tag's name, shown at once under the pointer and on keyboard focus, a 10px icon in a 24px target. Pressed from the keyboard, it leaves focus on "+ tag".
+
+### Notices
+
+- **Style:** 12px error ink on paper with 6px corners, centred at the bottom of the Panes, so text scrolling beneath never shows through. A long one wraps; two at once stack, 4px apart, and never cover each other.
+- **Behaviour:** clicks beside a notice reach what is under it. It appears and goes instantly.
 
 ### Live Markdown
 

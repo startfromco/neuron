@@ -56,6 +56,10 @@ Command+P opens the palette; the check then types "notes in index" one letter at
 
 The test Notebook has no Note near 100 KB, so this check writes its own Notebook to the OS temp dir with one Note of about 100 KB that uses every style live preview renders, and restores it as Tab 1. It types with `document.execCommand('insertText')`, the browser's own input path, at the end of the first body line, and times each character until the line holds it and layout is done, 40 times. The **No dropped frames** check then types one character per frame, and scrolls 40 px per frame, 90 frames each, and counts the gaps longer than 1.5 of the display's own frame (the median gap: 8.3 ms on the reference Mac's 120 Hz display). Its budget is 0.
 
+## Search in Note in a 100 KB Note
+
+The same Note. Command+F opens Search in Note, then `e`, `t`, `a` and `o` are typed over each other 5 times: one letter is the most matches a query can have. Each is timed from the input event until its matches are marked and laid out. The check reports the median and records typing `window` letter by letter.
+
 ## Type in a 100 KB Note
 
 Writes `Bench typing.md` (100 KB) into the Notebook, restores it as the only Tab, and shows it with Command+1. Each of 15 runs types one character with `document.execCommand('insertText')` and is timed until CodeMirror's state holds it (autosave's update listener included) and layout is done. Then Command+S, and the check fails if the file on disk does not start with the typed characters. The Note is removed afterwards.
@@ -139,6 +143,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 - **Tab list**: unpinned from its icon, the palette and the settings file, each hiding it with the pointer over it, its left border included; two quick clicks on the icon; and the left edge calling it up.
+- **Notices, Tags and images**: two notices at once kept apart on the window's colour, a long one wrapped in a narrow window with clicks beside a notice let through, an image's right edge inside the column, a Tag removed from the keyboard, and its cross a 24px target.
 - **Traffic lights**: photographs the window's top-left corner as the screen shows it (`corner.ts`, with `screencapture`, so the terminal needs Screen Recording) and checks that the pin icon sits a light's gap past the green light, level with the lights, and that the Tabs start below them, at every Zoom step, at two window widths, after a reload and after a launch at 190% Zoom.
 
 ```sh

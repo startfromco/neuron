@@ -257,6 +257,7 @@ export function Editor({
     search: null,
   });
   const [adding, setAdding] = useState(false);
+  const addTagButton = useRef<HTMLButtonElement>(null);
   /** The code block under the pointer, which gets the copy icon. */
   const [pointed, setPointed] = useState<PointedCode | null>(null);
   // The "+ tag" field: what is typed, the Notebook's Tags as fetched when it opened, the highlighted one.
@@ -479,14 +480,19 @@ export function Editor({
                 <span key={t} className="group">
                   #{t}
                   {!row.read && (
-                    <button
+                    // Faded, not hidden: a hidden button takes no Tab. The overlay makes the 10px cross a 24px target.
+                    <Button
                       type="button"
-                      className="invisible ml-0.5 border-0 bg-transparent p-0 text-graphite [font:inherit] group-hover:visible focus-visible:visible"
+                      className="relative ml-0.5 text-graphite opacity-0 group-hover:opacity-100 focus-visible:opacity-100 after:absolute after:-inset-[7px]"
                       aria-label={`Remove tag ${t}`}
-                      onClick={() => editTags((head) => removeTag(head, t))}
+                      onClick={(e) => {
+                        editTags((head) => removeTag(head, t));
+                        // Pressed from the keyboard, focus goes on to "+ tag": this button is about to go.
+                        if (e.detail === 0) addTagButton.current?.focus();
+                      }}
                     >
                       <X size={10} strokeWidth={1.5} aria-hidden />
-                    </button>
+                    </Button>
                   )}
                 </span>
               ))}
@@ -495,8 +501,8 @@ export function Editor({
                   // The Notebook's Tags that start with what is typed float under the field.
                   <Popover open={offered.length > 0}>
                     <PopoverAnchor asChild>
-                      <input
-                        className="w-[12ch] border-0 bg-transparent p-0 text-ink [font:inherit] outline-none"
+                      <Input
+                        className="h-auto w-[12ch] rounded-none border-0 bg-transparent p-0"
                         aria-label="New tag"
                         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it is an input
                         role="combobox"
@@ -552,13 +558,14 @@ export function Editor({
                     </PopoverContent>
                   </Popover>
                 ) : (
-                  <button
+                  <Button
+                    ref={addTagButton}
                     type="button"
-                    className="border-0 bg-transparent p-0 text-graphite [font:inherit]"
+                    className="text-graphite"
                     onClick={openTags}
                   >
                     + tag
-                  </button>
+                  </Button>
                 ))}
             </div>
           )}
