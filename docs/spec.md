@@ -661,7 +661,9 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire`, `neon` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
-- If some text in the file falls below 4.5 to 1 against a background it sits on, Neuron still uses it and says so quietly in Settings. A code role the file sets is text on `codeBackground` and on `selection`.
+- Settings names what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Three things are named: a colour that is not plain hex, a name that is no role (with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
+- Text needs 4.5 to 1, a code role included, which sits on `codeBackground` and on `selection`. `accent` is text on `canvas`, where it is a Link, and on `selection`. `focus` and a `fieldBorder` the file sets need 3 to 1 on `canvas` and `surface`.
+- A file whose `version` is newer than Neuron knows is shown as far as Neuron can read it, and Settings says so. Neuron never writes to it.
 - No custom CSS and no palettes generated from seed colours, ever.
 
 **Settings files from before the built-in Themes had names.** Then there was one stock Theme, `default`, and an `appearance` Setting of `system`, `light` or `dark`. A file whose `theme` is `default`, or that has no `theme` but has `appearance`, shows Paper where `appearance` is `light` and Carbon otherwise. Reading does not rewrite the file; the next save of any Setting writes the Theme's name. The `appearance` key is left in the file and never read again once `theme` names a Theme. The file's `version` stays 1.
@@ -812,7 +814,6 @@ Each ticket's unverified points, as things to test once the app exists.
 - Whether an outside rename or delete can always be told apart from Dropbox's file swaps.
 - Two real Macs both offline; deletes and renames arriving from the other device; a conflict on a Note open in the Editor.
 - Attachments in `.attachment` do not show when the same Notebook is opened in Obsidian; the folder name Setting is the way out.
-- What v1 does with a Settings or Theme file whose `version` is newer than it knows.
 
 **Drawings**
 

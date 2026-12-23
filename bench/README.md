@@ -134,7 +134,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Archive, trash, restore**: several items and a Drawing, each with its undo, the Drawing byte for byte; a trash that fails part-way on a locked Folder.
 - **Own actions**: a new Note, Folder and Drawing, a rename, a move of a Note and a Folder, Bookmarks on several Notes, archive, unarchive, trash and restore, each undo, and a move that stops part-way on a locked Folder. After each, the Explorer, the Archive, the Trash and Bookmarks list what is on disk, while main sent no listing and walked no Folder but one that moved.
 - **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, an outside change over unsaved typing, Folders made, renamed and removed outside (an empty one included), and no outside change sending the window the whole listing.
-- **Settings**: Zoom, Font size, the Theme, the pinned Tab list, a hand edit, a renamed Special folder.
+- **Settings**: Zoom, Font size, the Theme, what is wrong in a Theme file, the pinned Tab list, a hand edit, a renamed Special folder.
 - **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 - **Tab list**: unpinned from its icon, the palette and the settings file, each hiding it with the pointer over it, its left border included; two quick clicks on the icon; and the left edge calling it up.

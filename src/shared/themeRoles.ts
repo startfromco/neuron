@@ -15,11 +15,15 @@ type Spec = {
   optional?: true;
   /** One of the six roles only the code in a code block reads. */
   code?: true;
-  /** The backgrounds it is text on, where it must meet 4.5 to 1. */
+  /** The backgrounds it has to stand out from, by at least `least` to 1. */
   on?: readonly Ground[];
+  /** 4.5 for text, which is what a role with `on` is when this is left out; 3 for a ring or an edge. */
+  least?: 3;
 };
 
 const TEXT_GROUNDS = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
+/** What fields and the focus ring are drawn on: the page, and the panels over it. */
+const EDGE_GROUNDS = ['canvas', 'surface'] as const;
 /** The backgrounds code sits on: its own, and `selection` while it is selected. */
 const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
 
@@ -33,12 +37,21 @@ export const ROLES = {
   border: { use: 'Sidelines and dividers' },
   noteBorder: { use: 'the lines in a Note' },
   selection: { use: 'selected rows and selected text' },
-  focus: { use: 'the keyboard focus ring' },
-  accent: { use: 'Links, the bars over the current View and Pane, filled buttons and the caret' },
+  focus: { use: 'the keyboard focus ring', on: EDGE_GROUNDS, least: 3 },
+  // A Link is text on the page and while it is selected; a filled button's words are `canvas` on it.
+  accent: {
+    use: 'Links, the bars over the current View and Pane, filled buttons and the caret',
+    on: ['canvas', 'selection'],
+  },
   codeBackground: { use: 'code blocks and inline code' },
   searchMatch: { use: 'highlighted matches' },
   error: { use: 'error messages', on: TEXT_GROUNDS },
-  fieldBorder: { use: 'the edges of fields and checkboxes', optional: true },
+  fieldBorder: {
+    use: 'the edges of fields and checkboxes',
+    optional: true,
+    on: EDGE_GROUNDS,
+    least: 3,
+  },
   codeKeyword: { use: 'keywords and HTML tag names', optional: true, code: true, on: CODE_GROUNDS },
   codeString: {
     use: 'strings and regular expressions',
