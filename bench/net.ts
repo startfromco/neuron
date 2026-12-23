@@ -1512,6 +1512,163 @@ const settingsScenario: Scenario = {
   },
 };
 
+const themesScenario: Scenario = {
+  name: 'Themes',
+  async run(t) {
+    // `dark` is no list, so the Theme stays in `light` and the screen says so.
+    const harbour = {
+      note: 'by hand',
+      name: 'Harbour',
+      light: { textFaint: '#c0c0c0', canvas: '#f4ecd8', later: 1, error: '#3a3a36' },
+      dark: 'x',
+      version: 1,
+    };
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      '.neuron/themes/Harbour.json': JSON.stringify(harbour),
+      '.neuron/themes/Newer.json': '{"version":2,"dark":{"canvas":"#0d0d0d"}}',
+      '.neuron/themes/Broken.json': '{ not json',
+      '.neuron/themes/Both.json':
+        '{"version":1,"light":{"canvas":"#f0f0ff"},"dark":{"canvas":"#00000f"}}',
+      '.neuron/settings.json': '{"version":1,"theme":"Harbour"}',
+    });
+    const folder = join(notebook, '.neuron/themes');
+    const text = () => readFileSync(join(folder, 'Harbour.json'), 'utf8');
+    const file = () => JSON.parse(text()) as typeof harbour & { light: Record<string, string> };
+    const swatch = (role: string) => `document.querySelector('[aria-labelledby=${role}-label]')`;
+    const field = (role: string) => `${swatch(role)}.nextElementSibling`;
+    const problem = (role: string) => `document.getElementById('${role}-problem')?.textContent`;
+    const title = `document.querySelector('h1')?.textContent`;
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const type = async (role: string, value: string) => {
+      await page.evaluate(`(${field(role)}).focus(), (${field(role)}).select()`);
+      if (value) await page.type(value);
+      else await page.press('Backspace', 8);
+    };
+    /** Chooses a Theme on the screen, as its select does. */
+    const pick = (theme: string) =>
+      page.evaluate(
+        `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+      );
+    try {
+      await t.check('Themes in the palette opens the screen, and Esc closes it', async () => {
+        await page.until(CANVAS_SHOWN('#f4ecd8'), 'the Theme file on screen');
+        await paletteRun(page, 'Themes');
+        await page.until(`${title} === 'Themes' && !!${swatch('codeComment')}`, 'the screen');
+        equal(
+          await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
+          20,
+          'rows',
+        );
+        await page.key('Escape');
+        await page.until(`!${swatch('canvas')}`, 'the screen closed');
+        equal(text(), JSON.stringify(harbour), 'the file after only looking');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+      });
+      await t.check(
+        'a faint colour is named under its row, a bad list above the rows',
+        async () => {
+          await page.until(
+            `${problem('textFaint')}.startsWith('textFaint is 1.') && ${problem('textFaint')}.endsWith('It needs 4.5 to 1.')`,
+            'the faint colour named',
+          );
+          await page.until(
+            `[...document.querySelectorAll('li')].some((li) => li.textContent === 'dark is "x", not a list of colours in { }, so it is ignored.')`,
+            'the list that is not one named',
+          );
+        },
+      );
+      await t.check(
+        'a colour from the picker shows and is in the file, the rest kept',
+        async () => {
+          // What the colour picker does: the value set, then an input event.
+          await page.evaluate(
+            `(() => { const i = ${swatch('canvas')}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '#ffe0e0'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+          );
+          await page.until(
+            `${CANVAS_SHOWN('#ffe0e0')} && ${field('canvas')}.value === '#ffe0e0'`,
+            'the colour on screen',
+          );
+          const light = { ...harbour.light, canvas: '#ffe0e0' };
+          equal(text(), `${JSON.stringify({ ...harbour, light }, null, 2)}\n`, 'the file');
+        },
+      );
+      await t.check('a hex value saves on Enter, and Esc puts a field back', async () => {
+        await type('canvas', '#e0ffe0');
+        await page.key('Enter');
+        await page.until(CANVAS_SHOWN('#e0ffe0'), 'the colour on screen');
+        equal(file().light.canvas, '#e0ffe0', 'the colour in the file');
+        const before = text();
+        await type('canvas', '#000000');
+        await page.key('Escape');
+        await page.until(`!${swatch('canvas')}`, 'the screen closed');
+        await sleep(300); // long enough for a save, had one been made
+        equal(text(), before, 'the file');
+        await paletteRun(page, 'Themes');
+        await page.until(`${field('canvas')}?.value === '#e0ffe0'`, 'the field as saved');
+      });
+      await t.check(
+        'a value that is no colour is refused, and an emptied field leaves',
+        async () => {
+          const before = text();
+          await type('canvas', 'red');
+          await page.key('Enter');
+          await page.until(
+            `${problem('canvas')} === '“red” isn’t a hex colour such as #1c1c1a.'`,
+            'the message',
+          );
+          await sleep(300);
+          equal(text(), before, 'the file');
+          await type('textFaint', '');
+          await page.key('Enter');
+          await page.until(
+            `${problem('textFaint')} === '' && ${field('textFaint')}.value === ''`,
+            'the role left out',
+          );
+          equal(Object.keys(file().light), ['canvas', 'later', 'error'], 'the roles in the file');
+        },
+      );
+      await t.check(
+        'a built-in Theme, and a newer or broken file, show no colour rows',
+        async () => {
+          for (const [theme, why] of [
+            ['carbon', 'Carbon is built in'],
+            ['Newer', 'Newer.json is from a newer Neuron'],
+            ['Broken', 'Broken.json isn’t a Theme file Neuron can read'],
+          ] as const) {
+            await pick(theme);
+            await page.until(
+              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('h1').parentElement.textContent.includes('${why}')`,
+              `why ${theme} cannot be changed`,
+            );
+            equal(
+              await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
+              0,
+              `rows for ${theme}`,
+            );
+            equal(
+              await page.evaluate(
+                `document.querySelector('h1').parentElement.querySelectorAll('button').length`,
+              ),
+              0,
+              'buttons on the screen',
+            );
+          }
+          equal(
+            readdirSync(folder).sort(),
+            ['Both.json', 'Broken.json', 'Harbour.json', 'Newer.json'],
+            'the Theme files',
+          );
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 /** Rows the Explorer shows as selected. */
 const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
 
@@ -1593,6 +1750,30 @@ const boardColours: Scenario = {
           );
           await page.evaluate(`document.querySelector('[data-testid=toolbar-selection]').click()`);
         });
+      await t.check('with both lists the rows are the one on screen, which it names', async () => {
+        await pick('Both');
+        const dark = await page.evaluate<boolean>(
+          `matchMedia('(prefers-color-scheme: dark)').matches`,
+        );
+        const [on, off] = dark ? (['dark', 'light'] as const) : (['light', 'dark'] as const);
+        await page.until(
+          `${field('canvas')}?.value === '${dark ? '#00000f' : '#f0f0ff'}' && document.querySelector('h1').parentElement.textContent.includes('These are the Theme’s ${on} colours')`,
+          `the ${on} list`,
+        );
+        const both = () => JSON.parse(readFileSync(join(folder, 'Both.json'), 'utf8'));
+        const before = both();
+        await type('text', dark ? '#fefefe' : '#010101');
+        await page.key('Enter');
+        await eventually(() => both()[on].text !== undefined, 'the colour in the file');
+        equal(both()[off], before[off], `the ${off} list`);
+      });
+      await t.check('a file removed while the screen shows it leaves no colour rows', async () => {
+        rmSync(join(folder, 'Both.json'));
+        await page.until(
+          `!${swatch('canvas')} && document.querySelector('h1').parentElement.textContent.includes('There’s no .neuron/themes/Both.json')`,
+          'why it cannot be changed',
+        );
+      });
     } finally {
       await app.quit();
     }
@@ -3050,6 +3231,7 @@ const scenarios = [
   outsideChanges,
   listingUpdate,
   settingsScenario,
+  themesScenario,
   launchScenario,
   tabListScenario,
   lightsScenario,
