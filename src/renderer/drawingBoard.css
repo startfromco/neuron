@@ -30,14 +30,34 @@
   --color-brand-active: var(--text);
   --color-surface-primary-container: var(--selection);
   --color-surface-lowest: var(--surface);
-  --color-surface-low: var(--selection);
+  /* The fill of the zoom and undo buttons: the panel they sit on. */
+  --color-surface-low: var(--surface);
   --color-surface-mid: var(--selection);
   --color-surface-high: var(--selection);
   --color-on-surface: var(--text);
+  --color-on-primary-container: var(--text);
+  --color-border-outline: var(--text-faint);
+  --color-border-outline-variant: var(--border);
+  --color-disabled: var(--text-faint);
+  --color-slider-track: var(--field-border, var(--text-faint));
+  --color-slider-thumb: var(--text-muted);
+  --focus-highlight-color: var(--focus);
+  --keybinding-color: var(--text-faint);
+  --link-color: var(--accent);
+  --icon-fill-color: var(--text);
+  --text-primary-color: var(--text);
   --island-bg-color: var(--surface);
   --default-bg-color: var(--canvas);
   --default-border-color: var(--border);
+  --dialog-border-color: var(--border);
+  --list-border-color: var(--border);
   --popup-bg-color: var(--surface);
+  --popup-secondary-bg-color: var(--surface);
+  --popup-text-color: var(--text);
+  --input-bg-color: var(--surface);
+  --input-border-color: var(--field-border, var(--text-faint));
+  --input-label-color: var(--text-muted);
+  --select-highlight-color: var(--focus);
   --sidebar-bg-color: var(--surface);
   --button-hover-bg: var(--selection);
   --button-selected-bg: var(--selection);
@@ -45,4 +65,21 @@
   --button-selected-border: var(--text);
   --button-active-border: var(--text);
   --button-active-bg: var(--selection);
+  --button-gray-1: var(--surface);
+  --button-gray-2: var(--selection);
+  --button-gray-3: var(--selection);
+  /* Excalidraw's own words in the Interface font; the fonts of a drawing's text are untouched. */
+  --ui-font: var(--interface-font, system-ui), -apple-system, sans-serif;
+}
+
+/* The line of help under the tool bar takes Excalidraw's greys by name, not through a variable of its own. */
+.drawing-board .excalidraw .HintViewer {
+  color: var(--text-faint);
+}
+
+/* An option not picked in the shape panel has no fill, so the picked one stands out. Excalidraw names `.excalidraw` twice in dark. */
+.drawing-board .excalidraw .App-menu__left,
+.drawing-board .excalidraw.theme--dark.excalidraw .App-menu__left {
+  --button-bg: transparent;
+  --button-hover-bg: var(--selection);
 }
