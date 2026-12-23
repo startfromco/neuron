@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import carbon from '../shared/themes/carbon.json';
 import paper from '../shared/themes/paper.json';
 import sapphire from '../shared/themes/sapphire.json';
+import { inTurn } from './in-turn';
 import { firstCanvas, notebookThemes } from './themes';
 
 let notebook: string;
@@ -124,4 +125,26 @@ test('a colour is refused for a file that is missing, broken, newer, built in or
     colour: '#101010',
   });
   expect(JSON.parse(files.Mine!).dark).toEqual({ canvas: '#101010' });
+});
+
+test('a change from outside waits for a save under way, so older files never land after its answer', async () => {
+  await put('Mine.json', 'a');
+  let done = () => {};
+  const saving = inTurn(themesDir(), () => new Promise<void>((ok) => (done = ok)));
+  const heard: Record<string, string>[] = [];
+  let hear = () => {};
+  const first = new Promise<void>((ok) => (hear = ok));
+  const stop = notebookThemes(notebook).watch((files) => (heard.push(files), hear()));
+  // As above: saved again and again, since FSEvents may miss the first.
+  for (let i = 0; i < 4; i++) {
+    await put('Mine.json', `outside ${i}`);
+    await new Promise((ok) => setTimeout(ok, 150));
+  }
+  expect(heard).toEqual([]);
+  await put('Mine.json', 'saved');
+  done();
+  await saving;
+  await first;
+  stop();
+  expect(heard[0]).toEqual({ Mine: 'saved' });
 });
