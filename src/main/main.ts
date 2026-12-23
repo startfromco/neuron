@@ -64,6 +64,7 @@ import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { actions, type Action } from './acting';
 import { notebookSettings } from './settings';
 import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/settings';
+import { isThemeEdit } from '../shared/themeFile';
 import { TRAFFIC_LIGHTS } from '../shared/window';
 import { confirm, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
@@ -425,6 +426,11 @@ ipcMain.handle('settings:save', async (event, changes: unknown) => {
   // Before the answer, so the window's rescan after renaming a Special folder walks with the new name.
   indexes.get(notebook)?.settingsChanged(loaded.settings);
   return loaded;
+});
+ipcMain.handle('themes:colour', (event, edit: unknown) => {
+  const notebook = openNotebook(event);
+  if (!isThemeEdit(edit)) throw badArguments();
+  return notebookThemes(notebook).setColour(edit);
 });
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);
