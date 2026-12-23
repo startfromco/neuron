@@ -6,14 +6,13 @@ import {
   isColour,
   longHex,
   type Scheme,
-  type ThemeFault,
   type ThemeRead,
 } from '../shared/theme';
 import type { ThemeEdit } from '../shared/themeFile';
 import { OPTIONAL_ROLES, REQUIRED_ROLES, ROLES, type AnyRole } from '../shared/themeRoles';
 import { useFieldKeys } from './fieldKeys';
 import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
-import { faultLines, faultText, problemText } from './themeFaults';
+import { faultLines, faultText, fieldText, problemText } from './themeFaults';
 import { ColourInput } from '@/components/ui/colour-input';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -33,12 +32,6 @@ type Props = {
   onEdit: (edit: ThemeEdit) => void;
   onClose: () => void;
 };
-
-/** A value the file holds that is no colour, as its field shows it: a string without its quotes. */
-function written(fault: ThemeFault & { kind: 'colour' }) {
-  const value: unknown = JSON.parse(fault.value);
-  return typeof value === 'string' ? value : fault.value;
-}
 
 /** One colour: what it is for, a picker and its hex. Emptied, the role leaves the file and falls back. */
 function Colour(props: {
@@ -131,7 +124,7 @@ export function ThemesView({
           <Colour
             key={`${name} ${scheme} ${role}`}
             role={role}
-            value={list[role] ?? (fault?.kind === 'colour' ? written(fault) : '')}
+            value={list[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
             shown={colours[role]}
             problem={fault ? faultText(fault, false) : null}
             onChange={(colour) => onEdit({ name, scheme, role, colour })}

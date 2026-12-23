@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { faultLines, faultText } from './themeFaults';
+import { faultLines, faultText, fieldText } from './themeFaults';
 
 test('a faint colour says what it is on, its ratio cut down and never up, and what it needs', () => {
   const fault = { kind: 'faint', scheme: 'light', role: 'accent', ground: 'canvas' } as const;
@@ -15,6 +15,17 @@ test('a value that is not a hex colour is shown as written', () => {
   expect(faultText({ kind: 'colour', scheme: 'dark', role: 'canvas', value: '"red"' }, false)).toBe(
     'canvas is "red", not a hex colour such as "#1c1c1a", so it is ignored.',
   );
+});
+
+test('a field shows a value that is no colour without its quotes, unless it would then not show', () => {
+  const shown = (value: unknown) =>
+    fieldText({ kind: 'colour', scheme: 'dark', role: 'canvas', value: JSON.stringify(value) });
+  expect(shown('red')).toBe('red');
+  expect(shown(' #ffffff ')).toBe(' #ffffff ');
+  expect(shown(7)).toBe('7');
+  expect(shown('')).toBe('""');
+  expect(shown('  ')).toBe('"  "');
+  expect(shown('#ffffff\n')).toBe('"#ffffff\\n"'); // a field drops a line break
 });
 
 test('a list that is not one is named by its scheme alone, whichever lists the file has', () => {
