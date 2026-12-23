@@ -99,6 +99,7 @@ import { bodyStart } from './livePreview';
 import { schemeOf, useLook } from './look';
 import { ThemesView } from './ThemesView';
 import { leaveField } from './fieldKeys';
+import { lastSaves } from './lastSaves';
 import { savesOut } from './savesOut';
 import { themeEdits } from './themeEdits';
 import {
@@ -910,12 +911,8 @@ export function App({ saved }: { saved: Opened }) {
       const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
       const notes = await saver.save();
       // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
-      field = leaveField() ?? field;
-      let colours: boolean;
-      do {
-        await savingSettings.settled();
-        colours = await themeColours.close();
-      } while (savingSettings.any());
+      const leave = () => (field = leaveField() ?? field);
+      const colours = await lastSaves(leave, savingSettings, themeColours);
       return notes && !lost && colours && savingSettings.refused() === refused;
     };
     const stop = window.neuron.onClosing(onClosing, () => {

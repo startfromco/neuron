@@ -80,6 +80,8 @@ export function themeEdits(
       for (send(); sent.size; send()) await Promise.all(sent.values());
       return unsaved.size === 0;
     },
+    /** Whether a colour is not saved yet, but for those `close` was refused. */
+    waiting: () => [...unsaved.values()].some((edit) => !refused.has(edit)),
     /** Closing was cancelled: a colour changed since is sent, and one refused waits for the next save. */
     reopen() {
       closing = false;
