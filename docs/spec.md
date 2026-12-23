@@ -608,6 +608,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 - `.neuron/settings.json` is the source of truth, meant to be edited by hand or by an agent. Neuron applies a change when the file is saved. Unknown keys are kept.
 - If the file is not valid JSON, Neuron runs on defaults, says so quietly and never overwrites it.
 - When two Macs change Settings at once, the last save wins. Conflicted copies in `.neuron` are ignored; Settings are never merged.
+- A typed value is saved on Enter or on leaving the field, and also when a Shortcut leaves Settings, the window closes, the Notebook is switched or Neuron quits; Esc puts the field back. A change to the file by another app shows at once, but never in a field being typed in.
 - Settings is a View in the centred column; Esc returns to where you were. It also shows the quiet "update available" line (section 19).
 
 ## 18. Themes

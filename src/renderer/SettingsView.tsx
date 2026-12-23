@@ -25,6 +25,7 @@ import {
 import type { ThemeRead } from '../shared/theme';
 import { useFieldKeys } from './fieldKeys';
 import { faultLines, problemText } from './themeFaults';
+import { useTypedField } from './typedField';
 import { withShortcut, type Command } from './commands';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -126,29 +127,26 @@ function Field(props: {
   placeholder?: string;
   problem?: string | null;
   after?: ReactNode;
-  onCommit: (value: string) => void;
+  /** Saves it, or says why it is refused. */
+  onCommit: (value: string) => string | null;
 }) {
   const number = typeof props.value === 'number';
+  const { input, refused } = useTypedField({ value: String(props.value), save: props.onCommit });
+  const problem = refused ?? props.problem ?? null;
   return (
     <>
       <Label className={ROW}>
         <span>{props.label}</span>
         {props.after && <span className="ml-auto">{props.after}</span>}
         <Input
-          // A new value from the file resets the field; a refused one stays, to be corrected.
-          key={props.value}
+          {...input}
           type={number ? 'number' : 'text'}
-          defaultValue={props.value}
           placeholder={props.placeholder}
-          aria-invalid={props.problem ? true : undefined}
-          aria-describedby={props.problem ? `${props.id}-problem` : undefined}
-          onBlur={(e) => {
-            const value = e.currentTarget.value.trim();
-            if (value !== String(props.value)) props.onCommit(value);
-          }}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${props.id}-problem` : undefined}
         />
       </Label>
-      <Problem id={`${props.id}-problem`} message={props.problem ?? null} />
+      <Problem id={`${props.id}-problem`} message={problem} />
     </>
   );
 }
@@ -326,8 +324,6 @@ export function SettingsView({
   const { settings: s, problem, ignored } = loaded;
   const { light, dark } = themeRead.theme;
   const faults = faultLines(themeRead.faults, !!light && !!dark);
-  // A typed value the file could not hold, and the value it was typed over: shown until that changes.
-  const [refused, setRefused] = useState<Partial<Record<keyof Settings, [string, unknown]>>>({});
   const root = useRef<HTMLDivElement>(null);
   const format = useFormatForDisplay();
   // What the Shortcuts filter holds: a Command's name or its key, such as Mod+K.
@@ -339,29 +335,28 @@ export function SettingsView({
     return true;
   }, []);
   useFieldKeys(root, onClose, clearsFilter);
-  /** Saves a typed value the file can hold; refuses any other, saying what the Setting takes. */
+  /** Saves a typed value the file can hold; refuses any other, answering with what the Setting takes. */
   const commit = (key: keyof Settings, value: string | number) => {
     const others = FOLDERS.filter((f) => f !== key).map((f) => s[f]);
     const why = !accepts(key, value)
       ? TAKES[key]
       : (FOLDERS as readonly string[]).includes(key)
-        ? specialProblems([...others, value]).at(-1)
+        ? (specialProblems([...others, value]).at(-1) ?? null)
         : null;
-    setRefused((all) => ({ ...all, [key]: why ? [why, s[key]] : undefined }));
     if (!why) onSave({ [key]: value });
+    return why;
   };
-  /** The row's problem: a refused typed value, else a value in the file Neuron cannot use. */
-  const problemOf = (key: keyof Settings) => {
-    const r = refused[key];
-    if (r && r[1] === s[key]) return r[0];
-    return ignored.includes(key)
+  /** What is wrong with the row's value in the file, when Neuron cannot use it. */
+  const problemOf = (key: keyof Settings) =>
+    ignored.includes(key)
       ? `.neuron/settings.json has a value Neuron can’t use here (${TAKES[key]}), so it shows the default.`
       : null;
-  };
   const text = (key: keyof Settings) => (value: string) => commit(key, value);
   // An empty or unreadable number field is NaN, which no Setting takes.
   const number = (key: keyof Settings) => (value: string) =>
     commit(key, value === '' ? NaN : Number(value));
+  const zoom = useTypedField({ value: String(s.zoom), save: number('zoom') });
+  const zoomProblem = zoom.refused ?? problemOf('zoom');
   const fonts = useInstalledFonts();
   /** A font row: type to filter the installed fonts, or type any name; empty is the default. */
   const font = (label: string, key: 'interfaceFont' | 'font' | 'monospaceFont', unset: string) => {
@@ -436,7 +431,7 @@ export function SettingsView({
                 themes={themes}
                 aria-invalid={problemOf('theme') ? true : undefined}
                 aria-describedby={problemOf('theme') ? 'theme-problem' : undefined}
-                onChange={(e) => text('theme')(e.currentTarget.value)}
+                onChange={(e) => onSave({ theme: e.currentTarget.value })}
               />
               <Problem id="theme-problem" message={problemOf('theme')} />
               {themeRead.problem && (
@@ -460,24 +455,19 @@ export function SettingsView({
                 <span className={SLOT}>
                   <Input
                     id="zoom"
-                    key={s.zoom}
+                    {...zoom.input}
                     type="number"
                     className="w-auto min-w-0 flex-1"
                     min={ZOOM.min}
                     max={ZOOM.max}
                     step={ZOOM.step}
-                    defaultValue={s.zoom}
-                    aria-invalid={problemOf('zoom') ? true : undefined}
-                    aria-describedby={problemOf('zoom') ? 'zoom-problem' : undefined}
-                    onBlur={(e) => {
-                      const value = e.currentTarget.value.trim();
-                      if (value !== String(s.zoom)) number('zoom')(value);
-                    }}
+                    aria-invalid={zoomProblem ? true : undefined}
+                    aria-describedby={zoomProblem ? 'zoom-problem' : undefined}
                   />
                   {reset('zoom')}
                 </span>
               </div>
-              <Problem id="zoom-problem" message={problemOf('zoom')} />
+              <Problem id="zoom-problem" message={zoomProblem} />
               <Field
                 id="avatar"
                 label="Avatar"
@@ -651,6 +641,7 @@ export function SettingsView({
                   }
                   onCommit={(key) => {
                     onSave({ shortcuts: withShortcut(s.shortcuts, c.name, key) });
+                    return null;
                   }}
                 />
               ))}

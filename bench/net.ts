@@ -1380,6 +1380,75 @@ const settingsScenario: Scenario = {
         equal(saved().editorWidth, 700, 'editorWidth in the settings file');
         await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
       });
+      const labelled = (label: string) =>
+        `[...document.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === '${label}')?.querySelector('input')`;
+      const width = labelled('Editor width (px)');
+      const typeWidth = async (value: string) => {
+        if (!(await page.evaluate<boolean>(`!!${width}`))) await page.key(',', { meta: true });
+        await page.until(`!!${width}`, 'the field');
+        await page.evaluate(`${width}.focus(), ${width}.select()`);
+        await page.type(value);
+      };
+      const refusedWidth = `document.getElementById('editorWidth-problem').textContent`;
+      await t.check('leaving Settings by a Shortcut saves the value typed', async () => {
+        await typeWidth('710');
+        await explorer(page);
+        await eventually(() => saved().editorWidth === 710, 'editorWidth in the settings file');
+        await page.key(',', { meta: true });
+        await page.until(`${width}?.value === '710'`, 'the field as saved');
+      });
+      await t.check(
+        'a change by another app leaves the value being typed, and shows in the other fields',
+        async () => {
+          await typeWidth('72');
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), editorWidth: 800, avatar: 'Z' }, null, 2),
+          );
+          await page.until(`${labelled('Avatar')}.value === 'Z'`, 'the change on screen');
+          equal(
+            await page.evaluate(`[${width}.value, document.activeElement === ${width}]`),
+            ['72', true],
+            'the value typed and its focus',
+          );
+          await page.type('0');
+          await page.key('Enter');
+          await eventually(() => saved().editorWidth === 720, 'the value typed in the file');
+          equal(saved().avatar, 'Z', 'the other app’s value');
+        },
+      );
+      await t.check(
+        'Esc after such a change saves nothing, even the value typed over',
+        async () => {
+          await typeWidth('72');
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), editorWidth: 800, avatar: 'Y' }),
+          );
+          await page.until(`${labelled('Avatar')}.value === 'Y'`, 'the change on screen');
+          await page.type('0');
+          const before = readFileSync(settingsFile, 'utf8');
+          await page.key('Escape');
+          await page.until(`!${width}`, 'Settings closed');
+          await sleep(400); // long enough for a save, had one been made
+          equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
+          await page.key(',', { meta: true });
+          await page.until(`${width}?.value === '800'`, 'the field as the file has it');
+        },
+      );
+      await t.check(
+        'a refused value stays to be corrected, and the message then goes',
+        async () => {
+          await typeWidth('9');
+          await page.key('Enter');
+          await page.until(`${refusedWidth} === '320 to 2000'`, 'what the Setting takes');
+          equal(await page.evaluate(`${width}.value`), '9', 'the refused value');
+          await typeWidth('800');
+          await page.key('Enter');
+          await page.until(`${refusedWidth} === ''`, 'the message gone');
+          await explorer(page);
+        },
+      );
       await t.check('a hand edit of the settings file applies on save', async () => {
         const since = Date.now();
         writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 21 }, null, 2));

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { Settings } from '../shared/settings';
 import {
   coloursOf,
@@ -13,6 +13,7 @@ import { OPTIONAL_ROLES, REQUIRED_ROLES, specOf, type AnyRole } from '../shared/
 import { useFieldKeys } from './fieldKeys';
 import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
 import { faultLines, faultText, fieldText, problemText } from './themeFaults';
+import { useTypedField } from './typedField';
 import { ColourInput } from '@/components/ui/colour-input';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -33,25 +34,6 @@ type Props = {
   onClose: () => void;
 };
 
-/** A change being typed in a hex field. */
-type Typed = {
-  text: string;
-  /** What the field held when the typing began. */
-  from: string;
-  /** The list on screen then, and a save to it: the Mac may turn light or dark meanwhile. */
-  scheme: Scheme;
-  save: (colour: string | null) => void;
-};
-
-/** Ends the typing: saves a colour, or an emptied field; returns the text when it is neither. */
-function finish({ text, from, save }: Typed): string | null {
-  const colour = text.trim();
-  if (text === from || colour === from) return null;
-  if (colour && !isColour(colour)) return colour;
-  save(colour || null);
-  return null;
-}
-
 /** One colour: what it is for, a picker and its hex. Emptied, the role leaves the file and falls back. */
 function Colour(props: {
   role: AnyRole;
@@ -61,30 +43,21 @@ function Colour(props: {
   /** The colour on screen, the file's or the one it falls back to; undefined for an optional one nothing sets. */
   shown: string | undefined;
   problem: string | null;
-  onChange: (colour: string | null) => void;
+  /** A colour chosen for the list `scheme`: the Mac may turn light or dark while one is typed. */
+  onChange: (colour: string | null, scheme: Scheme) => void;
 }) {
   const { role, scheme, value, shown } = props;
   const { label, use } = specOf(role);
-  const field = useRef<HTMLInputElement>(null);
-  const typed = useRef<Typed | null>(null);
-  // A typed value that is not a colour, and what it was typed over: said until that changes.
-  const [refused, setRefused] = useState<{ text: string; over: string; scheme: Scheme } | null>(
-    null,
-  );
-  if (refused && (refused.over !== value || refused.scheme !== scheme)) setRefused(null);
-  // The field follows the file, but never under the person typing in it. A refused value stays, to be corrected.
-  useLayoutEffect(() => {
-    if (!typed.current) field.current!.value = value;
-  }, [value, scheme]);
-  // A field that goes while it is typed in, as when a Shortcut leaves the screen, gets no blur.
-  useLayoutEffect(
-    () => () => {
-      if (typed.current) finish(typed.current);
-      typed.current = null;
+  const hex = useTypedField({
+    value,
+    place: scheme,
+    save(text, typedFor: Scheme) {
+      if (text && !isColour(text)) return `“${text}” isn’t a hex colour such as #1c1c1a.`;
+      props.onChange(text || null, typedFor);
+      return null;
     },
-    [],
-  );
-  const problem = refused ? `“${refused.text}” isn’t a hex colour such as #1c1c1a.` : props.problem;
+  });
+  const problem = hex.refused ?? props.problem;
   const long = shown && longHex(shown);
   return (
     <>
@@ -101,39 +74,20 @@ function Colour(props: {
             chosen={isColour(value)}
             onChange={(e) => {
               // The picker takes over from what was typed, and from what was wrong with it.
-              typed.current = null;
-              setRefused(null);
-              field.current!.value = value;
+              hex.drop();
               // The picker knows no transparency: it changes the colour and leaves the last two digits.
               const alpha = long?.slice(7) ?? 'ff';
-              props.onChange(e.currentTarget.value + (alpha === 'ff' ? '' : alpha));
+              props.onChange(e.currentTarget.value + (alpha === 'ff' ? '' : alpha), scheme);
             }}
           />
           <Input
-            ref={field}
+            {...hex.input}
             className="w-auto flex-1"
             aria-labelledby={`${role}-label`}
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? `${role}-problem` : undefined}
-            defaultValue={value}
             placeholder="Not set"
             spellCheck={false}
-            onChange={(e) => {
-              typed.current = {
-                ...(typed.current ?? { from: value, scheme, save: props.onChange }),
-                text: e.currentTarget.value,
-              };
-            }}
-            onBlur={(e) => {
-              const was = typed.current;
-              if (!was) return;
-              typed.current = null;
-              // Esc has put the field back, so there is nothing to save.
-              const bad = e.currentTarget.value === was.text ? finish(was) : null;
-              const stays = bad !== null && was.scheme === scheme;
-              setRefused(stays ? { text: bad, over: value, scheme } : null);
-              if (!stays) e.currentTarget.value = value;
-            }}
           />
         </span>
       </div>
@@ -179,7 +133,7 @@ export function ThemesView({
             value={list[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
             shown={colours[role]}
             problem={fault ? faultText(fault, false) : null}
-            onChange={(colour) => onEdit({ name, scheme, role, colour })}
+            onChange={(colour, scheme) => onEdit({ name, scheme, role, colour })}
           />
         );
       })}
