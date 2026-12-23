@@ -670,7 +670,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 **Themes screen.** The Command Themes shows it in the Pane, as Settings shows; Esc returns to where you were. It changes the colours of a Theme file that is there, and nothing else: a built-in Theme stays as it is.
 
 - It lists the Themes, as Settings does, to choose which shows.
-- Below, for a Theme file, a row for each role: its name, what it colours, the Mac's colour picker and its hex. The thirteen roles come first, then the optional ones; one the file leaves out says "Not set". A change shows in the window and is saved to the file.
+- Below, for a Theme file, a row for each role: its name, what it colours, the Mac's colour picker and its hex. The thirteen roles come first, then the optional ones; one the file leaves out says "Not set". The window shows a colour while it is dragged, and the file is saved once, when the colour rests for a quarter of a second; closing the screen or the window, switching Notebook and quitting save it first. A save that fails is said on the quiet line, and the window shows the file again. A change to the file by another app shows at once.
 - A typed value that is not plain hex is refused, saying so. An empty field takes the role out of the file. What Settings says of a colour is said under its row; what it says of a name that is no role, or of a list that is not one, is said above the rows.
 - With both lists in the file, the rows are the list on screen, and the screen says which that is. It never adds a list, which would make the Theme follow the Mac.
 - A save changes that one colour and keeps every other key of the file, so an agent can edit it at the same time. It touches only a file the themes folder lists.
