@@ -1,5 +1,5 @@
 import type { ThemeFault, ThemeProblem } from '../shared/theme';
-import { ALL_ROLES } from '../shared/themeRoles';
+import { ALL_ROLES, ROLES } from '../shared/themeRoles';
 
 /** `n` cut to one decimal, never rounded up: a ratio short of 4.5 must not read as 4.5. */
 const cut = (n: number) => String(Math.floor(n * 10) / 10);
@@ -41,23 +41,6 @@ export const problemText = (name: string, problem: NonNullable<ThemeProblem>) =>
     newer: `.neuron/themes/${name}.json is from a newer Neuron, so some of it may not show.`,
   })[problem];
 
-/** What is wrong with one entry of a Theme file, in plain words. `both`: the file has two lists, so it says which. */
-export function faultText(fault: ThemeFault, both: boolean): string {
-  const where = both ? ` (${fault.scheme})` : '';
-  switch (fault.kind) {
-    case 'faint':
-      return `${fault.role}${where} is ${cut(fault.ratio)} to 1 on ${fault.ground}. It needs ${fault.least} to 1.`;
-    case 'colour':
-      return `${fault.role}${where} is ${brief(fault.value)}, not a hex colour such as "#1c1c1a", so it is ignored.`;
-    case 'unknown': {
-      const meant = likely(fault.key);
-      return `${brief(fault.key)}${where} isn’t a Theme colour, so it is ignored.${meant ? ` Did you mean ${meant}?` : ''}`;
-    }
-    case 'list':
-      return `${fault.scheme} is ${brief(fault.value)}, not a list of colours in { }, so it is ignored.`;
-  }
-}
-
 /**
  * A value that is no colour as its field shows it: a string without its quotes, unless it is blank or
  * has a line break, which a field cannot show; those stay as written, so they can be seen and emptied.
@@ -65,6 +48,26 @@ export function faultText(fault: ThemeFault, both: boolean): string {
 export function fieldText(fault: ThemeFault & { kind: 'colour' }): string {
   const value: unknown = JSON.parse(fault.value);
   return typeof value === 'string' && /^.*\S.*$/.test(value) ? value : fault.value;
+}
+
+/**
+ * What is wrong with one entry of a Theme file, in plain words: a role by its name on screen, and only
+ * a name that is no role as the file has it. `both`: the file has two lists, so it says which.
+ */
+export function faultText(fault: ThemeFault, both: boolean): string {
+  const where = both ? ` (${fault.scheme})` : '';
+  switch (fault.kind) {
+    case 'faint':
+      return `${ROLES[fault.role].label}${where}: ${cut(fault.ratio)} to 1 on ${ROLES[fault.ground].label}. It needs ${fault.least} to 1.`;
+    case 'colour':
+      return `${ROLES[fault.role].label}${where}: “${brief(fieldText(fault))}” isn’t a hex colour such as #1c1c1a, so it is ignored.`;
+    case 'unknown': {
+      const meant = likely(fault.key);
+      return `“${brief(fault.key)}”${where} isn’t a Theme colour, so it is ignored.${meant ? ` Did you mean ${ROLES[meant].label}?` : ''}`;
+    }
+    case 'list':
+      return `${fault.scheme} is ${brief(fault.value)}, not a list of colours in { }, so it is ignored.`;
+  }
 }
 
 const MOST = 5;

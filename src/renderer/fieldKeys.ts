@@ -27,7 +27,7 @@ export function useFieldKeys(
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       if (e.target instanceof HTMLInputElement) {
-        if (e.key === 'Enter' && e.target.type === 'color') return; // opens the colour picker
+        if (e.key === 'Enter' && e.target.type === 'color') return; // opens a colour picker
         if (e.key === 'Escape' && takesEscape?.(e.target)) return e.preventDefault();
         // Esc puts back the saved value first, so leaving the field saves nothing.
         if (e.key === 'Escape') e.target.value = e.target.defaultValue;

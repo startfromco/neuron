@@ -9,8 +9,10 @@
 export type Ground = 'canvas' | 'surface' | 'codeBackground' | 'selection' | 'searchMatch';
 
 type Spec = {
-  /** What it colours, as spec section 18 has it but short. */
-  use: string;
+  /** Its name on screen, the only one a person reads there: the key is for Theme files. */
+  label: string;
+  /** What else it colours, read straight after `label`; left out when the label says it all. */
+  use?: string;
   /** A Theme may leave it out, and nothing fills it in from another Theme. */
   optional?: true;
   /** One of the six roles only the code in a code block reads. */
@@ -28,46 +30,70 @@ const EDGE_GROUNDS = ['canvas', 'surface'] as const;
 const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
 
 export const ROLES = {
-  canvas: { use: 'the window and Launchbar' },
-  surface: { use: 'the Command palette, menus and fields' },
+  canvas: { label: 'Window background', use: 'and the Launchbar' },
+  surface: { label: 'Panel background', use: 'the Command palette, menus and fields' },
   // Search marks sit in Titles and excerpts, and a match in a Note is `text`.
-  text: { use: 'body text', on: [...TEXT_GROUNDS, 'searchMatch'] },
-  textMuted: { use: 'dates, counts, Tags', on: [...TEXT_GROUNDS, 'searchMatch'] },
-  textFaint: { use: 'placeholders, markdown marks and quiet labels', on: TEXT_GROUNDS },
-  border: { use: 'Sidelines and dividers' },
-  noteBorder: { use: 'the lines in a Note' },
-  selection: { use: 'selected rows and selected text' },
-  focus: { use: 'the keyboard focus ring', on: EDGE_GROUNDS, least: 3 },
+  text: { label: 'Text', on: [...TEXT_GROUNDS, 'searchMatch'] },
+  textMuted: {
+    label: 'Secondary text',
+    use: 'dates, counts, Tags',
+    on: [...TEXT_GROUNDS, 'searchMatch'],
+  },
+  textFaint: {
+    label: 'Faint text',
+    use: 'placeholders, markdown marks and quiet labels',
+    on: TEXT_GROUNDS,
+  },
+  border: { label: 'Dividers', use: 'and Sidelines' },
+  noteBorder: { label: 'Lines in Notes', use: 'rules, table lines and image edges' },
+  selection: { label: 'Selection', use: 'rows and text' },
+  focus: { label: 'Focus ring', on: EDGE_GROUNDS, least: 3 },
   // A Link is text on the page and while it is selected; a filled button's words are `canvas` on it.
   accent: {
-    use: 'Links, the bars over the current View and Pane, filled buttons and the caret',
+    label: 'Links and accents',
+    use: 'the bars over the current View and Pane, filled buttons and the caret',
     on: ['canvas', 'selection'],
   },
-  codeBackground: { use: 'code blocks and inline code' },
-  searchMatch: { use: 'highlighted matches' },
-  error: { use: 'error messages', on: TEXT_GROUNDS },
+  codeBackground: { label: 'Code background', use: 'code blocks and inline code' },
+  searchMatch: { label: 'Search matches' },
+  error: { label: 'Error messages', on: TEXT_GROUNDS },
   fieldBorder: {
-    use: 'the edges of fields and checkboxes',
+    label: 'Field edges',
+    use: 'and those of buttons and checkboxes',
     optional: true,
     on: EDGE_GROUNDS,
     least: 3,
   },
-  codeKeyword: { use: 'keywords and HTML tag names', optional: true, code: true, on: CODE_GROUNDS },
+  codeKeyword: {
+    label: 'Code: keywords',
+    use: 'and HTML tag names',
+    optional: true,
+    code: true,
+    on: CODE_GROUNDS,
+  },
   codeString: {
-    use: 'strings and regular expressions',
+    label: 'Code: strings',
+    use: 'and regular expressions',
     optional: true,
     code: true,
     on: CODE_GROUNDS,
   },
   codeNumber: {
-    use: 'numbers, booleans, constants and attribute names',
+    label: 'Code: numbers',
+    use: 'booleans, constants and attribute names',
     optional: true,
     code: true,
     on: CODE_GROUNDS,
   },
-  codeFunction: { use: 'function names', optional: true, code: true, on: CODE_GROUNDS },
-  codeType: { use: 'type and class names', optional: true, code: true, on: CODE_GROUNDS },
-  codeComment: { use: 'comments', optional: true, code: true, on: CODE_GROUNDS },
+  codeFunction: { label: 'Code: functions', optional: true, code: true, on: CODE_GROUNDS },
+  codeType: {
+    label: 'Code: types',
+    use: 'and classes',
+    optional: true,
+    code: true,
+    on: CODE_GROUNDS,
+  },
+  codeComment: { label: 'Code: comments', optional: true, code: true, on: CODE_GROUNDS },
 } as const satisfies Record<string, Spec>;
 
 export type AnyRole = keyof typeof ROLES;

@@ -1,20 +1,40 @@
 import { expect, test } from 'vitest';
+import { ALL_ROLES } from '../shared/themeRoles';
 import { faultLines, faultText, fieldText } from './themeFaults';
 
 test('a faint colour says what it is on, its ratio cut down and never up, and what it needs', () => {
   const fault = { kind: 'faint', scheme: 'light', role: 'accent', ground: 'canvas' } as const;
   expect(faultText({ ...fault, ratio: 4.49, least: 4.5 }, false)).toBe(
-    'accent is 4.4 to 1 on canvas. It needs 4.5 to 1.',
+    'Links and accents: 4.4 to 1 on Window background. It needs 4.5 to 1.',
   );
   expect(faultText({ ...fault, ratio: 1.07, least: 4.5 }, true)).toBe(
-    'accent (light) is 1 to 1 on canvas. It needs 4.5 to 1.',
+    'Links and accents (light): 1 to 1 on Window background. It needs 4.5 to 1.',
   );
 });
 
-test('a value that is not a hex colour is shown as written', () => {
-  expect(faultText({ kind: 'colour', scheme: 'dark', role: 'canvas', value: '"red"' }, false)).toBe(
-    'canvas is "red", not a hex colour such as "#1c1c1a", so it is ignored.',
+test('a value that is not a hex colour is shown as its field shows it', () => {
+  const said = (value: unknown, both = false) =>
+    faultText({ kind: 'colour', scheme: 'dark', role: 'text', value: JSON.stringify(value) }, both);
+  expect(said('red')).toBe('Text: “red” isn’t a hex colour such as #1c1c1a, so it is ignored.');
+  expect(said(7, true)).toBe(
+    'Text (dark): “7” isn’t a hex colour such as #1c1c1a, so it is ignored.',
   );
+});
+
+test('no fault line has a code name in it, but for a name the file itself has wrong', () => {
+  const scheme = 'dark';
+  for (const role of ALL_ROLES)
+    for (const both of [false, true]) {
+      const lines = [
+        faultText({ kind: 'colour', scheme, role, value: '"red"' }, both),
+        faultText({ kind: 'unknown', scheme, key: `${role.toLowerCase()}s` }, both),
+        ...(['canvas', 'surface', 'codeBackground', 'selection', 'searchMatch'] as const).map(
+          (ground) => faultText({ kind: 'faint', scheme, role, ground, ratio: 2, least: 3 }, both),
+        ),
+      ];
+      expect(lines[1], `${role}`).toContain('Did you mean ');
+      for (const line of lines) expect(line, `${role}`).not.toMatch(/[a-z][A-Z]/);
+    }
 });
 
 test('a field shows a value that is no colour without its quotes, unless it would then not show', () => {
@@ -38,27 +58,27 @@ test('a list that is not one is named by its scheme alone, whichever lists the f
 
 test('a long value or name is cut short, so one entry never fills Settings', () => {
   const long = 'x'.repeat(500);
-  const value = faultText({ kind: 'colour', scheme: 'dark', role: 'canvas', value: long }, false);
-  expect(value).toBe(
-    `canvas is ${'x'.repeat(40)}…, not a hex colour such as "#1c1c1a", so it is ignored.`,
+  const value = JSON.stringify(long);
+  expect(faultText({ kind: 'colour', scheme: 'dark', role: 'canvas', value }, false)).toBe(
+    `Window background: “${'x'.repeat(40)}…” isn’t a hex colour such as #1c1c1a, so it is ignored.`,
   );
   expect(faultText({ kind: 'unknown', scheme: 'dark', key: long }, false)).toBe(
-    `${'x'.repeat(40)}… isn’t a Theme colour, so it is ignored.`,
+    `“${'x'.repeat(40)}…” isn’t a Theme colour, so it is ignored.`,
   );
 });
 
 test('a misspelt name suggests the colour it was likely meant to be', () => {
   const said = (key: string) => faultText({ kind: 'unknown', scheme: 'dark', key }, false);
   expect(said('textmuted')).toBe(
-    'textmuted isn’t a Theme colour, so it is ignored. Did you mean textMuted?',
+    '“textmuted” isn’t a Theme colour, so it is ignored. Did you mean Secondary text?',
   );
   for (const [key, meant] of [
-    ['text-muted', 'textMuted'],
-    ['code_background', 'codeBackground'],
-    ['acent', 'accent'],
-    ['cavnas', 'canvas'],
-    ['codeKeywords', 'codeKeyword'],
-    ['feildBorder', 'fieldBorder'],
+    ['text-muted', 'Secondary text'],
+    ['code_background', 'Code background'],
+    ['acent', 'Links and accents'],
+    ['cavnas', 'Window background'],
+    ['codeKeywords', 'Code: keywords'],
+    ['feildBorder', 'Field edges'],
   ] as const)
     expect(said(key), `${key}`).toMatch(new RegExp(` Did you mean ${meant}\\?$`));
 });
@@ -66,7 +86,7 @@ test('a misspelt name suggests the colour it was likely meant to be', () => {
 test('a name like no colour suggests none', () => {
   for (const key of ['sidebar', 'link', 'code', 'bg', 'x', 'warning'])
     expect(faultText({ kind: 'unknown', scheme: 'light', key }, true)).toBe(
-      `${key} (light) isn’t a Theme colour, so it is ignored.`,
+      `“${key}” (light) isn’t a Theme colour, so it is ignored.`,
     );
 });
 
@@ -76,6 +96,6 @@ test('a long list is cut to five lines and a count', () => {
   expect(faultLines(faults, false).at(-1)).toBe('And 3 more.');
   expect(faultLines(faults.slice(0, 6), false).at(-1)).toBe('And 1 more.');
   expect(faultLines(faults.slice(0, 5), false)).toHaveLength(5);
-  expect(faultLines(faults.slice(0, 5), false).at(-1)).toMatch(/^e isn’t/);
+  expect(faultLines(faults.slice(0, 5), false).at(-1)).toMatch(/^“e” isn’t/);
   expect(faultLines([], false)).toEqual([]);
 });

@@ -1380,6 +1380,75 @@ const settingsScenario: Scenario = {
         equal(saved().editorWidth, 700, 'editorWidth in the settings file');
         await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
       });
+      const labelled = (label: string) =>
+        `[...document.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === '${label}')?.querySelector('input')`;
+      const width = labelled('Editor width (px)');
+      const typeWidth = async (value: string) => {
+        if (!(await page.evaluate<boolean>(`!!${width}`))) await page.key(',', { meta: true });
+        await page.until(`!!${width}`, 'the field');
+        await page.evaluate(`${width}.focus(), ${width}.select()`);
+        await page.type(value);
+      };
+      const refusedWidth = `document.getElementById('editorWidth-problem').textContent`;
+      await t.check('leaving Settings by a Shortcut saves the value typed', async () => {
+        await typeWidth('710');
+        await explorer(page);
+        await eventually(() => saved().editorWidth === 710, 'editorWidth in the settings file');
+        await page.key(',', { meta: true });
+        await page.until(`${width}?.value === '710'`, 'the field as saved');
+      });
+      await t.check(
+        'a change by another app leaves the value being typed, and shows in the other fields',
+        async () => {
+          await typeWidth('72');
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), editorWidth: 800, avatar: 'Z' }, null, 2),
+          );
+          await page.until(`${labelled('Avatar')}.value === 'Z'`, 'the change on screen');
+          equal(
+            await page.evaluate(`[${width}.value, document.activeElement === ${width}]`),
+            ['72', true],
+            'the value typed and its focus',
+          );
+          await page.type('0');
+          await page.key('Enter');
+          await eventually(() => saved().editorWidth === 720, 'the value typed in the file');
+          equal(saved().avatar, 'Z', 'the other app’s value');
+        },
+      );
+      await t.check(
+        'Esc after such a change saves nothing, even the value typed over',
+        async () => {
+          await typeWidth('72');
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), editorWidth: 800, avatar: 'Y' }),
+          );
+          await page.until(`${labelled('Avatar')}.value === 'Y'`, 'the change on screen');
+          await page.type('0');
+          const before = readFileSync(settingsFile, 'utf8');
+          await page.key('Escape');
+          await page.until(`!${width}`, 'Settings closed');
+          await sleep(400); // long enough for a save, had one been made
+          equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
+          await page.key(',', { meta: true });
+          await page.until(`${width}?.value === '800'`, 'the field as the file has it');
+        },
+      );
+      await t.check(
+        'a refused value stays to be corrected, and the message then goes',
+        async () => {
+          await typeWidth('9');
+          await page.key('Enter');
+          await page.until(`${refusedWidth} === '320 to 2000'`, 'what the Setting takes');
+          equal(await page.evaluate(`${width}.value`), '9', 'the refused value');
+          await typeWidth('800');
+          await page.key('Enter');
+          await page.until(`${refusedWidth} === ''`, 'the message gone');
+          await explorer(page);
+        },
+      );
       await t.check('a hand edit of the settings file applies on save', async () => {
         const since = Date.now();
         writeFileSync(settingsFile, JSON.stringify({ ...saved(), textSize: 21 }, null, 2));
@@ -1412,9 +1481,9 @@ const settingsScenario: Scenario = {
           await page.key(',', { meta: true });
           const lines = `[...document.querySelectorAll('fieldset li')].map((li) => li.textContent).join('\\n')`;
           const said = [
-            'textmuted isn’t a Theme colour, so it is ignored. Did you mean textMuted?',
-            'text is "red", not a hex colour such as "#1c1c1a", so it is ignored.',
-            'accent is 1.1 to 1 on selection. It needs 4.5 to 1.',
+            '“textmuted” isn’t a Theme colour, so it is ignored. Did you mean Secondary text?',
+            'Text: “red” isn’t a hex colour such as #1c1c1a, so it is ignored.',
+            'Links and accents: 1.1 to 1 on Selection. It needs 4.5 to 1.',
           ];
           await page.until(`${lines} === ${JSON.stringify(said.join('\n'))}`, 'three faults named');
           write({ name: 'Harbour', version: 2, dark: { canvas: '#0d0d0d' } });
@@ -1587,7 +1656,7 @@ const themesScenario: Scenario = {
         'a faint colour is named under its row, a bad list above the rows',
         async () => {
           await page.until(
-            `${problem('textFaint')}.startsWith('textFaint is 1.') && ${problem('textFaint')}.endsWith('It needs 4.5 to 1.')`,
+            `${problem('textFaint')}.startsWith('Faint text: 1.') && ${problem('textFaint')}.endsWith('It needs 4.5 to 1.')`,
             'the faint colour named',
           );
           await page.until(
@@ -1596,6 +1665,18 @@ const themesScenario: Scenario = {
           );
         },
       );
+      await t.check('the rows and their messages use plain names, never a code name', async () => {
+        const said = await page.evaluate<string[]>(
+          `[...document.querySelector('h1').parentElement.querySelectorAll('h2, p, li, output, [id$="-label"]')].map((e) => e.textContent)`,
+        );
+        for (const name of ['Window background', 'Faint text', 'Code: comments'])
+          if (!said.some((s) => s.startsWith(name))) throw new Error(`no row for ${name}`);
+        equal(
+          said.filter((s) => /[a-z][A-Z]/.test(s)),
+          [],
+          'code names on screen',
+        );
+      });
       await t.check(
         'a colour shows while it is dragged and is saved once it rests, the rest kept',
         async () => {

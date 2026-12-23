@@ -608,6 +608,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 - `.neuron/settings.json` is the source of truth, meant to be edited by hand or by an agent. Neuron applies a change when the file is saved. Unknown keys are kept.
 - If the file is not valid JSON, Neuron runs on defaults, says so quietly and never overwrites it.
 - When two Macs change Settings at once, the last save wins. Conflicted copies in `.neuron` are ignored; Settings are never merged.
+- A typed value is saved on Enter or on leaving the field, and also when a Shortcut leaves Settings, the window closes, the Notebook is switched or Neuron quits; Esc puts the field back. A change to the file by another app shows at once, but never in a field being typed in.
 - Settings is a View in the centred column; Esc returns to where you were. It also shows the quiet "update available" line (section 19).
 
 ## 18. Themes
@@ -616,36 +617,38 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 
 **A Theme is colours only**: thirteen named roles, and seven optional ones: `fieldBorder` for the edges of fields, and six code roles for the code in a code block. Font, text size and editor width stay separate Settings.
 
+**Names.** A role has two. Its key, such as `textFaint`, is what a Theme file has. Its name on screen, such as Faint text, is what the Themes screen and Settings say: they never show a key, except to quote a name in the file that is no role. The tables below give both.
+
 **Five built-in Themes.** Carbon is the default; a Notebook that has not chosen a Theme shows it. Each has one colour list, so it shows the same whatever the Mac shows. The `theme` Setting holds `carbon`, `pencil`, `sapphire`, `neon`, `paper`, or the name of a Theme file. A window is its Notebook's canvas colour from its first frame, before the page has read the Settings: a Notebook in Paper never opens dark.
 
-| Role | Used for | Carbon (dark) | Pencil (dark) | Sapphire (dark) | Neon (dark) | Paper (light) |
-|---|---|---|---|---|---|---|
-| `canvas` | the window and Launchbar: one flat colour, no translucency | `#000000` | `#1b1b1a` | `#1e1f35` | `#111927` | `#fafaf8` |
-| `surface` | the Command palette and menus | `#111111` | `#232322` | `#2a2b40` | `#1a2332` | `#ffffff` |
-| `text` | body text | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#d7e4ff` | `#1c1c1a` |
-| `textMuted` | dates, counts, Tags | `#a1a1a1` | `#b4b4ae` | `#b9bbc9` | `#a4b1cd` | `#52524c` |
-| `textFaint` | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#8a8a8a` | `#989892` | `#a3a5b6` | `#8e9bb8` | `#666660` |
-| `border` | Sidelines and dividers | `#242424` | `#30302e` | `#bfa1f3` | `#9fef00` | `#e2e2de` |
-| `noteBorder` | the lines in a Note: rules, table lines, image edges and the side line of an embed; a Theme file that leaves it out uses its own `border` | `#242424` | `#30302e` | `#3d3a5c` | `#9fef00` | `#e2e2de` |
-| `selection` | selected rows and selected text | `#1e1e1e` | `#2f2f2d` | `#373947` | `#1f3818` | `#e6e6e1` |
-| `focus` | the keyboard focus ring | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#ffffff` | `#1c1c1a` |
-| `accent` | Links, the bars over the current View and the focused Pane, filled buttons and the caret; the same as `text` in every built-in Theme but Neon | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#9fef00` | `#1c1c1a` |
-| `codeBackground` | code blocks and inline code | `#0f0f0f` | `#252524` | `#21222c` | `#1a2332` | `#f0f0ec` |
-| `searchMatch` | highlighted matches | `#333333` | `#454541` | `#44475a` | `#2f4a00` | `#d9d9d2` |
-| `error` | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#c5d1eb` | `#3a3a37` |
+| Role | On screen | Used for | Carbon (dark) | Pencil (dark) | Sapphire (dark) | Neon (dark) | Paper (light) |
+|---|---|---|---|---|---|---|---|
+| `canvas` | Window background | the window and Launchbar: one flat colour, no translucency | `#000000` | `#1b1b1a` | `#1e1f35` | `#111927` | `#fafaf8` |
+| `surface` | Panel background | the Command palette and menus | `#111111` | `#232322` | `#2a2b40` | `#1a2332` | `#ffffff` |
+| `text` | Text | body text | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#d7e4ff` | `#1c1c1a` |
+| `textMuted` | Secondary text | dates, counts, Tags | `#a1a1a1` | `#b4b4ae` | `#b9bbc9` | `#a4b1cd` | `#52524c` |
+| `textFaint` | Faint text | placeholders, markdown marks, quiet labels and the edges of fields; never body text | `#8a8a8a` | `#989892` | `#a3a5b6` | `#8e9bb8` | `#666660` |
+| `border` | Dividers | Sidelines and dividers | `#242424` | `#30302e` | `#bfa1f3` | `#9fef00` | `#e2e2de` |
+| `noteBorder` | Lines in Notes | the lines in a Note: rules, table lines, image edges and the side line of an embed; a Theme file that leaves it out uses its own `border` | `#242424` | `#30302e` | `#3d3a5c` | `#9fef00` | `#e2e2de` |
+| `selection` | Selection | selected rows and selected text | `#1e1e1e` | `#2f2f2d` | `#373947` | `#1f3818` | `#e6e6e1` |
+| `focus` | Focus ring | the keyboard focus ring | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#ffffff` | `#1c1c1a` |
+| `accent` | Links and accents | Links, the bars over the current View and the focused Pane, filled buttons and the caret; the same as `text` in every built-in Theme but Neon | `#f5f5f5` | `#e4e4df` | `#f8f8f2` | `#9fef00` | `#1c1c1a` |
+| `codeBackground` | Code background | code blocks and inline code | `#0f0f0f` | `#252524` | `#21222c` | `#1a2332` | `#f0f0ec` |
+| `searchMatch` | Search matches | highlighted matches | `#333333` | `#454541` | `#44475a` | `#2f4a00` | `#d9d9d2` |
+| `error` | Error messages | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#c5d1eb` | `#3a3a37` |
 
 **Field edges.** `fieldBorder` is optional and draws the edges of fields, bordered buttons and checkboxes, a done checkbox's fill, the slider, the quote bar and the line under a table's headings. A Theme that leaves it out shows them in `textFaint`, and checkboxes and the slider in `textMuted`. Of the built-in Themes only Neon sets it, to `#9fef00`.
 
 **Code roles.** Six more roles colour the code in a code block whose fence names a language. Each is optional, role by role: a Theme that leaves one out shows that kind of token in greys, as below, and nothing fills it in from another Theme. Of the built-in Themes only Neon sets them.
 
-| Role | Colours | Left out | Neon |
-|---|---|---|---|
-| `codeKeyword` | keywords and HTML tag names | `text`; keywords bold | `#ff8484` |
-| `codeString` | strings and regular expressions | `textMuted` | `#c5f467` |
-| `codeNumber` | numbers, booleans, constants and attribute names | `textMuted` for numbers and booleans, `text` for the rest | `#5cb2ff` |
-| `codeFunction` | function names | `text` | `#ffcc5c` |
-| `codeType` | type and class names | `text` | `#cf8dfb` |
-| `codeComment` | comments | `textMuted`; italic | `#8e9bb8` |
+| Role | On screen | Colours | Left out | Neon |
+|---|---|---|---|---|
+| `codeKeyword` | Code: keywords | keywords and HTML tag names | `text`; keywords bold | `#ff8484` |
+| `codeString` | Code: strings | strings and regular expressions | `textMuted` | `#c5f467` |
+| `codeNumber` | Code: numbers | numbers, booleans, constants and attribute names | `textMuted` for numbers and booleans, `text` for the rest | `#5cb2ff` |
+| `codeFunction` | Code: functions | function names | `text` | `#ffcc5c` |
+| `codeType` | Code: types | type and class names | `text` | `#cf8dfb` |
+| `codeComment` | Code: comments | comments | `textMuted`; italic | `#8e9bb8` |
 
 Keywords are bold and comments italic in every Theme, whether or not their roles are set, so code never relies on colour alone. Variables and punctuation are `text`. Inline code has no language and stays `text`, and so does HTML written in a Note's own text.
 
@@ -662,7 +665,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire`, `neon` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
-- Settings names what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Four things are named: a `light` or `dark` that is not a list of colours where the other one is, a colour that is not plain hex, a name that is no role (with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
+- Settings says what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Four things are named: a `light` or `dark` that is not a list of colours where the other one is, a colour that is not plain hex, a name that is no role (quoted as the file has it, with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
 - Text needs 4.5 to 1, a code role included, which sits on `codeBackground` and on `selection`. `accent` is text on `canvas`, where it is a Link, and on `selection`. `focus` and a `fieldBorder` the file sets need 3 to 1 on `canvas` and `surface`.
 - A file whose `version` is newer than Neuron knows is shown as far as Neuron can read it, and Settings says so. Neuron never writes to it.
 - No custom CSS and no palettes generated from seed colours, ever.
@@ -670,7 +673,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 **Themes screen.** The Command Themes shows it in the Pane, as Settings shows; Esc returns to where you were. It changes the colours of a Theme file that is there, and nothing else: a built-in Theme stays as it is.
 
 - It lists the Themes, as Settings does, to choose which shows.
-- Below, for a Theme file, a row for each role: its name, what it colours, the Mac's colour picker and its hex. The thirteen roles come first, then the optional ones; one the file leaves out says "Not set". The window shows a colour while it is dragged, and the file is saved once, when the colour rests for a quarter of a second; closing the screen or the window, switching Notebook and quitting save it first, and a hex value still being typed with it. A save that fails is said on the quiet line, and the window shows the file again; one that fails on closing the window, switching Notebook or quitting asks first, as for a Note (section 16). A change to the file by another app shows at once, but never in a field being typed in; nor does the Mac turning light or dark, and what was typed is saved to the list it was typed for.
+- Below, for a Theme file, a row for each role: its name on screen, what else it colours where that adds something, a colour picker and its hex. The thirteen roles come first, then the optional ones; one the file leaves out says "Not set". The window shows a colour while it is dragged, and the file is saved once, when the colour rests for a quarter of a second; closing the screen or the window, switching Notebook and quitting save it first, and a hex value still being typed with it. A save that fails is said on the quiet line, and the window shows the file again; one that fails on closing the window, switching Notebook or quitting asks first, as for a Note (section 16). A change to the file by another app shows at once, but never in a field being typed in; nor does the Mac turning light or dark, and what was typed is saved to the list it was typed for.
 - A typed value that is not plain hex is refused, saying so. An empty field takes the role out of the file. What Settings says of a colour is said under its row; what it says of a name that is no role, or of a list that is not one, is said above the rows.
 - With both lists in the file, the rows are the list on screen, and the screen says which that is. It never adds a list, which would make the Theme follow the Mac.
 - A save changes that one colour and keeps every other key of the file, so an agent can edit it at the same time. It touches only a file the themes folder lists.
