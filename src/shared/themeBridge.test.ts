@@ -8,6 +8,8 @@ const css = readFileSync(join(import.meta.dirname, '../renderer/theme.css'), 'ut
 const ROLES = Object.keys(carbon.dark).map(
   (role) => `var(--${role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)})`,
 );
+/** The edges of fields and checkboxes: an optional role, over the grey role that stands in for it. */
+const EDGES = ['var(--field-border, var(--text-faint))', 'var(--field-border, var(--text-muted))'];
 const SHADCN = [
   'background',
   'foreground',
@@ -38,7 +40,7 @@ test('every shadcn colour token is one of the thirteen Theme roles', () => {
 
 test('every colour in the stylesheet is a Theme role: no literal colours', () => {
   for (const [name, value] of [...colours].filter(([, value]) => value !== 'initial'))
-    expect(ROLES, `--color-${name}`).toContain(value);
+    expect([...ROLES, ...EDGES], `--color-${name}`).toContain(value);
   expect(css).not.toMatch(/oklch\(|hsl\(|#[0-9a-f]{3,8}\b/i);
 });
 

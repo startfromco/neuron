@@ -115,7 +115,7 @@
       "name": "Sheet buttons",
       "kind": "button",
       "refersTo": "button-filled",
-      "description": "Mac sheet buttons for decisions: one filled default action, bordered for the rest. 28px tall, 6px corners, greys only.",
+      "description": "Mac sheet buttons for decisions: one filled default action, bordered for the rest. 28px tall, 6px corners, greys only outside Neon, where the fill and the edges are lime.",
       "html": "<div class=\"ds-actions\"><button class=\"ds-btn ds-btn-bordered\">Cancel</button><button class=\"ds-btn ds-btn-filled\">Open Notebook</button></div>",
       "css": ".ds-actions { display: flex; gap: 8px; background: #fafaf8; padding: 16px; } .ds-btn { height: 28px; padding: 0 14px; border-radius: 6px; font: inherit; font-size: 14px; cursor: default; } .ds-btn-filled { border: 0; background: #1c1c1a; color: #fafaf8; font-weight: 500; } .ds-btn-filled:hover { background: #52524c; } .ds-btn-bordered { border: 1px solid #666660; background: none; color: #1c1c1a; } .ds-btn-bordered:hover { background: #f0f0ec; } .ds-btn:disabled { opacity: 0.4; } .ds-btn:focus-visible { outline: 2px solid #1c1c1a; outline-offset: 1px; }"
     },
@@ -131,7 +131,7 @@
       "name": "Search field",
       "kind": "input",
       "refersTo": "search-field",
-      "description": "Full-column field with a graphite edge that turns ink on focus.",
+      "description": "Full-column field with a graphite edge that turns ink on focus; in Neon, a lime edge that turns white.",
       "html": "<input class=\"ds-search\" type=\"search\" placeholder=\"Search\">",
       "css": ".ds-search { width: 360px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #666660; border-radius: 6px; background: none; color: #1c1c1a; font: 15px system-ui, sans-serif; outline: none; } .ds-search:focus { border-color: #1c1c1a; } .ds-search::placeholder { color: #666660; }"
     },
@@ -179,7 +179,7 @@
     "northStar": "The Quiet Ledger",
     "overview": "Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.",
     "keyCharacteristics": [
-      "Greys only: links are underlined, destructive Commands are plain words, focus is an ink ring.",
+      "Greys only, outside Neon: links are underlined, destructive Commands are plain words, focus is an ink ring. In Neon every edge is lime and the ring is white.",
       "One column, centred, at the Editor width (680px by default); the canvas runs edge to edge as one flat colour.",
       "The system font everywhere; hierarchy by weight (400, 600, 650, 700) and by shade.",
       "Flat: depth appears only on things that float above the page (the Command palette, Search in Note).",
@@ -188,7 +188,7 @@
     "rules": [
       {
         "name": "The No Hue Rule",
-        "body": "No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.",
+        "body": "No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast. Neon is the one Theme with an accent colour, a lime on every edge and link, and with coloured code, and it never relies on either. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.",
         "section": "colors"
       },
       {
@@ -197,8 +197,8 @@
         "section": "colors"
       },
       {
-        "name": "The Twelve Roles Rule",
-        "body": "Every colour in the UI is one of the twelve Theme roles, set as CSS variables. A rebuild introduces no thirteenth.",
+        "name": "The Thirteen Roles Rule",
+        "body": "Every colour in the UI is one of the thirteen Theme roles, set as CSS variables. A rebuild introduces no fourteenth. A Theme may also set optional roles: one for the edges of fields, and six for the code in a code block.",
         "section": "colors"
       },
       {
@@ -223,7 +223,7 @@
       }
     ],
     "dos": [
-      "Do take every colour from the twelve Theme roles, and check each text role at 4.5 to 1 in every built-in Theme.",
+      "Do take every colour from the thirteen Theme roles, and check each text role at 4.5 to 1 in every built-in Theme.",
       "Do show hierarchy with weight (400, 600, 650, 700) and the ink, pencil, graphite steps.",
       "Do keep one centred column at the Editor width, with a 16px gutter.",
       "Do add a Command before adding chrome; a new action gets a palette row and a Shortcut, not a button.",

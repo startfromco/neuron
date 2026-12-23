@@ -1,5 +1,14 @@
 import { expect, test } from 'vitest';
-import { CODE_ROLES, TEXT_PAIRS, contrast, coloursOf, themeChoices, themeOf } from './theme';
+import {
+  CODE_GROUNDS,
+  CODE_ROLES,
+  OPTIONAL_ROLES,
+  TEXT_PAIRS,
+  contrast,
+  coloursOf,
+  themeChoices,
+  themeOf,
+} from './theme';
 
 const paper = {
   canvas: '#fafaf8',
@@ -61,13 +70,38 @@ const sapphire = {
   searchMatch: '#44475a',
   error: '#dcdde6',
 };
-const NAMES = ['carbon', 'pencil', 'sapphire', 'paper'] as const;
+const neon = {
+  canvas: '#111927',
+  surface: '#1a2332',
+  text: '#d7e4ff',
+  textMuted: '#a4b1cd',
+  textFaint: '#8e9bb8',
+  border: '#9fef00',
+  noteBorder: '#9fef00',
+  selection: '#1f3818',
+  focus: '#ffffff',
+  accent: '#9fef00',
+  codeBackground: '#1a2332',
+  searchMatch: '#2f4a00',
+  error: '#c5d1eb',
+  fieldBorder: '#9fef00',
+  codeKeyword: '#ff8484',
+  codeString: '#c5f467',
+  codeNumber: '#5cb2ff',
+  codeFunction: '#ffcc5c',
+  codeType: '#cf8dfb',
+  codeComment: '#8e9bb8',
+};
+const NAMES = ['carbon', 'pencil', 'sapphire', 'neon', 'paper'] as const;
+/** The built-in Themes with no accent colour and no coloured code: every one but Neon. */
+const GREYS = NAMES.filter((name) => name !== 'neon');
 const built = (name: string) => themeOf(name, {}).theme;
 
-test('the four built-in Themes carry the section 18 table', () => {
+test('the five built-in Themes carry the section 18 table', () => {
   expect(coloursOf(built('carbon'), false)).toEqual({ scheme: 'dark', colours: carbon });
   expect(coloursOf(built('pencil'), false)).toEqual({ scheme: 'dark', colours: pencil });
   expect(coloursOf(built('sapphire'), false)).toEqual({ scheme: 'dark', colours: sapphire });
+  expect(coloursOf(built('neon'), false)).toEqual({ scheme: 'dark', colours: neon });
   expect(coloursOf(built('paper'), true)).toEqual({ scheme: 'light', colours: paper });
   for (const name of NAMES) expect(themeOf(name, {}).problem).toBeNull();
 });
@@ -89,8 +123,48 @@ test('every built-in text role meets 4.5 to 1 on each background it sits on, wit
     }
 });
 
-test('no built-in Theme uses hue to carry meaning: links and the focus ring are the text colour', () => {
-  for (const name of NAMES) {
+test('every code role a built-in Theme sets meets 4.5 to 1 on the code background and on selected text, with or without Increase Contrast', () => {
+  const faint = NAMES.flatMap((name) =>
+    [false, true].flatMap((more) => {
+      const { colours } = coloursOf(built(name), false, more);
+      return CODE_ROLES.flatMap((role) =>
+        CODE_GROUNDS.filter(
+          (bg) => colours[role] && contrast(colours[role], colours[bg]) < 4.5,
+        ).map((bg) => `${name}${more ? ' more' : ''}: ${role} on ${bg}`),
+      );
+    }),
+  );
+  expect(faint).toEqual([]);
+});
+
+test('Neon draws every line and links in its lime, colours code, and keeps focus and errors apart from both', () => {
+  const { colours } = coloursOf(built('neon'), false);
+  const { accent, border, noteBorder, fieldBorder } = colours;
+  expect(new Set([accent, border, noteBorder, fieldBorder])).toEqual(new Set(['#9fef00']));
+  expect(CODE_ROLES.every((role) => colours[role])).toBe(true);
+  // A focused field changes only its edge, so the ring cannot be the lime of every other edge.
+  expect(colours.focus).toBe('#ffffff');
+  // Not red: the error colour leans blue, as the ground and every grey on it do.
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(colours.error.slice(i, i + 2), 16));
+  expect(r! < g! && g! < b!).toBe(true);
+});
+
+test('with Increase Contrast, Neon moves its greys one step and keeps its lime lines and its code colours', () => {
+  expect(coloursOf(built('neon'), false, true).colours).toEqual({
+    ...neon,
+    textMuted: neon.text,
+    textFaint: neon.textMuted,
+  });
+});
+
+test('with Increase Contrast, no line gets weaker: a bright one stays, a quiet one takes the faint grey', () => {
+  const { colours } = coloursOf(built('sapphire'), false, true);
+  expect(colours.border).toBe(sapphire.border);
+  expect(colours.noteBorder).toBe(sapphire.textFaint);
+});
+
+test('no built-in Theme but Neon uses hue: links and the focus ring are the text colour', () => {
+  for (const name of GREYS) {
     const { text, accent, focus } = coloursOf(built(name), false).colours;
     expect([name, accent, focus]).toEqual([name, text, text]);
   }
@@ -179,6 +253,7 @@ test('a Theme file named as a built-in Theme is ignored, whatever its case: the 
       'Carbon',
       'Pencil',
       'Sapphire',
+      'Neon',
       'Paper',
     ]);
   }
@@ -189,6 +264,7 @@ test('the Themes to choose from are the built-in ones, Carbon first, then the Th
     { value: 'carbon', label: 'Carbon' },
     { value: 'pencil', label: 'Pencil' },
     { value: 'sapphire', label: 'Sapphire' },
+    { value: 'neon', label: 'Neon' },
     { value: 'paper', label: 'Paper' },
   ]);
   expect(themeChoices(['sepia', 'Night']).map((t) => t.value)).toEqual([
@@ -255,9 +331,9 @@ test('a Theme file can set the code roles; one it leaves out is not filled in fr
   expect(coloursOf(some, false).colours).toEqual(paper);
 });
 
-test('no built-in Theme of greys sets a code role', () => {
-  for (const name of ['carbon', 'pencil', 'sapphire', 'paper'])
-    for (const role of CODE_ROLES)
+test('no built-in Theme but Neon sets an optional role', () => {
+  for (const name of GREYS)
+    for (const role of OPTIONAL_ROLES)
       expect(coloursOf(built(name), false).colours[role], `${name} ${role}`).toBeUndefined();
 });
 
@@ -282,4 +358,50 @@ test('a Theme with a code role below 4.5 to 1 on the code background or on selec
 test('Increase Contrast leaves the code roles alone', () => {
   const { theme } = themeOf('all', { all: JSON.stringify({ version: 1, dark: CODE }) });
   expect(coloursOf(theme, true, true).colours).toMatchObject(CODE);
+});
+
+test('a Theme file can set the edges of fields; without it they are left to the greys', () => {
+  const files = { lit: JSON.stringify({ version: 1, dark: { fieldBorder: '#9fef00' } }) };
+  const { theme, problem } = themeOf('lit', files);
+  expect(problem).toBe(null);
+  expect(coloursOf(theme, true).colours).toEqual({ ...carbon, fieldBorder: '#9fef00' });
+});
+
+test('contrast is of the colour as it shows: a translucent one is blended over its ground', () => {
+  expect(contrast('#ffffff80', '#000000')).toBeCloseTo(contrast('#808080', '#000000'));
+  expect(contrast('#fff8', '#000')).toBeCloseTo(contrast('#888888', '#000000'));
+  expect(contrast('#ffffff00', '#123456')).toBeCloseTo(1);
+  expect(contrast('#ffffffff', '#000')).toBeCloseTo(21);
+});
+
+test('with Increase Contrast, a translucent line that only looks strong when opaque takes the faint grey', () => {
+  const dark = { border: '#ffffff1a', noteBorder: '#ffffffe6' };
+  const { theme } = themeOf('thin', { thin: JSON.stringify({ version: 1, dark }) });
+  const { colours } = coloursOf(theme, true, true);
+  expect(colours.border).toBe(carbon.textFaint);
+  expect(colours.noteBorder).toBe('#ffffffe6');
+});
+
+test('translucent text, and text on a translucent background, are judged as they show', () => {
+  const problem = (dark: object) =>
+    themeOf('t', { t: JSON.stringify({ version: 1, dark }) }).problem;
+  expect(problem({ textFaint: '#ffffff40' })).toBe('faint');
+  expect(problem({ textFaint: '#ffffffb0' })).toBe(null);
+  // White at a twentieth is nearly black on the canvas and in the palette: the greys still read.
+  expect(problem({ selection: '#ffffff0d' })).toBe(null);
+  // At a tenth it reads on the canvas, but not in the lighter palette.
+  expect(problem({ selection: '#ffffff1a' })).toBe('faint');
+});
+
+test('a translucent background is judged on everything it is painted on, not the canvas alone', () => {
+  const problem = (dark: object) =>
+    themeOf('t', { t: JSON.stringify({ version: 1, dark }) }).problem;
+  const lifted = { textMuted: '#c8c8c8', textFaint: '#c8c8c8' };
+  // Half of a mid grey reads on the black canvas; over a lighter code block or panel it does not.
+  expect(problem({ ...lifted, selection: '#80808080' })).toBe(null);
+  expect(problem({ ...lifted, selection: '#80808080', codeBackground: '#404040' })).toBe('faint');
+  expect(problem({ ...lifted, selection: '#80808080', surface: '#404040' })).toBe('faint');
+  // A Search match in a selected row.
+  expect(problem({ ...lifted, searchMatch: '#80808080' })).toBe(null);
+  expect(problem({ ...lifted, searchMatch: '#80808080', selection: '#404040' })).toBe('faint');
 });

@@ -10,8 +10,8 @@ test('plain stays a word: no fill, no edge', () => {
   expect(source).toContain("defaultVariants: { size: 'default', variant: 'plain' }");
 });
 
-test('filled is ink on paper and bordered has a graphite edge, both greys only', () => {
-  expect(source).toMatch(/filled: '[^']*bg-ink[^']*text-paper/);
-  expect(source).toMatch(/bordered:\s*'[^']*border-graphite/);
+test('filled is the accent on paper and bordered has the edge of a field: ink and graphite in every Theme of greys', () => {
+  expect(source).toMatch(/filled: '[^']*bg-lit[^']*text-paper/);
+  expect(source).toMatch(/bordered:\s*'[^']*border-field/);
   expect(source).not.toMatch(/animate-|transition|duration-|primary|destructive/);
 });

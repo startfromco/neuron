@@ -11,7 +11,7 @@ function NativeSelect({ className, ...props }: React.ComponentProps<'select'>) {
     >
       <select
         data-slot="native-select"
-        className="box-border h-7 w-full min-w-0 appearance-none py-1 pr-6 pl-1.5 border border-graphite rounded-field focus:border-focus bg-sheet text-ink [font:inherit] disabled:cursor-not-allowed"
+        className="box-border h-7 w-full min-w-0 appearance-none py-1 pr-6 pl-1.5 border border-field rounded-field focus:border-focus bg-sheet text-ink [font:inherit] disabled:cursor-not-allowed"
         {...props}
       />
       <ChevronDownIcon

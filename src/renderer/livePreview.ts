@@ -1050,7 +1050,7 @@ const rendering = [
       '--tok-comment': 'var(--code-comment)',
     },
     '.md-quote': {
-      borderLeft: '2px solid var(--text-faint)',
+      borderLeft: '2px solid var(--field-border, var(--text-faint))',
       paddingLeft: '14px !important',
       color: 'var(--text-muted)',
       fontStyle: 'italic',
@@ -1066,11 +1066,11 @@ const rendering = [
       height: '.85em',
       marginRight: '.45em',
       verticalAlign: '-.1em',
-      border: '1.5px solid var(--text-muted)',
+      border: '1.5px solid var(--field-border, var(--text-muted))',
       borderRadius: '3px',
       cursor: 'default',
     },
-    '.md-box-done': { background: 'var(--text-muted)' },
+    '.md-box-done': { background: 'var(--field-border, var(--text-muted))' },
     '.md-image': {
       display: 'block',
       width: '100%',
@@ -1095,7 +1095,10 @@ const rendering = [
       minWidth: '40px',
       cursor: 'text',
     },
-    '.md-table th': { fontWeight: '650', borderBottomColor: 'var(--text-faint)' },
+    '.md-table th': {
+      fontWeight: '650',
+      borderBottomColor: 'var(--field-border, var(--text-faint))',
+    },
     '.md-table-raw': { fontFamily: mono, fontSize: '.88em', color: 'var(--text-muted)' },
     '.md-done': { color: 'var(--text-muted)', textDecoration: 'line-through' },
     '.md-embed': {
@@ -1128,7 +1131,7 @@ export const noteTextStyle = [
       overflowX: 'clip',
       overflowY: 'visible',
     },
-    '.cm-content': { padding: '0', caretColor: 'var(--text)' },
+    '.cm-content': { padding: '0', caretColor: 'var(--accent)' },
     '.cm-line': { padding: '0' },
   }),
 ];

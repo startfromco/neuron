@@ -205,7 +205,7 @@ function FontPicker(props: {
       <PopoverTrigger
         // The row's label, then the font it holds.
         aria-labelledby={`${props.labelledBy} ${props.labelledBy}-value`}
-        className="relative box-border h-7 w-50 py-1 pr-6 pl-1.5 border border-graphite rounded-field bg-sheet text-left text-ink [font:inherit] focus:border-focus"
+        className="relative box-border h-7 w-50 py-1 pr-6 pl-1.5 border border-field rounded-field bg-sheet text-left text-ink [font:inherit] focus:border-focus"
       >
         <span
           id={`${props.labelledBy}-value`}

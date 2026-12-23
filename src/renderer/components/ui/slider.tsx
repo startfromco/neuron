@@ -21,15 +21,15 @@ function Slider({
     >
       <SliderPrimitive.Track
         data-slot="slider-track"
-        className="relative h-0.5 grow overflow-hidden rounded-full bg-rule"
+        className="relative h-0.5 grow overflow-hidden rounded-full bg-highlight"
       >
-        <SliderPrimitive.Range data-slot="slider-range" className="absolute h-full bg-pencil" />
+        <SliderPrimitive.Range data-slot="slider-range" className="absolute h-full bg-box-edge" />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
         data-slot="slider-thumb"
         aria-labelledby={labelledBy}
         aria-valuetext={valueText}
-        className="block size-3 rounded-full border-[1.5px] border-pencil bg-sheet"
+        className="block size-3 rounded-full border-[1.5px] border-box-edge bg-sheet"
       />
     </SliderPrimitive.Root>
   );

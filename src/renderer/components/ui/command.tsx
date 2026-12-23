@@ -25,7 +25,7 @@ function CommandInput({ className, ...props }: React.ComponentProps<'input'>) {
       autoComplete="off"
       spellCheck={false}
       className={cn(
-        'box-border w-full border-0 border-b border-rule bg-transparent px-3.5 py-3 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none',
+        'box-border w-full border-0 border-b border-rule bg-transparent px-3.5 py-3 text-ink [font-family:inherit] [font-style:inherit] [font-weight:inherit] text-body leading-[inherit] outline-none placeholder:text-graphite',
         className,
       )}
       {...props}

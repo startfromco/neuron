@@ -1,9 +1,10 @@
 /**
- * Themes (spec section 18): colours only, thirteen named roles and six optional code roles, a
- * `light` list, a `dark` list or both. The built-in Themes (Carbon, Pencil, Sapphire, Paper) are files of the same shape as a user's
- * `.neuron/themes/<name>.json`, each with one list.
+ * Themes (spec section 18): colours only, thirteen named roles and seven optional ones, a `light`
+ * list, a `dark` list or both. The built-in Themes (Carbon, Pencil, Sapphire, Neon, Paper) are
+ * files of the same shape as a user's `.neuron/themes/<name>.json`, each with one list.
  */
 import carbon from './themes/carbon.json';
+import neon from './themes/neon.json';
 import paper from './themes/paper.json';
 import pencil from './themes/pencil.json';
 import sapphire from './themes/sapphire.json';
@@ -21,8 +22,13 @@ export const CODE_ROLES = [
   'codeType',
   'codeComment',
 ] as const;
-export type CodeRole = (typeof CODE_ROLES)[number];
-export type Colours = Record<Role, string> & Partial<Record<CodeRole, string>>;
+/**
+ * Every role a Theme may leave out. `fieldBorder` draws the edges of fields and checkboxes and the
+ * quote bar, which are greys of the text without it.
+ */
+export const OPTIONAL_ROLES = ['fieldBorder', ...CODE_ROLES] as const;
+export type OptionalRole = (typeof OPTIONAL_ROLES)[number];
+export type Colours = Record<Role, string> & Partial<Record<OptionalRole, string>>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
 /**
@@ -32,7 +38,13 @@ export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
 export type ThemeProblem = 'missing' | 'invalid' | 'faint' | null;
 
 /** The built-in Themes by the name the `theme` Setting gives them, the default first. */
-const BUILT_IN: Record<string, Theme & { name: string }> = { carbon, pencil, sapphire, paper };
+const BUILT_IN: Record<string, Theme & { name: string }> = {
+  carbon,
+  pencil,
+  sapphire,
+  neon,
+  paper,
+};
 /**
  * Whether `name` names a built-in Theme, which a Theme file of that name never replaces. Case is
  * ignored, as the Mac's disk ignores it: `Carbon.json` is `carbon.json`.
@@ -62,7 +74,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const list = (v: unknown): Partial<Colours> | undefined =>
   isObject(v)
     ? Object.fromEntries(
-        [...Object.keys(carbon.dark), ...CODE_ROLES].flatMap((role) => {
+        [...Object.keys(carbon.dark), ...OPTIONAL_ROLES].flatMap((role) => {
           const colour = v[role];
           return typeof colour === 'string' && COLOUR.test(colour) ? [[role, colour]] : [];
         }),
@@ -91,23 +103,38 @@ export function themeOf(
   return { theme, problem: readable(theme) ? null : 'faint' };
 }
 
-/** WCAG 2 contrast ratio of two hex colours. shortcut: alpha is ignored, as if opaque; blend over the background if translucent Themes appear. */
-export function contrast(a: string, b: string) {
+/** A hex colour's red, green and blue, 0 to 255, and its alpha, 0 to 1. */
+const channels = (hex: string) => {
+  const h = hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
+  const [r, g, b, a] = [0, 2, 4, 6].map((i) => parseInt(h.slice(i, i + 2) || 'ff', 16));
+  return { rgb: [r!, g!, b!], alpha: a! / 255 };
+};
+/** `colour` as it shows on `ground`, whose own alpha is ignored: a plain opaque hex. */
+const over = (colour: string, ground: string) => {
+  const top = channels(colour);
+  const under = channels(ground).rgb;
+  return `#${top.rgb
+    .map((c, i) => Math.round(c * top.alpha + under[i]! * (1 - top.alpha)))
+    .map((c) => c.toString(16).padStart(2, '0'))
+    .join('')}`;
+};
+/** WCAG 2 contrast ratio of `colour` as it shows on `ground`; a translucent `colour` is blended over it. */
+export function contrast(colour: string, ground: string) {
   const luminance = (hex: string) => {
-    const h = hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
-    const [r, g, bl] = [0, 2, 4].map((i) => {
-      const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    const [r, g, b] = channels(hex).rgb.map((v) => {
+      const c = v / 255;
       return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
     });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
   };
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const [hi, lo] = [luminance(over(colour, ground)), luminance(ground)].sort((x, y) => y - x);
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
 const GROUNDS = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
-/** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts. */
-export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
+type Ground = (typeof GROUNDS)[number] | 'searchMatch';
+/** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts, and a match in a Note is `text`. */
+export const TEXT_PAIRS: readonly (readonly [Role, Ground])[] = [
   ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
     GROUNDS.map((bg) => [fg, bg] as const),
   ),
@@ -119,24 +146,46 @@ export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
 export const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
 
 /**
+ * What each background is painted on: a selected row on the page or in the palette, selected text
+ * in a code block, a Search match in any of them. It matters only to a translucent one.
+ */
+const UNDER: Record<Ground, readonly Ground[]> = {
+  canvas: [],
+  surface: ['canvas'],
+  codeBackground: ['canvas', 'surface'],
+  selection: ['canvas', 'surface', 'codeBackground'],
+  searchMatch: ['canvas', 'surface', 'codeBackground', 'selection'],
+};
+/** Every colour the background `bg` can show as, whatever it is painted on. */
+const shown = (colours: Colours, bg: Ground): string[] => {
+  const under = UNDER[bg].flatMap((below) => shown(colours, below));
+  return under.length
+    ? [...new Set(under.map((below) => over(colours[bg], below)))]
+    : [colours[bg]];
+};
+
+/**
  * Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each list it has,
  * and so does each code role it sets.
  */
 const readable = (theme: Theme) =>
   [false, true].every((systemDark) => {
     const { colours } = coloursOf(theme, systemDark);
+    const reads = (colour: string, bg: Ground) =>
+      shown(colours, bg).every((ground) => contrast(colour, ground) >= 4.5);
     return (
-      TEXT_PAIRS.every(([fg, bg]) => contrast(colours[fg], colours[bg]) >= 4.5) &&
+      TEXT_PAIRS.every(([fg, bg]) => reads(colours[fg], bg)) &&
       CODE_ROLES.every((role) => {
         const colour = colours[role];
-        return !colour || CODE_GROUNDS.every((bg) => contrast(colour, colours[bg]) >= 4.5);
+        return !colour || CODE_GROUNDS.every((bg) => reads(colour, bg));
       })
     );
   });
 
 /**
  * The colours to show: a Theme with one list stays in it; one with both follows the Mac. With
- * the Mac's Increase Contrast on, each grey moves one step toward `text`.
+ * the Mac's Increase Contrast on, each grey moves one step toward `text`; a line already stronger
+ * than the grey it would move to stays as it is.
  */
 export function coloursOf(
   theme: Theme,
@@ -148,12 +197,16 @@ export function coloursOf(
   const colours = { ...FALLBACK[scheme], ...theme[scheme] };
   // A list that leaves out the lines in a Note draws them in its own border, not the fallback's.
   if (!theme[scheme]?.noteBorder) colours.noteBorder = colours.border;
-  if (moreContrast)
+  if (moreContrast) {
+    const { canvas, text, textMuted, textFaint } = colours;
+    const line = (colour: string) =>
+      contrast(colour, canvas) > contrast(textFaint, canvas) ? colour : textFaint;
     Object.assign(colours, {
-      textMuted: colours.text,
-      textFaint: colours.textMuted,
-      border: colours.textFaint,
-      noteBorder: colours.textFaint,
+      textMuted: text,
+      textFaint: textMuted,
+      border: line(colours.border),
+      noteBorder: line(colours.noteBorder),
     });
+  }
   return { scheme, colours };
 }

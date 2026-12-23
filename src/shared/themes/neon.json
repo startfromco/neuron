@@ -1,0 +1,26 @@
+{
+  "name": "Neon",
+  "version": 1,
+  "dark": {
+    "canvas": "#111927",
+    "surface": "#1a2332",
+    "text": "#d7e4ff",
+    "textMuted": "#a4b1cd",
+    "textFaint": "#8e9bb8",
+    "border": "#9fef00",
+    "noteBorder": "#9fef00",
+    "selection": "#1f3818",
+    "focus": "#ffffff",
+    "accent": "#9fef00",
+    "codeBackground": "#1a2332",
+    "searchMatch": "#2f4a00",
+    "error": "#c5d1eb",
+    "fieldBorder": "#9fef00",
+    "codeKeyword": "#ff8484",
+    "codeString": "#c5f467",
+    "codeNumber": "#5cb2ff",
+    "codeFunction": "#ffcc5c",
+    "codeType": "#cf8dfb",
+    "codeComment": "#8e9bb8"
+  }
+}

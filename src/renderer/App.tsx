@@ -174,7 +174,7 @@ const tabsTop = (lights: Lights, zoom: number) =>
   Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
 // A Launchbar icon, ink with a bar over it while its View is on; the window cannot be dragged by it.
 const BAR =
-  'relative text-graphite [-webkit-app-region:no-drag] aria-pressed:bg-transparent aria-pressed:after:absolute aria-pressed:after:inset-x-3 aria-pressed:after:-top-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-ink';
+  'relative text-graphite [-webkit-app-region:no-drag] aria-pressed:bg-transparent aria-pressed:after:absolute aria-pressed:after:inset-x-3 aria-pressed:after:-top-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-lit';
 // `save-notice` stays as the bench's hook. A failed save: quiet, out of the text's way.
 const NOTICE =
   'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
@@ -1824,7 +1824,7 @@ export function App({ saved }: { saved: Opened }) {
                   {focused && split.panes.length > 1 && (
                     <div
                       aria-hidden
-                      className="absolute top-0 left-1/2 -translate-x-1/2 w-12 h-0.5 rounded-full bg-focus pointer-events-none"
+                      className="absolute top-0 left-1/2 -translate-x-1/2 w-12 h-0.5 rounded-full bg-lit pointer-events-none"
                     />
                   )}
                 </section>
