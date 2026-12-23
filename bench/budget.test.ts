@@ -1,12 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { verdict } from './budget';
+import { DEFAULTS } from '../src/shared/settings';
+import { CHANGED_DEFAULTS, verdict } from './budget';
 
 test('a check passes up to 20% over budget and fails beyond it', () => {
   expect(verdict(500, 800)).toBe('pass');
   expect(verdict(960, 800)).toBe('pass');
   expect(verdict(961, 800)).toBe('FAIL');
+});
+
+test('the Settings the bench changes start from the app’s defaults', () => {
+  expect(DEFAULTS).toMatchObject(CHANGED_DEFAULTS);
 });
 
 // The harness runs in Node itself, which, unlike Vitest, takes no import without its extension and
