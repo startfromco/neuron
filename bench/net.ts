@@ -359,14 +359,9 @@ const save: Scenario = {
               const board = document.querySelector('.drawing-board .excalidraw');
               const canvas = board.querySelector('canvas.excalidraw__canvas:not(.interactive)');
               const corner = canvas.getContext('2d').getImageData(1, 1, 1, 1).data[3];
-              const probe = document.createElement('i');
-              probe.style.color = 'var(--canvas)';
-              document.body.append(probe);
-              const want = getComputedStyle(probe).color;
-              probe.remove();
-              return { corner, matches: getComputedStyle(board).backgroundColor === want };
+              return { corner, ground: getComputedStyle(board).backgroundColor };
             })()`),
-            { corner: 0, matches: true },
+            { corner: 0, ground: await painted(page, 'canvas') },
             'the board',
           );
           equal(
@@ -1146,6 +1141,11 @@ const canvasOf = (name: string, scheme: 'light' | 'dark'): string =>
   JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'))[
     scheme
   ].canvas;
+/** The colour a Theme role paints, as the browser writes it. */
+const painted = (page: Page, role: string) =>
+  page.evaluate<string>(
+    `(() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--${role})'; const c = getComputedStyle(e).color; e.remove(); return c; })()`,
+  );
 /** The window shows a Theme whose canvas is `colour`. */
 const CANVAS_SHOWN = (colour: string) => `${CANVAS} === '${colour}'`;
 const CARBON_SHOWN = CANVAS_SHOWN(canvasOf('carbon', 'dark'));
@@ -1798,11 +1798,7 @@ const boardColours: Scenario = {
     const { notebook, support } = await notebookOf({ 'Easel.excalidraw': DRAWING });
     const app = await launch({ notebook, support });
     const { page } = app;
-    /** The colour a Theme role paints, as the browser writes it. */
-    const role = (name: string) =>
-      page.evaluate<string>(
-        `(() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--${name})'; const c = getComputedStyle(e).color; e.remove(); return c; })()`,
-      );
+    const role = (name: string) => painted(page, name);
     const style = (selector: string, key: string) =>
       page.evaluate<string>(
         `getComputedStyle(document.querySelector(${JSON.stringify(`.drawing-board ${selector}`)}))[${JSON.stringify(key)}]`,
@@ -1983,9 +1979,7 @@ const smallParts: Scenario = {
       const lines = await notices();
       equal(lines.length, 2, 'notices');
       equal(lines[0]!.bottom <= lines[1]!.top, true, 'the notices apart');
-      const paper = await page.evaluate(
-        `(() => { const el = document.createElement('i'); el.style.color = 'var(--canvas)'; document.body.append(el); const { color } = getComputedStyle(el); el.remove(); return color; })()`,
-      );
+      const paper = await painted(page, 'canvas');
       for (const { ground } of lines) equal(ground, paper, 'the colour behind a notice');
       return lines;
     };
