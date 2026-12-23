@@ -134,6 +134,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Settings**: Zoom, Font size, the Theme, the pinned Tab list, a hand edit, a renamed Special folder.
 - **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
+- **Tab list**: unpinned from its icon, the palette and the settings file, each hiding it with the pointer over it, its left border included; two quick clicks on the icon; and the left edge calling it up.
 - **Traffic lights**: photographs the window's top-left corner as the screen shows it (`corner.ts`, with `screencapture`, so the terminal needs Screen Recording) and checks that the pin icon sits a light's gap past the green light, level with the lights, and that the Tabs start below them, at every Zoom step, at two window widths, after a reload and after a launch at 190% Zoom.
 
 ```sh

@@ -274,6 +274,7 @@ export function App({ saved }: { saved: Opened }) {
   /** Whether the last press on a Launchbar icon dragged it: then its release's click, even after Escape, runs nothing. */
   const dragMoved = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const tabsRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const hold = commandHold(setHeld);
     holdRef.current = hold;
@@ -285,15 +286,6 @@ export function App({ saved }: { saved: Opened }) {
       for (const e of events) window.removeEventListener(e, hold[e] as EventListener, true);
     };
   }, []);
-  const overTabs = {
-    onMouseEnter: () => {
-      clearTimeout(leaving.current);
-      setHover(true);
-    },
-    onMouseLeave: () => {
-      leaving.current = setTimeout(() => setHover(false), HOLD);
-    },
-  };
   const showing = showingIn(nav);
   const drawing = drawingOf(split);
   const [failed, setFailed] = useState(false);
@@ -399,6 +391,23 @@ export function App({ saved }: { saved: Opened }) {
   const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
+  // Pinning ends what the pointer called up, so unpinning, by whatever means, hides the Tab list even
+  // with the pointer on it or its icon.
+  const [wasPinned, setWasPinned] = useState(settings.pinTabs);
+  if (wasPinned !== settings.pinTabs) {
+    setWasPinned(settings.pinTabs);
+    setHover(false);
+  }
+  const overTabs = {
+    onMouseEnter: () => {
+      clearTimeout(leaving.current);
+      // Pinned, it is shown already: counted then, the pointer would keep it floating once unpinned.
+      if (!settings.pinTabs) setHover(true);
+    },
+    onMouseLeave: () => {
+      leaving.current = setTimeout(() => setHover(false), HOLD);
+    },
+  };
   /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
   const putAway = (path: string | null) =>
     [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
@@ -1893,7 +1902,19 @@ export function App({ saved }: { saved: Opened }) {
           )}
         </output>
         {/* The left edge: the pointer here calls up the Tab list. */}
-        <div className="absolute inset-y-0 left-0 w-2" {...overTabs} />
+        <div
+          className="absolute inset-y-0 left-0 w-2"
+          onMouseEnter={(e) => {
+            // Only a pointer that moves here calls it up. One that came from the Tab list, which overlaps the edge,
+            // is over a floating one still or had it unpinned from under it; one that came from the body had what
+            // covered the edge, as the palette does, close under it.
+            const from = e.relatedTarget;
+            if (from instanceof Node && tabsRef.current?.contains(from))
+              clearTimeout(leaving.current);
+            else if (e.nativeEvent.relatedTarget !== document.body) overTabs.onMouseEnter();
+          }}
+          onMouseLeave={overTabs.onMouseLeave}
+        />
         {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
         <Toggle
           size="icon"
@@ -1906,11 +1927,12 @@ export function App({ saved }: { saved: Opened }) {
           // It lies over the Tab list but outside it: the pointer on it keeps a shown Tab list shown, and does not call up a hidden one.
           onMouseEnter={() => clearTimeout(leaving.current)}
           onMouseLeave={overTabs.onMouseLeave}
-          onPressedChange={() => saveSettings({ pinTabs: !settings.pinTabs })}
+          onPressedChange={() => run(commands.find((c) => c.name === 'Pin / unpin Tab list')!)}
         >
           <PanelLeft {...ICON} />
         </Toggle>
         <nav
+          ref={tabsRef}
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
           // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them, at a small Zoom

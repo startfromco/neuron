@@ -153,6 +153,12 @@ async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) 
 /** One mouse event at a point of the window, the left button down while `buttons` is 1; `clickCount` 2 is a double-click's second press. */
 const mouse = (page: Page, type: string, x: number, y: number, buttons: number, clickCount = 1) =>
   page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount });
+/** Moves the mouse to a point of the window and clicks there. */
+async function clickAt(page: Page, x: number, y: number) {
+  await mouse(page, 'mouseMoved', x, y, 0);
+  await mouse(page, 'mousePressed', x, y, 1);
+  await mouse(page, 'mouseReleased', x, y, 0);
+}
 /** A drag from one point to another, the button still held at the end. */
 async function press(page: Page, x0: number, y0: number, x1: number, y1: number) {
   await mouse(page, 'mouseMoved', x0, y0, 0);
@@ -1134,7 +1140,7 @@ const outsideChanges: Scenario = {
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
 const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
-const PINNED = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
+const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
 async function choose(page: Page, command: string, label: string) {
@@ -1337,7 +1343,7 @@ const settingsScenario: Scenario = {
       });
       await t.check('pinning the Tab list from the palette applies and is saved', async () => {
         await paletteRun(page, 'Pin / unpin Tab list');
-        await page.until(PINNED, 'the Tab list shown');
+        await page.until(TAB_LIST_SHOWN, 'the Tab list shown');
         await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
       });
       await t.check(
@@ -1349,7 +1355,7 @@ const settingsScenario: Scenario = {
           await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
           await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
-          await page.until(PINNED, 'the Tab list pinned');
+          await page.until(TAB_LIST_SHOWN, 'the Tab list pinned');
         },
       );
       await t.check('a hand edit of the settings file applies on save', async () => {
@@ -1504,6 +1510,118 @@ async function misplaced(pid: number, page: Page, zoom: number) {
   ].filter(Boolean);
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
 }
+
+const tabListScenario: Scenario = {
+  name: 'Tab list',
+  async run(t) {
+    const { notebook, support } = await notebookOf({ 'Note.md': 'note\n' });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const settingsFile = join(notebook, '.neuron/settings.json');
+    const saved = () => JSON.parse(readFileSync(settingsFile, 'utf8')) as { pinTabs?: boolean };
+    const PIN = `document.querySelector('[aria-label="Pin / unpin Tab list"]')`;
+    const HIDDEN = `!(${TAB_LIST_SHOWN})`;
+    const PINNED = `${PIN}.getAttribute('aria-pressed') === 'true'`;
+    try {
+      const pin = await page.evaluate<{ x: number; y: number }>(
+        `(() => { const r = ${PIN}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+      );
+      const move = (x: number, y: number) => mouse(page, 'mouseMoved', x, y, 0);
+      const click = () => clickAt(page, pin.x, pin.y);
+      /** Pinned, with the pointer resting on the list, `x` from the window's left. */
+      const pinnedUnderPointer = async (x = 100) => {
+        await move(600, 300);
+        if (!(await page.evaluate<boolean>(PINNED))) await click();
+        await page.until(`${PINNED} && ${TAB_LIST_SHOWN}`, 'the Tab list pinned');
+        await move(x, 200);
+      };
+      /** Unpinned and hidden, and still so once anything the pointer set off has had time to show it. */
+      const gone = async () => {
+        await page.until(`!(${PINNED})`, 'the Tab list unpinned');
+        await page.until(HIDDEN, 'the unpinned Tab list hidden');
+        await sleep(500);
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'the Tab list still hidden');
+      };
+      await t.check(
+        'its icon hides it when the pointer came to the icon over the list',
+        async () => {
+          await pinnedUnderPointer();
+          await click();
+          await gone();
+        },
+      );
+      await t.check(
+        'its icon pins and hides it again with the pointer left on the icon',
+        async () => {
+          await click();
+          await page.until(`${PINNED} && ${TAB_LIST_SHOWN}`, 'the Tab list pinned');
+          await click();
+          await gone();
+        },
+      );
+      await t.check('two quick clicks on its icon pin and unpin it', async () => {
+        await move(pin.x, pin.y);
+        // In one go, so the second is sure to come before the first is saved, as a fast hand's can.
+        await page.evaluate(`(() => {
+          const pin = ${PIN};
+          window.net.pins = [];
+          new MutationObserver(() => window.net.pins.push(pin.getAttribute('aria-pressed')))
+            .observe(pin, { attributeFilter: ['aria-pressed'] });
+          pin.click();
+          pin.click();
+        })()`);
+        await sleep(500);
+        await gone();
+        equal(await page.evaluate(`window.net.pins`), ['true', 'false'], 'pinned, then unpinned');
+        equal(saved().pinTabs, false, 'pinTabs in the settings file');
+      });
+      await t.check('the palette Command hides it under the pointer', async () => {
+        await pinnedUnderPointer();
+        await paletteRun(page, 'Pin / unpin Tab list');
+        await gone();
+      });
+      await t.check('unpinned in the settings file, it hides under the pointer', async () => {
+        await pinnedUnderPointer();
+        await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
+        writeFileSync(settingsFile, JSON.stringify({ ...saved(), pinTabs: false }, null, 2));
+        await gone();
+      });
+      // The list's leftmost pixels lie over the strip at the window's left edge that calls it up.
+      await t.check('unpinned with the pointer on its left border, it stays hidden', async () => {
+        // The strip hears the pointer only once it moves again.
+        const nudged = async () => {
+          await move(6, 201);
+          await sleep(500);
+          equal(await page.evaluate<boolean>(HIDDEN), true, 'hidden after the pointer moved');
+        };
+        await pinnedUnderPointer(6);
+        await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
+        writeFileSync(settingsFile, JSON.stringify({ ...saved(), pinTabs: false }, null, 2));
+        await gone();
+        await nudged();
+        await pinnedUnderPointer(6);
+        await paletteRun(page, 'Pin / unpin Tab list');
+        await gone();
+        await nudged();
+      });
+      await t.check(
+        'the left edge still calls it up, and the pointer on its icon keeps it',
+        async () => {
+          await move(600, 300);
+          await move(2, 300);
+          await page.until(TAB_LIST_SHOWN, 'the Tab list called up');
+          await move(pin.x, pin.y);
+          await sleep(500);
+          equal(await page.evaluate<boolean>(TAB_LIST_SHOWN), true, 'the Tab list kept shown');
+          await move(600, 300);
+          await page.until(HIDDEN, 'the Tab list hidden once the pointer left');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
 
 const lightsScenario: Scenario = {
   name: 'Traffic lights',
@@ -2570,9 +2688,7 @@ const clickCopyIcon = (page: Page) =>
     const [x, y] = await page.evaluate<[number, number]>(
       `(() => { const r = ${COPY_ICON}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
     );
-    await mouse(page, 'mouseMoved', x, y, 0);
-    await mouse(page, 'mousePressed', x, y, 1);
-    await mouse(page, 'mouseReleased', x, y, 0);
+    await clickAt(page, x, y);
   });
 
 /** Copy Code block: from the icon on a block and from the Command (#196). */
@@ -2846,6 +2962,7 @@ const scenarios = [
   listingUpdate,
   settingsScenario,
   launchScenario,
+  tabListScenario,
   lightsScenario,
   twoWindows,
   oneNotebookTwoWindows,
