@@ -8,26 +8,15 @@ import neon from './themes/neon.json';
 import paper from './themes/paper.json';
 import pencil from './themes/pencil.json';
 import sapphire from './themes/sapphire.json';
+import {
+  ALL_ROLES,
+  specOf,
+  type AnyRole,
+  type Ground,
+  type OptionalRole,
+  type Role,
+} from './themeRoles';
 
-export type Role = keyof typeof carbon.dark;
-/**
- * The code roles, which colour the code in a code block. Optional: a Theme that leaves one out
- * shows that kind of token in greys, and no built-in list is a fallback for them.
- */
-export const CODE_ROLES = [
-  'codeKeyword',
-  'codeString',
-  'codeNumber',
-  'codeFunction',
-  'codeType',
-  'codeComment',
-] as const;
-/**
- * Every role a Theme may leave out. `fieldBorder` draws the edges of fields and checkboxes and the
- * quote bar, which are greys of the text without it.
- */
-export const OPTIONAL_ROLES = ['fieldBorder', ...CODE_ROLES] as const;
-export type OptionalRole = (typeof OPTIONAL_ROLES)[number];
 export type Colours = Record<Role, string> & Partial<Record<OptionalRole, string>>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
@@ -74,7 +63,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const list = (v: unknown): Partial<Colours> | undefined =>
   isObject(v)
     ? Object.fromEntries(
-        [...Object.keys(carbon.dark), ...OPTIONAL_ROLES].flatMap((role) => {
+        ALL_ROLES.flatMap((role) => {
           const colour = v[role];
           return typeof colour === 'string' && COLOUR.test(colour) ? [[role, colour]] : [];
         }),
@@ -131,19 +120,10 @@ export function contrast(colour: string, ground: string) {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-const GROUNDS = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
-type Ground = (typeof GROUNDS)[number] | 'searchMatch';
-/** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts, and a match in a Note is `text`. */
-export const TEXT_PAIRS: readonly (readonly [Role, Ground])[] = [
-  ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
-    GROUNDS.map((bg) => [fg, bg] as const),
-  ),
-  ['text', 'searchMatch'],
-  ['textMuted', 'searchMatch'],
-];
-
-/** The backgrounds code sits on: its own, and `selection` while it is selected. */
-export const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
+/** Each role that is text, required or not, and the backgrounds it sits on. */
+export const TEXT_PAIRS: readonly (readonly [AnyRole, Ground])[] = ALL_ROLES.flatMap((role) =>
+  (specOf(role).on ?? []).map((ground) => [role, ground] as const),
+);
 
 /**
  * What each background is painted on: a selected row on the page or in the palette, selected text
@@ -164,22 +144,14 @@ const shown = (colours: Colours, bg: Ground): string[] => {
     : [colours[bg]];
 };
 
-/**
- * Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each list it has,
- * and so does each code role it sets.
- */
+/** Every text role `theme` shows meets 4.5 to 1 on each background it sits on, in each list it has. */
 const readable = (theme: Theme) =>
   [false, true].every((systemDark) => {
     const { colours } = coloursOf(theme, systemDark);
-    const reads = (colour: string, bg: Ground) =>
-      shown(colours, bg).every((ground) => contrast(colour, ground) >= 4.5);
-    return (
-      TEXT_PAIRS.every(([fg, bg]) => reads(colours[fg], bg)) &&
-      CODE_ROLES.every((role) => {
-        const colour = colours[role];
-        return !colour || CODE_GROUNDS.every((bg) => reads(colour, bg));
-      })
-    );
+    return TEXT_PAIRS.every(([role, bg]) => {
+      const colour = colours[role];
+      return !colour || shown(colours, bg).every((ground) => contrast(colour, ground) >= 4.5);
+    });
   });
 
 /**
