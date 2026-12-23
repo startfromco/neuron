@@ -150,9 +150,9 @@ async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) 
   await press(page, x0, y0, x1, y1);
   await mouse(page, 'mouseReleased', x1, y1, 0);
 }
-/** One mouse event at a point of the window, the left button down while `buttons` is 1. */
-const mouse = (page: Page, type: string, x: number, y: number, buttons: number) =>
-  page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+/** One mouse event at a point of the window, the left button down while `buttons` is 1; `clickCount` 2 is a double-click's second press. */
+const mouse = (page: Page, type: string, x: number, y: number, buttons: number, clickCount = 1) =>
+  page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount });
 /** A drag from one point to another, the button still held at the end. */
 async function press(page: Page, x0: number, y0: number, x1: number, y1: number) {
   await mouse(page, 'mouseMoved', x0, y0, 0);
@@ -2211,9 +2211,634 @@ const ownActions: Scenario = {
   },
 };
 
+/** The Editor's selection: a cursor as its position, a range as `anchor..head`. */
+const SELECTION = `(() => { const s = ${VIEW}.state.selection.main; return s.empty ? String(s.head) : s.anchor + '..' + s.head; })()`;
+/** The selected text. */
+const PICKED = `(() => { const v = ${VIEW}; return v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to); })()`;
+
+// A click changes which lines show their marks, so the text moves under the pointer (#193).
+const clicks: Scenario = {
+  name: 'Clicks',
+  async run(t) {
+    const text = [
+      'first line',
+      '',
+      '![[pic.png|120]]',
+      '',
+      'below the image there are plain words',
+      'and a second line of plain words',
+      '',
+      '## Heading with words',
+      '',
+      'below the heading there are plain words',
+      '',
+      'A [link text](https://example.com/a/long/address/that/goes/on/and/on) then **bold words** and ==marked words== before the tail words',
+      '',
+      '| a | b |',
+      '| --- | --- |',
+      '| 1 | 2 |',
+      '',
+      'below the table there are plain words',
+      '',
+      '![[Embedded]]',
+      '',
+      'below the embed there are plain words',
+      '',
+      'see [[Embedded]] for more',
+      '',
+    ].join('\n');
+    const { notebook, support } = await notebookOf({
+      'Clicks.md': text,
+      'Embedded.md': 'shown in place\n\nover\n\nseveral\n\nlines\n',
+      '.attachment/pic.png': PNG,
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    /** Where `find` starts in the Note, plus `plus` characters. */
+    const pos = (find: string, plus = 0) => text.indexOf(find) + plus;
+    /** A point of the window just inside the left edge of the character at `at`. */
+    const spot = (at: number) =>
+      page.evaluate<{ x: number; y: number }>(
+        `(() => { const c = ${VIEW}.coordsAtPos(${at}, 1); return { x: c.left + 1.5, y: (c.top + c.bottom) / 2 }; })()`,
+      );
+    /** The same, with the character scrolled into the middle of the window first. */
+    const point = async (at: number) => {
+      await page.evaluate(
+        `void (document.querySelector('.editor').scrollTop += ${VIEW}.coordsAtPos(${at}, 1).top - innerHeight / 2)`,
+      );
+      await sleep(100);
+      return spot(at);
+    };
+    /** Puts the cursor at `from`, waits for the redraw, then clicks the character at `to` as a hand does: the pointer moves 3 px while the button is down. */
+    const click = async (from: number, to: number, count = 1) => {
+      await cursor(page, from);
+      await sleep(200);
+      const { x, y } = await point(to);
+      await mouse(page, 'mouseMoved', x, y, 0);
+      for (let n = 1; n <= count; n++) {
+        await mouse(page, 'mousePressed', x, y, 1, n);
+        await sleep(40);
+        await mouse(page, 'mouseMoved', x + 3, y, 1, n);
+        await sleep(40);
+        await mouse(page, 'mouseReleased', x + 3, y, 0, n);
+        await sleep(60);
+      }
+      await sleep(200);
+    };
+    const count = (selector: string) =>
+      page.evaluate<number>(`document.querySelectorAll('.editor ${selector}').length`);
+    try {
+      await openByPalette(page, 'Clicks', 'Clicks.md');
+      await page.until(
+        `document.querySelector('.editor .md-image')?.naturalWidth`,
+        'the image drawn',
+      );
+      await t.check(
+        'a click on text below an image whose line holds the cursor leaves the cursor on the character clicked',
+        async () => {
+          await click(pos('![[pic'), pos('below the image', 10));
+          equal(await page.evaluate(SELECTION), String(pos('below the image', 10)), 'the cursor');
+          equal(await count('.md-image'), 1, 'images drawn once the cursor has left the line');
+        },
+      );
+      await t.check('a click two lines below that image leaves the cursor there', async () => {
+        await click(pos('![[pic'), pos('and a second', 6));
+        equal(await page.evaluate(SELECTION), String(pos('and a second', 6)), 'the cursor');
+      });
+      await t.check('a click below a table that holds the cursor', async () => {
+        await click(pos('| 1 |', 2), pos('below the table', 10));
+        equal(await page.evaluate(SELECTION), String(pos('below the table', 10)), 'the cursor');
+        equal(await count('.md-table'), 1, 'grids drawn once the cursor has left the table');
+      });
+      await t.check('a click below a Note Embed whose line holds the cursor', async () => {
+        await click(pos('![[Embedded'), pos('below the embed', 10));
+        equal(await page.evaluate(SELECTION), String(pos('below the embed', 10)), 'the cursor');
+        equal(await count('.md-embed'), 1, 'Embeds drawn once the cursor has left the line');
+      });
+      await t.check('a click below a heading that holds the cursor', async () => {
+        await click(pos('## Heading', 5), pos('below the heading', 10));
+        equal(await page.evaluate(SELECTION), String(pos('below the heading', 10)), 'the cursor');
+      });
+      await t.check(
+        'a click in a line with a long link and bold spans, which then shows its marks',
+        async () => {
+          await click(0, pos('tail words', 2));
+          equal(await page.evaluate(SELECTION), String(pos('tail words', 2)), 'the cursor');
+          equal(await count('.md-mark'), 6, 'marks shown on the cursor’s line');
+          await click(0, pos('bold words', 2));
+          equal(await page.evaluate(SELECTION), String(pos('bold words', 2)), 'the cursor');
+        },
+      );
+      await t.check(
+        'a drag across lines whose marks are hidden selects what was under the pointer',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const [from, to] = [pos('## Heading', 3), pos('tail words', 4)];
+          const b = await point(to);
+          const a = await spot(from);
+          await press(page, a.x, a.y, b.x, b.y);
+          equal(await count('.md-mark'), 0, 'marks shown while the button is down');
+          await mouse(page, 'mouseReleased', b.x, b.y, 0);
+          await sleep(200);
+          equal(await page.evaluate(SELECTION), `${from}..${to}`, 'the selection');
+          equal(await count('.md-mark'), 7, 'marks shown on the selected lines');
+        },
+      );
+      await t.check(
+        'a double-click selects the word clicked and a triple-click its line, though the first click moved them',
+        async () => {
+          await click(pos('![[pic'), pos('below the image', 12), 2);
+          equal(await page.evaluate(PICKED), 'image', 'the word below the image');
+          await click(0, pos('tail words', 2), 2);
+          equal(await page.evaluate(PICKED), 'tail', 'the word after the long link');
+          await click(pos('![[pic'), pos('below the image', 12), 3);
+          equal(
+            await page.evaluate(PICKED),
+            'below the image there are plain words\n',
+            'the line below the image',
+          );
+        },
+      );
+      await t.check(
+        'a drag after a double-click selects whole words on from the word clicked',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const { x, y } = await point(pos('tail words', 2));
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await mouse(page, 'mousePressed', x, y, 1);
+          await mouse(page, 'mouseReleased', x, y, 0);
+          await sleep(80);
+          await mouse(page, 'mousePressed', x, y, 1, 2);
+          equal(await page.evaluate(PICKED), 'tail', 'the word at the second press');
+          for (let step = 1; step <= 4; step++)
+            await mouse(page, 'mouseMoved', x + step * 15, y, 1, 2);
+          const held = await page.evaluate<string>(PICKED);
+          await mouse(page, 'mouseReleased', x + 60, y, 0, 2);
+          await sleep(200);
+          const picked = await page.evaluate<string>(PICKED);
+          equal(picked, held, 'the selection after release');
+          const whole = picked.length > 4 && picked.includes('tail') && /^\S.*\S$/s.test(picked);
+          equal(whole, true, `whole words around "tail" selected, got ${JSON.stringify(picked)}`);
+        },
+      );
+      await t.check(
+        'a click where the cursor already is leaves it there, though the pointer moves onto the next character',
+        async () => {
+          const at = pos('plain words', 1); // an l: 3 px on from its left edge is past its middle
+          await click(0, at);
+          const { x, y } = await spot(at);
+          await sleep(600); // a click of its own, not a double-click's second
+          await drag(page, x, y, x + 3, y);
+          await sleep(200);
+          equal(await page.evaluate(SELECTION), String(at), 'the cursor');
+        },
+      );
+      await t.check(
+        'a drag after a Shift double-click keeps the start of the selection it extends',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const { x, y } = await point(pos('tail words', 2));
+          const shift = (type: string, dx: number, buttons: number, clickCount: number) =>
+            page.send('Input.dispatchMouseEvent', {
+              type,
+              x: x + dx,
+              y,
+              button: 'left',
+              buttons,
+              clickCount,
+              modifiers: 8,
+            });
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await shift('mousePressed', 0, 1, 1);
+          await shift('mouseReleased', 0, 0, 1);
+          await sleep(80);
+          await shift('mousePressed', 0, 1, 2);
+          for (const dx of [5, 10, 15]) await shift('mouseMoved', dx, 1, 2);
+          await shift('mouseReleased', 15, 0, 2);
+          await sleep(200);
+          const [anchor, head] = (await page.evaluate<string>(SELECTION)).split('..').map(Number);
+          equal(anchor, 0, 'the start of the selection');
+          equal(head! >= pos('tail words'), true, `the end is past the long link, at ${head}`);
+        },
+      );
+      await t.check(
+        'a Note left by a click on a Link shows the marks on the cursor’s line when it is back',
+        async () => {
+          await cursor(page, 0);
+          await sleep(200);
+          const { x, y } = await point(pos('[[Embedded]] for', 4));
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await mouse(page, 'mousePressed', x, y, 1);
+          await page.until(`${SHOWING} === 'Embedded.md'`, 'the Link followed');
+          await sleep(200); // the Note is put away with the button still down
+          await mouse(page, 'mouseReleased', x, y, 0);
+          await openByPalette(page, 'Clicks', 'Clicks.md');
+          await cursor(page, pos('tail words', 2));
+          await page.until(
+            `document.querySelectorAll('.editor .md-mark').length === 6`,
+            'the marks on the cursor’s line',
+          );
+        },
+      );
+      await t.check(
+        'a click on an image still shows its source, with the cursor in it',
+        async () => {
+          await cursor(page, 0);
+          await page.evaluate(
+            `document.querySelector('.editor .md-image').scrollIntoView({ block: 'center' })`,
+          );
+          await sleep(200);
+          const at = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const r = document.querySelector('.editor .md-image').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+          );
+          await drag(page, at.x, at.y, at.x + 3, at.y);
+          await sleep(200);
+          equal(await page.evaluate(SELECTION), String(pos('![[pic')), 'the cursor');
+          equal(await count('.md-image'), 0, 'images drawn');
+        },
+      );
+      equal(read(notebook, 'Clicks.md'), text, 'the Note on disk, which no click changed');
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** Selects the first `text` in the open Note. */
+const selectText = (page: Page, text: string) =>
+  page.evaluate(
+    `(() => { const v = ${VIEW}; const at = v.state.doc.toString().indexOf(${JSON.stringify(text)});
+      v.dispatch({ selection: { anchor: at, head: at + ${text.length} } }); v.focus(); })()`,
+  );
+/** A paste event made in the page, so the Mac's clipboard is left alone; `image` adds a PNG to it. */
+const pasteEvent = (page: Page, text: string, image = false) =>
+  page.evaluate<{ text: string; cursor: number }>(
+    `(() => { const v = ${VIEW}; const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
+      if (${image}) data.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' }));
+      v.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      return { text: v.state.doc.toString(), cursor: v.state.selection.main.head }; })()`,
+  );
+
+const pasteScenario: Scenario = {
+  name: 'Paste',
+  async run(t) {
+    const before = 'see the site here';
+    const address = 'https://neuron.app/net';
+    const { notebook, support } = await notebookOf({ 'Inbox.md': before });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    try {
+      await openByPalette(page, 'Inbox', 'Inbox.md');
+      await t.check(
+        'a web address pasted over a selection makes it a link, and one Undo takes it back',
+        async () => {
+          await selectText(page, 'site');
+          const pasted = await pasteEvent(page, address);
+          equal(pasted.text, `see the [site](${address}) here`, 'the Editor');
+          equal(pasted.cursor, `see the [site](${address})`.length, 'the cursor');
+          await page.key('z', { meta: true });
+          equal(await page.evaluate(TEXT), before, 'the Editor after Undo');
+        },
+      );
+      await t.check('Paste as plain text over a selection replaces it', async () => {
+        await page.evaluate(
+          `void (navigator.clipboard.readText = async () => ${JSON.stringify(address)})`,
+        );
+        await selectText(page, 'site');
+        await page.key('v', { meta: true, shift: true });
+        await page.until(`${TEXT} === 'see the ${address} here'`, 'the address in place of it');
+        await page.key('z', { meta: true });
+        equal(await page.evaluate(TEXT), before, 'the Editor after Undo');
+      });
+      await t.check('an image pasted with a web address is saved as an Attachment', async () => {
+        await selectText(page, 'site');
+        await pasteEvent(page, address, true);
+        await eventually(
+          () => filesIn(notebook).some((p) => /^\.attachment\/Pasted image \d+\.png$/.test(p)),
+          'the Attachment on disk',
+        );
+        const text = await page.until<string>(
+          `${TEXT}.includes('![[Pasted image') && ${TEXT}`,
+          'the Embed',
+        );
+        equal(text.includes(address), false, 'the address written');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+/** A code block's line that shows `text`, in the Editor. */
+const CODE_LINE = (text: string) =>
+  `[...document.querySelectorAll('.editor .md-codeblock')].find((l) => l.textContent.includes(${JSON.stringify(text)}))`;
+const COPY_ICON = `document.querySelector('.editor [data-copy-code]')`;
+/** Where every line of the Note is drawn, to tell whether one moved. */
+const LINE_TOPS = `[...document.querySelectorAll('.editor .cm-line')].map((l) => Math.round(l.getBoundingClientRect().top)).join()`;
+/** What a click must leave alone: the text, the selection, the scroll and the focus. */
+const UNTOUCHED = `JSON.stringify([${TEXT}, ${VIEW}.state.selection.toJSON(), document.querySelector('.editor').scrollTop, document.activeElement === ${VIEW}.contentDOM])`;
+/** A point on the Note's first line, which is not code. */
+const FIRST_LINE = `(() => { const r = document.querySelector('.editor .cm-line').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`;
+/** Forgets the last copy, then gives the next one to reach the clipboard once `act` has run. */
+async function copied(page: Page, act: () => Promise<unknown>) {
+  await page.evaluate(`void (window.net.text = null)`);
+  await act();
+  return page.until<string[]>(`window.net.text !== null && [window.net.text]`, 'the copy');
+}
+/** Moves the pointer onto the code line that shows `text` and waits for the copy icon on its block. */
+async function pointAtCode(page: Page, text: string) {
+  const [x, y] = await page.until<[number, number]>(
+    `(() => { const r = ${CODE_LINE(text)}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+    `the code line ${text}`,
+  );
+  await mouse(page, 'mouseMoved', x, y, 0);
+  // At the top right of the block: on its first line, which the line pointed at follows without a gap.
+  await page.until(
+    `(() => { let first = ${CODE_LINE(text)}; const line = first.getBoundingClientRect();
+      while (first.previousElementSibling?.classList.contains('md-codeblock')) first = first.previousElementSibling;
+      const top = first.getBoundingClientRect(), icon = ${COPY_ICON}.getBoundingClientRect();
+      return icon.top >= top.top && icon.top <= top.top + 4 && icon.right <= line.right && icon.right >= line.right - 8; })()`,
+    `the copy icon at the top right of the block with ${text}`,
+  );
+}
+/** Clicks the copy icon with the mouse and gives what reached the clipboard. */
+const clickCopyIcon = (page: Page) =>
+  copied(page, async () => {
+    const [x, y] = await page.evaluate<[number, number]>(
+      `(() => { const r = ${COPY_ICON}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+    );
+    await mouse(page, 'mouseMoved', x, y, 0);
+    await mouse(page, 'mousePressed', x, y, 1);
+    await mouse(page, 'mouseReleased', x, y, 0);
+  });
+
+/** Copy Code block: from the icon on a block and from the Command (#196). */
+const codeBlocks: Scenario = {
+  name: 'Code blocks',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Code.md': [
+        'Intro [[Old]]',
+        '',
+        '```js',
+        'const a = 1;',
+        '',
+        'log(a);',
+        '```',
+        '',
+        '- step',
+        '',
+        '  ```py',
+        '  def f():',
+        '      return 2',
+        '  ```',
+        '',
+        '> ```',
+        '> quoted',
+        '> ```',
+        '',
+        '![[Inner]]',
+        '',
+        ...Array.from({ length: 60 }, (_, i) => `line ${i}`),
+        '',
+        '```',
+        ...Array.from({ length: 80 }, (_, i) => `tall ${i}`),
+        '```',
+        '',
+        '    indented();',
+        '',
+        'end',
+      ].join('\n'),
+      'Inner.md': 'inner\n\n```\nembedded();\n```\n',
+      '.archive/Old.md': 'old\n\n```sh\nold --flag\n```\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    try {
+      await openByPalette(page, 'Code', 'Code.md');
+      // Copies are caught in the page: the Mac's clipboard is left alone.
+      await page.evaluate(
+        `void (navigator.clipboard.writeText = async (text) => { window.net.text = text; })`,
+      );
+      await cursor(page, 0);
+      await t.check('no icon shows until the pointer is on a code block', async () => {
+        const [x, y] = await page.evaluate<[number, number]>(FIRST_LINE);
+        await mouse(page, 'mouseMoved', x, y, 0);
+        await sleep(100);
+        equal(await page.evaluate(`!!${COPY_ICON}`), false, 'an icon off a code block');
+      });
+      await t.check(
+        'the icon shows at the block’s top right, names its Command, and moves no line',
+        async () => {
+          const tops = await page.evaluate(LINE_TOPS);
+          await pointAtCode(page, 'log(a)');
+          equal(await page.evaluate(`${COPY_ICON}.title`), 'Copy Code block', 'its tooltip');
+          equal(await page.evaluate(LINE_TOPS), tops, 'where the lines are');
+        },
+      );
+      await t.check(
+        'a click copies the code without the fences and says so, and the Note stays as it was',
+        async () => {
+          const before = await page.evaluate(UNTOUCHED);
+          const tops = await page.evaluate(LINE_TOPS);
+          equal(await clickCopyIcon(page), ['const a = 1;\n\nlog(a);'], 'the clipboard');
+          await page.until(`${NOTICE}.includes('Copied code')`, 'the quiet line');
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+          equal(await page.evaluate(LINE_TOPS), tops, 'where the lines are');
+        },
+      );
+      await t.check('a block in a list or a quote copies without their indentation', async () => {
+        await pointAtCode(page, 'return 2');
+        equal(await clickCopyIcon(page), ['def f():\n    return 2'], 'the list’s block');
+        await pointAtCode(page, 'quoted');
+        equal(await clickCopyIcon(page), ['quoted'], 'the quote’s block');
+      });
+      await t.check(
+        'an embedded Note’s block has the icon too, and the click does not land on the Embed',
+        async () => {
+          const before = await page.evaluate(UNTOUCHED);
+          await pointAtCode(page, 'embedded()');
+          equal(await clickCopyIcon(page), ['embedded();'], 'the clipboard');
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+        },
+      );
+      await t.check(
+        'the icon stays on its block while the cursor comes and goes, and leaves with the pointer',
+        async () => {
+          await pointAtCode(page, 'log(a)');
+          await cursor(page, 12); // onto the opening fence, which now shows its marks
+          await pointAtCode(page, 'log(a)');
+          await cursor(page, 0);
+          await pointAtCode(page, 'log(a)');
+          const [x, y] = await page.evaluate<[number, number]>(FIRST_LINE);
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await page.until(`!${COPY_ICON}`, 'the icon gone');
+        },
+      );
+      await t.check(
+        'a Note scrolled under a still pointer shows the icon of the block now under it',
+        async () => {
+          await pointAtCode(page, 'log(a)');
+          const [x, y] = await page.evaluate<[number, number]>(
+            `(() => { const r = ${CODE_LINE('log(a)')}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+          );
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 150)`);
+          // The pointer has not moved: the list's block, further down the Note, is under it now.
+          await page.until(
+            `document.elementFromPoint(${x}, ${y}).closest('.md-codeblock')?.parentElement.textContent.includes('def f()')`,
+            'the list’s block under the pointer',
+          );
+          await page.until(
+            `(() => { const icon = ${COPY_ICON}?.getBoundingClientRect(), line = ${CODE_LINE('def f()')}.getBoundingClientRect();
+              return icon && Math.abs(icon.top - line.top) < 40; })()`,
+            'the icon on the list’s block',
+          );
+          equal(await clickCopyIcon(page), ['def f():\n    return 2'], 'the clipboard');
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
+        },
+      );
+      await t.check(
+        'a scrolled Note does not scroll on a click, and an indented block copies without its four spaces',
+        async () => {
+          // The block is far down the Note, and drawn only once scrolled to.
+          await page.evaluate(
+            `void (document.querySelector('.editor').scrollTop = document.querySelector('.editor').scrollHeight)`,
+          );
+          await page.until(CODE_LINE('indented()'), 'the indented block drawn');
+          await sleep(100);
+          if (!(await page.evaluate<number>(`document.querySelector('.editor').scrollTop`)))
+            throw new Error('the Note did not scroll');
+          const before = await page.evaluate(UNTOUCHED);
+          await pointAtCode(page, 'indented()');
+          equal(await clickCopyIcon(page), ['indented();'], 'the clipboard');
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+        },
+      );
+      await t.check(
+        'a tall block scrolled part-way out keeps its icon in reach, at the top of what shows',
+        async () => {
+          const [x, y] = await page.evaluate<[number, number]>(
+            `(() => { const r = ${CODE_LINE('tall 79')}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+          );
+          await mouse(page, 'mouseMoved', x, y, 0);
+          await page.until(
+            `(() => { const icon = ${COPY_ICON}.getBoundingClientRect(), pane = document.querySelector('.editor').getBoundingClientRect();
+              return !${CODE_LINE('tall 0')} && icon.top >= pane.top && icon.top <= pane.top + 16; })()`,
+            'the icon at the top of the Pane',
+          );
+          const before = await page.evaluate(UNTOUCHED);
+          equal(
+            await clickCopyIcon(page),
+            [Array.from({ length: 80 }, (_, i) => `tall ${i}`).join('\n')],
+            'the clipboard',
+          );
+          equal(await page.evaluate(UNTOUCHED), before, 'text, selection, scroll and focus');
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
+        },
+      );
+      await t.check(
+        'a scroll with the pointer on the icon goes by where the pointer is, not where it left the text',
+        async () => {
+          await pointAtCode(page, 'log(a)');
+          await clickCopyIcon(page); // onto the icon, three lines above
+          await page.evaluate(
+            `void (document.querySelector('.editor').scrollTop += 2.2 * ${CODE_LINE('log(a)')}.getBoundingClientRect().height)`,
+          );
+          await sleep(200);
+          equal(
+            await page.evaluate(`!!${COPY_ICON}`),
+            true,
+            'an icon, the pointer still on the block',
+          );
+          equal(await clickCopyIcon(page), ['const a = 1;\n\nlog(a);'], 'the clipboard');
+          await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
+        },
+      );
+      await t.check('Search in Note does not cover the icon of a tall block', async () => {
+        await page.key('f', { meta: true });
+        const FIELD = `document.querySelector('input[aria-label="Search in Note"]')`;
+        await page.until(FIELD, 'Search in Note');
+        await page.evaluate(
+          `void (document.querySelector('.editor').scrollTop = document.querySelector('.editor').scrollHeight)`,
+        );
+        await page.until(CODE_LINE('tall 79'), 'the tall block drawn');
+        await page.evaluate(`void ${CODE_LINE('tall 79')}.scrollIntoView({ block: 'end' })`);
+        await sleep(100);
+        const [x, y] = await page.evaluate<[number, number]>(
+          `(() => { const r = ${CODE_LINE('tall 79')}.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`,
+        );
+        await mouse(page, 'mouseMoved', x, y, 0);
+        await page.until(COPY_ICON, 'the icon');
+        equal(
+          await page.evaluate(
+            `(() => { const r = ${COPY_ICON}.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + 1)?.closest('[data-copy-code]') && r.top >= ${FIELD}.parentElement.getBoundingClientRect().bottom; })()`,
+          ),
+          true,
+          'the icon clear of the field',
+        );
+        await page.key('Escape');
+        await page.until(`!${FIELD}`, 'Search in Note closed');
+        await page.evaluate(`void (document.querySelector('.editor').scrollTop = 0)`);
+      });
+      await t.check(
+        'the palette offers Copy Code block only with the cursor in a block, and it copies that block',
+        async () => {
+          await cursor(page, 0);
+          equal(
+            (await paletteRows(page, '>Copy Code')).filter((row) =>
+              row.includes('Copy Code block'),
+            ),
+            [],
+            'its rows with the cursor in a paragraph',
+          );
+          const text = await page.evaluate<string>(TEXT);
+          await cursor(page, text.indexOf('return 2'));
+          equal(
+            await copied(page, () => paletteRun(page, 'Copy Code block')),
+            ['def f():\n    return 2'],
+            'the clipboard',
+          );
+          await page.until(`${NOTICE}.includes('Copied code')`, 'the quiet line');
+        },
+      );
+      await t.check('in Read mode the icon shows and copies', async () => {
+        await page.key('e', { meta: true });
+        await page.until(`${VIEW}.state.readOnly`, 'Read mode');
+        await pointAtCode(page, 'log(a)');
+        equal(await clickCopyIcon(page), ['const a = 1;\n\nlog(a);'], 'the clipboard');
+        await page.key('e', { meta: true });
+        await page.until(`!${VIEW}.state.readOnly`, 'Edit mode');
+      });
+      await t.check('an archived Note’s code block copies from its icon', async () => {
+        await followLink(page, 'Old');
+        await page.until(`${SHOWING} === '.archive/Old.md'`, '.archive/Old.md open');
+        await pointAtCode(page, 'old --flag');
+        equal(await clickCopyIcon(page), ['old --flag'], 'the clipboard');
+        await page.until(`${NOTICE}.includes('Copied code')`, 'the quiet line');
+      });
+      await t.check('nothing was written to the Note', async () => {
+        equal(
+          read(notebook, 'Code.md').startsWith('Intro [[Old]]\n\n```js\nconst a = 1;'),
+          true,
+          'Code.md',
+        );
+        equal(read(notebook, '.archive/Old.md'), 'old\n\n```sh\nold --flag\n```\n', 'Old.md');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
   save,
+  pasteScenario,
   links,
+  clicks,
+  codeBlocks,
   renameAndMove,
   archiveTrashRestore,
   ownActions,

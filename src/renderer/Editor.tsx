@@ -1,13 +1,21 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Transaction, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { X } from 'lucide-react';
+import { Copy, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
-import { attachments } from './attachments';
+import { attachments, pastedImages } from './attachments';
+import {
+  codeBlockPointer,
+  leftCopyIcon,
+  movedOnCopyIcon,
+  onPointedCode,
+  type PointedCode,
+} from './codeBlock';
 import { editingKeys } from './editingKeys';
+import { pasteAddress } from './formatting';
 import type { OpenNote } from './commands';
-import { Toolbar } from './Toolbar';
+import { HOVER, Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
 import { TAG, tagSuggestions } from '../shared/search-query';
 import { typeName } from './explorer';
@@ -33,18 +41,36 @@ import {
 } from './livePreview';
 import { titleOf } from '../shared/notebook';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Command, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+
+/**
+ * A web address pasted over selected text makes it a link. Editing: Paste comes this way too; Editing:
+ * Paste as plain text does not. A paste that carries an image is left to become an Attachment.
+ */
+const linkOnPaste = EditorView.domEventHandlers({
+  paste(e, view) {
+    if (view.state.readOnly || pastedImages(e).length) return false;
+    const linked = pasteAddress(view.state, e.clipboardData?.getData('text/plain') ?? '');
+    if (!linked) return false;
+    e.preventDefault();
+    view.dispatch(linked, { userEvent: 'input.paste', scrollIntoView: true });
+    return true;
+  },
+});
 
 const extensions = [
   livePreview,
   searchInNote,
   links,
+  codeBlockPointer,
   history(),
   // Esc belongs to the window: it puts the Note away rather than collapsing the selection.
   // Command+I is Format: Italic, not selecting the parent syntax.
   editingKeys,
+  linkOnPaste,
   keymap.of([
     ...defaultKeymap.filter((binding) => binding.key !== 'Escape' && binding.key !== 'Mod-i'),
     ...historyKeymap,
@@ -133,8 +159,8 @@ type Props = {
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
-  /** Runs the Command `name`, for the Toolbar. */
-  onCommand: (name: string) => void;
+  /** Runs the Command `name`, for the Toolbar; a code block's copy icon hands over that block's `code`. */
+  onCommand: (name: string, code?: string) => void;
   /** The Shortcut of the Command `name` as shown to the user, for the Toolbar's tooltips. */
   shortcutOf: (name: string) => string | undefined;
 };
@@ -231,6 +257,8 @@ export function Editor({
     search: null,
   });
   const [adding, setAdding] = useState(false);
+  /** The code block under the pointer, which gets the copy icon. */
+  const [pointed, setPointed] = useState<PointedCode | null>(null);
   // The "+ tag" field: what is typed, the Notebook's Tags as fetched when it opened, the highlighted one.
   const [typed, setTyped] = useState('');
   const [known, setKnown] = useState<string[]>([]);
@@ -322,6 +350,7 @@ export function Editor({
           followLink.of((link) => latest.current.onFollow(link, path)),
           openAttachment.of((file) => void window.neuron.openAttachment(file)),
           openWebAddress.of((url) => void window.neuron.openWebAddress(url)),
+          onPointedCode.of(setPointed),
           attachments(path, () => latest.current.onAttached()),
           EditorView.updateListener.of((u) => {
             readEmbeds(embedsIn(u.state, true));
@@ -334,6 +363,7 @@ export function Editor({
       readEmbeds(embedsIn(v.state)); // afresh each time it shows: embedded Notes may have been saved since
       sync(state);
       setAdding(false);
+      setPointed(null);
       land(v, path);
       if (latest.current.focused) {
         if (unwritten && title.current) title.current.select();
@@ -532,7 +562,40 @@ export function Editor({
                 ))}
             </div>
           )}
-          <div ref={host} />
+          <div className="relative">
+            <div ref={host} />
+            {pointed && (
+              // Over the block's top right corner, outside the Note's own text: it takes no room and no click reaches the text.
+              // As tall as the block, so the icon stays in reach at the top of a block scrolled part-way out.
+              <div
+                className="pointer-events-none absolute"
+                style={{
+                  top: pointed.top + 2,
+                  right: pointed.right + 4,
+                  height: pointed.height - 4,
+                }}
+              >
+                <Button
+                  type="button"
+                  size="corner"
+                  data-copy-code
+                  // Search in Note floats over the same corner: while it is open the icon stops below it.
+                  className={`${HOVER} pointer-events-auto sticky ${row.search ? 'top-12' : 'top-2'} bg-code-paper`}
+                  aria-label="Copy Code block"
+                  // No Shortcut beside the name: a Shortcut copies the block the cursor is in, which need not be this one.
+                  title="Copy Code block"
+                  tabIndex={-1} // the Command serves the keyboard
+                  onMouseDown={(e) => e.preventDefault()} // focus and the cursor stay where they are
+                  onMouseMove={(e) => movedOnCopyIcon(view.current!, e)}
+                  // The browser's own event: React names the nearest element it drew, which the Note's text is not.
+                  onMouseLeave={(e) => leftCopyIcon(view.current!, e.nativeEvent.relatedTarget)}
+                  onClick={() => onCommand('Copy Code block', pointed.code)}
+                >
+                  <Copy size={14} strokeWidth={1.3} aria-hidden />
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {!unwritten && (

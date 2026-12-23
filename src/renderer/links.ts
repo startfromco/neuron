@@ -73,7 +73,7 @@ export function linkAt(state: EditorState, pos: number): Followed | null {
         return { target, heading };
       }
       if (node.name === 'Link') {
-        const url = node.getChild('URL');
+        const url = addressOf(node);
         const target =
           url && markdownTarget(state.sliceDoc(url.from, url.to), state.field(linkContext).path);
         return target ? { target, heading: null } : null;
@@ -103,23 +103,70 @@ export function attachmentAt(state: EditorState, pos: number): string | null {
   return null;
 }
 
-/** What following a `[text](https://...)` does: main opens it in the default browser. */
+/** What following a web address does: main opens it in the default browser or mail app. */
 export const openWebAddress = Facet.define<
   (url: string) => void,
   ((url: string) => void) | undefined
 >({ combine: (handlers) => handlers[0] });
 
-/** The http, https or mailto address of the `[text](url)` at `pos`; null if there is none. */
+/** The address node of a `[text](url)` or an image: the URL after its text, not a web address written inside the text. */
+export function addressOf(link: SyntaxNode): SyntaxNode | null {
+  const close = link.getChildren('LinkMark')[1];
+  return (close && link.getChildren('URL').find((url) => url.from >= close.to)) ?? null;
+}
+
+/** Whether a URL node is written on its own or as `<address>`: neither the address of a `[text](url)` or an image nor inside the text of one. */
+function onItsOwn(url: SyntaxNode) {
+  for (let node = url.parent; node; node = node.parent)
+    if ((node.name === 'Link' || node.name === 'Image') && addressOf(node)) return false;
+  return true;
+}
+
+/**
+ * `text` without what closes around an address but the parser may keep on its end: punctuation,
+ * a quote, a semicolon, or a `)` or `]` the address does not open.
+ */
+function withoutClosing(text: string) {
+  const count = (c: string) => text.split(c).length;
+  for (;;) {
+    const last = text.at(-1);
+    const closes =
+      last === ')'
+        ? count(')') > count('(')
+        : last === ']'
+          ? count(']') > count('[')
+          : /[.,!?:"';]$/.test(text);
+    if (!closes) return text;
+    text = text.slice(0, -1);
+  }
+}
+
+/**
+ * The http, https or mailto address of a URL node written on its own or as `<address>`, and where
+ * it ends; null if it is neither. Outside `<...>` it ends before what closes around it.
+ */
+export function ownAddress(state: EditorState, url: SyntaxNode) {
+  if (!onItsOwn(url)) return null;
+  const text = state.sliceDoc(url.from, url.to);
+  const address = webAddress(url.parent?.name === 'Autolink' ? text : withoutClosing(text));
+  return address && { address, to: url.from + address.length };
+}
+
+/** The http, https or mailto address at `pos`: a `[text](url)`'s, or one written on its own or as `<address>`; null if there is none. */
 export function webAddressAt(state: EditorState, pos: number): string | null {
   for (
     let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
     node;
     node = node.parent
-  )
+  ) {
+    const own = node.name === 'URL' ? node : node.name === 'Autolink' && node.getChild('URL');
+    const found = own && ownAddress(state, own);
+    if (found) return pos < found.to ? found.address : null;
     if (node.name === 'Link') {
-      const url = node.getChild('URL');
+      const url = addressOf(node);
       return url && webAddress(state.sliceDoc(url.from, url.to));
     }
+  }
   return null;
 }
 

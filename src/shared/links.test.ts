@@ -121,6 +121,17 @@ test('a rename leaves images, Broken links and Links to other Notes alone', () =
   expect(renamed(text, 'Inbox.md', 'Inbox.md', 'Triage.md')).toEqual({ text, edits: [] });
 });
 
+test('a web address written on its own is not a Link: a rename or move leaves it alone', () => {
+  const text =
+    'https://example.com/Inbox.md <https://example.com/Inbox.md> <mailto:inbox@example.com> https://example.com/Inbox';
+  expect(targetsIn(text, 'Work/Plan.md')).toEqual([]);
+  expect(renamed(text, 'Work/Plan.md', 'Inbox.md', 'Triage.md')).toEqual({ text, edits: [] });
+  expect(renamed(text, 'Work/Plan.md', 'Work/Plan.md', 'Daily/Next.md')).toEqual({
+    text,
+    edits: [],
+  });
+});
+
 test('a rename rewrites each Embed of the Note, keeping it an Embed', () => {
   expect(renamed('![[Inbox]]\n![[Inbox#Today]]', 'Plan.md', 'Inbox.md', 'Triage.md').text).toBe(
     '![[Triage]]\n![[Triage#Today]]',

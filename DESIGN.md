@@ -254,7 +254,7 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 
 ### Named Rules
 
-**The Marks Fade Rule.** Markdown marks (`#`, `**`, `>`) show in graphite at weight 400 while the cursor is on their line and vanish elsewhere. The text, not the syntax, carries the weight.
+**The Marks Fade Rule.** Markdown marks (`#`, `**`, `>`) show in graphite at weight 400 while the cursor is on their line and vanish elsewhere. While the mouse button is down they stay where they were, so the text never moves under the pointer; they follow the cursor on release. The text, not the syntax, carries the weight.
 
 **The Weight Not Size Rule.** A new level of emphasis is a step in weight or shade first; a new size is the last resort.
 
@@ -350,7 +350,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Live Markdown
 
 - **Links:** underlined ink. Broken links: dashed underline, pencil.
-- **Code:** code paper fill, mono at 0.88em; blocks get 14px padding.
+- **Code:** code paper fill, mono at 0.88em; blocks get 14px padding. Under the pointer a block shows a copy icon over its top right corner, 2px down and 4px in: a graphite 14px icon in a 24px square on code paper, 6px corners, ink under the pointer, with a hover label of its Command's name. It takes no room in the block, and stays 8px under the top of the Pane while a taller block scrolls past.
 - **Quotes:** 2px graphite bar, 14px in, pencil italic.
 - **Checkboxes:** 0.85em squares, 1.5px pencil edge, 3px corners, filled pencil when done.
 

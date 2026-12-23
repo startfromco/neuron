@@ -33,6 +33,7 @@ import {
   toggleReadMode,
   walkIn,
 } from './livePreview';
+import { markLines, pressed, released } from './press';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
 const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
@@ -264,6 +265,145 @@ test('a web address that is not http, https or mailto is left as text', () => {
   expect(shown(s, 2)).toBe('[x](javascript:alert(1)) [y](file:///etc/passwd)');
   expect(webAddressAt(s, textAt(s, 'x]'))).toBeNull();
   expect(webAddressAt(s, textAt(s, 'y]'))).toBeNull();
+});
+
+test('a web address written on its own is underlined and followed, without its closing punctuation', () => {
+  const s = note(
+    '|\nSee https://example.com/page. Or (http://example.com/a), mailto:me@example.com',
+  );
+  expect(shown(s, 2)).toBe(
+    'See https://example.com/page. Or (http://example.com/a), mailto:me@example.com',
+  );
+  const page = textAt(s, 'https://example.com/page');
+  expect(classesAt(s, page, page + 'https://example.com/page'.length)).toEqual(['md-link']);
+  expect(
+    classesAt(
+      s,
+      page + 'https://example.com/page'.length,
+      page + 'https://example.com/page.'.length,
+    ),
+  ).toEqual([]);
+  expect(webAddressAt(s, page)).toBe('https://example.com/page');
+  expect(webAddressAt(s, page + 10)).toBe('https://example.com/page');
+  expect(webAddressAt(s, textAt(s, 'http://example.com/a') + 3)).toBe('http://example.com/a');
+  expect(webAddressAt(s, textAt(s, 'mailto:') + 3)).toBe('mailto:me@example.com');
+  expect(linkAt(s, page)).toBeNull();
+  // Enter after an address just typed starts a new line; it does not open the address.
+  expect(webAddressAt(s, page + 'https://example.com/page'.length)).toBeNull();
+});
+
+test('<address> is underlined and followed, its angle brackets hidden off the cursor line and faint on it', () => {
+  const s = note('|\n<https://example.com/p> and <mailto:me@example.com>');
+  expect(shown(s, 2)).toBe('https://example.com/p and mailto:me@example.com');
+  const at = textAt(s, 'https://example.com/p');
+  expect(classesAt(s, at, at + 'https://example.com/p'.length)).toEqual(['md-link']);
+  expect(webAddressAt(s, at)).toBe('https://example.com/p');
+  expect(webAddressAt(s, at - 1)).toBe('https://example.com/p');
+  expect(webAddressAt(s, textAt(s, 'mailto:'))).toBe('mailto:me@example.com');
+  const on = note('<https://example.com/p>|');
+  expect(shown(on, 1)).toBe('<https://example.com/p>');
+  expect(classesAt(on, 0, 1)).toEqual(['md-mark']);
+  expect(classesAt(on, 22, 23)).toEqual(['md-mark']);
+  expect(classesAt(on, 1, 22)).toEqual(['md-link']);
+});
+
+test('what closes around a web address written on its own is not part of it, however much there is', () => {
+  const followed = (text: string) => {
+    const s = note(`|\n${text}`);
+    return webAddressAt(s, textAt(s, 'https://') + 3);
+  };
+  expect(followed('"(https://example.com/a)"')).toBe('https://example.com/a');
+  expect(followed('[(see https://example.com/a.)]')).toBe('https://example.com/a');
+  expect(followed('(https://example.com/a);')).toBe('https://example.com/a');
+  // Brackets the address opens stay in it.
+  expect(followed('"https://example.com/a_(b)"')).toBe('https://example.com/a_(b)');
+  expect(followed('"https://example.com/a[1]"')).toBe('https://example.com/a[1]');
+  expect(followed('[https://example.com/a[1]]')).toBe('https://example.com/a[1]');
+});
+
+test('only an http, https or mailto address written on its own is underlined and followed', () => {
+  const text =
+    'www.example.com me@example.com ftp://example.com/a <javascript:alert(1)> <file:///etc/passwd> <me@example.com>';
+  const s = note(`|\n${text}`);
+  expect(shown(s, 2)).toBe(text);
+  for (let pos = s.doc.line(2).from; pos < s.doc.length; pos++) {
+    expect(classesAt(s, pos, pos + 1)).toEqual([]);
+    expect(webAddressAt(s, pos)).toBeNull();
+  }
+});
+
+test('a web address in inline code or a code block stays plain text', () => {
+  const s = note(
+    '|\n`https://example.com/a`\n\n```\nhttps://example.com/b\n```\n\n    https://example.com/c',
+  );
+  for (const address of [
+    'https://example.com/a',
+    'https://example.com/b',
+    'https://example.com/c',
+  ]) {
+    const at = textAt(s, address);
+    expect(classesAt(s, at, at + address.length)).not.toContain('md-link');
+    expect(webAddressAt(s, at + 3)).toBeNull();
+  }
+});
+
+test('a bracket, quote or semicolon that closes around a web address is not part of it', () => {
+  const text =
+    '[https://example.com/a] "https://example.com/b". (see https://example.com/c]; https://example.com/d;';
+  const s = note(`|\n${text}`);
+  expect(shown(s, 2)).toBe(text);
+  for (const address of [
+    'https://example.com/a',
+    'https://example.com/b',
+    'https://example.com/c',
+    'https://example.com/d',
+  ]) {
+    const at = textAt(s, address);
+    expect(classesAt(s, at, at + address.length)).toEqual(['md-link']);
+    expect(classesAt(s, at + address.length, at + address.length + 1)).toEqual([]);
+    expect(webAddressAt(s, at + 3)).toBe(address);
+    expect(webAddressAt(s, at + address.length)).toBeNull();
+  }
+  const kept = note('|\n<https://example.com/a;>');
+  expect(webAddressAt(kept, textAt(kept, 'https://') + 3)).toBe('https://example.com/a;');
+});
+
+test('a web address inside the text of a [text](address) belongs to that link', () => {
+  const s = note(
+    '|\n[see https://in.example.com](https://out.example.com) [at https://in.example.com](Plan.md)',
+  );
+  expect(shown(s, 2)).toBe('see https://in.example.com at https://in.example.com');
+  expect(webAddressAt(s, textAt(s, 'https://in'))).toBe('https://out.example.com');
+  expect(webAddressAt(s, textAt(s, 'see'))).toBe('https://out.example.com');
+  const at = textAt(s, 'at https://in');
+  expect(classesAt(s, at, at + 'at https://in.example.com'.length)).toEqual(['md-link']);
+  expect(linkAt(s, at + 5)).toEqual({ target: 'Work/Plan', heading: null });
+  expect(webAddressAt(s, at + 5)).toBeNull();
+  const styled = note(
+    '|\n[*https://in.example.com*](https://out.example.com) ![*https://in.example.com*](a.png)',
+  );
+  expect(webAddressAt(styled, textAt(styled, 'https://in') + 3)).toBe('https://out.example.com');
+  const alt = styled.doc.toString().lastIndexOf('https://in');
+  expect(classesAt(styled, alt, alt + 5)).not.toContain('md-link');
+  expect(webAddressAt(styled, alt + 3)).toBeNull();
+});
+
+test('a web address written on its own is underlined in a heading, a table cell, Read mode and an embedded Note', () => {
+  const text = '# https://example.com/h\n\n| a |\n|---|\n| https://example.com/t |\n';
+  const s = note(`|\n${text}`);
+  const h = textAt(s, 'https://example.com/h');
+  expect(classesAt(s, h, h + 'https://example.com/h'.length)).toEqual(['md-link']);
+  expect(grid(s, 4)!.rows[1]![0]!.parts).toEqual([
+    {
+      text: 'https://example.com/t',
+      cls: 'md-link',
+      at: textAt(s, 'https://example.com/t') - textAt(s, '| a |'),
+    },
+  ]);
+  const read = s.update({ effects: toggleReadMode.of(null) }).state;
+  expect(classesAt(read, h, h + 'https://example.com/h'.length)).toEqual(['md-link']);
+  const embedded = embedState('Roadmap.md', 'at https://example.com/e.', s.field(linkContext));
+  expect(classesAt(embedded, 3, 3 + 'https://example.com/e'.length)).toEqual(['md-link']);
 });
 
 test('linkAt finds the Link at a position, with its heading', () => {
@@ -522,6 +662,31 @@ function images(state: EditorState) {
   return out;
 }
 const PHOTO = 'neuron-file://notebook/Users/me/My%20Notes/.attachment/photo.png';
+
+test('a press moves the cursor but nothing it would redraw until the mouse button is up', () => {
+  const text = `![[photo.png]]|\n\n${TABLE}\n\nSetext\n===\n\n**bold** [[Roadmap]]`;
+  const at = note(text);
+  const lines = (state: EditorState) => [1, 3, 8, 9, 11].map((n) => shown(state, n));
+  const before = lines(at);
+  expect(before).toEqual(['![[photo.png]]', '[table]', 'Setext', '', 'bold Roadmap']);
+  // Down on the last line, then a drag up into the table and onto the heading's underline.
+  let s = at.update({ effects: pressed.of(markLines(at)) }).state;
+  s = s.update({ selection: { anchor: s.doc.length }, userEvent: 'select.pointer' }).state;
+  const sink = { anchor: s.doc.length, head: textAt(s, 'Sink') };
+  s = s.update({ selection: sink, userEvent: 'select.pointer' }).state;
+  expect(s.selection.main.head).toBe(textAt(s, 'Sink'));
+  expect(lines(s)).toEqual(before);
+  expect(lineClasses(s, 8)).toEqual(['md-h1']);
+  s = s.update({ effects: released.of(null) }).state;
+  expect(lines(s)).toEqual(['[image]', '| Item | Cost |', 'Setext', '===', '**bold** [[Roadmap]]']);
+  // A click below a table the cursor is in: the table is a grid again once the button is up.
+  s = s.update({ selection: { anchor: textAt(s, 'Sink') } }).state;
+  s = s.update({ effects: pressed.of(markLines(s)) }).state;
+  s = s.update({ selection: { anchor: s.doc.length }, userEvent: 'select.pointer' }).state;
+  expect(grid(s, 3)).toBeNull();
+  s = s.update({ effects: released.of(null) }).state;
+  expect(grid(s, 3)).not.toBeNull();
+});
 
 test('![[image.png]] shows the image off the cursor line, found by filename; |300 sets the width', () => {
   const s = note('|\n![[photo.png]]\n![[Photo.PNG|300]]\n![[missing.png]]');

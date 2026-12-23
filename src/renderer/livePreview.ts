@@ -31,7 +31,16 @@ import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, webAddress } from '../shared/links';
 import { drawingTarget } from '../shared/resolver';
-import { follow, followLink, linkContext, NO_LINKS, type Context } from './links';
+import {
+  addressOf,
+  follow,
+  followLink,
+  linkContext,
+  NO_LINKS,
+  ownAddress,
+  type Context,
+} from './links';
+import { markLines, press, pressChanged, type Lines } from './press';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
@@ -502,15 +511,14 @@ function grid(state: EditorState, node: SyntaxNodeRef) {
   return rows;
 }
 
-/** The tables the selection's lines touch, in Edit mode: they show their pipe text. */
+/** The tables the lines that show their marks touch: they show their pipe text. */
 function rawTables(state: EditorState) {
-  if (state.field(readMode)) return '';
   const tree = syntaxTree(state);
   let out = '';
-  for (const r of state.selection.ranges)
+  for (const [a, b] of activeLines(state))
     tree.iterate({
-      from: state.doc.lineAt(r.from).from,
-      to: state.doc.lineAt(r.to).to,
+      from: state.doc.line(a).from,
+      to: state.doc.line(b).to,
       enter: (n) => {
         if (n.name === 'Table') out += `${n.from},`;
         if (n.type.is('LeafBlock')) return false;
@@ -635,7 +643,7 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     r.mark(n.to - 2 - extension, n.to);
   },
   Link(n, r) {
-    const url = n.node.getChild('URL');
+    const url = addressOf(n.node);
     const marks = n.node.getChildren('LinkMark');
     const from = r.state.field(linkContext, false)?.path ?? '';
     const target = url && markdownTarget(r.state.sliceDoc(url.from, url.to), from);
@@ -646,6 +654,17 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     if (web) r.add(span('md-link').range(marks[0]!.to, marks[1]!.from));
     else link(r, marks[0]!.to, marks[1]!.from, target!);
     r.mark(marks[1]!.from, n.to);
+  },
+  // A web address written on its own or as `<address>`. Code holds no URL nodes, so one there stays plain text.
+  URL(n, r) {
+    const own = ownAddress(r.state, n.node);
+    if (own) r.add(span('md-link').range(n.from, own.to));
+  },
+  Autolink(n, r) {
+    const url = n.node.getChild('URL');
+    if (!url || !ownAddress(r.state, url)) return;
+    r.mark(n.from, url.from);
+    r.mark(url.to, n.to);
   },
   Paragraph(n, r) {
     // shortcut: only an image alone on its line shows; one beside text stays text. Inline images if asked.
@@ -706,13 +725,9 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   },
 };
 
-/** The lines the selection touches, in Edit mode: they show their marks. */
-function activeLines(state: EditorState): [number, number][] {
-  if (state.field(readMode)) return [];
-  return state.selection.ranges.map((r) => [
-    state.doc.lineAt(r.from).number,
-    state.doc.lineAt(r.to).number,
-  ]);
+/** The lines that show their marks, in Edit mode: those the selection touches, held still while the mouse button is down. */
+function activeLines(state: EditorState): Lines {
+  return state.field(readMode) ? [] : markLines(state);
 }
 
 const none = () => {};
@@ -847,6 +862,7 @@ const marks = ViewPlugin.fromClass(
         u.docChanged ||
         u.viewportChanged ||
         u.selectionSet ||
+        pressChanged(u.state, u.startState) ||
         u.transactions.some((tr) => tr.effects.some((e) => e.is(toggleReadMode))) ||
         u.state.field(linkContext, false) !== u.startState.field(linkContext, false) ||
         syntaxTree(u.state) !== syntaxTree(u.startState)
@@ -1074,7 +1090,7 @@ const rendering = [
   }),
 ];
 
-export const livePreview = [rendering, embeds];
+export const livePreview = [rendering, embeds, press];
 
 /** How a Note's text is set, in the Editor and in the Peek: wrapped, at the Note's line height, with no padding or focus outline. */
 export const noteTextStyle = [

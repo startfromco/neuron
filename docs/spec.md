@@ -165,6 +165,15 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 **Links to Drawings** carry the extension, `[[Plan.excalidraw]]`, and open the Drawing board (section 26).
 
+**Web addresses** ([#194](https://github.com/startfromco/neuron/issues/194)).
+
+- A web address shows underlined like a Link and opens in the default browser, or the mail app for `mailto:`. It is not a Link: Rename and Move leave it alone, and it is never a Broken link.
+- Three forms are read: `[text](https://...)`, which shows its text; `<https://...>`, whose angle brackets hide off the cursor line and are faint on it; and an address written on its own, `https://example.com/page`. One inside the text of a `[text](address)` belongs to that link.
+- Only http, https and mailto addresses open. Any other stays plain text, and so does an address in inline code or a code block.
+- An address written on its own starts at `http://`, `https://` or `mailto:` and needs a dot in its host name, so `https://localhost:3000` is one only inside `<...>`. Punctuation that ends the sentence after it (a full stop, a comma, a closing bracket, a closing quote, a semicolon) is not part of it, and an address in square brackets or quotes is one all the same.
+- It is followed the way a Link is: a click off the cursor line, Command-click on the cursor line, Enter with the cursor in it, a plain click in Read mode. With the cursor at its end, Enter starts a new line.
+- The text on disk is never changed: an address is not rewritten into `[text](address)`.
+
 **Archived and trashed targets.** Links stay untouched in the text. A Link to an archived Note opens it in the Archive, read-only. A Link to a trashed Note shows as a Broken link and works again once the Note is restored.
 
 **Embeds.**
@@ -274,6 +283,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 - Tables are hairline rows with a heavier line under the header, no outer box and no stripes.
 - Task boxes are grey outlines; a done task is filled, struck through and muted. A click ticks the box in Edit mode and does nothing in Read mode.
 - Inline code and code blocks sit on `codeBackground` in the system monospace font. A code block whose fence names a language is highlighted in greys: keywords bold, comments italic and muted, strings and numbers muted.
+- A code block shows a copy icon at its top right while the pointer is over the block, in Edit mode and Read mode, on an archived or trashed Note and on a block of an embedded Note. Its tooltip names its Command, Copy Code block. A click puts the block's code on the clipboard and says "Copied code" on the quiet line: the code comes without the fences and the language name, and without the indentation or quote marks of a list or quote the block sits in. The icon is drawn over the block and takes no room, so no line moves when it shows, and a click on it does not move the cursor, change the selection or scroll the Note. On a block scrolled part-way out of the Pane it stays at the top of the part that shows. The Peek has no icon: it takes no clicks.
 - Quotes are italic and muted with a thin line on the left.
 - Highlight (`==text==`) is a grey tint.
 - Images fill the column width with a hairline border.
@@ -282,6 +292,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 **Edit mode and Read mode.**
 
 - In Edit mode, markdown marks show only on the line the cursor is in, in the faint grey. Every other line is rendered.
+- A click leaves the cursor on the character clicked. While the mouse button is down the marks stay on the lines that showed them at the press, so nothing moves under the pointer; they follow the cursor on release. A pointer that moves less than 4 px during a press is not dragging. A double-click selects the word and a triple-click the line of its first click, though that click moved the marks.
 - Read mode renders the same, never shows marks or a cursor, and hides the "+ tag".
 - Command+E switches between them. Notes in the Archive and Trash open in Read mode only.
 
@@ -297,7 +308,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 
 ## 10. Formatting Commands
 
-From [Formatting Commands](https://github.com/startfromco/neuron/issues/30). Shortcuts are in section 12.
+From [Formatting Commands](https://github.com/startfromco/neuron/issues/30) and [Pasting a web address over selected text makes it a link](https://github.com/startfromco/neuron/issues/195). Shortcuts are in section 12.
 
 | Group | Commands |
 |---|---|
@@ -315,6 +326,7 @@ From [Formatting Commands](https://github.com/startfromco/neuron/issues/30). Sho
 - **Code block**: an empty fenced block with the cursor inside, or the selection wrapped.
 - **Link**: `[[]]` with the cursor inside and Note Titles suggested while typing.
 - **External link**: `[selection]()` with the cursor in the brackets for the address.
+- **Paste** of exactly one web address (http, https or mailto) over selected text makes the selection a link to it, `[selection](address)`, with the cursor after it; one Undo puts the text back. The selection is replaced, not linked, when it spans more than one line, is in inline code or a code block, is itself a web address, or could not be a link's text: a Link, an External link, an image or HTML, half of a pair of marks, a `[` or `]` without its pair, text across table cells, or the marks that start a heading, list item or quote. A `\`, or a `(` or `)` without its pair, in the address is written percent-encoded, so the link stays whole. With nothing selected, or anything else on the clipboard, Paste is as it was; a pasted image is saved as an Attachment (section 6). **Paste as plain text** always replaces the selection.
 
 ## 11. Search
 
@@ -418,7 +430,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 
 **Palette only, no Shortcut.**
 
-- Notes: Move, Restore, Close other Tabs.
+- Notes: Move, Restore, Close other Tabs, Copy Code block.
 - Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
 - Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
 - Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
@@ -427,6 +439,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 
 **Rules.**
 
+- Copy Code block copies the code of the block the cursor is in, as that block's copy icon does, and says "Copied code" on the quiet line. The palette offers it only while the cursor is in a code block, in Edit mode or Read mode.
 - Command+number shows that Tab in the focused Pane. Command+9 is the ninth Tab, not the last.
 - Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
 - Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
@@ -900,7 +913,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Commands while a Drawing shows** ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 
 - Apply as for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Close other Tabs, Go to Tab 1 to 9, Next and Previous Tab. Archive and Trash are palette rows only here, and are left out for an archived or trashed Drawing.
-- Hidden: Toggle Bookmark, Split, Switch Pane, Open in other Pane, Switch Read mode and Edit mode, Search in Note, Copy Markdown, and every Format, Paragraph, Insert and Editing Command.
+- Hidden: Toggle Bookmark, Split, Switch Pane, Open in other Pane, Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command.
 - Everything that does not depend on what shows is unchanged.
 - No Excalidraw actions in the palette.
 

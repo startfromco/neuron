@@ -8,6 +8,10 @@ export function pastedName(d: Date, ext: string) {
   return `Pasted image ${stamp}.${ext}`;
 }
 
+/** The images a paste carries, each of which becomes an Attachment. */
+export const pastedImages = (e: ClipboardEvent) =>
+  [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+
 /**
  * Pasting an image or dropping files into the Note at `path` saves each as an Attachment and writes `![[filename]]`.
  * `saved` runs once they are on disk, so the Embeds resolve when written.
@@ -37,8 +41,7 @@ export const attachments = (path: string, saved: () => Promise<unknown>) => {
   };
   return EditorView.domEventHandlers({
     paste(e, view) {
-      const images = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-      const files = images.map((file) => ({
+      const files = pastedImages(e).map((file) => ({
         file,
         name: pastedName(new Date(), file.type.slice('image/'.length).replace('svg+xml', 'svg')),
       }));
