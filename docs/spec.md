@@ -46,6 +46,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | Open a Note cloud sync has made online-only | 50 ms |
 | Keystroke to screen in a 100 KB Note; no dropped frames typing or scrolling | 16 ms |
 | Cursor move or keystroke in a Note with 20 Links in view | 16 ms |
+| Search in Note in a 100 KB Note: one letter typed to its matches marked | 16 ms |
 | Save of the Open note, to main's answer | 50 ms |
 | Search and Command palette results per keystroke, across all 10,000 Notes | 50 ms |
 | Switch Tab, put away with Esc, switch between Explorer, Bookmarks and Search | 50 ms |
