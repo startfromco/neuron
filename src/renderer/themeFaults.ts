@@ -58,6 +58,15 @@ export function faultText(fault: ThemeFault, both: boolean): string {
   }
 }
 
+/**
+ * A value that is no colour as its field shows it: a string without its quotes, unless it is blank or
+ * has a line break, which a field cannot show; those stay as written, so they can be seen and emptied.
+ */
+export function fieldText(fault: ThemeFault & { kind: 'colour' }): string {
+  const value: unknown = JSON.parse(fault.value);
+  return typeof value === 'string' && /^.*\S.*$/.test(value) ? value : fault.value;
+}
+
 const MOST = 5;
 /** Every fault as a line; more than five are cut to five and a count of the rest. */
 export function faultLines(faults: readonly ThemeFault[], both: boolean): string[] {

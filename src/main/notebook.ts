@@ -3,7 +3,6 @@ import {
   link,
   lstat,
   mkdir,
-  open,
   readdir,
   readFile,
   rename,
@@ -24,6 +23,7 @@ import {
   type Item,
 } from '../shared/notebook';
 import { DEFAULTS, sameFolder, type Settings } from '../shared/settings';
+import { replaceFile } from './replace-file';
 
 /**
  * The whole Notebook as Folders and Notes. Dot folders are never entered, at any depth, nor the
@@ -232,7 +232,7 @@ export async function writeDrawing(
 ): Promise<number | false> {
   const file = drawingFile(notebook, path);
   if (!(await unchanged(file, expected, current))) return false;
-  return replace(file, text);
+  return replaceFile(file, text);
 }
 
 /**
@@ -249,25 +249,6 @@ async function unchanged(
   const disk = await current();
   // shortcut: a change landing between this read and the rename is still replaced; a window of microseconds.
   return disk === null || (await textHash(disk)) === expected;
-}
-
-/**
- * Writes `file` beside itself, then renames over it, so sync or an agent never sees half a file.
- * Returns the file's modified time, as a walk of the Notebook reads it, without reading it back.
- */
-async function replace(file: string, text: string): Promise<number> {
-  // A dot file with another extension, so the Explorer never lists it.
-  const temp = join(dirname(file), `.${basename(file)}.saving`);
-  const handle = await open(temp, 'w');
-  let modified: number;
-  try {
-    await handle.writeFile(text);
-    ({ mtimeMs: modified } = await handle.stat()); // a rename keeps it
-  } finally {
-    await handle.close();
-  }
-  await rename(temp, file);
-  return modified;
 }
 
 /** Excalidraw's empty file, as it writes one (spec section 26). */
@@ -367,7 +348,7 @@ export async function writeNote(
 ): Promise<number | false> {
   const file = noteFile(notebook, path);
   if (!(await unchanged(file, expected, current))) return false;
-  return replace(file, text);
+  return replaceFile(file, text);
 }
 
 const badName = (name: string) => !name || name.startsWith('.') || /[/:#^[\]|]/.test(name);

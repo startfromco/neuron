@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Settings } from '../shared/settings';
 import {
   coloursOf,
@@ -6,14 +6,13 @@ import {
   isColour,
   longHex,
   type Scheme,
-  type ThemeFault,
   type ThemeRead,
 } from '../shared/theme';
 import type { ThemeEdit } from '../shared/themeFile';
 import { OPTIONAL_ROLES, REQUIRED_ROLES, ROLES, type AnyRole } from '../shared/themeRoles';
 import { useFieldKeys } from './fieldKeys';
-import { COLUMN, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
-import { faultLines, faultText, problemText } from './themeFaults';
+import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
+import { faultLines, faultText, fieldText, problemText } from './themeFaults';
 import { ColourInput } from '@/components/ui/colour-input';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -34,15 +33,29 @@ type Props = {
   onClose: () => void;
 };
 
-/** A value the file holds that is no colour, as its field shows it: a string without its quotes. */
-function written(fault: ThemeFault & { kind: 'colour' }) {
-  const value: unknown = JSON.parse(fault.value);
-  return typeof value === 'string' ? value : fault.value;
+/** A change being typed in a hex field. */
+type Typed = {
+  text: string;
+  /** What the field held when the typing began. */
+  from: string;
+  /** The list on screen then, and a save to it: the Mac may turn light or dark meanwhile. */
+  scheme: Scheme;
+  save: (colour: string | null) => void;
+};
+
+/** Ends the typing: saves a colour, or an emptied field; returns the text when it is neither. */
+function finish({ text, from, save }: Typed): string | null {
+  const colour = text.trim();
+  if (text === from || colour === from) return null;
+  if (colour && !isColour(colour)) return colour;
+  save(colour || null);
+  return null;
 }
 
 /** One colour: what it is for, a picker and its hex. Emptied, the role leaves the file and falls back. */
 function Colour(props: {
   role: AnyRole;
+  scheme: Scheme;
   /** As the file has it, a value that is no colour included; empty when it is left out. */
   value: string;
   /** The colour on screen, the file's or the one it falls back to; undefined for an optional one nothing sets. */
@@ -50,11 +63,27 @@ function Colour(props: {
   problem: string | null;
   onChange: (colour: string | null) => void;
 }) {
-  const { role, value, shown } = props;
-  // A typed value that is not a colour, and the value it was typed over: said until that changes.
-  const [refused, setRefused] = useState<[string, string] | null>(null);
-  const bad = refused?.[1] === value ? refused[0] : null;
-  const problem = bad ? `“${bad}” isn’t a hex colour such as #1c1c1a.` : props.problem;
+  const { role, scheme, value, shown } = props;
+  const field = useRef<HTMLInputElement>(null);
+  const typed = useRef<Typed | null>(null);
+  // A typed value that is not a colour, and what it was typed over: said until that changes.
+  const [refused, setRefused] = useState<{ text: string; over: string; scheme: Scheme } | null>(
+    null,
+  );
+  if (refused && (refused.over !== value || refused.scheme !== scheme)) setRefused(null);
+  // The field follows the file, but never under the person typing in it. A refused value stays, to be corrected.
+  useLayoutEffect(() => {
+    if (!typed.current) field.current!.value = value;
+  }, [value, scheme]);
+  // A field that goes while it is typed in, as when a Shortcut leaves the screen, gets no blur.
+  useLayoutEffect(
+    () => () => {
+      if (typed.current) finish(typed.current);
+      typed.current = null;
+    },
+    [],
+  );
+  const problem = refused ? `“${refused.text}” isn’t a hex colour such as #1c1c1a.` : props.problem;
   const long = shown && longHex(shown);
   return (
     <>
@@ -67,15 +96,19 @@ function Colour(props: {
           <ColourInput
             aria-labelledby={`${role}-label`}
             value={long?.slice(0, 7)}
+            chosen={isColour(value)}
             onChange={(e) => {
+              // The picker takes over from what was typed, and from what was wrong with it.
+              typed.current = null;
+              setRefused(null);
+              field.current!.value = value;
               // The picker knows no transparency: it changes the colour and leaves the last two digits.
               const alpha = long?.slice(7) ?? 'ff';
               props.onChange(e.currentTarget.value + (alpha === 'ff' ? '' : alpha));
             }}
           />
           <Input
-            // A new value from the file resets the field; a refused one stays, to be corrected.
-            key={value}
+            ref={field}
             className="w-auto flex-1"
             aria-labelledby={`${role}-label`}
             aria-invalid={problem ? true : undefined}
@@ -83,12 +116,21 @@ function Colour(props: {
             defaultValue={value}
             placeholder="Not set"
             spellCheck={false}
+            onChange={(e) => {
+              typed.current = {
+                ...(typed.current ?? { from: value, scheme, save: props.onChange }),
+                text: e.currentTarget.value,
+              };
+            }}
             onBlur={(e) => {
-              const typed = e.currentTarget.value.trim();
-              if (typed === value) return setRefused(null);
-              if (typed && !isColour(typed)) return setRefused([typed, value]);
-              setRefused(null);
-              props.onChange(typed || null);
+              const was = typed.current;
+              if (!was) return;
+              typed.current = null;
+              // Esc has put the field back, so there is nothing to save.
+              const bad = e.currentTarget.value === was.text ? finish(was) : null;
+              const stays = bad !== null && was.scheme === scheme;
+              setRefused(stays ? { text: bad, over: value, scheme } : null);
+              if (!stays) e.currentTarget.value = value;
             }}
           />
         </span>
@@ -129,9 +171,10 @@ export function ThemesView({
         );
         return (
           <Colour
-            key={`${name} ${scheme} ${role}`}
+            key={`${name} ${role}`}
             role={role}
-            value={list[role] ?? (fault?.kind === 'colour' ? written(fault) : '')}
+            scheme={scheme}
+            value={list[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
             shown={colours[role]}
             problem={fault ? faultText(fault, false) : null}
             onChange={(colour) => onEdit({ name, scheme, role, colour })}
@@ -141,7 +184,7 @@ export function ThemesView({
     </section>
   );
   return (
-    <div ref={root} className={VIEW} tabIndex={-1}>
+    <div ref={root} data-fields className={VIEW} tabIndex={-1}>
       <div className={COLUMN}>
         <h1 className={TITLE}>Themes</h1>
         <ThemeChoice
@@ -172,13 +215,7 @@ export function ThemesView({
                 theme.dark &&
                 ` These are the Theme’s ${scheme} colours, which show while the Mac is ${scheme}.`}
             </p>
-            {others.length > 0 && (
-              <ul className="m-0 list-none p-0 text-small text-error-ink wrap-anywhere">
-                {others.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            )}
+            {others.length > 0 && <FaultList lines={others} />}
             {section('Colours', REQUIRED_ROLES)}
             {section('Optional colours', OPTIONAL_ROLES)}
           </>

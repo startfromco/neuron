@@ -1,6 +1,17 @@
 import { useEffect, type RefObject } from 'react';
 
 /**
+ * Leaves the field being typed in, in a View of fields (marked `data-fields`), which saves it as any
+ * other way out of it does. Returns it, to go back to.
+ */
+export function leaveField(): HTMLInputElement | null {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLInputElement) || !field.closest('[data-fields]')) return null;
+  field.blur();
+  return field;
+}
+
+/**
  * The keys of a View of fields, Settings or the Themes screen: focus moves into it, Enter saves the
  * field, Esc puts the field back as saved and then closes the View. `takesEscape` is asked first and
  * keeps the View open when it did something with the key.

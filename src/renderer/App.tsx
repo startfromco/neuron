@@ -98,6 +98,7 @@ import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { schemeOf, useLook } from './look';
 import { ThemesView } from './ThemesView';
+import { leaveField } from './fieldKeys';
 import { themeEdits } from './themeEdits';
 import {
   drawingOf,
@@ -426,7 +427,7 @@ export function App({ saved }: { saved: Opened }) {
     }),
   );
   useEffect(() => window.neuron.onThemes(themeColours.loaded), [themeColours]);
-  const inThemes = split.panes.some((p) => p.themes);
+  const inThemes = split.panes.some((p) => p.settings === 'themes');
   useEffect(() => {
     if (!inThemes) void themeColours.flush(); // the last colour is saved as the Themes screen closes
   }, [inThemes, themeColours]);
@@ -513,19 +514,27 @@ export function App({ saved }: { saved: Opened }) {
     [requests, applySettings],
   );
 
+  /** The saves of Settings main has not answered; each resolves false if it was refused. */
+  const [savingSettings] = useState(() => new Set<Promise<boolean>>());
   /** Saves `changes`, or what a step makes of the latest Settings asked for, and applies main's answer. */
   const saveSettings = useCallback(
     (changes: Partial<Settings> | ((latest: Settings) => Partial<Settings>)) => {
       const request = requests.ask(typeof changes === 'function' ? changes : () => changes);
-      return window.neuron.saveSettings(request.changes).then(
+      const save = window.neuron.saveSettings(request.changes).then(
         (next) => {
           request.answered(next.settings);
           applySettings(next);
+          return true;
         },
-        () => request.answered(null), // a refused save leaves the notice up
+        () => {
+          request.answered(null); // a refused save leaves the notice up
+          return false;
+        },
       );
+      savingSettings.add(save);
+      return save.finally(() => savingSettings.delete(save));
     },
-    [requests, applySettings],
+    [requests, applySettings, savingSettings],
   );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
@@ -889,20 +898,29 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     const onBlur = () => void saver.save();
     window.addEventListener('blur', onBlur);
-    const stop = window.neuron.onClosing(async () => {
+    let field: HTMLElement | null = null;
+    const onClosing = async () => {
+      field = leaveField(); // saves what is typed there, before the saves are waited for
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
-      await Promise.all([...writing.values(), themeColours.flush()]);
+      const colours = themeColours.close();
+      const settings = Promise.all(savingSettings);
+      await Promise.all([...writing.values(), colours, settings]);
       await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
       // A typed new Note that could not be written counts as a failed save.
       const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
-      return (await saver.save()) && !lost;
+      const others = [await colours, ...(await settings)].every(Boolean);
+      return (await saver.save()) && !lost && others;
+    };
+    const stop = window.neuron.onClosing(onClosing, () => {
+      themeColours.reopen();
+      field?.focus();
     });
     return () => {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing, themeColours]);
+  }, [saver, unwritten, writing, themeColours, savingSettings]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
@@ -1605,7 +1623,8 @@ export function App({ saved }: { saved: Opened }) {
             // Search in the focused Pane shows its selected result here, over what this Pane shows.
             const searching = split.panes[split.focus]!;
             const peek = !focused && searching.search && !searching.settings;
-            const covered = shows !== null || p.search || p.settings || p.base !== 'explorer';
+            const covered =
+              shows !== null || p.search || p.settings !== null || p.base !== 'explorer';
             /** The special folders' Views: an Attachment is a Note-shaped row, so opening one goes to the Mac's own app. */
             const PLACE = {
               archive: {
@@ -1732,7 +1751,7 @@ export function App({ saved }: { saved: Opened }) {
                           anchor={p.anchor}
                           onSelect={(path, several) => act({ type: 'select', path, ...several })}
                           onOpen={PLACE[p.base].open ?? ((path) => act({ type: 'open', path }))}
-                          covered={shows !== null || p.search || p.settings}
+                          covered={shows !== null || p.search || p.settings !== null}
                           focused={focused}
                           draft={null}
                           onDraft={ignore}
@@ -1755,7 +1774,7 @@ export function App({ saved }: { saved: Opened }) {
                       selected={p.selectedBookmark}
                       onSelect={(path) => act({ type: 'select', path })}
                       onOpen={(path) => act({ type: 'open', path })}
-                      covered={shows !== null || p.search || p.settings}
+                      covered={shows !== null || p.search || p.settings !== null}
                       focused={focused}
                       menu={menuOf('bookmarks')}
                     />
@@ -1822,7 +1841,7 @@ export function App({ saved }: { saved: Opened }) {
                       )}
                     </div>
                   )}
-                  {p.settings && p.themes && (
+                  {p.settings === 'themes' && (
                     <ThemesView
                       name={settings.theme}
                       read={themeRead}
@@ -1834,7 +1853,7 @@ export function App({ saved }: { saved: Opened }) {
                       onClose={closeSettings}
                     />
                   )}
-                  {p.settings && !p.themes && (
+                  {p.settings === 'settings' && (
                     <SettingsView
                       loaded={loaded}
                       commands={commands}

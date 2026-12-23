@@ -23,10 +23,8 @@ export type Navigation = {
   anchor: string | null;
   /** The row selected in Bookmarks, by path. */
   selectedBookmark: string | null;
-  /** The Settings View shows over the rest of the Pane. */
-  settings: boolean;
-  /** With `settings`: the Themes screen shows in place of the Settings. */
-  themes: boolean;
+  /** Settings, or the Themes screen in its place, shows over the rest of the Pane. */
+  settings: 'settings' | 'themes' | null;
   /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
   fresh: string | null;
   /** Search is open on top of whatever shows. */
@@ -81,8 +79,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   paths: [],
   anchor: null,
   selectedBookmark: null,
-  settings: false,
-  themes: false,
+  settings: null,
   fresh: null,
   search: false,
   query: '',
@@ -106,8 +103,8 @@ const pick = (
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
   if (s.settings && a.type !== 'settings') {
-    if (a.type === 'esc') return { ...s, settings: false, themes: false };
-    s = { ...s, settings: false, themes: false };
+    if (a.type === 'esc') return { ...s, settings: null };
+    s = { ...s, settings: null };
   }
   const next = step(s, a);
   const { fresh, active, tabs } = next;
@@ -127,7 +124,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
 function step(s: Navigation, a: Action): Navigation {
   switch (a.type) {
     case 'settings':
-      return { ...s, settings: true, themes: !!a.themes };
+      return { ...s, settings: a.themes ? 'themes' : 'settings' };
     case 'new': {
       const tabs = [...s.tabs.filter((t) => t !== s.fresh), a.path];
       return { ...s, tabs, active: tabs.length - 1, fresh: a.path, search: false };

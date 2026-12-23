@@ -879,6 +879,18 @@ const SETTINGS_CHANGE = (changes: Partial<Settings>[]) => `(async () => {
 })()`;
 
 /**
+ * The app's defaults for the Settings `timeSettingsChange` changes, held to `DEFAULTS` by
+ * `budget.test.ts`. A copy: `src/shared/settings.ts` reaches the built-in Themes' JSON files, imported
+ * as Vite takes them, which Node, running this file, cannot load.
+ */
+export const CHANGED_DEFAULTS = {
+  pinTabs: false,
+  zoom: 100,
+  textSize: 15,
+  tabListWidth: 240,
+} satisfies Partial<Settings>;
+
+/**
  * Pins the Tab list, zooms, changes the Font size and the Tab list's width, each to another value
  * and back, timing each save to main settled; FAILs if any read a Note, walked the Notebook or sent
  * a listing. The settings file is put back as it was.
@@ -886,13 +898,9 @@ const SETTINGS_CHANGE = (changes: Partial<Settings>[]) => `(async () => {
 async function timeSettingsChange(run: Run) {
   const file = join(run.notebook, '.neuron', 'settings.json');
   const was = existsSync(file) ? readFileSync(file) : null;
-  // The file over the app's defaults. Not `readSettings`: it reaches the built-in Themes' JSON files,
-  // imported as Vite takes them, which Node, running this file, cannot load.
+  // The file over the app's defaults.
   const settings = {
-    pinTabs: false,
-    zoom: 100,
-    textSize: 15,
-    tabListWidth: 240,
+    ...CHANGED_DEFAULTS,
     ...(was ? (JSON.parse(was.toString('utf8')) as Partial<Settings>) : {}),
   };
   const changes: Partial<Settings>[] = [

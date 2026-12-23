@@ -88,8 +88,8 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
-_Avoid_: Screen, page, layer
+What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Themes screen, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
+_Avoid_: Screen (except in the name Themes screen), page, layer
 
 **Explorer**:
 The View that browses a Notebook's Folders, Notes and Drawings as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
@@ -217,6 +217,10 @@ _Avoid_: Preference, option, config
 **Settings**:
 The View that shows a Notebook's Settings and lets them be changed.
 _Avoid_: Preferences, options
+
+**Themes screen**:
+The View that shows the colours of a Notebook's Theme file and lets them be changed. It shows in place of Settings. It is the one View called a screen, since Themes alone would mean the Themes themselves.
+_Avoid_: Theme editor, Themes View
 
 **Theme**:
 The set of colours a Notebook is shown in. Neuron has five built-in Themes, Carbon (the default), Pencil, Sapphire, Neon and Paper, and a Notebook can carry others as Theme files. Carbon, Pencil, Sapphire and Neon are dark; Paper is light. A Theme can also colour the code in a code block; of the built-in Themes only Neon does, and it is also the only one with an accent colour, which draws its links and every edge. The Themes screen changes the colours of a Theme file; a built-in Theme never changes.
