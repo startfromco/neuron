@@ -193,7 +193,7 @@ export const commands: Command[] = [
     name: 'Put away',
     shortcut: 'Escape',
     // Esc closes Settings, then Search, Note or not.
-    when: (nav) => showing(nav) || nav.search || nav.settings,
+    when: (nav) => showing(nav) || nav.search || nav.settings !== null,
     run: (c) => c.dispatch({ type: 'esc' }),
   },
   {

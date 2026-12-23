@@ -426,7 +426,7 @@ export function App({ saved }: { saved: Opened }) {
     }),
   );
   useEffect(() => window.neuron.onThemes(themeColours.loaded), [themeColours]);
-  const inThemes = split.panes.some((p) => p.themes);
+  const inThemes = split.panes.some((p) => p.settings === 'themes');
   useEffect(() => {
     if (!inThemes) void themeColours.flush(); // the last colour is saved as the Themes screen closes
   }, [inThemes, themeColours]);
@@ -1605,7 +1605,8 @@ export function App({ saved }: { saved: Opened }) {
             // Search in the focused Pane shows its selected result here, over what this Pane shows.
             const searching = split.panes[split.focus]!;
             const peek = !focused && searching.search && !searching.settings;
-            const covered = shows !== null || p.search || p.settings || p.base !== 'explorer';
+            const covered =
+              shows !== null || p.search || p.settings !== null || p.base !== 'explorer';
             /** The special folders' Views: an Attachment is a Note-shaped row, so opening one goes to the Mac's own app. */
             const PLACE = {
               archive: {
@@ -1732,7 +1733,7 @@ export function App({ saved }: { saved: Opened }) {
                           anchor={p.anchor}
                           onSelect={(path, several) => act({ type: 'select', path, ...several })}
                           onOpen={PLACE[p.base].open ?? ((path) => act({ type: 'open', path }))}
-                          covered={shows !== null || p.search || p.settings}
+                          covered={shows !== null || p.search || p.settings !== null}
                           focused={focused}
                           draft={null}
                           onDraft={ignore}
@@ -1755,7 +1756,7 @@ export function App({ saved }: { saved: Opened }) {
                       selected={p.selectedBookmark}
                       onSelect={(path) => act({ type: 'select', path })}
                       onOpen={(path) => act({ type: 'open', path })}
-                      covered={shows !== null || p.search || p.settings}
+                      covered={shows !== null || p.search || p.settings !== null}
                       focused={focused}
                       menu={menuOf('bookmarks')}
                     />
@@ -1822,7 +1823,7 @@ export function App({ saved }: { saved: Opened }) {
                       )}
                     </div>
                   )}
-                  {p.settings && p.themes && (
+                  {p.settings === 'themes' && (
                     <ThemesView
                       name={settings.theme}
                       read={themeRead}
@@ -1834,7 +1835,7 @@ export function App({ saved }: { saved: Opened }) {
                       onClose={closeSettings}
                     />
                   )}
-                  {p.settings && !p.themes && (
+                  {p.settings === 'settings' && (
                     <SettingsView
                       loaded={loaded}
                       commands={commands}
