@@ -32,7 +32,7 @@ Rules that hold the shape together:
 
 - **Only the main process touches files.** The renderer never sees `fs`; it asks through `window.neuron`. Every IPC handler in `main.ts` checks its arguments (a bad one throws `Bad arguments`) and resolves paths against the window's own Notebook, so a page cannot reach outside it.
 - **The preload is a thin bridge.** `src/preload/preload.ts` maps each `NeuronApi` method to one IPC channel and nothing more. The `NeuronApi` type in `src/shared/notebook.ts` is the contract both sides compile against.
-- **Shared code is pure.** `src/shared` holds rules that both sides need and that must agree: what counts as a Note or a Drawing (`notebook.ts`), Frontmatter edits (`frontmatter.ts`), Link reading and writing (`links.ts`), the Link resolver that decides what a Link or Embed opens (`resolver.ts`), the Search query grammar (`search-query.ts`), Settings (`settings.ts`) and Themes (`theme.ts`). No I/O, so they are tested directly.
+- **Shared code is pure.** `src/shared` holds rules that both sides need and that must agree: what counts as a Note or a Drawing (`notebook.ts`), Frontmatter edits (`frontmatter.ts`), Link reading and writing (`links.ts`), the Link resolver that decides what a Link or Embed opens (`resolver.ts`), the Search query grammar (`search-query.ts`), Settings (`settings.ts`), the list of Theme roles (`themeRoles.ts`, where a new role is added first) and Themes (`theme.ts`). No I/O, so they are tested directly.
 - **One window, one Notebook.** Each `BrowserWindow` shows one Notebook (or Onboarding). A Notebook is open in at most one window.
 
 ## Main process (`src/main`)
