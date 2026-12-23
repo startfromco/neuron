@@ -238,6 +238,18 @@ test('text below 4.5 to 1 is still used, and named with the background it is fai
   expect(contrast('#000', '#fff')).toBeCloseTo(21);
 });
 
+test('Links, the focus ring and the edges of fields must stand out too: 4.5 to 1 for a Link, 3 to 1 for the others', () => {
+  expect(faintIn({ accent: '#111111' })).toEqual(['accent']);
+  expect(faintIn({ focus: '#010101', fieldBorder: '#010101' })).toEqual(['focus', 'fieldBorder']);
+  // 3.4 to 1 on the palette: enough for a ring or an edge, too faint for a Link.
+  const grey = { focus: '#6a6a6a', fieldBorder: '#6a6a6a', accent: '#6a6a6a' };
+  expect(faintIn(grey)).toEqual(['accent']);
+});
+
+test('lines are faint on purpose, so they are never checked', () => {
+  expect(faultsIn({ border: '#010101', noteBorder: '#010101' })).toEqual([]);
+});
+
 test('each list of a Theme file is judged on its own', () => {
   const pale = { textFaint: '#999999' };
   const files = { both: JSON.stringify({ version: 1, light: pale, dark: pale }) };

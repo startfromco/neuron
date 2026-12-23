@@ -137,7 +137,10 @@ export function contrast(colour: string, ground: string) {
 
 /** Each role that has to stand out, the backgrounds it sits on, and by how much. */
 export const PAIRS: readonly { role: AnyRole; ground: Ground; least: number }[] = ALL_ROLES.flatMap(
-  (role) => (specOf(role).on ?? []).map((ground) => ({ role, ground, least: 4.5 })),
+  (role) => {
+    const { on = [], least = 4.5 } = specOf(role);
+    return on.map((ground) => ({ role, ground, least }));
+  },
 );
 
 /**
