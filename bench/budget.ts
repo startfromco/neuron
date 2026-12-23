@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
 import { byName, type Item } from '../src/shared/notebook.ts';
-import { readSettings, type Settings } from '../src/shared/settings.ts';
+import type { Settings } from '../src/shared/settings.ts';
 import { launch as drive } from './drive.ts';
 import { checksum } from './net-kit.ts';
 
@@ -857,7 +857,15 @@ const SETTINGS_CHANGE = (changes: Partial<Settings>[]) => `(async () => {
 async function timeSettingsChange(run: Run) {
   const file = join(run.notebook, '.neuron', 'settings.json');
   const was = existsSync(file) ? readFileSync(file) : null;
-  const { settings } = readSettings(was?.toString('utf8'));
+  // The file over the app's defaults. Not `readSettings`: it reaches the built-in Themes' JSON files,
+  // imported as Vite takes them, which Node, running this file, cannot load.
+  const settings = {
+    pinTabs: false,
+    zoom: 100,
+    textSize: 15,
+    tabListWidth: 240,
+    ...(was ? (JSON.parse(was.toString('utf8')) as Partial<Settings>) : {}),
+  };
   const changes: Partial<Settings>[] = [
     { pinTabs: !settings.pinTabs },
     { pinTabs: settings.pinTabs },
