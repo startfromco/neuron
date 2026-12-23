@@ -1661,6 +1661,84 @@ const themesScenario: Scenario = {
         await paletteRun(page, 'Themes');
         await page.until(`${field('canvas')}?.value === '#e0ffe0'`, 'the field as saved');
       });
+      await t.check('leaving by a Shortcut saves the hex value typed', async () => {
+        await type('canvas', '#e0ffff');
+        await page.key(',', { meta: true });
+        await page.until(`${title} === 'Settings'`, 'Settings in its place');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+        await eventually(() => file().light.canvas === '#e0ffff', 'the colour in the file');
+        await page.until(`${field('canvas')}?.value === '#e0ffff'`, 'the field as saved');
+      });
+      await t.check(
+        'a change by another app leaves the text being typed, and shows in the other fields',
+        async () => {
+          await type('canvas', '#3030');
+          const all = file();
+          all.light.canvas = '#e0e0ff';
+          all.light.error = '#303030';
+          writeFileSync(join(folder, 'Harbour.json'), JSON.stringify(all));
+          await page.until(
+            `${CANVAS_SHOWN('#e0e0ff')} && ${field('error')}.value === '#303030'`,
+            'the change on screen',
+          );
+          equal(
+            await page.evaluate(
+              `[${field('canvas')}.value, document.activeElement === ${field('canvas')}]`,
+            ),
+            ['#3030', true],
+            'the text typed and its focus',
+          );
+          await page.type('30');
+          await page.key('Enter');
+          await eventually(() => file().light.canvas === '#303030', 'the colour typed in the file');
+          equal(file().light.error, '#303030', 'the other app’s colour');
+          await type('canvas', '#e0ffe0');
+          await page.key('Enter');
+          await eventually(() => file().light.canvas === '#e0ffe0', 'the light canvas again');
+        },
+      );
+      await t.check(
+        'a field passed through saves nothing, and an empty string can be taken out',
+        async () => {
+          const all = file();
+          Object.assign(all.light, { focus: ' #303030 ', accent: '' });
+          writeFileSync(join(folder, 'Harbour.json'), JSON.stringify(all));
+          await page.until(`${field('accent')}.value === '""'`, 'the empty string in its field');
+          const before = text();
+          for (const role of ['focus', 'accent'])
+            await page.evaluate(`(${field(role)}).focus(), (${field(role)}).blur()`);
+          await sleep(400); // long enough for a save, had one been made
+          equal(text(), before, 'the file');
+          await type('accent', '');
+          await page.key('Enter');
+          await eventually(() => !('accent' in file().light), 'the role out of the file');
+          await type('focus', '');
+          await page.key('Enter');
+          await eventually(() => !('focus' in file().light), 'the role out of the file');
+        },
+      );
+      await t.check(
+        'the picker ends an old message, even when its colour cannot be saved',
+        async () => {
+          await type('canvas', 'red');
+          await page.key('Enter');
+          await page.until(`${problem('canvas')}.startsWith('“red”')`, 'the message');
+          chmodSync(folder, 0o555);
+          try {
+            await page.evaluate(drag('canvas', `'#ffe0e0'`));
+            await page.until(CANVAS_SHOWN('#ffe0e0'), 'the colour before the answer');
+            await page.until(CANVAS_SHOWN('#e0ffe0'), 'the colour of the file');
+          } finally {
+            chmodSync(folder, 0o755);
+          }
+          equal(
+            await page.evaluate(`[${problem('canvas')}, ${field('canvas')}.value]`),
+            ['', '#e0ffe0'],
+            'the message and the field',
+          );
+        },
+      );
       await t.check(
         'a value that is no colour is refused, and an emptied field leaves',
         async () => {
@@ -1733,6 +1811,43 @@ const themesScenario: Scenario = {
         await eventually(() => both()[on].text !== undefined, 'the colour in the file');
         equal(both()[off], before[off], `the ${off} list`);
       });
+      await t.check(
+        'the Mac turning light or dark leaves the text being typed, saved to the list it was typed for',
+        async () => {
+          const dark = await page.evaluate<boolean>(
+            `matchMedia('(prefers-color-scheme: dark)').matches`,
+          );
+          const [from, to] = dark ? (['dark', 'light'] as const) : (['light', 'dark'] as const);
+          const turn = (scheme: string) =>
+            page.send('Emulation.setEmulatedMedia', {
+              features: [{ name: 'prefers-color-scheme', value: scheme }],
+            });
+          const both = () => JSON.parse(readFileSync(join(folder, 'Both.json'), 'utf8'));
+          const before = both();
+          try {
+            await type('canvas', '#aaaaaa');
+            await turn(to);
+            await page.until(CANVAS_SHOWN(before[to].canvas), `the ${to} list on screen`);
+            equal(
+              await page.evaluate(
+                `[${field('canvas')}.value, document.activeElement === ${field('canvas')}, ${field('text')}.value]`,
+              ),
+              ['#aaaaaa', true, before[to].text ?? ''],
+              'the text typed, its focus and another field',
+            );
+            await page.key('Enter');
+            await eventually(() => both()[from].canvas === '#aaaaaa', `the ${from} list saved`);
+            equal(both()[to], before[to], `the ${to} list`);
+            equal(
+              await page.evaluate(`${field('canvas')}.value`),
+              before[to].canvas,
+              'the field once left',
+            );
+          } finally {
+            await page.send('Emulation.setEmulatedMedia', { features: [] });
+          }
+        },
+      );
       await t.check('a file removed while the screen shows it leaves no colour rows', async () => {
         rmSync(join(folder, 'Both.json'));
         await page.until(
