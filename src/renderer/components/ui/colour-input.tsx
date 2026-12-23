@@ -13,7 +13,7 @@ type Props = Omit<React.ComponentProps<'input'>, 'type' | 'value'> & {
 const beside = (colour: string) =>
   `#${(Number.parseInt(colour.slice(1), 16) ^ 1).toString(16).padStart(6, '0')}`;
 
-// The field's twin for a colour: a 28px square that opens the Mac's colour picker, with a field's edge and corners around the colour. With no caret to show focus, it keeps the ring a field leaves out.
+// The field's twin for a colour: a 28px square that opens a colour picker, with a field's edge and corners around the colour. With no caret to show focus, it keeps the ring a field leaves out.
 function ColourInput({ className, value, chosen, ...props }: Props) {
   const shown = value ?? '#000000';
   return (
