@@ -1,5 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { OPTIONAL_ROLES, coloursOf, type Theme } from '../shared/theme';
+import { coloursOf, type Theme } from '../shared/theme';
+import { OPTIONAL_ROLES, variable } from '../shared/themeRoles';
 
 const mac = matchMedia('(prefers-color-scheme: dark)');
 const contrast = matchMedia('(prefers-contrast: more)'); // the Mac's Increase Contrast
@@ -12,8 +13,6 @@ const subscribe = (changed: () => void) => {
   };
 };
 
-const variable = (role: string) => `--${role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
-
 /**
  * Sets each colour role as a CSS variable on the page (`textMuted` → `--text-muted`), and clears
  * each optional role the Theme leaves out, so the last Theme's colours never stay.
@@ -25,6 +24,9 @@ function paint(theme: Theme, dark = mac.matches, more = contrast.matches) {
   for (const role of OPTIONAL_ROLES) if (!colours[role]) style.removeProperty(variable(role));
   for (const [role, colour] of Object.entries(colours)) style.setProperty(variable(role), colour);
 }
+
+/** The list of `theme` that shows on this Mac now. `useLook` draws the window again when the Mac changes. */
+export const schemeOf = (theme: Theme) => coloursOf(theme, mac.matches).scheme;
 
 /**
  * Shows `theme`, following the Mac's Increase Contrast live, and its light or dark where the

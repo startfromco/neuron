@@ -5,16 +5,17 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
 import type { Work } from '../src/shared/notebook.ts';
@@ -358,14 +359,9 @@ const save: Scenario = {
               const board = document.querySelector('.drawing-board .excalidraw');
               const canvas = board.querySelector('canvas.excalidraw__canvas:not(.interactive)');
               const corner = canvas.getContext('2d').getImageData(1, 1, 1, 1).data[3];
-              const probe = document.createElement('i');
-              probe.style.color = 'var(--canvas)';
-              document.body.append(probe);
-              const want = getComputedStyle(probe).color;
-              probe.remove();
-              return { corner, matches: getComputedStyle(board).backgroundColor === want };
+              return { corner, ground: getComputedStyle(board).backgroundColor };
             })()`),
-            { corner: 0, matches: true },
+            { corner: 0, ground: await painted(page, 'canvas') },
             'the board',
           );
           equal(
@@ -1140,6 +1136,20 @@ const outsideChanges: Scenario = {
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
 const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
+/** A built-in Theme's canvas, from its file, which Node cannot import as the app does. */
+const canvasOf = (name: string, scheme: 'light' | 'dark'): string =>
+  JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'))[
+    scheme
+  ].canvas;
+/** The colour a Theme role paints, as the browser writes it. */
+const painted = (page: Page, role: string) =>
+  page.evaluate<string>(
+    `(() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--${role})'; const c = getComputedStyle(e).color; e.remove(); return c; })()`,
+  );
+/** The window shows a Theme whose canvas is `colour`. */
+const CANVAS_SHOWN = (colour: string) => `${CANVAS} === '${colour}'`;
+const CARBON_SHOWN = CANVAS_SHOWN(canvasOf('carbon', 'dark'));
+const PAPER_SHOWN = CANVAS_SHOWN(canvasOf('paper', 'light'));
 const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
@@ -1334,11 +1344,11 @@ const settingsScenario: Scenario = {
         await explorer(page);
       });
       await t.check('a new Notebook shows Carbon, the dark default Theme', async () => {
-        await page.until(`${SCHEME} === 'dark' && ${CANVAS} === '#000000'`, 'Carbon on screen');
+        await page.until(`${SCHEME} === 'dark' && ${CARBON_SHOWN}`, 'Carbon on screen');
       });
       await t.check('a Theme from the palette applies and is saved', async () => {
         await choose(page, 'Switch theme', 'Paper');
-        await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
+        await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
         await eventually(() => saved().theme === 'paper', 'theme paper in the settings file');
       });
       await t.check('pinning the Tab list from the palette applies and is saved', async () => {
@@ -1354,8 +1364,89 @@ const settingsScenario: Scenario = {
           page = app.page;
           await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
-          await page.until(`${SCHEME} === 'light' && ${CANVAS} === '#fafaf8'`, 'Paper on screen');
+          await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
           await page.until(TAB_LIST_SHOWN, 'the Tab list pinned');
+        },
+      );
+      await t.check('a Settings field typed in just before quitting is saved', async () => {
+        await page.key(',', { meta: true });
+        const width = `[...document.querySelectorAll('label')].find((l) => l.textContent === 'Editor width (px)')?.querySelector('input')`;
+        await page.until(width, 'the field');
+        await page.evaluate(`${width}.focus(), ${width}.select()`);
+        await page.type('700');
+        await app.quit();
+        app = await launch({ notebook, support });
+        page = app.page;
+        equal(saved().editorWidth, 700, 'editorWidth in the settings file');
+        await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
+      });
+      const labelled = (label: string) =>
+        `[...document.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === '${label}')?.querySelector('input')`;
+      const width = labelled('Editor width (px)');
+      const typeWidth = async (value: string) => {
+        if (!(await page.evaluate<boolean>(`!!${width}`))) await page.key(',', { meta: true });
+        await page.until(`!!${width}`, 'the field');
+        await page.evaluate(`${width}.focus(), ${width}.select()`);
+        await page.type(value);
+      };
+      const refusedWidth = `document.getElementById('editorWidth-problem').textContent`;
+      await t.check('leaving Settings by a Shortcut saves the value typed', async () => {
+        await typeWidth('710');
+        await explorer(page);
+        await eventually(() => saved().editorWidth === 710, 'editorWidth in the settings file');
+        await page.key(',', { meta: true });
+        await page.until(`${width}?.value === '710'`, 'the field as saved');
+      });
+      await t.check(
+        'a change by another app leaves the value being typed, and shows in the other fields',
+        async () => {
+          await typeWidth('72');
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), editorWidth: 800, avatar: 'Z' }, null, 2),
+          );
+          await page.until(`${labelled('Avatar')}.value === 'Z'`, 'the change on screen');
+          equal(
+            await page.evaluate(`[${width}.value, document.activeElement === ${width}]`),
+            ['72', true],
+            'the value typed and its focus',
+          );
+          await page.type('0');
+          await page.key('Enter');
+          await eventually(() => saved().editorWidth === 720, 'the value typed in the file');
+          equal(saved().avatar, 'Z', 'the other app’s value');
+        },
+      );
+      await t.check(
+        'Esc after such a change saves nothing, even the value typed over',
+        async () => {
+          await typeWidth('72');
+          writeFileSync(
+            settingsFile,
+            JSON.stringify({ ...saved(), editorWidth: 800, avatar: 'Y' }),
+          );
+          await page.until(`${labelled('Avatar')}.value === 'Y'`, 'the change on screen');
+          await page.type('0');
+          const before = readFileSync(settingsFile, 'utf8');
+          await page.key('Escape');
+          await page.until(`!${width}`, 'Settings closed');
+          await sleep(400); // long enough for a save, had one been made
+          equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
+          await page.key(',', { meta: true });
+          await page.until(`${width}?.value === '800'`, 'the field as the file has it');
+        },
+      );
+      await t.check(
+        'a refused value stays to be corrected, and the message then goes',
+        async () => {
+          await typeWidth('9');
+          await page.key('Enter');
+          await page.until(`${refusedWidth} === '320 to 2000'`, 'what the Setting takes');
+          equal(await page.evaluate(`${width}.value`), '9', 'the refused value');
+          await typeWidth('800');
+          await page.key('Enter');
+          await page.until(`${refusedWidth} === ''`, 'the message gone');
+          await explorer(page);
         },
       );
       await t.check('a hand edit of the settings file applies on save', async () => {
@@ -1369,16 +1460,41 @@ const settingsScenario: Scenario = {
           const { theme: _, ...rest } = saved();
           let since = Date.now();
           writeFileSync(settingsFile, JSON.stringify({ ...rest, theme: 'default' }, null, 2));
-          await seen(
-            page,
-            since,
-            `${CANVAS} === '#000000'`,
-            'Carbon for the Theme once named default',
-          );
+          await seen(page, since, CARBON_SHOWN, 'Carbon for the Theme once named default');
           since = Date.now();
           writeFileSync(settingsFile, JSON.stringify({ ...rest, appearance: 'light' }, null, 2));
-          await seen(page, since, `${CANVAS} === '#fafaf8'`, 'Paper for an old light Notebook');
+          await seen(page, since, PAPER_SHOWN, 'Paper for an old light Notebook');
           if (saved().theme !== undefined) throw new Error('reading rewrote the settings file');
+        },
+      );
+      await t.check(
+        'Settings names each thing wrong in a Theme file, and the rest of the Theme shows',
+        async () => {
+          const before = readFileSync(settingsFile, 'utf8');
+          const themeFile = join(notebook, '.neuron/themes/Harbour.json');
+          const write = (theme: object) => writeFileSync(themeFile, JSON.stringify(theme));
+          mkdirSync(dirname(themeFile), { recursive: true });
+          const dark = { canvas: '#0c0c0c', accent: '#2a2a2a', textmuted: '#a0a0a0', text: 'red' };
+          write({ name: 'Harbour', version: 1, dark });
+          writeFileSync(settingsFile, JSON.stringify({ ...saved(), theme: 'Harbour' }, null, 2));
+          await page.until(CANVAS_SHOWN('#0c0c0c'), 'the canvas of the Theme file');
+          await page.key(',', { meta: true });
+          const lines = `[...document.querySelectorAll('fieldset li')].map((li) => li.textContent).join('\\n')`;
+          const said = [
+            '“textmuted” isn’t a Theme colour, so it is ignored. Did you mean Secondary text?',
+            'Text: “red” isn’t a hex colour such as #1c1c1a, so it is ignored.',
+            'Links and accents: 1.1 to 1 on Selection. It needs 4.5 to 1.',
+          ];
+          await page.until(`${lines} === ${JSON.stringify(said.join('\n'))}`, 'three faults named');
+          write({ name: 'Harbour', version: 2, dark: { canvas: '#0d0d0d' } });
+          await page.until(CANVAS_SHOWN('#0d0d0d'), 'the canvas of a newer Theme file');
+          await page.until(
+            `document.querySelector('fieldset').textContent.includes('Harbour.json is from a newer Neuron') && ${lines} === ''`,
+            'Settings saying the file is from a newer Neuron, and no fault',
+          );
+          writeFileSync(settingsFile, before);
+          await page.until(PAPER_SHOWN, 'Paper again');
+          await explorer(page);
         },
       );
       await t.check(
@@ -1478,6 +1594,460 @@ const settingsScenario: Scenario = {
   },
 };
 
+const themesScenario: Scenario = {
+  name: 'Themes',
+  async run(t) {
+    // `dark` is no list, so the Theme stays in `light` and the screen says so.
+    const harbour = {
+      note: 'by hand',
+      name: 'Harbour',
+      light: { textFaint: '#c0c0c0', canvas: '#f4ecd8', later: 1, error: '#3a3a36' },
+      dark: 'x',
+      version: 1,
+    };
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      '.neuron/themes/Harbour.json': JSON.stringify(harbour),
+      '.neuron/themes/Newer.json': '{"version":2,"dark":{"canvas":"#0d0d0d"}}',
+      '.neuron/themes/Broken.json': '{ not json',
+      '.neuron/themes/Both.json':
+        '{"version":1,"light":{"canvas":"#f0f0ff"},"dark":{"canvas":"#00000f"}}',
+      '.neuron/settings.json': '{"version":1,"theme":"Harbour"}',
+    });
+    const folder = join(notebook, '.neuron/themes');
+    const text = () => readFileSync(join(folder, 'Harbour.json'), 'utf8');
+    const file = () => JSON.parse(text()) as typeof harbour & { light: Record<string, string> };
+    const swatch = (role: string) => `document.querySelector('[aria-labelledby=${role}-label]')`;
+    const field = (role: string) => `${swatch(role)}.nextElementSibling`;
+    const problem = (role: string) => `document.getElementById('${role}-problem')?.textContent`;
+    const title = `document.querySelector('h1')?.textContent`;
+    /** What the colour picker does at each step of a drag: the value set, then an input event. `colour` is JavaScript. */
+    const drag = (role: string, colour: string) =>
+      `(() => { const i = ${swatch(role)}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${colour}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+    let app = await launch({ notebook, support });
+    let { page } = app;
+    const type = async (role: string, value: string) => {
+      await page.evaluate(`(${field(role)}).focus(), (${field(role)}).select()`);
+      if (value) await page.type(value);
+      else await page.press('Backspace', 8);
+    };
+    /** Chooses a Theme on the screen, as its select does. */
+    const pick = (theme: string) =>
+      page.evaluate(
+        `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+      );
+    try {
+      await t.check('Themes in the palette opens the screen, and Esc closes it', async () => {
+        await page.until(CANVAS_SHOWN('#f4ecd8'), 'the Theme file on screen');
+        await paletteRun(page, 'Themes');
+        await page.until(`${title} === 'Themes' && !!${swatch('codeComment')}`, 'the screen');
+        equal(
+          await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
+          20,
+          'rows',
+        );
+        await page.key('Escape');
+        await page.until(`!${swatch('canvas')}`, 'the screen closed');
+        equal(text(), JSON.stringify(harbour), 'the file after only looking');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+      });
+      await t.check(
+        'a faint colour is named under its row, a bad list above the rows',
+        async () => {
+          await page.until(
+            `${problem('textFaint')}.startsWith('Faint text: 1.') && ${problem('textFaint')}.endsWith('It needs 4.5 to 1.')`,
+            'the faint colour named',
+          );
+          await page.until(
+            `[...document.querySelectorAll('li')].some((li) => li.textContent === 'dark is "x", not a list of colours in { }, so it is ignored.')`,
+            'the list that is not one named',
+          );
+        },
+      );
+      await t.check('the rows and their messages use plain names, never a code name', async () => {
+        const said = await page.evaluate<string[]>(
+          `[...document.querySelector('h1').parentElement.querySelectorAll('h2, p, li, output, [id$="-label"]')].map((e) => e.textContent)`,
+        );
+        for (const name of ['Window background', 'Faint text', 'Comments in code'])
+          if (!said.some((s) => s.startsWith(name))) throw new Error(`no row for ${name}`);
+        equal(
+          said.filter((s) => /[a-z][A-Z]/.test(s)),
+          [],
+          'code names on screen',
+        );
+      });
+      await t.check(
+        'a colour shows while it is dragged and is saved once it rests, the rest kept',
+        async () => {
+          // Each save puts a new file in place, so the files seen count the saves.
+          const inode = () => statSync(join(folder, 'Harbour.json')).ino;
+          const seenFiles = new Set([inode()]);
+          const looking = setInterval(() => seenFiles.add(inode()), 5);
+          try {
+            // Longer in all than the rest that saves, each step shorter.
+            const shown = await page.evaluate<string[]>(
+              `(async () => { const shown = []; for (const c of ['#ffe0e0', '#ffe4e0', '#ffe8e0', '#ffece0', '#fff0e0']) { ${drag('canvas', 'c')}; await new Promise((ok) => setTimeout(ok, 80)); shown.push(${CANVAS}); } return shown; })()`,
+            );
+            equal(shown, ['#ffe0e0', '#ffe4e0', '#ffe8e0', '#ffece0', '#fff0e0'], 'on screen');
+            equal(text(), JSON.stringify(harbour), 'the file during the drag');
+            await eventually(() => file().light.canvas === '#fff0e0', 'the colour in the file');
+            await sleep(400); // long enough for a second save, had one been made
+          } finally {
+            clearInterval(looking);
+          }
+          equal(seenFiles.size, 2, 'the file before and after its one save');
+          const light = { ...harbour.light, canvas: '#fff0e0' };
+          equal(text(), `${JSON.stringify({ ...harbour, light }, null, 2)}\n`, 'the file');
+          equal(await page.evaluate(`${field('canvas')}.value`), '#fff0e0', 'the hex field');
+        },
+      );
+      await t.check('a change to the file by another app shows on the screen', async () => {
+        const all = file();
+        all.light.canvas = '#e0e0ff';
+        writeFileSync(join(folder, 'Harbour.json'), JSON.stringify(all));
+        await page.until(
+          `${CANVAS_SHOWN('#e0e0ff')} && ${field('canvas')}.value === '#e0e0ff' && ${swatch('canvas')}.value === '#e0e0ff'`,
+          'the colour on screen',
+        );
+      });
+      await t.check('a refused save says so, and the file’s colour shows again', async () => {
+        const before = text();
+        chmodSync(folder, 0o555);
+        try {
+          await type('canvas', '#101010');
+          await page.key('Enter');
+          await page.until(CANVAS_SHOWN('#101010'), 'the colour before the answer');
+          await page.until(`${NOTICE}.includes('Couldn’t save the Theme: ')`, 'the quiet line');
+          await page.until(
+            `${CANVAS_SHOWN('#e0e0ff')} && ${field('canvas')}.value === '#e0e0ff'`,
+            'the colour of the file',
+          );
+        } finally {
+          chmodSync(folder, 0o755);
+        }
+        equal(text(), before, 'the file');
+      });
+      await t.check('Esc straight after a colour is picked saves it first', async () => {
+        const at = await page.evaluate<number>(
+          `(${drag('canvas', `'#ffe0ff'`)}, ${swatch('canvas')}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), Date.now())`,
+        );
+        await page.until(`!${swatch('canvas')}`, 'the screen closed');
+        await eventually(() => file().light.canvas === '#ffe0ff', 'the colour in the file');
+        const after = statSync(join(folder, 'Harbour.json')).mtimeMs - at;
+        if (after >= 240) throw new Error(`saved ${after} ms later, by the rest and not by Esc`);
+        await page.until(CANVAS_SHOWN('#ffe0ff'), 'the colour still on screen');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+      });
+      await t.check('a hex value saves on Enter, and Esc puts a field back', async () => {
+        await type('canvas', '#e0ffe0');
+        await page.key('Enter');
+        await page.until(CANVAS_SHOWN('#e0ffe0'), 'the colour on screen');
+        await eventually(() => file().light.canvas === '#e0ffe0', 'the colour in the file');
+        const before = text();
+        await type('canvas', '#000000');
+        await page.key('Escape');
+        await page.until(`!${swatch('canvas')}`, 'the screen closed');
+        await sleep(300); // long enough for a save, had one been made
+        equal(text(), before, 'the file');
+        await paletteRun(page, 'Themes');
+        await page.until(`${field('canvas')}?.value === '#e0ffe0'`, 'the field as saved');
+      });
+      await t.check('leaving by a Shortcut saves the hex value typed', async () => {
+        await type('canvas', '#e0ffff');
+        await page.key(',', { meta: true });
+        await page.until(`${title} === 'Settings'`, 'Settings in its place');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+        await eventually(() => file().light.canvas === '#e0ffff', 'the colour in the file');
+        await page.until(`${field('canvas')}?.value === '#e0ffff'`, 'the field as saved');
+      });
+      await t.check(
+        'a change by another app leaves the text being typed, and shows in the other fields',
+        async () => {
+          await type('canvas', '#3030');
+          const all = file();
+          all.light.canvas = '#e0e0ff';
+          all.light.error = '#303030';
+          writeFileSync(join(folder, 'Harbour.json'), JSON.stringify(all));
+          await page.until(
+            `${CANVAS_SHOWN('#e0e0ff')} && ${field('error')}.value === '#303030'`,
+            'the change on screen',
+          );
+          equal(
+            await page.evaluate(
+              `[${field('canvas')}.value, document.activeElement === ${field('canvas')}]`,
+            ),
+            ['#3030', true],
+            'the text typed and its focus',
+          );
+          await page.type('30');
+          await page.key('Enter');
+          await eventually(() => file().light.canvas === '#303030', 'the colour typed in the file');
+          equal(file().light.error, '#303030', 'the other app’s colour');
+          await type('canvas', '#e0ffe0');
+          await page.key('Enter');
+          await eventually(() => file().light.canvas === '#e0ffe0', 'the light canvas again');
+        },
+      );
+      await t.check(
+        'a field passed through saves nothing, and an empty string can be taken out',
+        async () => {
+          const all = file();
+          Object.assign(all.light, { focus: ' #303030 ', accent: '' });
+          writeFileSync(join(folder, 'Harbour.json'), JSON.stringify(all));
+          await page.until(`${field('accent')}.value === '""'`, 'the empty string in its field');
+          const before = text();
+          for (const role of ['focus', 'accent'])
+            await page.evaluate(`(${field(role)}).focus(), (${field(role)}).blur()`);
+          await sleep(400); // long enough for a save, had one been made
+          equal(text(), before, 'the file');
+          await type('accent', '');
+          await page.key('Enter');
+          await eventually(() => !('accent' in file().light), 'the role out of the file');
+          await type('focus', '');
+          await page.key('Enter');
+          await eventually(() => !('focus' in file().light), 'the role out of the file');
+        },
+      );
+      await t.check(
+        'the picker ends an old message, even when its colour cannot be saved',
+        async () => {
+          await type('canvas', 'red');
+          await page.key('Enter');
+          await page.until(`${problem('canvas')}.startsWith('“red”')`, 'the message');
+          chmodSync(folder, 0o555);
+          try {
+            await page.evaluate(drag('canvas', `'#ffe0e0'`));
+            await page.until(CANVAS_SHOWN('#ffe0e0'), 'the colour before the answer');
+            await page.until(CANVAS_SHOWN('#e0ffe0'), 'the colour of the file');
+          } finally {
+            chmodSync(folder, 0o755);
+          }
+          equal(
+            await page.evaluate(`[${problem('canvas')}, ${field('canvas')}.value]`),
+            ['', '#e0ffe0'],
+            'the message and the field',
+          );
+        },
+      );
+      await t.check('the picker can choose the colour it opens on for a role not set', async () => {
+        // The real picker: a popup that the page passes its keys to. Its fifth stop is the blue field.
+        const open = async (role: string) => {
+          await page.evaluate(`${swatch(role)}.scrollIntoView({ block: 'center' })`);
+          const at = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const r = ${swatch(role)}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+          );
+          await mouse(page, 'mousePressed', at.x, at.y, 1);
+          await mouse(page, 'mouseReleased', at.x, at.y, 0);
+          await sleep(700); // the popup draws; the page cannot see it
+        };
+        const before = text();
+        await open('fieldBorder');
+        await page.press('Enter', 13);
+        await sleep(400); // long enough for a save, had one been made
+        equal(text(), before, 'the file after only looking');
+        await open('fieldBorder');
+        for (let i = 0; i < 5; i++) await page.press('Tab', 9);
+        await page.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: '0',
+          code: 'Digit0',
+          text: '0',
+          windowsVirtualKeyCode: 48,
+        });
+        await page.press('Enter', 13);
+        await eventually(() => file().light.fieldBorder === '#000000', 'black in the file');
+        await type('fieldBorder', '');
+        await page.key('Enter');
+        await eventually(() => !('fieldBorder' in file().light), 'the role out of the file');
+      });
+      await t.check(
+        'a value that is no colour is refused, and an emptied field leaves',
+        async () => {
+          const before = text();
+          await type('canvas', 'red');
+          await page.key('Enter');
+          await page.until(
+            `${problem('canvas')} === '“red” isn’t a hex colour such as #1c1c1a.'`,
+            'the message',
+          );
+          await sleep(300);
+          equal(text(), before, 'the file');
+          await type('textFaint', '');
+          await page.key('Enter');
+          await page.until(
+            `${problem('textFaint')} === '' && ${field('textFaint')}.value === ''`,
+            'the role left out',
+          );
+          await eventually(() => !('textFaint' in file().light), 'the role out of the file');
+          equal(Object.keys(file().light), ['canvas', 'later', 'error'], 'the roles in the file');
+        },
+      );
+      await t.check(
+        'a built-in Theme, and a newer or broken file, show no colour rows',
+        async () => {
+          for (const [theme, why] of [
+            ['carbon', 'Carbon is built in'],
+            ['Newer', 'Newer.json is from a newer Neuron'],
+            ['Broken', 'Broken.json isn’t a Theme file Neuron can read'],
+          ] as const) {
+            await pick(theme);
+            await page.until(
+              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('h1').parentElement.textContent.includes('${why}')`,
+              `why ${theme} cannot be changed`,
+            );
+            equal(
+              await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
+              0,
+              `rows for ${theme}`,
+            );
+            equal(
+              await page.evaluate(
+                `document.querySelector('h1').parentElement.querySelectorAll('button').length`,
+              ),
+              0,
+              'buttons on the screen',
+            );
+          }
+          equal(
+            readdirSync(folder).sort(),
+            ['Both.json', 'Broken.json', 'Harbour.json', 'Newer.json'],
+            'the Theme files',
+          );
+        },
+      );
+      await t.check('with both lists the rows are the one on screen, which it names', async () => {
+        await pick('Both');
+        const dark = await page.evaluate<boolean>(
+          `matchMedia('(prefers-color-scheme: dark)').matches`,
+        );
+        const [on, off] = dark ? (['dark', 'light'] as const) : (['light', 'dark'] as const);
+        await page.until(
+          `${field('canvas')}?.value === '${dark ? '#00000f' : '#f0f0ff'}' && document.querySelector('h1').parentElement.textContent.includes('These are the Theme’s ${on} colours')`,
+          `the ${on} list`,
+        );
+        const both = () => JSON.parse(readFileSync(join(folder, 'Both.json'), 'utf8'));
+        const before = both();
+        await type('text', dark ? '#fefefe' : '#010101');
+        await page.key('Enter');
+        await eventually(() => both()[on].text !== undefined, 'the colour in the file');
+        equal(both()[off], before[off], `the ${off} list`);
+      });
+      await t.check(
+        'the Mac turning light or dark leaves the text being typed, saved to the list it was typed for',
+        async () => {
+          const dark = await page.evaluate<boolean>(
+            `matchMedia('(prefers-color-scheme: dark)').matches`,
+          );
+          const [from, to] = dark ? (['dark', 'light'] as const) : (['light', 'dark'] as const);
+          const turn = (scheme: string) =>
+            page.send('Emulation.setEmulatedMedia', {
+              features: [{ name: 'prefers-color-scheme', value: scheme }],
+            });
+          const both = () => JSON.parse(readFileSync(join(folder, 'Both.json'), 'utf8'));
+          const before = both();
+          try {
+            await type('canvas', '#aaaaaa');
+            await turn(to);
+            await page.until(CANVAS_SHOWN(before[to].canvas), `the ${to} list on screen`);
+            equal(
+              await page.evaluate(
+                `[${field('canvas')}.value, document.activeElement === ${field('canvas')}, ${field('text')}.value]`,
+              ),
+              ['#aaaaaa', true, before[to].text ?? ''],
+              'the text typed, its focus and another field',
+            );
+            await page.key('Enter');
+            await eventually(() => both()[from].canvas === '#aaaaaa', `the ${from} list saved`);
+            equal(both()[to], before[to], `the ${to} list`);
+            equal(
+              await page.evaluate(`${field('canvas')}.value`),
+              before[to].canvas,
+              'the field once left',
+            );
+          } finally {
+            await page.send('Emulation.setEmulatedMedia', { features: [] });
+          }
+        },
+      );
+      await t.check('a file removed while the screen shows it leaves no colour rows', async () => {
+        rmSync(join(folder, 'Both.json'));
+        await page.until(
+          `!${swatch('canvas')} && document.querySelector('h1').parentElement.textContent.includes('There’s no .neuron/themes/Both.json')`,
+          'why it cannot be changed',
+        );
+      });
+      await t.check(
+        'a colour picked just before quitting is saved and shows after a launch',
+        async () => {
+          await pick('Harbour');
+          await page.until(`!!${swatch('canvas')}`, 'the rows of the Theme file');
+          await page.evaluate(drag('canvas', `'#ffffe0'`));
+          await app.quit();
+          equal(file().light.canvas, '#ffffe0', 'the colour in the file');
+          app = await launch({ notebook, support });
+          page = app.page;
+          await page.until(CANVAS_SHOWN('#ffffe0'), 'the colour after a launch');
+        },
+      );
+      await t.check('a hex value typed just before quitting is saved', async () => {
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen');
+        await type('canvas', '#ffe0ff');
+        await app.quit();
+        app = await launch({ notebook, support });
+        page = app.page;
+        equal(file().light.canvas, '#ffe0ff', 'the colour in the file');
+      });
+      await t.check(
+        'a colour that cannot be saved on quitting is asked about, and kept on Cancel',
+        async () => {
+          await paletteRun(page, 'Themes');
+          await page.until(`!!${swatch('canvas')}`, 'the screen');
+          chmodSync(folder, 0o555);
+          try {
+            await type('canvas', '#e0ffe0');
+            process.kill(app.pid, 'SIGTERM');
+            // The question is a native dialog, reached through Accessibility, which sees no window while the Mac is locked.
+            const app_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
+            const quit = () => {
+              try {
+                return !process.kill(app.pid, 0);
+              } catch {
+                return true;
+              }
+            };
+            let clicked = null;
+            for (let i = 0; i < 40 && clicked === null && !quit(); i++, await sleep(100))
+              clicked = osascript(`${app_} to click button "Cancel" of sheet 1 of window 1`);
+            if (quit()) throw new Error('the app quit without asking');
+            if (clicked === null) {
+              const windows = Number(osascript(`${app_} to count windows`));
+              process.kill(app.pid, 'SIGKILL'); // the dialog holds it up
+              if (windows) throw new Error('no question to cancel');
+              skip('Accessibility sees no window here, so the dialog cannot be answered');
+            }
+            equal(
+              await page.evaluate(`[${CANVAS}, ${field('canvas')}.value]`),
+              ['#e0ffe0', '#e0ffe0'],
+              'the colour still on screen',
+            );
+          } finally {
+            chmodSync(folder, 0o755);
+          }
+          await page.evaluate(drag('text', `'#101010'`));
+          await eventually(() => file().light.text === '#101010', 'a colour changed after Cancel');
+          equal(file().light.canvas, '#e0ffe0', 'the colour kept');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 /** Rows the Explorer shows as selected. */
 const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
 
@@ -1510,6 +2080,56 @@ async function misplaced(pid: number, page: Page, zoom: number) {
   ].filter(Boolean);
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
 }
+
+const boardColours: Scenario = {
+  name: 'Drawing board colours',
+  async run(t) {
+    const { notebook, support } = await notebookOf({ 'Easel.excalidraw': DRAWING });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const role = (name: string) => painted(page, name);
+    const style = (selector: string, key: string) =>
+      page.evaluate<string>(
+        `getComputedStyle(document.querySelector(${JSON.stringify(`.drawing-board ${selector}`)}))[${JSON.stringify(key)}]`,
+      );
+    try {
+      for (const theme of ['Carbon', 'Neon', 'Paper'])
+        await t.check(`Excalidraw's words and buttons take ${theme}'s colours`, async () => {
+          await explorer(page);
+          await choose(page, 'Switch theme', theme);
+          await openInExplorer(page, 'Easel.excalidraw');
+          await page.evaluate(`document.querySelector('[data-testid=toolbar-arrow]').click()`);
+          await page.until(`document.querySelector('.HintViewer')`, 'the hint');
+          const faint = await role('text-faint');
+          equal(await style('.HintViewer', 'color'), faint, 'the hint');
+          equal(await style('.ToolIcon__keybinding', 'color'), faint, 'the key hints');
+          // The buttons fade between fills, so wait for the last one.
+          await sleep(300);
+          const surface = await role('surface');
+          equal(await style('.zoom-button', 'backgroundColor'), surface, 'the zoom buttons');
+          const option = '.App-menu__left .buttonList label';
+          equal(
+            await style(`${option}.active`, 'backgroundColor'),
+            await role('selection'),
+            'a picked option',
+          );
+          equal(
+            await style(`${option}:not(.active)`, 'backgroundColor'),
+            'rgba(0, 0, 0, 0)',
+            'an option not picked',
+          );
+          equal(
+            await style('.HintViewer', 'fontFamily'),
+            await page.evaluate<string>('getComputedStyle(document.body).fontFamily'),
+            'the font of the hint',
+          );
+          await page.evaluate(`document.querySelector('[data-testid=toolbar-selection]').click()`);
+        });
+    } finally {
+      await app.quit();
+    }
+  },
+};
 
 const tabListScenario: Scenario = {
   name: 'Tab list',
@@ -1617,6 +2237,128 @@ const tabListScenario: Scenario = {
           await page.until(HIDDEN, 'the Tab list hidden once the pointer left');
         },
       );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const smallParts: Scenario = {
+  name: 'Notices, Tags and images',
+  async run(t) {
+    // As long as a file name may be, near enough, so the line about it is wider than a narrow window.
+    const long = `Spare ${'words '.repeat(35)}end`;
+    const { notebook, support } = await notebookOf({
+      'Note.md': '---\ntags: [alpha, beta]\n---\n\nnote text\n\n![[pic.png]]\n',
+      'Spare.md': 'spare\n',
+      [`${long}.md`]: 'spare\n',
+      '.attachment/pic.png': PNG,
+      '.neuron/settings.json': '{ bad json',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    type Line = { top: number; bottom: number; left: number; right: number; ground: string };
+    /** The notices shown, the top one first. */
+    const notices = () =>
+      page.evaluate<Line[]>(
+        `[...document.querySelectorAll('.save-notice')].map((n) => { const { top, bottom, left, right } = n.getBoundingClientRect(); return { top, bottom, left, right, ground: getComputedStyle(n).backgroundColor }; }).sort((a, b) => a.top - b.top)`,
+      );
+    /** Two notices, neither over the other, each with the window's colour behind its words. */
+    const apart = async () => {
+      const lines = await notices();
+      equal(lines.length, 2, 'notices');
+      equal(lines[0]!.bottom <= lines[1]!.top, true, 'the notices apart');
+      const paper = await painted(page, 'canvas');
+      for (const { ground } of lines) equal(ground, paper, 'the colour behind a notice');
+      return lines;
+    };
+    try {
+      await t.check(
+        'two notices at once stand one above the other, on the window’s colour',
+        async () => {
+          await select(page, ['Spare.md']);
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('Archived Spare')`, 'the Archived line');
+          await apart();
+        },
+      );
+      await t.check(
+        'a long notice wraps inside a narrow window, and clicks beside a notice reach what is under it',
+        async () => {
+          await select(page, [`${long}.md`]);
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('words end')`, 'the long Archived line');
+          await page.send('Emulation.setDeviceMetricsOverride', {
+            width: 640,
+            height: 600,
+            deviceScaleFactor: 0,
+            mobile: false,
+          });
+          try {
+            await page.until('innerWidth === 640', 'the narrow window');
+            const lines = await apart();
+            for (const { left, right } of lines)
+              equal(left >= 0 && right <= 640, true, 'the notice inside the window');
+            const heights = lines.map((l) => l.bottom - l.top).sort((a, b) => a - b);
+            equal(heights[1]! > heights[0]! * 1.5, true, 'the long notice on more than one line');
+            // Beside the short one, at the level of its words.
+            const short = lines.find((l) => l.bottom - l.top === heights[0])!;
+            const beside = `document.elementFromPoint(${short.left - 8}, ${(short.top + short.bottom) / 2})`;
+            equal(await page.evaluate(`!!${beside}.closest('.notices')`), false, 'in the way');
+            equal(
+              await page.evaluate(
+                `(() => { const undo = [...document.querySelectorAll('.save-notice button')].at(-1); const r = undo.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === undo; })()`,
+              ),
+              true,
+              'Undo takes a click',
+            );
+          } finally {
+            await page.send('Emulation.clearDeviceMetricsOverride');
+          }
+        },
+      );
+      await t.check('an image keeps its right edge inside the column', async () => {
+        await openInExplorer(page, 'Note.md');
+        const image = `document.querySelector('.md-image')`;
+        await page.until(`${image}?.complete`, 'the image');
+        equal(
+          await page.evaluate(
+            `${image}.getBoundingClientRect().right <= ${image}.parentElement.getBoundingClientRect().right`,
+          ),
+          true,
+          'the image inside the column',
+        );
+      });
+      await t.check('a Tag is removed from the keyboard, and focus goes on to + tag', async () => {
+        await openInExplorer(page, 'Note.md');
+        const cross = `document.querySelector('[aria-label="Remove tag beta"]')`;
+        // Shift+Tab back from "+ tag", as a hand on the keyboard gets there.
+        await page.evaluate(
+          `[...document.querySelectorAll('.editor button')].find((b) => b.textContent === '+ tag').focus()`,
+        );
+        await page.press('Tab', 9, { shift: true });
+        equal(
+          await page.evaluate(
+            `document.activeElement === ${cross} && getComputedStyle(${cross}).opacity`,
+          ),
+          '1',
+          'the cross focused and shown at once',
+        );
+        await page.press('Enter', 13);
+        await page.until(`!${cross}`, 'the Tag gone');
+        equal(await page.evaluate('document.activeElement.textContent'), '+ tag', 'focus');
+        await eventually(() => !read(notebook, 'Note.md').includes('beta'), 'the Tag off the file');
+      });
+      await t.check('a Tag’s cross is a 24px target', async () => {
+        // What takes a click 11px from the cross's middle, on each side.
+        equal(
+          await page.evaluate(
+            `(() => { const cross = document.querySelector('[aria-label="Remove tag alpha"]'); const r = cross.getBoundingClientRect(); const [x, y] = [r.x + r.width / 2, r.y + r.height / 2]; return [[-11, 0], [11, 0], [0, -11], [0, 11]].map(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) === cross); })()`,
+          ),
+          [true, true, true, true],
+          'left, right, above and below',
+        );
+      });
     } finally {
       await app.quit();
     }
@@ -2952,6 +3694,7 @@ const codeBlocks: Scenario = {
 const scenarios = [
   save,
   pasteScenario,
+  boardColours,
   links,
   clicks,
   codeBlocks,
@@ -2961,9 +3704,11 @@ const scenarios = [
   outsideChanges,
   listingUpdate,
   settingsScenario,
+  themesScenario,
   launchScenario,
   tabListScenario,
   lightsScenario,
+  smallParts,
   twoWindows,
   oneNotebookTwoWindows,
 ];

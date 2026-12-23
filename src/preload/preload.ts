@@ -5,7 +5,9 @@ import { lightsFrom, STOCK_LIGHTS, type Lights } from '../shared/window';
 
 // The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
 let save = async () => true;
+let stayed = () => {};
 ipcRenderer.on('app:closing', async () => ipcRenderer.send('app:closed', await save()));
+ipcRenderer.on('app:stayed', () => stayed());
 
 // TypeScript's DOM types have no Window Controls Overlay yet.
 type Overlay = { visible: boolean; getTitlebarAreaRect: () => DOMRect };
@@ -65,9 +67,13 @@ const api: NeuronApi = {
   attachmentsTree: () => ipcRenderer.invoke('attachments:read'),
   emptyTrash: () => ipcRenderer.invoke('trash:empty'),
   undo: () => ipcRenderer.invoke('explorer:undo'),
-  onClosing: (next) => {
+  onClosing: (next, onStayed) => {
     save = next;
-    return () => void (save = async () => true);
+    stayed = onStayed;
+    return () => {
+      save = async () => true;
+      stayed = () => {};
+    };
   },
   chooseFolder: () => ipcRenderer.invoke('notebook:choose'),
   addNotebook: (choice) => ipcRenderer.invoke('notebook:add', choice),
@@ -96,6 +102,7 @@ const api: NeuronApi = {
     ipcRenderer.on('settings:changed', listener);
     return () => void ipcRenderer.off('settings:changed', listener);
   },
+  setThemeColour: (edit) => ipcRenderer.invoke('themes:colour', edit),
   onThemes: (changed) => {
     const listener = (_event: unknown, themes: Record<string, string>) => changed(themes);
     ipcRenderer.on('themes:changed', listener);

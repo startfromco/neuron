@@ -193,7 +193,7 @@ export const commands: Command[] = [
     name: 'Put away',
     shortcut: 'Escape',
     // Esc closes Settings, then Search, Note or not.
-    when: (nav) => showing(nav) || nav.search || nav.settings,
+    when: (nav) => showing(nav) || nav.search || nav.settings !== null,
     run: (c) => c.dispatch({ type: 'esc' }),
   },
   {
@@ -488,6 +488,7 @@ export const commands: Command[] = [
   { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
   { name: 'Pin / unpin Tab list', run: (c) => c.pinTabs() },
   { name: 'Reset Launchbar order', run: (c) => c.resetLaunchbarOrder() },
+  { name: 'Themes', run: (c) => c.dispatch({ type: 'settings', themes: true }) },
   { name: 'Switch theme', inPalette: true, run: (c) => c.choose('theme') },
   { name: 'Show conflicted copies', inPalette: true, run: (c) => c.choose('conflicted') },
   {

@@ -26,7 +26,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     paths: [],
     anchor: null,
     selectedBookmark: null,
-    settings: false,
+    settings: null,
     fresh: null,
     search: false,
     query: '',
@@ -121,15 +121,15 @@ test('the Explorer icon puts the Note away, or on the Explorer goes back to the 
 test('Settings opens over whatever shows; Esc returns to exactly where you were', () => {
   const onNote = run(start, open('A.md'));
   const s = run(onNote, { type: 'settings' });
-  expect(s.settings).toBe(true);
+  expect(s.settings).toBe('settings');
   expect(run(s, { type: 'esc' })).toEqual(onNote);
   expect(run(start, { type: 'settings' }, { type: 'esc' })).toEqual(start);
 });
 
 test('opening a Note or a Launchbar icon leaves Settings', () => {
   const s = run(start, { type: 'settings' });
-  expect(run(s, open('A.md'))).toMatchObject({ settings: false, active: 0 });
-  expect(run(s, { type: 'icon', view: 'explorer' }).settings).toBe(false);
+  expect(run(s, open('A.md'))).toMatchObject({ settings: null, active: 0 });
+  expect(run(s, { type: 'icon', view: 'explorer' }).settings).toBe(null);
 });
 
 test('Settings opened over Search returns to Search with its query', () => {
@@ -682,4 +682,12 @@ test('a Selection of several follows a move, and leaves with a plain select or a
     selected: 'B.md',
     paths: [],
   });
+});
+
+test('the Themes screen shows over the Pane as Settings does: Esc returns, and Settings takes its place', () => {
+  const s = run(start, open('A.md'), { type: 'settings', themes: true });
+  expect(s).toMatchObject({ settings: 'themes', active: 0 });
+  expect(run(s, { type: 'esc' })).toMatchObject({ settings: null, active: 0 });
+  expect(run(s, { type: 'settings' })).toMatchObject({ settings: 'settings' });
+  expect(run(s, open('B.md'))).toMatchObject({ settings: null, active: 1 });
 });

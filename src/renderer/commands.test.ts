@@ -203,7 +203,7 @@ test('Commands drive the navigation model', () => {
   expect(perform('Command palette', threeTabs)?.palette).toBe(true);
   expect(perform('Save now', showingB)?.saved).toBe(true);
   const settings = perform('Settings', showingB)!.nav;
-  expect(settings.settings).toBe(true);
+  expect(settings.settings).toBe('settings');
   expect(perform('Put away', settings)?.nav).toEqual(showingB);
   expect(perform('Put away', perform('Settings', threeTabs)!.nav)?.nav).toEqual(threeTabs);
 });
@@ -315,7 +315,7 @@ test('Rename works in the Explorer and the Editor; Undo only in the Explorer', (
   // The Editor and Search keep Command+Z for their own text.
   expect(perform('Undo', showingB)).toBeNull();
   expect(perform('Undo', searching)).toBeNull();
-  const inSettings = { ...threeTabs, settings: true };
+  const inSettings = { ...threeTabs, settings: 'settings' as const };
   expect(perform('Rename', inSettings)).toBeNull();
   expect(perform('Undo', inSettings)).toBeNull();
   expect(named('Undo').leaveFields).toBe(true);
@@ -351,6 +351,12 @@ test('Move is palette-only and acts on the selected row or the Note that shows',
 test('Switch theme always applies, Theme files or none; Appearance is no Command', () => {
   expect(perform('Switch theme', threeTabs)?.choosing).toBe('theme');
   expect(commands.some((c) => c.name === 'Switch appearance')).toBe(false);
+});
+
+test('Themes is palette-only and shows the Themes screen from anywhere', () => {
+  expect(named('Themes').shortcut).toBeUndefined();
+  for (const nav of [threeTabs, showingB, { ...showingB, search: true }])
+    expect(perform('Themes', nav)?.nav).toMatchObject({ settings: 'themes' });
 });
 
 test('Show conflicted copies lists them in the palette, from anywhere', () => {
@@ -427,6 +433,7 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Remove Notebook',
     'Open Notebook in new window',
     'Switch theme',
+    'Themes',
     'Check for updates',
   ])
     expect([name, names.has(name)]).toEqual([name, true]);
@@ -518,7 +525,7 @@ test('Command+Shift+D shows Bookmarks; Command+D bookmarks the Note that shows o
   expect(perform('Toggle Bookmark', showingB)?.bookmarked).toBe(true);
   expect(perform('Toggle Bookmark', threeTabs)?.bookmarked).toBe(true);
   expect(perform('Toggle Bookmark', { ...threeTabs, search: true })).toBeNull();
-  expect(perform('Toggle Bookmark', { ...threeTabs, settings: true })).toBeNull();
+  expect(perform('Toggle Bookmark', { ...threeTabs, settings: 'settings' as const })).toBeNull();
 });
 
 test('Rename on Bookmarks waits for a Note to show: its rows cannot be renamed in place', () => {

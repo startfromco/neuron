@@ -96,7 +96,12 @@ import { STOCK, themeChoices, themeOf, type Theme } from '../shared/theme';
 import type { Lights } from '../shared/window';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
-import { useLook } from './look';
+import { schemeOf, useLook } from './look';
+import { ThemesView } from './ThemesView';
+import { leaveField } from './fieldKeys';
+import { lastSaves } from './lastSaves';
+import { savesOut } from './savesOut';
+import { themeEdits } from './themeEdits';
 import {
   drawingOf,
   overCap,
@@ -175,9 +180,9 @@ const tabsTop = (lights: Lights, zoom: number) =>
 // A Launchbar icon, ink with a bar over it while its View is on; the window cannot be dragged by it.
 const BAR =
   'relative text-graphite [-webkit-app-region:no-drag] aria-pressed:bg-transparent aria-pressed:after:absolute aria-pressed:after:inset-x-3 aria-pressed:after:-top-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-lit';
-// `save-notice` stays as the bench's hook. A failed save: quiet, out of the text's way.
+// `save-notice` stays as the bench's hook. A quiet line on the window's own colour, so the Note under it never shows through the words.
 const NOTICE =
-  'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
+  'save-notice pointer-events-auto box-border max-w-full rounded-row bg-paper px-2 py-0.5 text-center text-label text-error-ink [overflow-wrap:anywhere]';
 // The Tab list's bottom rows: the special folders' Views.
 const PLACES = [
   ['attachments', 'Attachments', Paperclip],
@@ -415,13 +420,24 @@ export function App({ saved }: { saved: Opened }) {
 
   // The Theme, with the one being arrowed through in the palette shown in its place.
   const [themes, setThemes] = useState(saved.themes);
-  useEffect(() => window.neuron.onThemes(setThemes), []);
+  // A colour changed on the Themes screen shows over the files until it is saved.
+  const [themeColours] = useState(() =>
+    themeEdits(saved.themes, {
+      save: window.neuron.setThemeColour,
+      show: setThemes,
+      refused: (error) => setQuiet({ text: `Couldn’t save the Theme: ${whyNot(error)}` }),
+    }),
+  );
+  useEffect(() => window.neuron.onThemes(themeColours.loaded), [themeColours]);
+  const inThemes = split.panes.some((p) => p.settings === 'themes');
+  useEffect(() => {
+    if (!inThemes) void themeColours.flush(); // the last colour is saved as the Themes screen closes
+  }, [inThemes, themeColours]);
   const [preview, setPreview] = useState<Partial<Pick<Settings, Look>>>({});
   const look = { ...settings, ...preview };
-  const { theme, problem: themeProblem } = useMemo(
-    () => themeOf(look.theme, themes),
-    [look.theme, themes],
-  );
+  const { theme } = useMemo(() => themeOf(look.theme, themes), [look.theme, themes]);
+  // What Settings says is of the Theme it names, never of one being arrowed through.
+  const themeRead = useMemo(() => themeOf(settings.theme, themes), [settings.theme, themes]);
   // Onboarding's second step shows its Theme on the whole window until the overlay closes.
   const [onboardingTheme, setOnboardingTheme] = useState<Theme | null>(null);
   const scheme = useLook(onboardingTheme ?? theme);
@@ -500,19 +516,26 @@ export function App({ saved }: { saved: Opened }) {
     [requests, applySettings],
   );
 
+  const [savingSettings] = useState(savesOut);
   /** Saves `changes`, or what a step makes of the latest Settings asked for, and applies main's answer. */
   const saveSettings = useCallback(
     (changes: Partial<Settings> | ((latest: Settings) => Partial<Settings>)) => {
       const request = requests.ask(typeof changes === 'function' ? changes : () => changes);
-      return window.neuron.saveSettings(request.changes).then(
+      const save = window.neuron.saveSettings(request.changes).then(
         (next) => {
           request.answered(next.settings);
           applySettings(next);
+          return true;
         },
-        () => request.answered(null), // a refused save leaves the notice up
+        () => {
+          request.answered(null); // a refused save leaves the notice up
+          return false;
+        },
       );
+      savingSettings.add(save);
+      return save;
     },
-    [requests, applySettings],
+    [requests, applySettings, savingSettings],
   );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
@@ -876,20 +899,31 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => {
     const onBlur = () => void saver.save();
     window.addEventListener('blur', onBlur);
-    const stop = window.neuron.onClosing(async () => {
+    let field: HTMLElement | null = null;
+    const onClosing = async () => {
+      field = leaveField(); // saves what is typed there, before the saves are waited for
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
-      await Promise.all(writing.values());
+      const refused = savingSettings.refused();
+      await Promise.all([...writing.values(), themeColours.close()]);
       await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
       // A typed new Note that could not be written counts as a failed save.
       const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
-      return (await saver.save()) && !lost;
+      const notes = await saver.save();
+      // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
+      const leave = () => (field = leaveField() ?? field);
+      const colours = await lastSaves(leave, savingSettings, themeColours);
+      return notes && !lost && colours && savingSettings.refused() === refused;
+    };
+    const stop = window.neuron.onClosing(onClosing, () => {
+      themeColours.reopen();
+      field?.focus();
     });
     return () => {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing]);
+  }, [saver, unwritten, writing, themeColours, savingSettings]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
@@ -1592,7 +1626,8 @@ export function App({ saved }: { saved: Opened }) {
             // Search in the focused Pane shows its selected result here, over what this Pane shows.
             const searching = split.panes[split.focus]!;
             const peek = !focused && searching.search && !searching.settings;
-            const covered = shows !== null || p.search || p.settings || p.base !== 'explorer';
+            const covered =
+              shows !== null || p.search || p.settings !== null || p.base !== 'explorer';
             /** The special folders' Views: an Attachment is a Note-shaped row, so opening one goes to the Mac's own app. */
             const PLACE = {
               archive: {
@@ -1719,7 +1754,7 @@ export function App({ saved }: { saved: Opened }) {
                           anchor={p.anchor}
                           onSelect={(path, several) => act({ type: 'select', path, ...several })}
                           onOpen={PLACE[p.base].open ?? ((path) => act({ type: 'open', path }))}
-                          covered={shows !== null || p.search || p.settings}
+                          covered={shows !== null || p.search || p.settings !== null}
                           focused={focused}
                           draft={null}
                           onDraft={ignore}
@@ -1742,7 +1777,7 @@ export function App({ saved }: { saved: Opened }) {
                       selected={p.selectedBookmark}
                       onSelect={(path) => act({ type: 'select', path })}
                       onOpen={(path) => act({ type: 'open', path })}
-                      covered={shows !== null || p.search || p.settings}
+                      covered={shows !== null || p.search || p.settings !== null}
                       focused={focused}
                       menu={menuOf('bookmarks')}
                     />
@@ -1809,11 +1844,23 @@ export function App({ saved }: { saved: Opened }) {
                       )}
                     </div>
                   )}
-                  {p.settings && (
+                  {p.settings === 'themes' && (
+                    <ThemesView
+                      name={settings.theme}
+                      read={themeRead}
+                      scheme={schemeOf(themeRead.theme)}
+                      themes={choices.theme}
+                      locked={loaded.problem !== null}
+                      onChoose={(name) => void saveSettings({ theme: name })}
+                      onEdit={themeColours.change}
+                      onClose={closeSettings}
+                    />
+                  )}
+                  {p.settings === 'settings' && (
                     <SettingsView
                       loaded={loaded}
                       commands={commands}
-                      themeProblem={themeProblem}
+                      themeRead={themeRead}
                       update={update}
                       themes={choices.theme}
                       onSave={saveSettings}
@@ -1854,8 +1901,10 @@ export function App({ saved }: { saved: Opened }) {
             </Suspense>
           </div>
         )}
-        {/* One live region, always there, so VoiceOver reads each notice as it appears. */}
-        <output className={`notices absolute bottom-0 right-0 ${panesLeft}`}>
+        {/* One live region, always there, so VoiceOver reads each notice as it appears. One line under another, so two at once never print over each other; the strip lets clicks through beside them. */}
+        <output
+          className={`notices pointer-events-none absolute right-0 bottom-2.5 ${panesLeft} flex flex-col items-center gap-1 px-4`}
+        >
           {loaded.problem && !failed && (
             <span className={NOTICE}>
               {loaded.problem === 'invalid'

@@ -8,34 +8,37 @@ import neon from './themes/neon.json';
 import paper from './themes/paper.json';
 import pencil from './themes/pencil.json';
 import sapphire from './themes/sapphire.json';
+import {
+  ALL_ROLES,
+  specOf,
+  type AnyRole,
+  type Ground,
+  type OptionalRole,
+  type Role,
+} from './themeRoles';
 
-export type Role = keyof typeof carbon.dark;
-/**
- * The code roles, which colour the code in a code block. Optional: a Theme that leaves one out
- * shows that kind of token in greys, and no built-in list is a fallback for them.
- */
-export const CODE_ROLES = [
-  'codeKeyword',
-  'codeString',
-  'codeNumber',
-  'codeFunction',
-  'codeType',
-  'codeComment',
-] as const;
-/**
- * Every role a Theme may leave out. `fieldBorder` draws the edges of fields and checkboxes and the
- * quote bar, which are greys of the text without it.
- */
-export const OPTIONAL_ROLES = ['fieldBorder', ...CODE_ROLES] as const;
-export type OptionalRole = (typeof OPTIONAL_ROLES)[number];
 export type Colours = Record<Role, string> & Partial<Record<OptionalRole, string>>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
+/** The Theme file shape this Neuron knows. A file with a higher `version` is still shown. */
+export const THEME_VERSION = 1;
 /**
  * `missing`: no file by the name the `theme` Setting gives. `invalid`: not a Theme file.
- * `faint`: used, but some text in it falls below 4.5 to 1 contrast.
+ * `newer`: shown, but its `version` is above `THEME_VERSION`.
  */
-export type ThemeProblem = 'missing' | 'invalid' | 'faint' | null;
+export type ThemeProblem = 'missing' | 'invalid' | 'newer' | null;
+/** One thing in a Theme file that does not show as its writer meant; the rest of the file still applies. */
+export type ThemeFault =
+  /** The colour of `role` is `ratio` to 1 on `ground` at worst, below the `least` it needs. */
+  | { kind: 'faint'; scheme: Scheme; role: AnyRole; ground: Ground; ratio: number; least: number }
+  /** `value` is not a plain hex colour, so `role` is left out. */
+  | { kind: 'colour'; scheme: Scheme; role: AnyRole; value: string }
+  /** `key` names no role. */
+  | { kind: 'unknown'; scheme: Scheme; key: string }
+  /** `value`, where the `scheme` list belongs, is not an object, so the Theme has no such list. */
+  | { kind: 'list'; scheme: Scheme; value: string };
+/** What a Theme name shows, and what is wrong with its file. */
+export type ThemeRead = { theme: Theme; problem: ThemeProblem; faults: ThemeFault[] };
 
 /** The built-in Themes by the name the `theme` Setting gives them, the default first. */
 const BUILT_IN: Record<string, Theme & { name: string }> = {
@@ -69,26 +72,31 @@ const FALLBACK: Record<Scheme, Colours> = { light: paper.light, dark: carbon.dar
 
 // Plain hex colours only, so a Theme file can never carry CSS.
 const COLOUR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isColour = (v: unknown): v is string => typeof v === 'string' && COLOUR.test(v);
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
-const list = (v: unknown): Partial<Colours> | undefined =>
-  isObject(v)
-    ? Object.fromEntries(
-        [...Object.keys(carbon.dark), ...OPTIONAL_ROLES].flatMap((role) => {
-          const colour = v[role];
-          return typeof colour === 'string' && COLOUR.test(colour) ? [[role, colour]] : [];
-        }),
-      )
-    : undefined;
+export const isRole = (key: string): key is AnyRole => (ALL_ROLES as string[]).includes(key);
+
+/** Whether the Theme file `raw` is from a Neuron that may know more than this one. */
+export const isNewer = (raw: Record<string, unknown>) =>
+  typeof raw.version === 'number' && raw.version > THEME_VERSION;
+
+/** One list of a Theme file: the colours it holds, and the entries Neuron cannot use. */
+function list(raw: Record<string, unknown>, scheme: Scheme) {
+  const colours: Partial<Colours> = {};
+  const faults: ThemeFault[] = [];
+  for (const [key, value] of Object.entries(raw))
+    if (!isRole(key)) faults.push({ kind: 'unknown', scheme, key });
+    else if (isColour(value)) colours[key] = value;
+    else faults.push({ kind: 'colour', scheme, role: key, value: String(JSON.stringify(value)) });
+  return { colours, faults };
+}
 
 /** The Theme `name` gives: a built-in, or one of the Notebook's Theme files by name (their text); Carbon when the file is broken or missing. */
-export function themeOf(
-  name: string,
-  files: Record<string, string>,
-): { theme: Theme; problem: ThemeProblem } {
-  if (isBuiltIn(name)) return { theme: BUILT_IN[name.toLowerCase()]!, problem: null };
+export function themeOf(name: string, files: Record<string, string>): ThemeRead {
+  if (isBuiltIn(name)) return { theme: BUILT_IN[name.toLowerCase()]!, problem: null, faults: [] };
   const text = files[name];
-  if (text === undefined) return { theme: STOCK, problem: 'missing' };
+  if (text === undefined) return { theme: STOCK, problem: 'missing', faults: [] };
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -96,17 +104,30 @@ export function themeOf(
     raw = undefined;
   }
   if (!isObject(raw) || (!isObject(raw.light) && !isObject(raw.dark)))
-    return { theme: STOCK, problem: 'invalid' };
+    return { theme: STOCK, problem: 'invalid', faults: [] };
   const theme: Theme = {};
-  if (isObject(raw.light)) theme.light = list(raw.light);
-  if (isObject(raw.dark)) theme.dark = list(raw.dark);
-  return { theme, problem: readable(theme) ? null : 'faint' };
+  const faults: ThemeFault[] = [];
+  for (const scheme of ['light', 'dark'] as const) {
+    const colours = raw[scheme];
+    if (colours === undefined) continue;
+    if (!isObject(colours)) {
+      faults.push({ kind: 'list', scheme, value: JSON.stringify(colours) });
+      continue;
+    }
+    const read = list(colours, scheme);
+    theme[scheme] = read.colours;
+    faults.push(...read.faults, ...faintIn(theme, scheme));
+  }
+  return { theme, problem: isNewer(raw) ? 'newer' : null, faults };
 }
 
+/** A hex colour written out in full, its alpha too: `#abc` is `#aabbccff`. */
+export const longHex = (hex: string) =>
+  `#${(hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1)).padEnd(8, 'f').toLowerCase()}`;
 /** A hex colour's red, green and blue, 0 to 255, and its alpha, 0 to 1. */
 const channels = (hex: string) => {
-  const h = hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
-  const [r, g, b, a] = [0, 2, 4, 6].map((i) => parseInt(h.slice(i, i + 2) || 'ff', 16));
+  const long = longHex(hex);
+  const [r, g, b, a] = [1, 3, 5, 7].map((i) => parseInt(long.slice(i, i + 2), 16));
   return { rgb: [r!, g!, b!], alpha: a! / 255 };
 };
 /** `colour` as it shows on `ground`, whose own alpha is ignored: a plain opaque hex. */
@@ -131,19 +152,13 @@ export function contrast(colour: string, ground: string) {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-const GROUNDS = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
-type Ground = (typeof GROUNDS)[number] | 'searchMatch';
-/** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts, and a match in a Note is `text`. */
-export const TEXT_PAIRS: readonly (readonly [Role, Ground])[] = [
-  ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
-    GROUNDS.map((bg) => [fg, bg] as const),
-  ),
-  ['text', 'searchMatch'],
-  ['textMuted', 'searchMatch'],
-];
-
-/** The backgrounds code sits on: its own, and `selection` while it is selected. */
-export const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
+/** Each role that has to stand out, the backgrounds it sits on, and by how much. */
+export const PAIRS: readonly { role: AnyRole; ground: Ground; least: number }[] = ALL_ROLES.flatMap(
+  (role) => {
+    const { on = [], least = 4.5 } = specOf(role);
+    return on.map((ground) => ({ role, ground, least }));
+  },
+);
 
 /**
  * What each background is painted on: a selected row on the page or in the palette, selected text
@@ -164,23 +179,19 @@ const shown = (colours: Colours, bg: Ground): string[] => {
     : [colours[bg]];
 };
 
-/**
- * Every text role of `theme` meets 4.5 to 1 on each background it sits on, in each list it has,
- * and so does each code role it sets.
- */
-const readable = (theme: Theme) =>
-  [false, true].every((systemDark) => {
-    const { colours } = coloursOf(theme, systemDark);
-    const reads = (colour: string, bg: Ground) =>
-      shown(colours, bg).every((ground) => contrast(colour, ground) >= 4.5);
-    return (
-      TEXT_PAIRS.every(([fg, bg]) => reads(colours[fg], bg)) &&
-      CODE_ROLES.every((role) => {
-        const colour = colours[role];
-        return !colour || CODE_GROUNDS.every((bg) => reads(colour, bg));
-      })
-    );
-  });
+/** The roles of `theme`'s `scheme` list that do not stand out enough, each on the background it is faintest on. */
+function faintIn(theme: Theme, scheme: Scheme): ThemeFault[] {
+  const { colours } = coloursOf({ [scheme]: theme[scheme] }, false);
+  const worst = new Map<AnyRole, ThemeFault & { kind: 'faint' }>();
+  for (const { role, ground, least } of PAIRS) {
+    const colour = colours[role];
+    if (!colour) continue;
+    const ratio = Math.min(...shown(colours, ground).map((under) => contrast(colour, under)));
+    if (ratio < least && ratio < (worst.get(role)?.ratio ?? Infinity))
+      worst.set(role, { kind: 'faint', scheme, role, ground, ratio, least });
+  }
+  return [...worst.values()];
+}
 
 /**
  * The colours to show: a Theme with one list stays in it; one with both follows the Mac. With

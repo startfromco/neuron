@@ -256,7 +256,7 @@ Only Neon has these. Each meets 4.5 to 1 on every background it sits on. Under a
 
 **The No Hue Rule.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast, and nothing in it is a different colour from its neighbours: links and the focus ring are ink, errors are a grey. Neon is the one Theme with an accent colour and with coloured code, and it never relies on either: its lime edges are where every Theme has an edge, a lime link is underlined, a coloured keyword is bold, a comment is italic, and its errors are a grey, not red. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
 
-**The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Settings says so when a Theme file breaks this. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite unless it already stands out more, as Sapphire's lavender and Neon's lime do.
+**The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. The accent meets it on paper and highlight, and the focus ring and a Theme's own field edges meet 3 to 1 on paper and sheet. Settings names each colour of a Theme file that breaks this, by its name on the Themes screen. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite unless it already stands out more, as Sapphire's lavender and Neon's lime do.
 
 **The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth. Two things take optional roles instead, where a Theme sets them. `--field-border` draws the edges of fields, checkboxes and the quote bar, which are graphite or pencil without it. The six code roles (`--code-keyword`, `--code-string`, `--code-number`, `--code-function`, `--code-type`, `--code-comment`) colour the code in a code block, and nothing else may use them.
 
@@ -335,6 +335,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 - **Style:** 1px graphite edge, no fill (Search) or sheet fill (Settings), 4 to 6px corners, the inherited font.
 - **Settings fields:** 200px wide, 28px tall, select and text inputs identical.
+- **Colour rows** (Themes screen): a 28px square of the colour, 3px inside a field's edge and corners, then 8px and the hex field, together the width of a Settings field. The square opens a colour picker, keeps the focus ring, and is empty when no colour is set. The role goes by its plain name, such as Faint text, never its key in the file (`textFaint`); what else it colours follows in 13px pencil, where the name does not already say it.
 - **Search field:** full column width, 15px text, 8px by 10px padding; the native clear button is replaced by a grey cross.
 - **Focus:** the edge turns ink. Fields with a caret keep their caret as the focus cue and skip the ring.
 - **Inline name fields** are edited where the text sits. The Note Title has no box at all. A row being named or renamed shows its name in a sheet box with a 1px ink edge and 4px corners, so the row reads as being edited. Rename puts the caret after the name, nothing selected.
@@ -374,6 +375,12 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Tag row
 
 - **Style:** plain `#tag` words in pencil at 13px under the Title, then a graphite "+ tag". No chips, no pills.
+- **Remove:** a graphite cross after a tag's name, shown at once under the pointer and on keyboard focus, a 10px icon in a 24px target. Pressed from the keyboard, it leaves focus on "+ tag".
+
+### Notices
+
+- **Style:** 12px error ink on paper with 6px corners, centred at the bottom of the Panes, so text scrolling beneath never shows through. A long one wraps; two at once stack, 4px apart, and never cover each other.
+- **Behaviour:** clicks beside a notice reach what is under it. It appears and goes instantly.
 
 ### Live Markdown
 

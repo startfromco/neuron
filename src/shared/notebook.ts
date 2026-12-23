@@ -1,5 +1,6 @@
 import type { ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
+import type { ThemeEdit } from './themeFile';
 import type { Lights } from './window';
 
 /**
@@ -302,8 +303,8 @@ export type NeuronApi = {
   emptyTrash: () => Promise<boolean>;
   /** Undoes the last rename, move, archive or trash, a whole batch at once; null when there is nothing to undo. */
   undo: () => Promise<Done | null>;
-  /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if a Note could not be saved. Returns a function that stops it. */
-  onClosing: (save: () => Promise<boolean>) => () => void;
+  /** Runs `save` when the window is about to close or the app to quit; `save` resolves false if something could not be saved, and `stayed` runs if the window then stays. Returns a function that stops it. */
+  onClosing: (save: () => Promise<boolean>, stayed: () => void) => () => void;
   /** Onboarding's first step: asks for a folder and surveys it, or null when cancelled or the folder is already Registered (it then opens). Writes nothing. */
   chooseFolder: () => Promise<Survey | null>;
   /** Onboarding's last step: writes the choice into the chosen folder, registers it and opens it in this window. */
@@ -342,6 +343,8 @@ export type NeuronApi = {
   saveSettings: (changes: Partial<Settings>) => Promise<Loaded>;
   /** Runs `changed` each time the settings file is saved, by Neuron or by hand. Returns a function that stops it. */
   onSettings: (changed: (loaded: Loaded) => void) => () => void;
+  /** Changes one colour of a Theme file that is there, keeping the rest of it, and answers with every Theme file. */
+  setThemeColour: (edit: ThemeEdit) => Promise<Record<string, string>>;
   /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
   onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
   /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */

@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
@@ -21,7 +22,10 @@ import {
   type Loaded,
   type Settings,
 } from '../shared/settings';
-import type { ThemeProblem } from '../shared/theme';
+import type { ThemeRead } from '../shared/theme';
+import { useFieldKeys } from './fieldKeys';
+import { faultLines, problemText } from './themeFaults';
+import { useTypedField } from './typedField';
 import { withShortcut, type Command } from './commands';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,8 +48,8 @@ type Props = {
   loaded: Loaded;
   /** The Commands with the Notebook's overrides applied. */
   commands: Command[];
-  /** Why the Theme the `theme` Setting names is not shown, if it is not. */
-  themeProblem: ThemeProblem;
+  /** The Theme the `theme` Setting names, why it is not shown if it is not, and what is wrong in its file. */
+  themeRead: ThemeRead;
   /** A newer released version, when the update check found one. */
   update: string | null;
   /** The built-in Themes, then those in .neuron/themes: the palette's own list. */
@@ -65,15 +69,53 @@ const SLOT = 'flex w-50 items-center gap-2';
 export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
 
 /** Why a row's value is not the one typed or found, said in error ink under the row. */
-function Problem(props: { id: string; message: string | null }) {
+export function Problem(props: { id: string; message: string | null }) {
   // Always there, empty when all is well: an <output> is a status region, which only speaks when its text changes.
   return (
     <output
       id={props.id}
-      className={props.message ? 'block py-1 text-small text-error-ink' : 'block'}
+      className={props.message ? 'block py-1 text-small text-error-ink wrap-anywhere' : 'block'}
     >
       {props.message}
     </output>
+  );
+}
+
+/** What is wrong in a Theme file, a line for each fault. */
+export function FaultList({ lines }: { lines: readonly string[] }) {
+  return (
+    <ul className="m-0 list-none p-0 text-small text-error-ink wrap-anywhere">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** The row that chooses the Theme that shows. */
+export function ThemeChoice({
+  name,
+  themes,
+  ...props
+}: {
+  /** The `theme` Setting. */
+  name: string;
+  /** The built-in Themes, then those in .neuron/themes. */
+  themes: { label: string; value: string }[];
+} & ComponentProps<typeof NativeSelect>) {
+  return (
+    <Label className={ROW}>
+      <span>Theme</span>
+      <NativeSelect {...props} value={name}>
+        {/* A named Theme whose file is gone still shows, so the select never lies about the Setting. */}
+        {!themes.some((t) => t.value === name) && <option value={name}>{name}</option>}
+        {themes.map((t) => (
+          <option key={t.value} value={t.value}>
+            {t.label}
+          </option>
+        ))}
+      </NativeSelect>
+    </Label>
   );
 }
 
@@ -85,29 +127,26 @@ function Field(props: {
   placeholder?: string;
   problem?: string | null;
   after?: ReactNode;
-  onCommit: (value: string) => void;
+  /** Saves it, or says why it is refused. */
+  onCommit: (value: string) => string | null;
 }) {
   const number = typeof props.value === 'number';
+  const { input, refused } = useTypedField({ value: String(props.value), save: props.onCommit });
+  const problem = refused ?? props.problem ?? null;
   return (
     <>
       <Label className={ROW}>
         <span>{props.label}</span>
         {props.after && <span className="ml-auto">{props.after}</span>}
         <Input
-          // A new value from the file resets the field; a refused one stays, to be corrected.
-          key={props.value}
+          {...input}
           type={number ? 'number' : 'text'}
-          defaultValue={props.value}
           placeholder={props.placeholder}
-          aria-invalid={props.problem ? true : undefined}
-          aria-describedby={props.problem ? `${props.id}-problem` : undefined}
-          onBlur={(e) => {
-            const value = e.currentTarget.value.trim();
-            if (value !== String(props.value)) props.onCommit(value);
-          }}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${props.id}-problem` : undefined}
         />
       </Label>
-      <Problem id={`${props.id}-problem`} message={props.problem ?? null} />
+      <Problem id={`${props.id}-problem`} message={problem} />
     </>
   );
 }
@@ -276,72 +315,48 @@ const MESSAGES = {
 export function SettingsView({
   loaded,
   commands,
-  themeProblem,
+  themeRead,
   update,
   themes,
   onSave,
   onClose,
 }: Props) {
   const { settings: s, problem, ignored } = loaded;
-  // A typed value the file could not hold, and the value it was typed over: shown until that changes.
-  const [refused, setRefused] = useState<Partial<Record<keyof Settings, [string, unknown]>>>({});
+  const { light, dark } = themeRead.theme;
+  const faults = faultLines(themeRead.faults, !!light && !!dark);
   const root = useRef<HTMLDivElement>(null);
   const format = useFormatForDisplay();
   // What the Shortcuts filter holds: a Command's name or its key, such as Mod+K.
   const [query, setQuery] = useState('');
-  // Enter saves the field; Esc puts it back as saved, then returns to where you were.
-  useEffect(() => {
-    const el = root.current!;
-    el.focus(); // focus moves into the View, never lost
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' && e.key !== 'Escape') return;
-      // Esc in a filled Shortcuts filter empties it, as in Search, and stays in Settings.
-      if (
-        e.key === 'Escape' &&
-        e.target instanceof HTMLInputElement &&
-        e.target.id === 'shortcut-filter' &&
-        e.target.value
-      ) {
-        e.preventDefault();
-        setQuery('');
-        return;
-      }
-      if (e.target instanceof HTMLInputElement) {
-        // Esc puts back the saved value first, so leaving the field saves nothing.
-        if (e.key === 'Escape') e.target.value = e.target.defaultValue;
-        e.target.blur(); // saves the field
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault(); // the window's Esc Shortcut leaves it to this
-        onClose();
-      }
-    };
-    el.addEventListener('keydown', onKeyDown);
-    return () => el.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-  /** Saves a typed value the file can hold; refuses any other, saying what the Setting takes. */
+  // Esc in a filled Shortcuts filter empties it, as in Search, and stays in Settings.
+  const clearsFilter = useCallback((target: HTMLInputElement) => {
+    if (target.id !== 'shortcut-filter' || !target.value) return false;
+    setQuery('');
+    return true;
+  }, []);
+  useFieldKeys(root, onClose, clearsFilter);
+  /** Saves a typed value the file can hold; refuses any other, answering with what the Setting takes. */
   const commit = (key: keyof Settings, value: string | number) => {
     const others = FOLDERS.filter((f) => f !== key).map((f) => s[f]);
     const why = !accepts(key, value)
       ? TAKES[key]
       : (FOLDERS as readonly string[]).includes(key)
-        ? specialProblems([...others, value]).at(-1)
+        ? (specialProblems([...others, value]).at(-1) ?? null)
         : null;
-    setRefused((all) => ({ ...all, [key]: why ? [why, s[key]] : undefined }));
     if (!why) onSave({ [key]: value });
+    return why;
   };
-  /** The row's problem: a refused typed value, else a value in the file Neuron cannot use. */
-  const problemOf = (key: keyof Settings) => {
-    const r = refused[key];
-    if (r && r[1] === s[key]) return r[0];
-    return ignored.includes(key)
+  /** What is wrong with the row's value in the file, when Neuron cannot use it. */
+  const problemOf = (key: keyof Settings) =>
+    ignored.includes(key)
       ? `.neuron/settings.json has a value Neuron can’t use here (${TAKES[key]}), so it shows the default.`
       : null;
-  };
   const text = (key: keyof Settings) => (value: string) => commit(key, value);
   // An empty or unreadable number field is NaN, which no Setting takes.
   const number = (key: keyof Settings) => (value: string) =>
     commit(key, value === '' ? NaN : Number(value));
+  const zoom = useTypedField({ value: String(s.zoom), save: number('zoom') });
+  const zoomProblem = zoom.refused ?? problemOf('zoom');
   const fonts = useInstalledFonts();
   /** A font row: type to filter the installed fonts, or type any name; empty is the default. */
   const font = (label: string, key: 'interfaceFont' | 'font' | 'monospaceFont', unset: string) => {
@@ -398,7 +413,7 @@ export function SettingsView({
   );
 
   return (
-    <div ref={root} className={VIEW} tabIndex={-1}>
+    <div ref={root} data-fields className={VIEW} tabIndex={-1}>
       <div className={COLUMN}>
         <h1 className={TITLE}>Settings</h1>
         {update && (
@@ -411,34 +426,22 @@ export function SettingsView({
           {section(
             'Look',
             <>
-              <Label className={ROW}>
-                <span>Theme</span>
-                <NativeSelect
-                  value={s.theme}
-                  aria-invalid={problemOf('theme') ? true : undefined}
-                  aria-describedby={problemOf('theme') ? 'theme-problem' : undefined}
-                  onChange={(e) => text('theme')(e.currentTarget.value)}
-                >
-                  {/* A named Theme whose file is gone still shows, so the select never lies about the Setting. */}
-                  {!themes.some((t) => t.value === s.theme) && (
-                    <option value={s.theme}>{s.theme}</option>
-                  )}
-                  {themes.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Label>
+              <ThemeChoice
+                name={s.theme}
+                themes={themes}
+                aria-invalid={problemOf('theme') ? true : undefined}
+                aria-describedby={problemOf('theme') ? 'theme-problem' : undefined}
+                onChange={(e) => onSave({ theme: e.currentTarget.value })}
+              />
               <Problem id="theme-problem" message={problemOf('theme')} />
-              {themeProblem && (
-                <p className="text-pencil">
-                  {themeProblem === 'missing'
-                    ? `There’s no .neuron/themes/${s.theme}.json, so Neuron shows Carbon.`
-                    : themeProblem === 'faint'
-                      ? `Some text in .neuron/themes/${s.theme}.json is below 4.5 to 1 contrast, so it may be hard to read.`
-                      : `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows Carbon.`}
-                </p>
+              {themeRead.problem && (
+                <p className="text-pencil">{problemText(s.theme, themeRead.problem)}</p>
+              )}
+              {faults.length > 0 && (
+                <div className="py-1 text-small text-error-ink wrap-anywhere">
+                  Some colours in .neuron/themes/{s.theme}.json need a look:
+                  <FaultList lines={faults} />
+                </div>
               )}
               <Field
                 id="editorWidth"
@@ -452,24 +455,19 @@ export function SettingsView({
                 <span className={SLOT}>
                   <Input
                     id="zoom"
-                    key={s.zoom}
+                    {...zoom.input}
                     type="number"
                     className="w-auto min-w-0 flex-1"
                     min={ZOOM.min}
                     max={ZOOM.max}
                     step={ZOOM.step}
-                    defaultValue={s.zoom}
-                    aria-invalid={problemOf('zoom') ? true : undefined}
-                    aria-describedby={problemOf('zoom') ? 'zoom-problem' : undefined}
-                    onBlur={(e) => {
-                      const value = e.currentTarget.value.trim();
-                      if (value !== String(s.zoom)) number('zoom')(value);
-                    }}
+                    aria-invalid={zoomProblem ? true : undefined}
+                    aria-describedby={zoomProblem ? 'zoom-problem' : undefined}
                   />
                   {reset('zoom')}
                 </span>
               </div>
-              <Problem id="zoom-problem" message={problemOf('zoom')} />
+              <Problem id="zoom-problem" message={zoomProblem} />
               <Field
                 id="avatar"
                 label="Avatar"
@@ -643,6 +641,7 @@ export function SettingsView({
                   }
                   onCommit={(key) => {
                     onSave({ shortcuts: withShortcut(s.shortcuts, c.name, key) });
+                    return null;
                   }}
                 />
               ))}

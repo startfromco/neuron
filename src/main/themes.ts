@@ -1,8 +1,11 @@
 import { watch } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { coloursOf, STOCK, themeOf } from '../shared/theme';
+import { coloursOf, isBuiltIn, STOCK, themeOf } from '../shared/theme';
+import { withColour, type ThemeEdit } from '../shared/themeFile';
+import { inTurn } from './in-turn';
 import { settingsIn } from './onboarding';
+import { replaceFile } from './replace-file';
 
 /** A Notebook's Theme files, `.neuron/themes/<name>.json`, as text by name. */
 export function notebookThemes(notebook: string) {
@@ -22,16 +25,42 @@ export function notebookThemes(notebook: string) {
   return {
     read,
 
+    /**
+     * Changes one colour of a Theme file that is there, keeping the rest of the file, and answers
+     * with every Theme file. Changes made at once land one after another, in the order made.
+     */
+    setColour: ({ name, ...edit }: ThemeEdit): Promise<Record<string, string>> =>
+      inTurn(dir, async () => {
+        const files = await read();
+        // Only a name the folder listed, so a name can never be a path out of it.
+        const text = Object.hasOwn(files, name) && !isBuiltIn(name) ? files[name] : undefined;
+        const next = text === undefined ? null : withColour(text, edit);
+        if (next === null)
+          throw new Error('the Theme file is missing, broken or from a newer Neuron');
+        await replaceFile(join(dir, `${name}.json`), next, join(dir, '.theme.saving'));
+        return { ...files, [name]: next };
+      }),
+
     /** Calls `changed` each time a Theme file is added, saved or removed. Returns a function that stops it. */
     watch(changed: (files: Record<string, string>) => void) {
       // `.neuron`, not `themes`: the themes folder may not exist yet. Read once a save's events settle.
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let stopped = false;
       const watcher = watch(neuron, { recursive: true }, (_event, name) => {
         if (!name?.startsWith('themes')) return;
         clearTimeout(timer);
-        timer = setTimeout(() => void read().then(changed), 50);
+        // In turn with the saves, so files read before a save never reach the window after its answer.
+        timer = setTimeout(
+          () =>
+            void inTurn(dir, async () => {
+              const files = await read();
+              if (!stopped) changed(files);
+            }),
+          50,
+        );
       });
       return () => {
+        stopped = true;
         clearTimeout(timer);
         watcher.close();
       };

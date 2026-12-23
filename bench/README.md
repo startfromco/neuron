@@ -12,6 +12,8 @@ The test Notebook (`test-notebook.ts`) is 10,000 Notes in nested Folders, with L
 
 A check FAILs when its number misses the budget by more than 20%. Anything a check records (a true cold start, raw runs) is printed but never fails the run.
 
+Node runs these files directly, so every module they reach, in `src` too, must load in plain Node: imports with their `.ts` extension, and no JSON file imported as Vite takes it. `budget.test.ts` checks it.
+
 ## Launch
 
 The renderer calls `window.neuron.usable()` two frames after it has painted the Explorer. When `NEURON_BENCH=1` is set, main then prints `neuron:usable <ms since process start>` to stdout, and `launch()` in `budget.ts` reads it.
@@ -53,6 +55,10 @@ Command+P opens the palette; the check then types "notes in index" one letter at
 ## Keystroke in a 100 KB Note
 
 The test Notebook has no Note near 100 KB, so this check writes its own Notebook to the OS temp dir with one Note of about 100 KB that uses every style live preview renders, and restores it as Tab 1. It types with `document.execCommand('insertText')`, the browser's own input path, at the end of the first body line, and times each character until the line holds it and layout is done, 40 times. The **No dropped frames** check then types one character per frame, and scrolls 40 px per frame, 90 frames each, and counts the gaps longer than 1.5 of the display's own frame (the median gap: 8.3 ms on the reference Mac's 120 Hz display). Its budget is 0.
+
+## Search in Note in a 100 KB Note
+
+The same Note. Command+F opens Search in Note, then `e`, `t`, `a` and `o` are typed over each other 5 times: one letter is the most matches a query can have. Each is timed from the input event until its matches are marked and laid out. The check reports the median and records typing `window` letter by letter.
 
 ## Type in a 100 KB Note
 
@@ -124,6 +130,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 
 - **Save**: typing, Search, Tags, the Bookmark Property, no Conflicted copy.
 - **Paste**: a web address pasted over a selection and its Undo, Paste as plain text, and an image pasted with an address.
+- **Drawing board colours**: Excalidraw's hint text, key hints and zoom buttons in the Theme's own colours, only picked options filled, and its words in the Interface font, in Carbon, Neon and Paper.
 - **Links**: Broken links, archived targets (shown and followed), Drawings, shared Titles, Conflicted copies, Embeds, and the Peek drawing Links and an image Embed as the Editor does.
 - **Clicks**: clicks made as a hand makes them, the pointer moving 3 px while the button is down. Each leaves the cursor on the character clicked: below an image, a table, a Note Embed or a heading whose line holds the cursor, and in a line with a long link. Then a drag across lines whose marks are hidden, a double-click, a triple-click, a drag after a double-click and after a Shift double-click, a second click in the same place, a click that follows a Link, and a click on an image.
 - **Code blocks**: the copy icon on a block under the pointer (at its top right, moving no line), a click copying the code without fences or a list's or quote's indentation while the text, selection, scroll and focus stay as they were, a block of an embedded Note, an indented block in a scrolled Note, a Note scrolled under a still pointer, a tall block scrolled part-way out, Read mode, an archived Note, and Copy Code block offered in the palette only with the cursor in a block.
@@ -131,10 +138,12 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Archive, trash, restore**: several items and a Drawing, each with its undo, the Drawing byte for byte; a trash that fails part-way on a locked Folder.
 - **Own actions**: a new Note, Folder and Drawing, a rename, a move of a Note and a Folder, Bookmarks on several Notes, archive, unarchive, trash and restore, each undo, and a move that stops part-way on a locked Folder. After each, the Explorer, the Archive, the Trash and Bookmarks list what is on disk, while main sent no listing and walked no Folder but one that moved.
 - **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, an outside change over unsaved typing, Folders made, renamed and removed outside (an empty one included), and no outside change sending the window the whole listing.
-- **Settings**: Zoom, Font size, the Theme, the pinned Tab list, a hand edit, a renamed Special folder.
+- **Settings**: Zoom, Font size, the Theme, what is wrong in a Theme file, the pinned Tab list, a value typed when a Shortcut or quitting leaves Settings or the file changes, a refused value corrected, a hand edit, a renamed Special folder.
+- **Themes**: the Themes screen opened from the palette, a colour shown while it is dragged and saved once, when it rests, with everything else in the Theme file kept, a hex value typed, a change by another app shown, a refused save said and the file’s colour back, a colour picked just before Esc or quitting saved, a value that is no colour refused, a role taken out, a faint colour named under its row, plain names and no code name on screen, the list on screen named where a file has both, and a built-in Theme and a newer, broken or missing file with no colour rows.
 - **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 - **Tab list**: unpinned from its icon, the palette and the settings file, each hiding it with the pointer over it, its left border included; two quick clicks on the icon; and the left edge calling it up.
+- **Notices, Tags and images**: two notices at once kept apart on the window's colour, a long one wrapped in a narrow window with clicks beside a notice let through, an image's right edge inside the column, a Tag removed from the keyboard, and its cross a 24px target.
 - **Traffic lights**: photographs the window's top-left corner as the screen shows it (`corner.ts`, with `screencapture`, so the terminal needs Screen Recording) and checks that the pin icon sits a light's gap past the green light, level with the lights, and that the Tabs start below them, at every Zoom step, at two window widths, after a reload and after a launch at 190% Zoom.
 
 ```sh
