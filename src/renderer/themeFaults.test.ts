@@ -77,7 +77,7 @@ test('a misspelt name suggests the colour it was likely meant to be', () => {
     ['code_background', 'Code background'],
     ['acent', 'Links and accents'],
     ['cavnas', 'Window background'],
-    ['codeKeywords', 'Code: keywords'],
+    ['codeKeywords', 'Keywords in code'],
     ['feildBorder', 'Field edges'],
   ] as const)
     expect(said(key), `${key}`).toMatch(new RegExp(` Did you mean ${meant}\\?$`));

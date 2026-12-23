@@ -643,12 +643,12 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 
 | Role | On screen | Colours | Left out | Neon |
 |---|---|---|---|---|
-| `codeKeyword` | Code: keywords | keywords and HTML tag names | `text`; keywords bold | `#ff8484` |
-| `codeString` | Code: strings | strings and regular expressions | `textMuted` | `#c5f467` |
-| `codeNumber` | Code: numbers | numbers, booleans, constants and attribute names | `textMuted` for numbers and booleans, `text` for the rest | `#5cb2ff` |
-| `codeFunction` | Code: functions | function names | `text` | `#ffcc5c` |
-| `codeType` | Code: types | type and class names | `text` | `#cf8dfb` |
-| `codeComment` | Code: comments | comments | `textMuted`; italic | `#8e9bb8` |
+| `codeKeyword` | Keywords in code | keywords and HTML tag names | `text`; keywords bold | `#ff8484` |
+| `codeString` | Strings in code | strings and regular expressions | `textMuted` | `#c5f467` |
+| `codeNumber` | Numbers in code | numbers, booleans, constants and attribute names | `textMuted` for numbers and booleans, `text` for the rest | `#5cb2ff` |
+| `codeFunction` | Functions in code | function names | `text` | `#ffcc5c` |
+| `codeType` | Types in code | type and class names | `text` | `#cf8dfb` |
+| `codeComment` | Comments in code | comments | `textMuted`; italic | `#8e9bb8` |
 
 Keywords are bold and comments italic in every Theme, whether or not their roles are set, so code never relies on colour alone. Variables and punctuation are `text`. Inline code has no language and stays `text`, and so does HTML written in a Note's own text.
 

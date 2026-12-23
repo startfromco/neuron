@@ -1669,7 +1669,7 @@ const themesScenario: Scenario = {
         const said = await page.evaluate<string[]>(
           `[...document.querySelector('h1').parentElement.querySelectorAll('h2, p, li, output, [id$="-label"]')].map((e) => e.textContent)`,
         );
-        for (const name of ['Window background', 'Faint text', 'Code: comments'])
+        for (const name of ['Window background', 'Faint text', 'Comments in code'])
           if (!said.some((s) => s.startsWith(name))) throw new Error(`no row for ${name}`);
         equal(
           said.filter((s) => /[a-z][A-Z]/.test(s)),
