@@ -266,6 +266,13 @@ test('a colour Neuron cannot read and a name it does not know are ignored, and n
   ]);
 });
 
+test('a Theme file from a newer Neuron is still shown, with the problem', () => {
+  const files = { next: JSON.stringify({ version: 2, dark: { canvas: '#101010' } }) };
+  const { theme, problem } = themeOf('next', files);
+  expect(problem).toBe('newer');
+  expect(coloursOf(theme, true).colours.canvas).toBe('#101010');
+});
+
 const CODE = {
   codeKeyword: neon.codeKeyword,
   codeString: neon.codeString,

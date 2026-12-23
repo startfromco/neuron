@@ -20,10 +20,13 @@ import {
 export type Colours = Record<Role, string> & Partial<Record<OptionalRole, string>>;
 export type Scheme = 'light' | 'dark';
 export type Theme = { light?: Partial<Colours>; dark?: Partial<Colours> };
+/** The Theme file shape this Neuron knows. A file with a higher `version` is still shown. */
+export const THEME_VERSION = 1;
 /**
  * `missing`: no file by the name the `theme` Setting gives. `invalid`: not a Theme file.
+ * `newer`: shown, but its `version` is above `THEME_VERSION`.
  */
-export type ThemeProblem = 'missing' | 'invalid' | null;
+export type ThemeProblem = 'missing' | 'invalid' | 'newer' | null;
 /** One thing in a Theme file that does not show as its writer meant; the rest of the file still applies. */
 export type ThemeFault =
   /** The colour of `role` is `ratio` to 1 on `ground` at worst, below the `least` it needs. */
@@ -104,7 +107,8 @@ export function themeOf(name: string, files: Record<string, string>): ThemeRead 
     theme[scheme] = read.colours;
     faults.push(...read.faults, ...faintIn(theme, scheme));
   }
-  return { theme, problem: null, faults };
+  const newer = typeof raw.version === 'number' && raw.version > THEME_VERSION;
+  return { theme, problem: newer ? 'newer' : null, faults };
 }
 
 /** A hex colour's red, green and blue, 0 to 255, and its alpha, 0 to 1. */

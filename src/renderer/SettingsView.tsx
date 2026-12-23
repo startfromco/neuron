@@ -440,6 +440,7 @@ export function SettingsView({
                     {
                       missing: `There’s no .neuron/themes/${s.theme}.json, so Neuron shows Carbon.`,
                       invalid: `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows Carbon.`,
+                      newer: `.neuron/themes/${s.theme}.json is from a newer Neuron, so some of it may not show.`,
                     }[themeRead.problem]
                   }
                 </p>
