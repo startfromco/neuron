@@ -25,6 +25,8 @@ export type Navigation = {
   selectedBookmark: string | null;
   /** The Settings View shows over the rest of the Pane. */
   settings: boolean;
+  /** With `settings`: the Themes screen shows in place of the Settings. */
+  themes: boolean;
   /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
   fresh: string | null;
   /** Search is open on top of whatever shows. */
@@ -56,8 +58,8 @@ export type Action =
   /** Command+Shift+P. */
   | { type: 'search' }
   | { type: 'query'; text: string }
-  /** Command+, or the Avatar menu's Settings item. */
-  | { type: 'settings' }
+  /** Command+, or the Avatar menu's Settings item; with `themes`, the Themes screen. */
+  | { type: 'settings'; themes?: true }
 
   /** New Note: a Tab for `path`, not yet on disk. */
   | { type: 'new'; path: string }
@@ -80,6 +82,7 @@ export const restore = (tabs: string[], selected: string | null): Navigation => 
   anchor: null,
   selectedBookmark: null,
   settings: false,
+  themes: false,
   fresh: null,
   search: false,
   query: '',
@@ -103,8 +106,8 @@ const pick = (
 export function reduce(s: Navigation, a: Action): Navigation {
   // Settings is the top layer: Esc peels it alone, anything else leaves it and carries on.
   if (s.settings && a.type !== 'settings') {
-    if (a.type === 'esc') return { ...s, settings: false };
-    s = { ...s, settings: false };
+    if (a.type === 'esc') return { ...s, settings: false, themes: false };
+    s = { ...s, settings: false, themes: false };
   }
   const next = step(s, a);
   const { fresh, active, tabs } = next;
@@ -124,7 +127,7 @@ export function reduce(s: Navigation, a: Action): Navigation {
 function step(s: Navigation, a: Action): Navigation {
   switch (a.type) {
     case 'settings':
-      return { ...s, settings: true };
+      return { ...s, settings: true, themes: !!a.themes };
     case 'new': {
       const tabs = [...s.tabs.filter((t) => t !== s.fresh), a.path];
       return { ...s, tabs, active: tabs.length - 1, fresh: a.path, search: false };

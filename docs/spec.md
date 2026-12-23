@@ -435,7 +435,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
 - Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
 - Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
-- Look: Switch theme.
+- Look: Switch theme, Themes.
 - App: Check for updates.
 
 **Rules.**
@@ -657,15 +657,24 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 
 **Theme files.**
 
-- A Theme file placed by hand at `.neuron/themes/<name>.json` works in v1 and travels with the Notebook. The `theme` Setting names the file.
+- A Theme file at `.neuron/themes/<name>.json` travels with the Notebook. A person or an agent puts it there; Neuron never creates, copies, renames or deletes one. Sharing a Theme is sending its file. The `theme` Setting names the file.
 - File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon; a missing optional role falls back to nothing and shows in greys. The optional roles did not change the `version`: it stays 1, and a Neuron from before them ignores them. A Theme with only one list stays in it; one with both follows the Mac.
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire`, `neon` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
 - If the file is broken or missing, Neuron shows Carbon and says so quietly.
-- Settings names what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Three things are named: a colour that is not plain hex, a name that is no role (with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
+- Settings names what is wrong in the file, colour by colour, and Neuron still shows the rest of it. Four things are named: a `light` or `dark` that is not a list of colours where the other one is, a colour that is not plain hex, a name that is no role (with the role it was likely meant to be), and a colour too faint for a background it sits on, with its contrast there.
 - Text needs 4.5 to 1, a code role included, which sits on `codeBackground` and on `selection`. `accent` is text on `canvas`, where it is a Link, and on `selection`. `focus` and a `fieldBorder` the file sets need 3 to 1 on `canvas` and `surface`.
 - A file whose `version` is newer than Neuron knows is shown as far as Neuron can read it, and Settings says so. Neuron never writes to it.
 - No custom CSS and no palettes generated from seed colours, ever.
+
+**Themes screen.** The Command Themes shows it in the Pane, as Settings shows; Esc returns to where you were. It changes the colours of a Theme file that is there, and nothing else: a built-in Theme stays as it is.
+
+- It lists the Themes, as Settings does, to choose which shows.
+- Below, for a Theme file, a row for each role: its name, what it colours, the Mac's colour picker and its hex. The thirteen roles come first, then the optional ones; one the file leaves out says "Not set". A change shows in the window and is saved to the file.
+- A typed value that is not plain hex is refused, saying so. An empty field takes the role out of the file. What Settings says of a colour is said under its row; what it says of a name that is no role, or of a list that is not one, is said above the rows.
+- With both lists in the file, the rows are the list on screen, and the screen says which that is. It never adds a list, which would make the Theme follow the Mac.
+- A save changes that one colour and keeps every other key of the file, so an agent can edit it at the same time. It touches only a file the themes folder lists.
+- A built-in Theme shows no rows: a line says it is built in, and that a Theme of your own is a file in `.neuron/themes/`. A file that is missing, broken or from a newer Neuron shows none either, and the screen says why.
 
 **Settings files from before the built-in Themes had names.** Then there was one stock Theme, `default`, and an `appearance` Setting of `system`, `light` or `dark`. A file whose `theme` is `default`, or that has no `theme` but has `appearance`, shows Paper where `appearance` is `light` and Carbon otherwise. Reading does not rewrite the file; the next save of any Setting writes the Theme's name. The `appearance` key is left in the file and never read again once `theme` names a Theme. The file's `version` stays 1.
 
@@ -706,8 +715,6 @@ Decided, but built after v1. From [Later-tier features](https://github.com/start
 - Title at the top; no tag row, no Frontmatter. Images, tables and embedded Notes included. Links as plain text. Paper size from the Mac's region. No headers, footers, page numbers or options.
 
 **Shortcuts screen.** A list in Settings of every Command with its Shortcut. Select a row and press the new keys. Warns when the keys are taken; offers a reset to the default. Writes the `shortcuts` entry v1 already reads. No two-step key sequences, no Shortcuts that differ by View.
-
-**Themes screen.** Copy a Theme, name it, change its colours while the window shows the result live. Saves to `.neuron/themes/`. Sharing a Theme is sending its file.
 
 **Also later tier.**
 

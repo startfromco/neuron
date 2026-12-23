@@ -27,6 +27,7 @@ test('launch restores the Tabs and the selected row, with the Explorer showing',
     anchor: null,
     selectedBookmark: null,
     settings: false,
+    themes: false,
     fresh: null,
     search: false,
     query: '',
@@ -682,4 +683,12 @@ test('a Selection of several follows a move, and leaves with a plain select or a
     selected: 'B.md',
     paths: [],
   });
+});
+
+test('the Themes screen shows over the Pane as Settings does: Esc returns, and Settings takes its place', () => {
+  const s = run(start, open('A.md'), { type: 'settings', themes: true });
+  expect(s).toMatchObject({ settings: true, themes: true, active: 0 });
+  expect(run(s, { type: 'esc' })).toMatchObject({ settings: false, themes: false, active: 0 });
+  expect(run(s, { type: 'settings' })).toMatchObject({ settings: true, themes: false });
+  expect(run(s, open('B.md'))).toMatchObject({ settings: false, themes: false, active: 1 });
 });

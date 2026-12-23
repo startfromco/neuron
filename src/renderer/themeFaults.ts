@@ -1,4 +1,4 @@
-import type { ThemeFault } from '../shared/theme';
+import type { ThemeFault, ThemeProblem } from '../shared/theme';
 import { ALL_ROLES } from '../shared/themeRoles';
 
 /** `n` cut to one decimal, never rounded up: a ratio short of 4.5 must not read as 4.5. */
@@ -33,6 +33,14 @@ function likely(key: string) {
   return nearest?.role;
 }
 
+/** Why the Theme file `name` is not shown, or not all of it, in plain words. */
+export const problemText = (name: string, problem: NonNullable<ThemeProblem>) =>
+  ({
+    missing: `There’s no .neuron/themes/${name}.json, so Neuron shows Carbon.`,
+    invalid: `.neuron/themes/${name}.json isn’t a Theme file Neuron can read, so it shows Carbon.`,
+    newer: `.neuron/themes/${name}.json is from a newer Neuron, so some of it may not show.`,
+  })[problem];
+
 /** What is wrong with one entry of a Theme file, in plain words. `both`: the file has two lists, so it says which. */
 export function faultText(fault: ThemeFault, both: boolean): string {
   const where = both ? ` (${fault.scheme})` : '';
@@ -45,6 +53,8 @@ export function faultText(fault: ThemeFault, both: boolean): string {
       const meant = likely(fault.key);
       return `${brief(fault.key)}${where} isn’t a Theme colour, so it is ignored.${meant ? ` Did you mean ${meant}?` : ''}`;
     }
+    case 'list':
+      return `${fault.scheme} is ${brief(fault.value)}, not a list of colours in { }, so it is ignored.`;
   }
 }
 

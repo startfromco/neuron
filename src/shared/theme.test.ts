@@ -366,3 +366,17 @@ test('a translucent background is judged on everything it is painted on, not the
   expect(faintIn({ ...lifted, searchMatch: '#80808080' })).toEqual([]);
   expect(faintIn({ ...lifted, searchMatch: '#80808080', selection: '#404040' })).not.toEqual([]);
 });
+
+test('a list that is not an object is named, and the other list still shows', () => {
+  for (const [bad, value] of [
+    ['x', '"x"'],
+    [['#000000'], '["#000000"]'],
+    [null, 'null'],
+  ] as const) {
+    const half = JSON.stringify({ version: 1, light: { canvas: '#f4ecd8' }, dark: bad });
+    const { theme, problem, faults } = themeOf('half', { half });
+    expect(theme).toEqual({ light: { canvas: '#f4ecd8' } });
+    expect(problem).toBeNull();
+    expect(faults).toEqual([{ kind: 'list', scheme: 'dark', value }]);
+  }
+});

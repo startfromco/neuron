@@ -8,9 +8,7 @@ import {
   type Loaded,
   type Settings,
 } from '../shared/settings';
-
-/** Each settings file's latest save: a save reads, changes and replaces the whole file, so the next waits. */
-const saving = new Map<string, Promise<void>>();
+import { inTurn } from './in-turn';
 
 /**
  * A Notebook's `.neuron/settings.json`. Only that exact name is read, so Conflicted copies beside
@@ -62,17 +60,7 @@ export function notebookSettings(notebook: string) {
      * Writes `changes` over the file's keys, keeping every other key. Refuses a file it cannot read
      * safely. Saves made at once land one after another, in the order made.
      */
-    save(changes: Partial<Settings>): Promise<Loaded> {
-      const saved = (saving.get(file) ?? Promise.resolve()).then(() => write(changes));
-      const settled = saved.then(
-        () => {},
-        () => {},
-      );
-      saving.set(file, settled);
-      // The last save forgets itself once done, so the map holds only Notebooks mid-save.
-      void settled.then(() => saving.get(file) === settled && saving.delete(file));
-      return saved;
-    },
+    save: (changes: Partial<Settings>): Promise<Loaded> => inTurn(file, () => write(changes)),
 
     /** Calls `changed` each time the file is saved, by Neuron, by hand or by sync. Returns a function that stops it. */
     watch(changed: (loaded: Loaded) => void) {

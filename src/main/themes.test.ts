@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -70,4 +70,58 @@ test('a Theme file’s first canvas follows the Mac where it has both lists; a m
   );
   expect(await firstCanvas(notebook, false)).toBe('#f4ecd8');
   expect(await firstCanvas(notebook, true)).toBe('#2b2620');
+});
+
+const themesDir = () => join(notebook, '.neuron', 'themes');
+
+test('colours changed at once all land, and what an agent wrote beside them is kept', async () => {
+  const themes = notebookThemes(notebook);
+  await put('Mine.json', '{"version":1,"note":"kept","dark":{"error":"#cccccc"}}');
+  const edit = { name: 'Mine', scheme: 'dark' } as const;
+  const [, last] = await Promise.all([
+    themes.setColour({ ...edit, role: 'canvas', colour: '#101010' }),
+    // Another caller for the same Notebook, as main makes one for each call.
+    notebookThemes(notebook).setColour({ ...edit, role: 'text', colour: '#eeeeee' }),
+  ]);
+  const files = await themes.read();
+  expect(JSON.parse(files.Mine!)).toEqual({
+    version: 1,
+    note: 'kept',
+    dark: { error: '#cccccc', canvas: '#101010', text: '#eeeeee' },
+  });
+  expect(last).toEqual(files);
+  expect(await readdir(themesDir())).toEqual(['Mine.json']); // nothing left behind
+});
+
+test('a colour is refused for a file that is missing, broken, newer, built in or outside the folder', async () => {
+  const themes = notebookThemes(notebook);
+  const held = {
+    'Bad.json': '{ not json',
+    'Newer.json': '{"version":2,"dark":{}}',
+    'Carbon.json': '{"version":1,"dark":{}}',
+  };
+  for (const [name, text] of Object.entries(held)) await put(name, text);
+  await settings({ dark: {} });
+  await writeFile(join(notebook, 'Outside.json'), '{"dark":{}}');
+  const names = ['Gone', 'Bad', 'Newer', 'Carbon', '../settings', '../../Outside', '__proto__', ''];
+  for (const name of [...names, join(notebook, 'Outside')])
+    await expect(
+      themes.setColour({ name, scheme: 'dark', role: 'canvas', colour: '#101010' }),
+      `${name}`,
+    ).rejects.toThrow('the Theme file is missing, broken or from a newer Neuron');
+  for (const [name, text] of Object.entries(held))
+    expect(await readFile(join(themesDir(), name), 'utf8')).toBe(text);
+  expect(await readFile(join(notebook, '.neuron', 'settings.json'), 'utf8')).toBe('{"dark":{}}');
+  expect(await readFile(join(notebook, 'Outside.json'), 'utf8')).toBe('{"dark":{}}');
+  expect((await readdir(notebook)).sort()).toEqual(['.neuron', 'Outside.json']);
+  expect((await readdir(themesDir())).sort()).toEqual(Object.keys(held).sort());
+  // A refused change does not hold up the next one.
+  await put('Mine.json', '{"version":1,"dark":{}}');
+  const files = await themes.setColour({
+    name: 'Mine',
+    scheme: 'dark',
+    role: 'canvas',
+    colour: '#101010',
+  });
+  expect(JSON.parse(files.Mine!).dark).toEqual({ canvas: '#101010' });
 });

@@ -34,7 +34,9 @@ export type ThemeFault =
   /** `value` is not a plain hex colour, so `role` is left out. */
   | { kind: 'colour'; scheme: Scheme; role: AnyRole; value: string }
   /** `key` names no role. */
-  | { kind: 'unknown'; scheme: Scheme; key: string };
+  | { kind: 'unknown'; scheme: Scheme; key: string }
+  /** `value`, where the `scheme` list belongs, is not an object, so the Theme has no such list. */
+  | { kind: 'list'; scheme: Scheme; value: string };
 /** What a Theme name shows, and what is wrong with its file. */
 export type ThemeRead = { theme: Theme; problem: ThemeProblem; faults: ThemeFault[] };
 
@@ -70,9 +72,14 @@ const FALLBACK: Record<Scheme, Colours> = { light: paper.light, dark: carbon.dar
 
 // Plain hex colours only, so a Theme file can never carry CSS.
 const COLOUR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isColour = (v: unknown): v is string => typeof v === 'string' && COLOUR.test(v);
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
-const isRole = (key: string): key is AnyRole => (ALL_ROLES as string[]).includes(key);
+export const isRole = (key: string): key is AnyRole => (ALL_ROLES as string[]).includes(key);
+
+/** Whether the Theme file `raw` is from a Neuron that may know more than this one. */
+export const isNewer = (raw: Record<string, unknown>) =>
+  typeof raw.version === 'number' && raw.version > THEME_VERSION;
 
 /** One list of a Theme file: the colours it holds, and the entries Neuron cannot use. */
 function list(raw: Record<string, unknown>, scheme: Scheme) {
@@ -80,7 +87,7 @@ function list(raw: Record<string, unknown>, scheme: Scheme) {
   const faults: ThemeFault[] = [];
   for (const [key, value] of Object.entries(raw))
     if (!isRole(key)) faults.push({ kind: 'unknown', scheme, key });
-    else if (typeof value === 'string' && COLOUR.test(value)) colours[key] = value;
+    else if (isColour(value)) colours[key] = value;
     else faults.push({ kind: 'colour', scheme, role: key, value: String(JSON.stringify(value)) });
   return { colours, faults };
 }
@@ -102,19 +109,25 @@ export function themeOf(name: string, files: Record<string, string>): ThemeRead 
   const faults: ThemeFault[] = [];
   for (const scheme of ['light', 'dark'] as const) {
     const colours = raw[scheme];
-    if (!isObject(colours)) continue;
+    if (colours === undefined) continue;
+    if (!isObject(colours)) {
+      faults.push({ kind: 'list', scheme, value: JSON.stringify(colours) });
+      continue;
+    }
     const read = list(colours, scheme);
     theme[scheme] = read.colours;
     faults.push(...read.faults, ...faintIn(theme, scheme));
   }
-  const newer = typeof raw.version === 'number' && raw.version > THEME_VERSION;
-  return { theme, problem: newer ? 'newer' : null, faults };
+  return { theme, problem: isNewer(raw) ? 'newer' : null, faults };
 }
 
+/** A hex colour written out in full, its alpha too: `#abc` is `#aabbccff`. */
+export const longHex = (hex: string) =>
+  `#${(hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1)).padEnd(8, 'f').toLowerCase()}`;
 /** A hex colour's red, green and blue, 0 to 255, and its alpha, 0 to 1. */
 const channels = (hex: string) => {
-  const h = hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
-  const [r, g, b, a] = [0, 2, 4, 6].map((i) => parseInt(h.slice(i, i + 2) || 'ff', 16));
+  const long = longHex(hex);
+  const [r, g, b, a] = [1, 3, 5, 7].map((i) => parseInt(long.slice(i, i + 2), 16));
   return { rgb: [r!, g!, b!], alpha: a! / 255 };
 };
 /** `colour` as it shows on `ground`, whose own alpha is ignored: a plain opaque hex. */
