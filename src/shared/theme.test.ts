@@ -366,3 +366,27 @@ test('a Theme file can set the edges of fields; without it they are left to the 
   expect(problem).toBe(null);
   expect(coloursOf(theme, true).colours).toEqual({ ...carbon, fieldBorder: '#9fef00' });
 });
+
+test('contrast is of the colour as it shows: a translucent one is blended over its ground', () => {
+  expect(contrast('#ffffff80', '#000000')).toBeCloseTo(contrast('#808080', '#000000'));
+  expect(contrast('#fff8', '#000')).toBeCloseTo(contrast('#888888', '#000000'));
+  expect(contrast('#ffffff00', '#123456')).toBeCloseTo(1);
+  expect(contrast('#ffffffff', '#000')).toBeCloseTo(21);
+});
+
+test('with Increase Contrast, a translucent line that only looks strong when opaque takes the faint grey', () => {
+  const dark = { border: '#ffffff1a', noteBorder: '#ffffffe6' };
+  const { theme } = themeOf('thin', { thin: JSON.stringify({ version: 1, dark }) });
+  const { colours } = coloursOf(theme, true, true);
+  expect(colours.border).toBe(carbon.textFaint);
+  expect(colours.noteBorder).toBe('#ffffffe6');
+});
+
+test('translucent text, and text on a translucent background, are judged as they show', () => {
+  const problem = (dark: object) =>
+    themeOf('t', { t: JSON.stringify({ version: 1, dark }) }).problem;
+  expect(problem({ textFaint: '#ffffff40' })).toBe('faint');
+  expect(problem({ textFaint: '#ffffffb0' })).toBe(null);
+  // White at a tenth over a black canvas is nearly black: the greys on it still read.
+  expect(problem({ selection: '#ffffff1a' })).toBe(null);
+});

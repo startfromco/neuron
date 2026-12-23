@@ -103,22 +103,36 @@ export function themeOf(
   return { theme, problem: readable(theme) ? null : 'faint' };
 }
 
-/** WCAG 2 contrast ratio of two hex colours. shortcut: alpha is ignored, as if opaque; blend over the background if translucent Themes appear. */
-export function contrast(a: string, b: string) {
+/** A hex colour's red, green and blue, 0 to 255, and its alpha, 0 to 1. */
+const channels = (hex: string) => {
+  const h = hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
+  const [r, g, b, a] = [0, 2, 4, 6].map((i) => parseInt(h.slice(i, i + 2) || 'ff', 16));
+  return { rgb: [r!, g!, b!], alpha: a! / 255 };
+};
+/** `colour` as it shows on `ground`, whose own alpha is ignored: a plain opaque hex. */
+const over = (colour: string, ground: string) => {
+  const top = channels(colour);
+  const under = channels(ground).rgb;
+  return `#${top.rgb
+    .map((c, i) => Math.round(c * top.alpha + under[i]! * (1 - top.alpha)))
+    .map((c) => c.toString(16).padStart(2, '0'))
+    .join('')}`;
+};
+/** WCAG 2 contrast ratio of `colour` as it shows on `ground`; a translucent `colour` is blended over it. */
+export function contrast(colour: string, ground: string) {
   const luminance = (hex: string) => {
-    const h = hex.length < 7 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
-    const [r, g, bl] = [0, 2, 4].map((i) => {
-      const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    const [r, g, b] = channels(hex).rgb.map((v) => {
+      const c = v / 255;
       return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
     });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
   };
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const [hi, lo] = [luminance(over(colour, ground)), luminance(ground)].sort((x, y) => y - x);
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
 const GROUNDS = ['canvas', 'surface', 'codeBackground', 'selection'] as const;
-/** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts. */
+/** Each text role and the backgrounds it sits on; Search marks sit in Titles and excerpts, and a match in a Note is `text`. */
 export const TEXT_PAIRS: readonly (readonly [Role, Role])[] = [
   ...(['text', 'textMuted', 'textFaint', 'error'] as const).flatMap((fg) =>
     GROUNDS.map((bg) => [fg, bg] as const),
@@ -137,11 +151,14 @@ export const CODE_GROUNDS = ['codeBackground', 'selection'] as const;
 const readable = (theme: Theme) =>
   [false, true].every((systemDark) => {
     const { colours } = coloursOf(theme, systemDark);
+    // A translucent background shows the canvas through it.
+    const reads = (colour: string, bg: Role) =>
+      contrast(colour, over(colours[bg], colours.canvas)) >= 4.5;
     return (
-      TEXT_PAIRS.every(([fg, bg]) => contrast(colours[fg], colours[bg]) >= 4.5) &&
+      TEXT_PAIRS.every(([fg, bg]) => reads(colours[fg], bg)) &&
       CODE_ROLES.every((role) => {
         const colour = colours[role];
-        return !colour || CODE_GROUNDS.every((bg) => contrast(colour, colours[bg]) >= 4.5);
+        return !colour || CODE_GROUNDS.every((bg) => reads(colour, bg));
       })
     );
   });

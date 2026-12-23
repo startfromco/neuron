@@ -85,6 +85,9 @@ export const searchInNote = [
   ]),
   EditorView.theme({
     '.cm-search-match': { background: 'var(--search-match)', borderRadius: '2px' },
+    // `text`, whatever the match sits in: faint marks and code colours are too close to the tint.
+    // `&.cm-editor` outranks the colours the marks and the code's tokens set on themselves.
+    '&.cm-editor .cm-search-match, &.cm-editor .cm-search-match *': { color: 'var(--text)' },
     '.cm-search-current': { outline: '1.5px solid var(--text)' },
   }),
 ];

@@ -241,12 +241,12 @@ The colour names below (paper, ink, pencil and the rest) name a place in the ram
 - **Note rule** ({colors.carbon-note-rule}; {colors.night-note-rule}; {colors.sapphire-note-rule}; {colors.neon-note-rule}; {colors.note-rule}): the lines in a Note: horizontal rules, table rules, image edges, the side line of an embed. The same as Rule except in Sapphire, where Rule is bright lavender and the lines in a Note stay quiet indigo.
 - **Highlight** ({colors.carbon-highlight}; {colors.night-highlight}; {colors.sapphire-highlight}; {colors.neon-highlight}; {colors.highlight}): the selected row and selected text.
 - **Code paper** ({colors.carbon-code-paper}; {colors.night-code-paper}; {colors.sapphire-code-paper}; {colors.neon-code-paper}; {colors.code-paper}): code blocks, inline code, and a selected row whose list has lost focus.
-- **Found** ({colors.carbon-found}; {colors.night-found}; {colors.sapphire-found}; {colors.neon-found}; {colors.found}): Search matches.
+- **Found** ({colors.carbon-found}; {colors.night-found}; {colors.sapphire-found}; {colors.neon-found}; {colors.found}): Search matches. In a Note, the matched words are ink, whatever they sit in.
 - **Error ink** ({colors.carbon-error-ink}; {colors.night-error-ink}; {colors.sapphire-error-ink}; {colors.neon-error-ink}; {colors.error-ink}): error messages; a grey nearer ink, not red.
 
 ### Neon's colours
 
-Only Neon has these. Each meets 4.5 to 1 on every background it sits on.
+Only Neon has these. Each meets 4.5 to 1 on every background it sits on. Under a Search in Note match all text is ink, code included, so no colour sits on Found.
 
 - **Lime** ({colors.neon-lime}): every edge, through `border`, `noteBorder` and the optional `fieldBorder` (fields, bordered buttons, checkboxes and their fill, the slider, the quote bar, the line under a table's headings); and links, the current View's bar, the focused Pane's bar, filled buttons and the caret, through `accent`. A link is still underlined.
 - **Focus white** ({colors.neon-focus}): the focus ring and a focused field's edge. White, not lime: every edge around it is lime already, so a lime ring would not show.

@@ -302,7 +302,7 @@ From [Editor look and feel](https://github.com/startfromco/neuron/issues/12), [T
 - Clicking a cell puts the cursor in that cell's text. Arrow keys walk into the table from the line above or below.
 - Neuron never rewrites or lines up pipe text the user did not touch.
 
-**Search in Note.** A small floating field at the top right of the Pane, showing "2 of 9" or "No matches". Enter goes to the next match, Shift+Enter to the previous, Esc closes it. Matches are tinted with `searchMatch` and the current one is ringed.
+**Search in Note.** A small floating field at the top right of the Pane, showing "2 of 9" or "No matches". Enter goes to the next match, Shift+Enter to the previous, Esc closes it. Matches are tinted with `searchMatch`, their words in `text` whatever they sit in (a link, a mark, code), and the current one is ringed.
 
 **Build notes from the prototype.** Decorations that change line heights (tables, Embeds) must come from a CodeMirror state field, not a view plugin. Arrow keys skip rendered blocks by default; walking in must count wrapped screen lines, not file lines.
 
