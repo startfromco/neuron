@@ -1714,38 +1714,32 @@ const themesScenario: Scenario = {
             ['Both.json', 'Broken.json', 'Harbour.json', 'Newer.json'],
             'the Theme files',
           );
-          await t.check(
-            'with both lists the rows are the one on screen, which it names',
-            async () => {
-              await pick('Both');
-              const dark = await page.evaluate<boolean>(
-                `matchMedia('(prefers-color-scheme: dark)').matches`,
-              );
-              const [on, off] = dark ? (['dark', 'light'] as const) : (['light', 'dark'] as const);
-              await page.until(
-                `${field('canvas')}?.value === '${dark ? '#00000f' : '#f0f0ff'}' && document.querySelector('h1').parentElement.textContent.includes('These are the Theme’s ${on} colours')`,
-                `the ${on} list`,
-              );
-              const both = () => JSON.parse(readFileSync(join(folder, 'Both.json'), 'utf8'));
-              const before = both();
-              await type('text', dark ? '#fefefe' : '#010101');
-              await page.key('Enter');
-              await eventually(() => both()[on].text !== undefined, 'the colour in the file');
-              equal(both()[off], before[off], `the ${off} list`);
-            },
-          );
-          await t.check(
-            'a file removed while the screen shows it leaves no colour rows',
-            async () => {
-              rmSync(join(folder, 'Both.json'));
-              await page.until(
-                `!${swatch('canvas')} && document.querySelector('h1').parentElement.textContent.includes('There’s no .neuron/themes/Both.json')`,
-                'why it cannot be changed',
-              );
-            },
-          );
         },
       );
+      await t.check('with both lists the rows are the one on screen, which it names', async () => {
+        await pick('Both');
+        const dark = await page.evaluate<boolean>(
+          `matchMedia('(prefers-color-scheme: dark)').matches`,
+        );
+        const [on, off] = dark ? (['dark', 'light'] as const) : (['light', 'dark'] as const);
+        await page.until(
+          `${field('canvas')}?.value === '${dark ? '#00000f' : '#f0f0ff'}' && document.querySelector('h1').parentElement.textContent.includes('These are the Theme’s ${on} colours')`,
+          `the ${on} list`,
+        );
+        const both = () => JSON.parse(readFileSync(join(folder, 'Both.json'), 'utf8'));
+        const before = both();
+        await type('text', dark ? '#fefefe' : '#010101');
+        await page.key('Enter');
+        await eventually(() => both()[on].text !== undefined, 'the colour in the file');
+        equal(both()[off], before[off], `the ${off} list`);
+      });
+      await t.check('a file removed while the screen shows it leaves no colour rows', async () => {
+        rmSync(join(folder, 'Both.json'));
+        await page.until(
+          `!${swatch('canvas')} && document.querySelector('h1').parentElement.textContent.includes('There’s no .neuron/themes/Both.json')`,
+          'why it cannot be changed',
+        );
+      });
       await t.check(
         'a colour picked just before quitting is saved and shows after a launch',
         async () => {
