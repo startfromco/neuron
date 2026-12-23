@@ -881,7 +881,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 - Excalidraw shows only its tool bar (top centre) and its zoom and undo controls (bottom left). Its main menu button, Library button, help button and sidebar are hidden; `UIOptions.canvasActions` turns off load, save, export, image export, clear canvas and the theme toggle. No welcome screen.
 - The Drawing's Title sits on the board at the top right (`renderTopRightUI`).
-- Its interface takes the Notebook's Theme: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple. `theme` follows the Theme's light or dark.
+- Its interface takes the Notebook's Theme: its CSS variables (`--color-primary*`, `--color-surface-*`, `--island-bg-color`, `--button-*` and others) are set from the Theme, with no Excalidraw purple, and its greys (hint text, key hints, borders, icons) are the Theme's own. `theme` follows the Theme's light or dark.
 - Its canvas is the Theme's canvas, the colour of the Launchbar, in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)). A Drawing with Excalidraw's plain white background (or none) is drawn on a transparent canvas, which dark's colour filter leaves transparent; a background chosen in another tool shows as it is. The file keeps its own background either way: a save writes it, a background changed on the board becomes it, and Excalidraw's own "Copy to clipboard as PNG" and "as SVG" carry it.
 - No Toolbar on the Drawing board ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 
