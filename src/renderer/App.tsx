@@ -98,7 +98,7 @@ import type { Followed } from './links';
 import { bodyStart } from './livePreview';
 import { schemeOf, useLook } from './look';
 import { ThemesView } from './ThemesView';
-import type { ThemeEdit } from '../shared/themeFile';
+import { themeEdits } from './themeEdits';
 import {
   drawingOf,
   overCap,
@@ -417,7 +417,19 @@ export function App({ saved }: { saved: Opened }) {
 
   // The Theme, with the one being arrowed through in the palette shown in its place.
   const [themes, setThemes] = useState(saved.themes);
-  useEffect(() => window.neuron.onThemes(setThemes), []);
+  // A colour changed on the Themes screen shows over the files until it is saved.
+  const [themeColours] = useState(() =>
+    themeEdits(saved.themes, {
+      save: window.neuron.setThemeColour,
+      show: setThemes,
+      refused: (error) => setQuiet({ text: `Couldn’t save the Theme: ${whyNot(error)}` }),
+    }),
+  );
+  useEffect(() => window.neuron.onThemes(themeColours.loaded), [themeColours]);
+  const inThemes = split.panes.some((p) => p.themes);
+  useEffect(() => {
+    if (!inThemes) void themeColours.flush(); // the last colour is saved as the Themes screen closes
+  }, [inThemes, themeColours]);
   const [preview, setPreview] = useState<Partial<Pick<Settings, Look>>>({});
   const look = { ...settings, ...preview };
   const { theme } = useMemo(() => themeOf(look.theme, themes), [look.theme, themes]);
@@ -515,14 +527,6 @@ export function App({ saved }: { saved: Opened }) {
     },
     [requests, applySettings],
   );
-
-  /** Saves one colour of a Theme file and shows main's answer. */
-  const editTheme = (edit: ThemeEdit) =>
-    void window.neuron
-      .setThemeColour(edit)
-      .then(setThemes, (error: unknown) =>
-        setQuiet({ text: `Couldn’t save the Theme: ${whyNot(error)}` }),
-      );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
   useLayoutEffect(() => {
@@ -888,7 +892,7 @@ export function App({ saved }: { saved: Opened }) {
     const stop = window.neuron.onClosing(async () => {
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
-      await Promise.all(writing.values());
+      await Promise.all([...writing.values(), themeColours.flush()]);
       await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
       // A typed new Note that could not be written counts as a failed save.
       const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
@@ -898,7 +902,7 @@ export function App({ saved }: { saved: Opened }) {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing]);
+  }, [saver, unwritten, writing, themeColours]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
@@ -1826,7 +1830,7 @@ export function App({ saved }: { saved: Opened }) {
                       themes={choices.theme}
                       locked={loaded.problem !== null}
                       onChoose={(name) => void saveSettings({ theme: name })}
-                      onEdit={editTheme}
+                      onEdit={themeColours.change}
                       onClose={closeSettings}
                     />
                   )}

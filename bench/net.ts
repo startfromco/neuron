@@ -5,11 +5,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1539,8 +1540,11 @@ const themesScenario: Scenario = {
     const field = (role: string) => `${swatch(role)}.nextElementSibling`;
     const problem = (role: string) => `document.getElementById('${role}-problem')?.textContent`;
     const title = `document.querySelector('h1')?.textContent`;
-    const app = await launch({ notebook, support });
-    const { page } = app;
+    /** What the colour picker does at each step of a drag: the value set, then an input event. `colour` is JavaScript. */
+    const drag = (role: string, colour: string) =>
+      `(() => { const i = ${swatch(role)}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${colour}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+    let app = await launch({ notebook, support });
+    let { page } = app;
     const type = async (role: string, value: string) => {
       await page.evaluate(`(${field(role)}).focus(), (${field(role)}).select()`);
       if (value) await page.type(value);
@@ -1581,25 +1585,73 @@ const themesScenario: Scenario = {
         },
       );
       await t.check(
-        'a colour from the picker shows and is in the file, the rest kept',
+        'a colour shows while it is dragged and is saved once it rests, the rest kept',
         async () => {
-          // What the colour picker does: the value set, then an input event.
-          await page.evaluate(
-            `(() => { const i = ${swatch('canvas')}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '#ffe0e0'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`,
-          );
-          await page.until(
-            `${CANVAS_SHOWN('#ffe0e0')} && ${field('canvas')}.value === '#ffe0e0'`,
-            'the colour on screen',
-          );
-          const light = { ...harbour.light, canvas: '#ffe0e0' };
+          // Each save puts a new file in place, so the files seen count the saves.
+          const inode = () => statSync(join(folder, 'Harbour.json')).ino;
+          const seenFiles = new Set([inode()]);
+          const looking = setInterval(() => seenFiles.add(inode()), 5);
+          try {
+            // Longer in all than the rest that saves, each step shorter.
+            const shown = await page.evaluate<string[]>(
+              `(async () => { const shown = []; for (const c of ['#ffe0e0', '#ffe4e0', '#ffe8e0', '#ffece0', '#fff0e0']) { ${drag('canvas', 'c')}; await new Promise((ok) => setTimeout(ok, 80)); shown.push(${CANVAS}); } return shown; })()`,
+            );
+            equal(shown, ['#ffe0e0', '#ffe4e0', '#ffe8e0', '#ffece0', '#fff0e0'], 'on screen');
+            equal(text(), JSON.stringify(harbour), 'the file during the drag');
+            await eventually(() => file().light.canvas === '#fff0e0', 'the colour in the file');
+            await sleep(400); // long enough for a second save, had one been made
+          } finally {
+            clearInterval(looking);
+          }
+          equal(seenFiles.size, 2, 'the file before and after its one save');
+          const light = { ...harbour.light, canvas: '#fff0e0' };
           equal(text(), `${JSON.stringify({ ...harbour, light }, null, 2)}\n`, 'the file');
+          equal(await page.evaluate(`${field('canvas')}.value`), '#fff0e0', 'the hex field');
         },
       );
+      await t.check('a change to the file by another app shows on the screen', async () => {
+        const all = file();
+        all.light.canvas = '#e0e0ff';
+        writeFileSync(join(folder, 'Harbour.json'), JSON.stringify(all));
+        await page.until(
+          `${CANVAS_SHOWN('#e0e0ff')} && ${field('canvas')}.value === '#e0e0ff' && ${swatch('canvas')}.value === '#e0e0ff'`,
+          'the colour on screen',
+        );
+      });
+      await t.check('a refused save says so, and the file’s colour shows again', async () => {
+        const before = text();
+        chmodSync(folder, 0o555);
+        try {
+          await type('canvas', '#101010');
+          await page.key('Enter');
+          await page.until(CANVAS_SHOWN('#101010'), 'the colour before the answer');
+          await page.until(`${NOTICE}.includes('Couldn’t save the Theme: ')`, 'the quiet line');
+          await page.until(
+            `${CANVAS_SHOWN('#e0e0ff')} && ${field('canvas')}.value === '#e0e0ff'`,
+            'the colour of the file',
+          );
+        } finally {
+          chmodSync(folder, 0o755);
+        }
+        equal(text(), before, 'the file');
+      });
+      await t.check('Esc straight after a colour is picked saves it first', async () => {
+        const at = await page.evaluate<number>(
+          `(${drag('canvas', `'#ffe0ff'`)}, ${swatch('canvas')}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), Date.now())`,
+        );
+        await page.until(`!${swatch('canvas')}`, 'the screen closed');
+        await eventually(() => file().light.canvas === '#ffe0ff', 'the colour in the file');
+        const after = statSync(join(folder, 'Harbour.json')).mtimeMs - at;
+        if (after >= 240) throw new Error(`saved ${after} ms later, by the rest and not by Esc`);
+        await page.until(CANVAS_SHOWN('#ffe0ff'), 'the colour still on screen');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+      });
       await t.check('a hex value saves on Enter, and Esc puts a field back', async () => {
         await type('canvas', '#e0ffe0');
         await page.key('Enter');
         await page.until(CANVAS_SHOWN('#e0ffe0'), 'the colour on screen');
-        equal(file().light.canvas, '#e0ffe0', 'the colour in the file');
+        await eventually(() => file().light.canvas === '#e0ffe0', 'the colour in the file');
         const before = text();
         await type('canvas', '#000000');
         await page.key('Escape');
@@ -1627,6 +1679,7 @@ const themesScenario: Scenario = {
             `${problem('textFaint')} === '' && ${field('textFaint')}.value === ''`,
             'the role left out',
           );
+          await eventually(() => !('textFaint' in file().light), 'the role out of the file');
           equal(Object.keys(file().light), ['canvas', 'later', 'error'], 'the roles in the file');
         },
       );
@@ -1691,6 +1744,19 @@ const themesScenario: Scenario = {
               );
             },
           );
+        },
+      );
+      await t.check(
+        'a colour picked just before quitting is saved and shows after a launch',
+        async () => {
+          await pick('Harbour');
+          await page.until(`!!${swatch('canvas')}`, 'the rows of the Theme file');
+          await page.evaluate(drag('canvas', `'#ffffe0'`));
+          await app.quit();
+          equal(file().light.canvas, '#ffffe0', 'the colour in the file');
+          app = await launch({ notebook, support });
+          page = app.page;
+          await page.until(CANVAS_SHOWN('#ffffe0'), 'the colour after a launch');
         },
       );
     } finally {

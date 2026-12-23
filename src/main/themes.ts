@@ -46,17 +46,22 @@ export function notebookThemes(notebook: string) {
     watch(changed: (files: Record<string, string>) => void) {
       // `.neuron`, not `themes`: the themes folder may not exist yet. Read once a save's events settle.
       let timer: ReturnType<typeof setTimeout> | undefined;
-      // Reads can finish out of order: only the latest is passed on, so an older one never lands last.
-      let reads = 0;
+      let stopped = false;
       const watcher = watch(neuron, { recursive: true }, (_event, name) => {
         if (!name?.startsWith('themes')) return;
         clearTimeout(timer);
-        timer = setTimeout(() => {
-          const latest = ++reads;
-          void read().then((files) => latest === reads && changed(files));
-        }, 50);
+        // In turn with the saves, so files read before a save never reach the window after its answer.
+        timer = setTimeout(
+          () =>
+            void inTurn(dir, async () => {
+              const files = await read();
+              if (!stopped) changed(files);
+            }),
+          50,
+        );
       });
       return () => {
+        stopped = true;
         clearTimeout(timer);
         watcher.close();
       };
