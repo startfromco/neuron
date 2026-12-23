@@ -374,6 +374,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Tag row
 
 - **Style:** plain `#tag` words in pencil at 13px under the Title, then a graphite "+ tag". No chips, no pills.
+- **Remove:** a graphite cross after a tag's name, shown at once under the pointer and on keyboard focus, a 10px icon in a 24px target. Pressed from the keyboard, it leaves focus on "+ tag".
 
 ### Notices
 
