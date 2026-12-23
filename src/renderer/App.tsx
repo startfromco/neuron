@@ -418,10 +418,9 @@ export function App({ saved }: { saved: Opened }) {
   useEffect(() => window.neuron.onThemes(setThemes), []);
   const [preview, setPreview] = useState<Partial<Pick<Settings, Look>>>({});
   const look = { ...settings, ...preview };
-  const { theme, problem: themeProblem } = useMemo(
-    () => themeOf(look.theme, themes),
-    [look.theme, themes],
-  );
+  const { theme } = useMemo(() => themeOf(look.theme, themes), [look.theme, themes]);
+  // What Settings says is of the Theme it names, never of one being arrowed through.
+  const themeRead = useMemo(() => themeOf(settings.theme, themes), [settings.theme, themes]);
   // Onboarding's second step shows its Theme on the whole window until the overlay closes.
   const [onboardingTheme, setOnboardingTheme] = useState<Theme | null>(null);
   const scheme = useLook(onboardingTheme ?? theme);
@@ -1813,7 +1812,7 @@ export function App({ saved }: { saved: Opened }) {
                     <SettingsView
                       loaded={loaded}
                       commands={commands}
-                      themeProblem={themeProblem}
+                      themeRead={themeRead}
                       update={update}
                       themes={choices.theme}
                       onSave={saveSettings}

@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
 import type { Work } from '../src/shared/notebook.ts';
@@ -1145,8 +1145,10 @@ const canvasOf = (name: string, scheme: 'light' | 'dark'): string =>
   JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'))[
     scheme
   ].canvas;
-const CARBON_SHOWN = `${CANVAS} === '${canvasOf('carbon', 'dark')}'`;
-const PAPER_SHOWN = `${CANVAS} === '${canvasOf('paper', 'light')}'`;
+/** The window shows a Theme whose canvas is `colour`. */
+const CANVAS_SHOWN = (colour: string) => `${CANVAS} === '${colour}'`;
+const CARBON_SHOWN = CANVAS_SHOWN(canvasOf('carbon', 'dark'));
+const PAPER_SHOWN = CANVAS_SHOWN(canvasOf('paper', 'light'));
 const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
@@ -1384,6 +1386,36 @@ const settingsScenario: Scenario = {
         },
       );
       await t.check(
+        'Settings names each thing wrong in a Theme file, and the rest of the Theme shows',
+        async () => {
+          const before = readFileSync(settingsFile, 'utf8');
+          const themeFile = join(notebook, '.neuron/themes/Harbour.json');
+          const write = (theme: object) => writeFileSync(themeFile, JSON.stringify(theme));
+          mkdirSync(dirname(themeFile), { recursive: true });
+          const dark = { canvas: '#0c0c0c', accent: '#2a2a2a', textmuted: '#a0a0a0', text: 'red' };
+          write({ name: 'Harbour', version: 1, dark });
+          writeFileSync(settingsFile, JSON.stringify({ ...saved(), theme: 'Harbour' }, null, 2));
+          await page.until(CANVAS_SHOWN('#0c0c0c'), 'the canvas of the Theme file');
+          await page.key(',', { meta: true });
+          const lines = `[...document.querySelectorAll('fieldset li')].map((li) => li.textContent).join('\\n')`;
+          const said = [
+            'textmuted isn’t a Theme colour, so it is ignored. Did you mean textMuted?',
+            'text is "red", not a hex colour such as "#1c1c1a", so it is ignored.',
+            'accent is 1.1 to 1 on selection. It needs 4.5 to 1.',
+          ];
+          await page.until(`${lines} === ${JSON.stringify(said.join('\n'))}`, 'three faults named');
+          write({ name: 'Harbour', version: 2, dark: { canvas: '#0d0d0d' } });
+          await page.until(CANVAS_SHOWN('#0d0d0d'), 'the canvas of a newer Theme file');
+          await page.until(
+            `document.querySelector('fieldset').textContent.includes('Harbour.json is from a newer Neuron') && ${lines} === ''`,
+            'Settings saying the file is from a newer Neuron, and no fault',
+          );
+          writeFileSync(settingsFile, before);
+          await page.until(PAPER_SHOWN, 'Paper again');
+          await explorer(page);
+        },
+      );
+      await t.check(
         'a Setting that does not change the listing reads no Note and sends no listing',
         async () => {
           await sleep(1000); // the hand edit's echoes, and anything launch set off
@@ -1512,6 +1544,60 @@ async function misplaced(pid: number, page: Page, zoom: number) {
   ].filter(Boolean);
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
 }
+
+const boardColours: Scenario = {
+  name: 'Drawing board colours',
+  async run(t) {
+    const { notebook, support } = await notebookOf({ 'Easel.excalidraw': DRAWING });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    /** The colour a Theme role paints, as the browser writes it. */
+    const role = (name: string) =>
+      page.evaluate<string>(
+        `(() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--${name})'; const c = getComputedStyle(e).color; e.remove(); return c; })()`,
+      );
+    const style = (selector: string, key: string) =>
+      page.evaluate<string>(
+        `getComputedStyle(document.querySelector(${JSON.stringify(`.drawing-board ${selector}`)}))[${JSON.stringify(key)}]`,
+      );
+    try {
+      for (const theme of ['Carbon', 'Neon', 'Paper'])
+        await t.check(`Excalidraw's words and buttons take ${theme}'s colours`, async () => {
+          await explorer(page);
+          await choose(page, 'Switch theme', theme);
+          await openInExplorer(page, 'Easel.excalidraw');
+          await page.evaluate(`document.querySelector('[data-testid=toolbar-arrow]').click()`);
+          await page.until(`document.querySelector('.HintViewer')`, 'the hint');
+          const faint = await role('text-faint');
+          equal(await style('.HintViewer', 'color'), faint, 'the hint');
+          equal(await style('.ToolIcon__keybinding', 'color'), faint, 'the key hints');
+          // The buttons fade between fills, so wait for the last one.
+          await sleep(300);
+          const surface = await role('surface');
+          equal(await style('.zoom-button', 'backgroundColor'), surface, 'the zoom buttons');
+          const option = '.App-menu__left .buttonList label';
+          equal(
+            await style(`${option}.active`, 'backgroundColor'),
+            await role('selection'),
+            'a picked option',
+          );
+          equal(
+            await style(`${option}:not(.active)`, 'backgroundColor'),
+            'rgba(0, 0, 0, 0)',
+            'an option not picked',
+          );
+          equal(
+            await style('.HintViewer', 'fontFamily'),
+            await page.evaluate<string>('getComputedStyle(document.body).fontFamily'),
+            'the font of the hint',
+          );
+          await page.evaluate(`document.querySelector('[data-testid=toolbar-selection]').click()`);
+        });
+    } finally {
+      await app.quit();
+    }
+  },
+};
 
 const tabListScenario: Scenario = {
   name: 'Tab list',
@@ -3078,6 +3164,7 @@ const codeBlocks: Scenario = {
 const scenarios = [
   save,
   pasteScenario,
+  boardColours,
   links,
   clicks,
   codeBlocks,
