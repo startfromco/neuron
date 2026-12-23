@@ -175,9 +175,9 @@ const tabsTop = (lights: Lights, zoom: number) =>
 // A Launchbar icon, ink with a bar over it while its View is on; the window cannot be dragged by it.
 const BAR =
   'relative text-graphite [-webkit-app-region:no-drag] aria-pressed:bg-transparent aria-pressed:after:absolute aria-pressed:after:inset-x-3 aria-pressed:after:-top-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-lit';
-// `save-notice` stays as the bench's hook. A failed save: quiet, out of the text's way.
+// `save-notice` stays as the bench's hook. A quiet line on the window's own colour, so the Note under it never shows through the words.
 const NOTICE =
-  'save-notice block absolute bottom-3 left-1/2 [transform:translateX(-50%)] m-0 text-label text-error-ink';
+  'save-notice pointer-events-auto box-border max-w-full rounded-row bg-paper px-2 py-0.5 text-center text-label text-error-ink [overflow-wrap:anywhere]';
 // The Tab list's bottom rows: the special folders' Views.
 const PLACES = [
   ['attachments', 'Attachments', Paperclip],
@@ -1853,8 +1853,10 @@ export function App({ saved }: { saved: Opened }) {
             </Suspense>
           </div>
         )}
-        {/* One live region, always there, so VoiceOver reads each notice as it appears. */}
-        <output className={`notices absolute bottom-0 right-0 ${panesLeft}`}>
+        {/* One live region, always there, so VoiceOver reads each notice as it appears. One line under another, so two at once never print over each other; the strip lets clicks through beside them. */}
+        <output
+          className={`notices pointer-events-none absolute right-0 bottom-2.5 ${panesLeft} flex flex-col items-center gap-1 px-4`}
+        >
           {loaded.problem && !failed && (
             <span className={NOTICE}>
               {loaded.problem === 'invalid'

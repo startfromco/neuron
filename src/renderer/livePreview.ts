@@ -1073,6 +1073,7 @@ const rendering = [
     '.md-box-done': { background: 'var(--field-border, var(--text-muted))' },
     '.md-image': {
       display: 'block',
+      boxSizing: 'border-box', // the edge counts in the width, or the column cuts off its right side
       width: '100%',
       maxWidth: '100%',
       border: '1px solid var(--note-border)',
