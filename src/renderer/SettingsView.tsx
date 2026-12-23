@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
@@ -22,7 +23,8 @@ import {
   type Settings,
 } from '../shared/settings';
 import type { ThemeRead } from '../shared/theme';
-import { faultLines } from './themeFaults';
+import { useFieldKeys } from './fieldKeys';
+import { faultLines, problemText } from './themeFaults';
 import { withShortcut, type Command } from './commands';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -66,15 +68,42 @@ const SLOT = 'flex w-50 items-center gap-2';
 export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
 
 /** Why a row's value is not the one typed or found, said in error ink under the row. */
-function Problem(props: { id: string; message: string | null }) {
+export function Problem(props: { id: string; message: string | null }) {
   // Always there, empty when all is well: an <output> is a status region, which only speaks when its text changes.
   return (
     <output
       id={props.id}
-      className={props.message ? 'block py-1 text-small text-error-ink' : 'block'}
+      className={props.message ? 'block py-1 text-small text-error-ink wrap-anywhere' : 'block'}
     >
       {props.message}
     </output>
+  );
+}
+
+/** The row that chooses the Theme that shows. */
+export function ThemeChoice({
+  name,
+  themes,
+  ...props
+}: {
+  /** The `theme` Setting. */
+  name: string;
+  /** The built-in Themes, then those in .neuron/themes. */
+  themes: { label: string; value: string }[];
+} & ComponentProps<typeof NativeSelect>) {
+  return (
+    <Label className={ROW}>
+      <span>Theme</span>
+      <NativeSelect {...props} value={name}>
+        {/* A named Theme whose file is gone still shows, so the select never lies about the Setting. */}
+        {!themes.some((t) => t.value === name) && <option value={name}>{name}</option>}
+        {themes.map((t) => (
+          <option key={t.value} value={t.value}>
+            {t.label}
+          </option>
+        ))}
+      </NativeSelect>
+    </Label>
   );
 }
 
@@ -292,36 +321,13 @@ export function SettingsView({
   const format = useFormatForDisplay();
   // What the Shortcuts filter holds: a Command's name or its key, such as Mod+K.
   const [query, setQuery] = useState('');
-  // Enter saves the field; Esc puts it back as saved, then returns to where you were.
-  useEffect(() => {
-    const el = root.current!;
-    el.focus(); // focus moves into the View, never lost
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' && e.key !== 'Escape') return;
-      // Esc in a filled Shortcuts filter empties it, as in Search, and stays in Settings.
-      if (
-        e.key === 'Escape' &&
-        e.target instanceof HTMLInputElement &&
-        e.target.id === 'shortcut-filter' &&
-        e.target.value
-      ) {
-        e.preventDefault();
-        setQuery('');
-        return;
-      }
-      if (e.target instanceof HTMLInputElement) {
-        // Esc puts back the saved value first, so leaving the field saves nothing.
-        if (e.key === 'Escape') e.target.value = e.target.defaultValue;
-        e.target.blur(); // saves the field
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault(); // the window's Esc Shortcut leaves it to this
-        onClose();
-      }
-    };
-    el.addEventListener('keydown', onKeyDown);
-    return () => el.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  // Esc in a filled Shortcuts filter empties it, as in Search, and stays in Settings.
+  const clearsFilter = useCallback((target: HTMLInputElement) => {
+    if (target.id !== 'shortcut-filter' || !target.value) return false;
+    setQuery('');
+    return true;
+  }, []);
+  useFieldKeys(root, onClose, clearsFilter);
   /** Saves a typed value the file can hold; refuses any other, saying what the Setting takes. */
   const commit = (key: keyof Settings, value: string | number) => {
     const others = FOLDERS.filter((f) => f !== key).map((f) => s[f]);
@@ -414,36 +420,16 @@ export function SettingsView({
           {section(
             'Look',
             <>
-              <Label className={ROW}>
-                <span>Theme</span>
-                <NativeSelect
-                  value={s.theme}
-                  aria-invalid={problemOf('theme') ? true : undefined}
-                  aria-describedby={problemOf('theme') ? 'theme-problem' : undefined}
-                  onChange={(e) => text('theme')(e.currentTarget.value)}
-                >
-                  {/* A named Theme whose file is gone still shows, so the select never lies about the Setting. */}
-                  {!themes.some((t) => t.value === s.theme) && (
-                    <option value={s.theme}>{s.theme}</option>
-                  )}
-                  {themes.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Label>
+              <ThemeChoice
+                name={s.theme}
+                themes={themes}
+                aria-invalid={problemOf('theme') ? true : undefined}
+                aria-describedby={problemOf('theme') ? 'theme-problem' : undefined}
+                onChange={(e) => text('theme')(e.currentTarget.value)}
+              />
               <Problem id="theme-problem" message={problemOf('theme')} />
               {themeRead.problem && (
-                <p className="text-pencil">
-                  {
-                    {
-                      missing: `There’s no .neuron/themes/${s.theme}.json, so Neuron shows Carbon.`,
-                      invalid: `.neuron/themes/${s.theme}.json isn’t a Theme file Neuron can read, so it shows Carbon.`,
-                      newer: `.neuron/themes/${s.theme}.json is from a newer Neuron, so some of it may not show.`,
-                    }[themeRead.problem]
-                  }
-                </p>
+                <p className="text-pencil">{problemText(s.theme, themeRead.problem)}</p>
               )}
               {faults.length > 0 && (
                 <div className="py-1 text-small text-error-ink wrap-anywhere">
