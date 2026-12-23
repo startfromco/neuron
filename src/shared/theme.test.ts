@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { CODE_ROLES, TEXT_PAIRS, contrast, coloursOf, themeChoices, themeOf } from './theme';
+import {
+  CODE_GROUNDS,
+  CODE_ROLES,
+  TEXT_PAIRS,
+  contrast,
+  coloursOf,
+  themeChoices,
+  themeOf,
+} from './theme';
 
 const paper = {
   canvas: '#fafaf8',
@@ -61,13 +69,37 @@ const sapphire = {
   searchMatch: '#44475a',
   error: '#dcdde6',
 };
-const NAMES = ['carbon', 'pencil', 'sapphire', 'paper'] as const;
+const neon = {
+  canvas: '#141d2b',
+  surface: '#1a2332',
+  text: '#c5d1eb',
+  textMuted: '#a4b1cd',
+  textFaint: '#8e9bb8',
+  border: '#313f55',
+  noteBorder: '#313f55',
+  selection: '#243044',
+  focus: '#9fef00',
+  accent: '#9fef00',
+  codeBackground: '#111927',
+  searchMatch: '#313f55',
+  error: '#d7e4ff',
+  codeKeyword: '#ff8484',
+  codeString: '#c5f467',
+  codeNumber: '#5cb2ff',
+  codeFunction: '#ffcc5c',
+  codeType: '#cf8dfb',
+  codeComment: '#8e9bb8',
+};
+const NAMES = ['carbon', 'pencil', 'sapphire', 'neon', 'paper'] as const;
+/** The built-in Themes with no accent colour and no coloured code: every one but Neon. */
+const GREYS = NAMES.filter((name) => name !== 'neon');
 const built = (name: string) => themeOf(name, {}).theme;
 
 test('the four built-in Themes carry the section 18 table', () => {
   expect(coloursOf(built('carbon'), false)).toEqual({ scheme: 'dark', colours: carbon });
   expect(coloursOf(built('pencil'), false)).toEqual({ scheme: 'dark', colours: pencil });
   expect(coloursOf(built('sapphire'), false)).toEqual({ scheme: 'dark', colours: sapphire });
+  expect(coloursOf(built('neon'), false)).toEqual({ scheme: 'dark', colours: neon });
   expect(coloursOf(built('paper'), true)).toEqual({ scheme: 'light', colours: paper });
   for (const name of NAMES) expect(themeOf(name, {}).problem).toBeNull();
 });
@@ -89,8 +121,41 @@ test('every built-in text role meets 4.5 to 1 on each background it sits on, wit
     }
 });
 
-test('no built-in Theme uses hue to carry meaning: links and the focus ring are the text colour', () => {
-  for (const name of NAMES) {
+test('every code role a built-in Theme sets meets 4.5 to 1 on the code background and on selected text, with or without Increase Contrast', () => {
+  const faint = NAMES.flatMap((name) =>
+    [false, true].flatMap((more) => {
+      const { colours } = coloursOf(built(name), false, more);
+      return CODE_ROLES.flatMap((role) =>
+        CODE_GROUNDS.filter(
+          (bg) => colours[role] && contrast(colours[role], colours[bg]) < 4.5,
+        ).map((bg) => `${name}${more ? ' more' : ''}: ${role} on ${bg}`),
+      );
+    }),
+  );
+  expect(faint).toEqual([]);
+});
+
+test('Neon is the one built-in Theme with an accent colour and coloured code; its errors are a grey of its ground', () => {
+  const { colours } = coloursOf(built('neon'), false);
+  expect([colours.accent, colours.focus]).toEqual(['#9fef00', '#9fef00']);
+  expect(CODE_ROLES.every((role) => colours[role])).toBe(true);
+  // Not red: the error colour leans blue, as the ground and every grey on it do.
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(colours.error.slice(i, i + 2), 16));
+  expect(r! < g! && g! < b!).toBe(true);
+});
+
+test('with Increase Contrast, Neon moves its greys one step and keeps its green and its code colours', () => {
+  expect(coloursOf(built('neon'), false, true).colours).toEqual({
+    ...neon,
+    textMuted: neon.text,
+    textFaint: neon.textMuted,
+    border: neon.textFaint,
+    noteBorder: neon.textFaint,
+  });
+});
+
+test('no built-in Theme but Neon uses hue: links and the focus ring are the text colour', () => {
+  for (const name of GREYS) {
     const { text, accent, focus } = coloursOf(built(name), false).colours;
     expect([name, accent, focus]).toEqual([name, text, text]);
   }
@@ -179,6 +244,7 @@ test('a Theme file named as a built-in Theme is ignored, whatever its case: the 
       'Carbon',
       'Pencil',
       'Sapphire',
+      'Neon',
       'Paper',
     ]);
   }
@@ -189,6 +255,7 @@ test('the Themes to choose from are the built-in ones, Carbon first, then the Th
     { value: 'carbon', label: 'Carbon' },
     { value: 'pencil', label: 'Pencil' },
     { value: 'sapphire', label: 'Sapphire' },
+    { value: 'neon', label: 'Neon' },
     { value: 'paper', label: 'Paper' },
   ]);
   expect(themeChoices(['sepia', 'Night']).map((t) => t.value)).toEqual([
@@ -255,8 +322,8 @@ test('a Theme file can set the code roles; one it leaves out is not filled in fr
   expect(coloursOf(some, false).colours).toEqual(paper);
 });
 
-test('no built-in Theme of greys sets a code role', () => {
-  for (const name of ['carbon', 'pencil', 'sapphire', 'paper'])
+test('no built-in Theme but Neon sets a code role', () => {
+  for (const name of GREYS)
     for (const role of CODE_ROLES)
       expect(coloursOf(built(name), false).colours[role], `${name} ${role}`).toBeUndefined();
 });

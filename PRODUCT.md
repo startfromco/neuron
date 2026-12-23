@@ -35,7 +35,7 @@ Three things together, with equal weight:
 ## Capabilities and Constraints
 
 - `docs/spec.md` is the source of truth for v1 behaviour, the later tier (section 20) and what is left out (section 21).
-- No hue carries meaning in the UI. Four Themes are built in: Carbon (the default), Pencil, Sapphire and Paper; all are greys, Sapphire's cast indigo. A Notebook's own Theme is a light list, a dark list or both, of twelve colours, kept in `.neuron/themes/`. There is no custom CSS.
+- No hue carries meaning in the UI. Five Themes are built in: Carbon (the default), Pencil, Sapphire, Neon and Paper; all are greys, Sapphire's cast indigo and Neon's navy, and Neon alone adds a lime accent and coloured code without relying on either. A Notebook's own Theme is a light list, a dark list or both, of thirteen colours and six optional ones for code, kept in `.neuron/themes/`. There is no custom CSS.
 - The only prompts are Empty Trash and quitting with a failed save.
 - Performance budgets are release gates, so new UI must not cost frames or launch time.
 - Left out: AI inside the app, plugins, accounts, a server or sync engine, other platforms, drag and drop, a backlinks panel and a property editor.

@@ -25,7 +25,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Made to share with agents.** Saves are atomic, so an agent never reads a half-written Note. Outside changes show up on their own, and if you and an agent edit the same Note at once, neither version is lost.
 - **Just files.** Notes are `.md`, Drawings are `.excalidraw`, Settings and Themes are JSON in the folder. Neuron changes only the lines it owns, and works side by side with Obsidian and Dropbox.
 - **Keyboard first.** Every action is in the Command palette (⌘P), and most have a Shortcut you can rebind.
-- **Calm.** Greys, or Sapphire's quiet indigo; one centred column, no toolbar, no banners.
+- **Calm.** Greys, Sapphire's quiet indigo, or Neon's navy and lime; one centred column, no toolbar, no banners.
 
 ## What's inside
 
@@ -35,7 +35,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Explorer.** The whole Notebook in one list: multi-select, drag and drop, right-click menu, file icons, one Undo for any batch.
 - **Drawings.** Excalidraw boards that live next to your Notes and link like them.
 - **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard. Pin the Tab list to keep it beside your Notes.
-- **Themes.** Carbon, Pencil, Sapphire and Paper built in; your own is thirteen colours in a JSON file, and six more if you want coloured code.
+- **Themes.** Carbon, Pencil, Sapphire, Neon and Paper built in; your own is thirteen colours in a JSON file, and six more if you want coloured code.
 
 ## Fast, and measured
 
