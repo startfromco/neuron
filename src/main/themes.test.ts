@@ -2,6 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import carbon from '../shared/themes/carbon.json';
+import paper from '../shared/themes/paper.json';
+import sapphire from '../shared/themes/sapphire.json';
 import { firstCanvas, notebookThemes } from './themes';
 
 let notebook: string;
@@ -48,19 +51,19 @@ const settings = (value: object) =>
   writeFile(join(notebook, '.neuron', 'settings.json'), JSON.stringify(value));
 
 test('a window’s first canvas is its Notebook’s Theme’s, so a light Notebook never opens dark', async () => {
-  expect(await firstCanvas(null, false)).toBe('#000000'); // no Notebook: Carbon
-  expect(await firstCanvas(notebook, false)).toBe('#000000'); // no Settings yet: Carbon
+  expect(await firstCanvas(null, false)).toBe(carbon.dark.canvas); // no Notebook: Carbon
+  expect(await firstCanvas(notebook, false)).toBe(carbon.dark.canvas); // no Settings yet: Carbon
   await settings({ theme: 'paper' });
-  expect(await firstCanvas(notebook, true)).toBe('#fafaf8');
+  expect(await firstCanvas(notebook, true)).toBe(paper.light.canvas);
   await settings({ theme: 'sapphire' });
-  expect(await firstCanvas(notebook, false)).toBe('#1e1f35');
+  expect(await firstCanvas(notebook, false)).toBe(sapphire.dark.canvas);
   await settings({ appearance: 'light' }); // a file from before the built-in Themes
-  expect(await firstCanvas(notebook, true)).toBe('#fafaf8');
+  expect(await firstCanvas(notebook, true)).toBe(paper.light.canvas);
 });
 
 test('a Theme file’s first canvas follows the Mac where it has both lists; a missing file’s is Carbon’s', async () => {
   await settings({ theme: 'Sepia' });
-  expect(await firstCanvas(notebook, false)).toBe('#000000');
+  expect(await firstCanvas(notebook, false)).toBe(carbon.dark.canvas);
   await put(
     'Sepia.json',
     JSON.stringify({ light: { canvas: '#f4ecd8' }, dark: { canvas: '#2b2620' } }),
