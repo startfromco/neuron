@@ -436,23 +436,52 @@ const TYPE_FRAMES = `(async () => {
   return { runs, typing, scrolling };
 })()`;
 
-/** Types and scrolls in a Note of about 100 KB in its own Notebook: the test Notebook has no Note near 100 KB. */
-async function typeFrames(run: Run) {
+/** Runs `script` in the window with a Note of about 100 KB as Tab 1, in its own Notebook: the test Notebook has no Note near 100 KB. */
+async function in100KB(run: Run, script: string) {
   const notebook = mkdtempSync(join(tmpdir(), 'neuron-keystroke-'));
   writeFileSync(join(notebook, 'Keystroke.md'), NOTE_100KB);
   try {
     await restoreAtLaunch(notebook, ['Keystroke.md'], 'Keystroke.md');
-    type Gaps = { frame: number; longest: number; dropped: number };
-    return (await inPage({ ...run, notebook }, TYPE_FRAMES)) as {
-      runs: number[];
-      typing: Gaps;
-      scrolling: Gaps;
-    };
+    return await inPage({ ...run, notebook }, script);
   } finally {
     forget(notebook);
     rmSync(notebook, { recursive: true, force: true });
   }
 }
+
+type Gaps = { frame: number; longest: number; dropped: number };
+/** Types and scrolls in a Note of about 100 KB. */
+const typeFrames = async (run: Run) =>
+  (await in100KB(run, TYPE_FRAMES)) as { runs: number[]; typing: Gaps; scrolling: Gaps };
+
+/**
+ * Runs in the window: shows Tab 1, opens Search in Note, then sets its field as typing does: one
+ * letter, the most matches a query can have, 4 letters 5 times each; then a word letter by letter.
+ * Each is timed until its matches are marked and laid out.
+ */
+const FIND = `(async () => {
+  ${HELPERS}
+  key('1', { metaKey: true });
+  await until(() => document.querySelector('.editor [data-note]'));
+  await frame();
+  key('f', { metaKey: true });
+  await until(() => document.activeElement?.getAttribute('aria-label') === 'Search in Note');
+  const field = document.activeElement;
+  const type = (text) => timed(
+    () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    () => document.querySelector('.cm-search-match')?.textContent.toLowerCase() === text,
+  );
+  const letters = [];
+  for (let i = 0; i < 5; i++) for (const letter of 'etao') letters.push(await type(letter));
+  const word = [];
+  for (const text of ['w', 'wi', 'win', 'wind', 'windo', 'window']) word.push(await type(text));
+  return { letters, word };
+})()`;
+const findFrames = async (run: Run) =>
+  (await in100KB(run, FIND)) as { letters: number[]; word: number[] };
 
 /** A Note of about 100 KB using every block and inline style live preview renders. */
 const NOTE_100KB = (() => {
@@ -1380,6 +1409,15 @@ export const checks: Check[] = [
     name: 'Type in a 100 KB Note: keystroke to the text on screen',
     budgetMs: 16,
     measure: timeTyping,
+  },
+  {
+    name: 'Search in Note in a 100 KB Note: one letter typed to its matches marked',
+    budgetMs: 16,
+    async measure(run) {
+      const { letters, word } = await findFrames(run);
+      const { ms, runs } = summary(letters);
+      return { ms, recorded: `runs ${runs} ms; typing "window" ${summary(word).runs} ms` };
+    },
   },
   {
     name: 'Save the Open note: Command+S to main’s answer',
