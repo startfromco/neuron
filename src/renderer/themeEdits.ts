@@ -23,9 +23,11 @@ export function themeEdits(
   let base = files;
   /** The latest change of each colour that main has not saved. */
   const unsaved = new Map<string, ThemeEdit>();
-  /** Each change main is saving, until it has answered; false when it refused. */
-  const sent = new Map<ThemeEdit, Promise<boolean>>();
-  /** The window is closing or switching Notebook, so a change could reach the wrong one. */
+  /** Each change main is saving, until it has answered. */
+  const sent = new Map<ThemeEdit, Promise<void>>();
+  /** Changes refused since the window last began to close: kept, and not sent again by that close. */
+  const refused = new Set<ThemeEdit>();
+  /** The window is closing or switching Notebook, so a change sent on its own could reach the wrong one. */
   let closing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -43,30 +45,45 @@ export function themeEdits(
       base = await on.save(edit);
     } catch (error) {
       saved = false;
+      if (closing) refused.add(edit);
       on.refused(error);
     }
     sent.delete(edit);
     // Let go, unless it was changed again meanwhile, or refused while closing: Cancel then still has it.
     if (unsaved.get(key) === edit && (saved || !closing)) unsaved.delete(key);
     show();
-    return saved;
   };
-  /** Saves every colour not yet sent, resting or not. Resolves once main has answered every save, false if it refused one. */
+  /** Sends every colour not sent yet, but for those `close` was refused. */
+  const send = () => {
+    for (const [key, edit] of unsaved)
+      if (!sent.has(edit) && !refused.has(edit)) sent.set(edit, save(key, edit));
+  };
+  /** Saves every colour not yet sent, resting or not. Resolves once main has answered every save. */
   const flush = async () => {
+    if (closing) return; // `close` or `reopen` sends it
     clearTimeout(timer);
-    for (const [key, edit] of unsaved) if (!sent.has(edit)) sent.set(edit, save(key, edit));
-    return (await Promise.all(sent.values())).every(Boolean);
+    refused.clear();
+    send();
+    await Promise.all(sent.values());
   };
   return {
     flush,
-    /** As `flush`, for a window about to close: takes no change until `reopen`, and keeps a refused colour. */
-    close() {
+    /**
+     * For a window about to close: saves every colour, those changed while it waits included, and
+     * keeps any that is refused. Resolves false if one is left. After it, a change shows but is not
+     * sent until `close` again or `reopen`.
+     */
+    async close() {
       closing = true;
-      return flush();
+      clearTimeout(timer);
+      refused.clear();
+      for (send(); sent.size; send()) await Promise.all(sent.values());
+      return unsaved.size === 0;
     },
-    /** Closing was cancelled. */
+    /** Closing was cancelled: a colour changed since is sent, and one refused waits for the next save. */
     reopen() {
       closing = false;
+      send();
     },
     /** The files as read again: changed by another app, or by a save. */
     loaded(files: Files) {
@@ -74,9 +91,9 @@ export function themeEdits(
       show();
     },
     change(edit: ThemeEdit) {
-      if (closing) return;
       unsaved.set(JSON.stringify([edit.name, edit.scheme, edit.role]), edit);
       show();
+      if (closing) return; // `close` or `reopen` sends it
       clearTimeout(timer);
       timer = setTimeout(() => void flush(), REST);
     },

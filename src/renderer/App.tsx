@@ -99,6 +99,7 @@ import { bodyStart } from './livePreview';
 import { schemeOf, useLook } from './look';
 import { ThemesView } from './ThemesView';
 import { leaveField } from './fieldKeys';
+import { savesOut } from './savesOut';
 import { themeEdits } from './themeEdits';
 import {
   drawingOf,
@@ -514,8 +515,7 @@ export function App({ saved }: { saved: Opened }) {
     [requests, applySettings],
   );
 
-  /** The saves of Settings main has not answered; each resolves false if it was refused. */
-  const [savingSettings] = useState(() => new Set<Promise<boolean>>());
+  const [savingSettings] = useState(savesOut);
   /** Saves `changes`, or what a step makes of the latest Settings asked for, and applies main's answer. */
   const saveSettings = useCallback(
     (changes: Partial<Settings> | ((latest: Settings) => Partial<Settings>)) => {
@@ -532,7 +532,7 @@ export function App({ saved }: { saved: Opened }) {
         },
       );
       savingSettings.add(save);
-      return save.finally(() => savingSettings.delete(save));
+      return save;
     },
     [requests, applySettings, savingSettings],
   );
@@ -903,14 +903,20 @@ export function App({ saved }: { saved: Opened }) {
       field = leaveField(); // saves what is typed there, before the saves are waited for
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
-      const colours = themeColours.close();
-      const settings = Promise.all(savingSettings);
-      await Promise.all([...writing.values(), colours, settings]);
+      const refused = savingSettings.refused();
+      await Promise.all([...writing.values(), themeColours.close()]);
       await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
       // A typed new Note that could not be written counts as a failed save.
       const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
-      const others = [await colours, ...(await settings)].every(Boolean);
-      return (await saver.save()) && !lost && others;
+      const notes = await saver.save();
+      // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
+      field = leaveField() ?? field;
+      let colours: boolean;
+      do {
+        await savingSettings.settled();
+        colours = await themeColours.close();
+      } while (savingSettings.any());
+      return notes && !lost && colours && savingSettings.refused() === refused;
     };
     const stop = window.neuron.onClosing(onClosing, () => {
       themeColours.reopen();

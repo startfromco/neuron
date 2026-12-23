@@ -142,15 +142,39 @@ test('a save already out is refused as closing starts: that is told too', async 
   expect(await closed).toBe(false);
 });
 
-test('no colour is taken once closing starts, until closing is cancelled', async () => {
+test('a colour changed while closing waits for its saves is saved before the window goes', async () => {
+  const { edits, saves, window } = setup();
+  edits.change(edit('canvas', '#111111'));
+  const closed = edits.close();
+  edits.change(edit('text', '#222222'));
+  expect(window.files).toEqual({ Mine: file({ canvas: '#111111', text: '#222222' }) });
+  saves[0]!.ok({ Mine: file({ canvas: '#111111' }) });
+  await settle();
+  expect(saves.map((s) => s.colour)).toEqual(['#111111', '#222222']);
+  saves[1]!.ok({ Mine: file({ canvas: '#111111', text: '#222222' }) });
+  expect(await closed).toBe(true);
+});
+
+test('a colour changed while closing is kept on Cancel, beside the one that was refused', async () => {
+  const { edits, saves, window } = setup();
+  edits.change(edit('canvas', '#111111'));
+  const closed = edits.close();
+  edits.change(edit('text', '#222222'));
+  saves[0]!.fail();
+  await settle();
+  saves[1]!.fail();
+  expect(await closed).toBe(false);
+  edits.reopen(); // Cancel
+  expect(window.files).toEqual({ Mine: file({ canvas: '#111111', text: '#222222' }) });
+});
+
+test('a colour changed once closing has saved everything waits: it is sent only if closing is cancelled', async () => {
   const { edits, saves, window } = setup();
   expect(await edits.close()).toBe(true);
-  edits.change(edit('canvas', '#111111'));
+  edits.change(edit('canvas', '#111111')); // sent now, it could reach the next Notebook
   await vi.advanceTimersByTimeAsync(5000);
   expect(saves).toEqual([]);
-  expect(window.files).toEqual({ Mine: file({ canvas: '#000000' }) });
+  expect(window.files).toEqual({ Mine: file({ canvas: '#111111' }) });
   edits.reopen();
-  edits.change(edit('canvas', '#222222'));
-  vi.advanceTimersByTime(250);
-  expect(saves.map((s) => s.colour)).toEqual(['#222222']);
+  expect(saves.map((s) => s.colour)).toEqual(['#111111']);
 });
