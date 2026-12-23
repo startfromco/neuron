@@ -285,15 +285,6 @@ export function App({ saved }: { saved: Opened }) {
       for (const e of events) window.removeEventListener(e, hold[e] as EventListener, true);
     };
   }, []);
-  const overTabs = {
-    onMouseEnter: () => {
-      clearTimeout(leaving.current);
-      setHover(true);
-    },
-    onMouseLeave: () => {
-      leaving.current = setTimeout(() => setHover(false), HOLD);
-    },
-  };
   const showing = showingIn(nav);
   const drawing = drawingOf(split);
   const [failed, setFailed] = useState(false);
@@ -399,6 +390,23 @@ export function App({ saved }: { saved: Opened }) {
   const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
+  // Pinning ends what the pointer called up, so unpinning, by whatever means, hides the Tab list even
+  // with the pointer on it or its icon.
+  const [wasPinned, setWasPinned] = useState(settings.pinTabs);
+  if (wasPinned !== settings.pinTabs) {
+    setWasPinned(settings.pinTabs);
+    setHover(false);
+  }
+  const overTabs = {
+    onMouseEnter: () => {
+      clearTimeout(leaving.current);
+      // Pinned, it is shown already: counted then, the pointer would keep it floating once unpinned.
+      if (!settings.pinTabs) setHover(true);
+    },
+    onMouseLeave: () => {
+      leaving.current = setTimeout(() => setHover(false), HOLD);
+    },
+  };
   /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
   const putAway = (path: string | null) =>
     [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
@@ -1906,7 +1914,7 @@ export function App({ saved }: { saved: Opened }) {
           // It lies over the Tab list but outside it: the pointer on it keeps a shown Tab list shown, and does not call up a hidden one.
           onMouseEnter={() => clearTimeout(leaving.current)}
           onMouseLeave={overTabs.onMouseLeave}
-          onPressedChange={() => saveSettings({ pinTabs: !settings.pinTabs })}
+          onPressedChange={() => saveSettings((s) => ({ pinTabs: !s.pinTabs }))}
         >
           <PanelLeft {...ICON} />
         </Toggle>

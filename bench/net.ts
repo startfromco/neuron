@@ -1505,6 +1505,96 @@ async function misplaced(pid: number, page: Page, zoom: number) {
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
 }
 
+const tabListScenario: Scenario = {
+  name: 'Tab list',
+  async run(t) {
+    const { notebook, support } = await notebookOf({ 'Note.md': 'note\n' });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const settingsFile = join(notebook, '.neuron/settings.json');
+    const saved = () => JSON.parse(readFileSync(settingsFile, 'utf8')) as { pinTabs?: boolean };
+    const PIN = `document.querySelector('[aria-label="Pin / unpin Tab list"]')`;
+    const HIDDEN = `!(${PINNED})`;
+    const PRESSED = `${PIN}.getAttribute('aria-pressed') === 'true'`;
+    try {
+      const pin = await page.evaluate<{ x: number; y: number }>(
+        `(() => { const r = ${PIN}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+      );
+      const move = (x: number, y: number) => mouse(page, 'mouseMoved', x, y, 0);
+      const overList = () => move(100, 200);
+      const click = async () => {
+        await move(pin.x, pin.y);
+        await mouse(page, 'mousePressed', pin.x, pin.y, 1);
+        await mouse(page, 'mouseReleased', pin.x, pin.y, 0);
+      };
+      /** Pinned, with the pointer resting on the list. */
+      const pinnedUnderPointer = async () => {
+        await move(600, 300);
+        if (!(await page.evaluate<boolean>(PRESSED))) await click();
+        await page.until(`${PRESSED} && ${PINNED}`, 'the Tab list pinned');
+        await overList();
+      };
+      /** Unpinned and hidden, and still so once anything the pointer set off has had time to show it. */
+      const gone = async () => {
+        await page.until(`!(${PRESSED})`, 'the Tab list unpinned');
+        await page.until(HIDDEN, 'the unpinned Tab list hidden');
+        await sleep(500);
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'the Tab list still hidden');
+      };
+      await t.check(
+        'its icon hides it when the pointer came to the icon over the list',
+        async () => {
+          await pinnedUnderPointer();
+          await click();
+          await gone();
+        },
+      );
+      await t.check(
+        'its icon pins and hides it again with the pointer left on the icon',
+        async () => {
+          await click();
+          await page.until(`${PRESSED} && ${PINNED}`, 'the Tab list pinned');
+          await click();
+          await gone();
+        },
+      );
+      await t.check('two quick clicks on its icon pin and unpin it', async () => {
+        await move(pin.x, pin.y);
+        await page.evaluate(`(() => { const pin = ${PIN}; pin.click(); pin.click(); })()`);
+        await sleep(500);
+        await gone();
+        equal(saved().pinTabs, false, 'pinTabs in the settings file');
+      });
+      await t.check('the palette Command hides it under the pointer', async () => {
+        await pinnedUnderPointer();
+        await paletteRun(page, 'Pin / unpin Tab list');
+        await gone();
+      });
+      await t.check('unpinned in the settings file, it hides under the pointer', async () => {
+        await pinnedUnderPointer();
+        await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
+        writeFileSync(settingsFile, JSON.stringify({ ...saved(), pinTabs: false }, null, 2));
+        await gone();
+      });
+      await t.check(
+        'the left edge still calls it up, and the pointer on its icon keeps it',
+        async () => {
+          await move(600, 300);
+          await move(2, 300);
+          await page.until(PINNED, 'the Tab list called up');
+          await move(pin.x, pin.y);
+          await sleep(500);
+          equal(await page.evaluate<boolean>(PINNED), true, 'the Tab list kept shown');
+          await move(600, 300);
+          await page.until(HIDDEN, 'the Tab list hidden once the pointer left');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const lightsScenario: Scenario = {
   name: 'Traffic lights',
   async run(t) {
@@ -2846,6 +2936,7 @@ const scenarios = [
   listingUpdate,
   settingsScenario,
   launchScenario,
+  tabListScenario,
   lightsScenario,
   twoWindows,
   oneNotebookTwoWindows,
