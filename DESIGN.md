@@ -335,6 +335,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 - **Style:** 1px graphite edge, no fill (Search) or sheet fill (Settings), 4 to 6px corners, the inherited font.
 - **Settings fields:** 200px wide, 28px tall, select and text inputs identical.
+- **Colour rows** (Themes screen): a 28px square of the colour, 3px inside a field's edge and corners, then 8px and the hex field, together the width of a Settings field. The square opens the Mac's colour picker, keeps the focus ring, and is empty when no colour is set. What the role colours follows its name in 13px pencil.
 - **Search field:** full column width, 15px text, 8px by 10px padding; the native clear button is replaced by a grey cross.
 - **Focus:** the edge turns ink. Fields with a caret keep their caret as the focus cue and skip the ring.
 - **Inline name fields** are edited where the text sits. The Note Title has no box at all. A row being named or renamed shows its name in a sheet box with a 1px ink edge and 4px corners, so the row reads as being edited. Rename puts the caret after the name, nothing selected.
