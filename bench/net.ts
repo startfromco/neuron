@@ -891,7 +891,7 @@ const archiveTrashRestore: Scenario = {
 };
 
 /** The Tab list's Titles, newest first. */
-const TABS = `[...document.querySelectorAll('nav[aria-label=Tabs] button .text-ellipsis')].map((s) => s.textContent)`;
+const TABS = `[...document.querySelectorAll('nav[aria-label="Left sidebar"] button .text-ellipsis')].map((s) => s.textContent)`;
 /** The palette's rows for `query`; Esc closes it again. */
 async function paletteRows(page: Page, query: string) {
   await page.key('p', { meta: true });
@@ -1165,7 +1165,7 @@ const painted = (page: Page, role: string) =>
 const CANVAS_SHOWN = (colour: string) => `${CANVAS} === '${colour}'`;
 const CARBON_SHOWN = CANVAS_SHOWN(builtInColours('carbon').canvas!);
 const PAPER_SHOWN = CANVAS_SHOWN(builtInColours('paper').canvas!);
-const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
+const SIDEBAR_SHOWN = `!document.querySelector('nav[aria-label="Left sidebar"]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
 async function choose(page: Page, command: string, label: string) {
@@ -1366,13 +1366,13 @@ const settingsScenario: Scenario = {
         await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
         await eventually(() => saved().theme === 'paper', 'theme paper in the settings file');
       });
-      await t.check('pinning the Tab list from the palette applies and is saved', async () => {
-        await paletteRun(page, 'Pin / unpin Tab list');
-        await page.until(TAB_LIST_SHOWN, 'the Tab list shown');
+      await t.check('showing the Left sidebar from the palette applies and is saved', async () => {
+        await paletteRun(page, 'Show / hide Left sidebar');
+        await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
         await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
       });
       await t.check(
-        'Zoom, Font size, Theme and the pinned Tab list persist after a relaunch',
+        'Zoom, Font size, Theme and the shown Left sidebar persist after a relaunch',
         async () => {
           await app.quit();
           app = await launch({ notebook, support });
@@ -1380,7 +1380,7 @@ const settingsScenario: Scenario = {
           await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
           await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
-          await page.until(TAB_LIST_SHOWN, 'the Tab list pinned');
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
         },
       );
       await t.check('a Settings field typed in just before quitting is saved', async () => {
@@ -2310,16 +2310,26 @@ const boardColours: Scenario = {
   },
 };
 
-const tabListScenario: Scenario = {
-  name: 'Tab list',
+const sidebarScenario: Scenario = {
+  name: 'Left sidebar',
   async run(t) {
-    const { notebook, support } = await notebookOf({ 'Note.md': 'note\n' });
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      'Sketch.excalidraw': JSON.stringify({
+        type: 'excalidraw',
+        version: 2,
+        source: '',
+        elements: [],
+        appState: {},
+        files: {},
+      }),
+    });
     const app = await launch({ notebook, support });
     const { page } = app;
     const settingsFile = join(notebook, '.neuron/settings.json');
     const saved = () => JSON.parse(readFileSync(settingsFile, 'utf8')) as { pinTabs?: boolean };
-    const PIN = `document.querySelector('[aria-label="Pin / unpin Tab list"]')`;
-    const HIDDEN = `!(${TAB_LIST_SHOWN})`;
+    const PIN = `document.querySelector('[aria-label="Show / hide Left sidebar"]')`;
+    const HIDDEN = `!(${SIDEBAR_SHOWN})`;
     const PINNED = `${PIN}.getAttribute('aria-pressed') === 'true'`;
     try {
       const pin = await page.evaluate<{ x: number; y: number }>(
@@ -2327,19 +2337,19 @@ const tabListScenario: Scenario = {
       );
       const move = (x: number, y: number) => mouse(page, 'mouseMoved', x, y, 0);
       const click = () => clickAt(page, pin.x, pin.y);
-      /** Pinned, with the pointer resting on the list, `x` from the window's left. */
+      /** Shown, with the pointer resting on the list, `x` from the window's left. */
       const pinnedUnderPointer = async (x = 100) => {
         await move(600, 300);
         if (!(await page.evaluate<boolean>(PINNED))) await click();
-        await page.until(`${PINNED} && ${TAB_LIST_SHOWN}`, 'the Tab list pinned');
+        await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
         await move(x, 200);
       };
-      /** Unpinned and hidden, and still so once anything the pointer set off has had time to show it. */
+      /** Hidden, and still so once anything the pointer set off has had time to show it. */
       const gone = async () => {
-        await page.until(`!(${PINNED})`, 'the Tab list unpinned');
-        await page.until(HIDDEN, 'the unpinned Tab list hidden');
+        await page.until(`!(${PINNED})`, 'the icon unlit');
+        await page.until(HIDDEN, 'the Left sidebar hidden');
         await sleep(500);
-        equal(await page.evaluate<boolean>(HIDDEN), true, 'the Tab list still hidden');
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'the Left sidebar still hidden');
       };
       await t.check(
         'its icon hides it when the pointer came to the icon over the list',
@@ -2350,15 +2360,15 @@ const tabListScenario: Scenario = {
         },
       );
       await t.check(
-        'its icon pins and hides it again with the pointer left on the icon',
+        'its icon shows and hides it again with the pointer left on the icon',
         async () => {
           await click();
-          await page.until(`${PINNED} && ${TAB_LIST_SHOWN}`, 'the Tab list pinned');
+          await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
           await click();
           await gone();
         },
       );
-      await t.check('two quick clicks on its icon pin and unpin it', async () => {
+      await t.check('two quick clicks on its icon show and hide it', async () => {
         await move(pin.x, pin.y);
         // In one go, so the second is sure to come before the first is saved, as a fast hand's can.
         await page.evaluate(`(() => {
@@ -2371,22 +2381,22 @@ const tabListScenario: Scenario = {
         })()`);
         await sleep(500);
         await gone();
-        equal(await page.evaluate(`window.net.pins`), ['true', 'false'], 'pinned, then unpinned');
+        equal(await page.evaluate(`window.net.pins`), ['true', 'false'], 'shown, then hidden');
         equal(saved().pinTabs, false, 'pinTabs in the settings file');
       });
       await t.check('the palette Command hides it under the pointer', async () => {
         await pinnedUnderPointer();
-        await paletteRun(page, 'Pin / unpin Tab list');
+        await paletteRun(page, 'Show / hide Left sidebar');
         await gone();
       });
-      await t.check('unpinned in the settings file, it hides under the pointer', async () => {
+      await t.check('hidden in the settings file, it hides under the pointer', async () => {
         await pinnedUnderPointer();
         await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
         writeFileSync(settingsFile, JSON.stringify({ ...saved(), pinTabs: false }, null, 2));
         await gone();
       });
       // The list's leftmost pixels lie over the strip at the window's left edge that calls it up.
-      await t.check('unpinned with the pointer on its left border, it stays hidden', async () => {
+      await t.check('hidden with the pointer on its left border, it stays hidden', async () => {
         // The strip hears the pointer only once it moves again.
         const nudged = async () => {
           await move(6, 201);
@@ -2399,21 +2409,93 @@ const tabListScenario: Scenario = {
         await gone();
         await nudged();
         await pinnedUnderPointer(6);
-        await paletteRun(page, 'Pin / unpin Tab list');
+        await paletteRun(page, 'Show / hide Left sidebar');
         await gone();
         await nudged();
       });
+      const hidden = async (what: string) =>
+        equal(await page.evaluate<boolean>(HIDDEN), true, what);
+      /** ⌥⌘←, through the window's input. */
+      const shortcut = () => page.press('ArrowLeft', 37, { meta: true, alt: true });
+      await t.check(
+        '⌥⌘← shows and hides it, in the Explorer and with the cursor in a Note',
+        async () => {
+          await move(600, 300);
+          await explorer(page);
+          await shortcut();
+          await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
+          await shortcut();
+          await gone();
+          await openByPalette(page, 'Note', 'Note.md');
+          await page.evaluate(`${VIEW}.focus(), ${VIEW}.dispatch({ selection: { anchor: 4 } })`);
+          await shortcut();
+          await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
+          equal(
+            await page.evaluate(`${VIEW}.state.selection.main.toJSON()`),
+            { anchor: 4, head: 4 },
+            'the cursor',
+          );
+          await shortcut();
+          await gone();
+          await page.press('ArrowLeft', 37, { meta: true, shift: true });
+          equal(
+            await page.evaluate(`${VIEW}.state.selection.main.head`),
+            0,
+            '⇧⌘← selects to the line’s start',
+          );
+          await hidden('hidden after ⇧⌘←');
+        },
+      );
+      await t.check('⌥⌘← works on the Drawing board', async () => {
+        await openByPalette(page, 'Sketch', 'Sketch.excalidraw');
+        await page.until(`document.querySelector('[data-drawing] canvas')`, 'the board');
+        await shortcut();
+        await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
+        await shortcut();
+        await gone();
+        await openByPalette(page, 'Note', 'Note.md');
+      });
+      await t.check(
+        'holding ⌘ shows the Shortcut hints and not a hidden Left sidebar',
+        async () => {
+          const hint = `[...document.querySelectorAll('[data-icon] kbd')].map((k) => k.textContent).join()`;
+          const hold = (type: string) =>
+            page.send('Input.dispatchKeyEvent', {
+              type,
+              key: 'Meta',
+              code: 'MetaLeft',
+              windowsVirtualKeyCode: 91,
+              modifiers: type === 'keyDown' ? 4 : 0,
+            });
+          await hold('keyDown');
+          await page.until(`${hint}.includes('⇧⌘E')`, 'the Launchbar’s hints');
+          await sleep(500);
+          await hidden('hidden during the hold');
+          await hold('keyUp');
+          await page.until(`${hint} === ''`, 'the hints gone');
+          await shortcut();
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
+          await hold('keyDown');
+          await page.until(
+            `document.querySelector('nav[aria-label="Left sidebar"]').textContent.includes('⌘1')`,
+            'the Tabs’ hints',
+          );
+          await hold('keyUp');
+          await shortcut();
+          await gone();
+        },
+      );
       await t.check(
         'the left edge still calls it up, and the pointer on its icon keeps it',
         async () => {
           await move(600, 300);
           await move(2, 300);
-          await page.until(TAB_LIST_SHOWN, 'the Tab list called up');
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar called up');
           await move(pin.x, pin.y);
           await sleep(500);
-          equal(await page.evaluate<boolean>(TAB_LIST_SHOWN), true, 'the Tab list kept shown');
+          equal(await page.evaluate<boolean>(SIDEBAR_SHOWN), true, 'the Left sidebar kept shown');
           await move(600, 300);
-          await page.until(HIDDEN, 'the Tab list hidden once the pointer left');
+          await page.until(HIDDEN, 'the Left sidebar hidden once the pointer left');
         },
       );
     } finally {
@@ -4038,7 +4120,7 @@ const scenarios = [
   themeSamples,
   paletteScenario,
   launchScenario,
-  tabListScenario,
+  sidebarScenario,
   lightsScenario,
   smallParts,
   twoWindows,

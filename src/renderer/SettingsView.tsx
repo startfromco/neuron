@@ -528,7 +528,7 @@ export function SettingsView({
               />
               <Field
                 id="tabListWidth"
-                label="Tab list width (px)"
+                label="Left sidebar width (px)"
                 value={s.tabListWidth}
                 problem={problemOf('tabListWidth')}
                 onCommit={number('tabListWidth')}

@@ -21,7 +21,7 @@ Neuron is an Electron app with three processes' worth of code and one folder of 
 └───────────────▲─────────────────────────────────────────────────────┬─────────────────┘
                 │                                                     │
 ┌───────────────┴──────────── renderer (src/renderer, React 19) ──────▼─────────────────┐
-│  App.tsx: Panes, Views, Tab list, Launchbar     commands.ts: every action is a Command │
+│  App.tsx: Panes, Views, sidebar, Launchbar      commands.ts: every action is a Command │
 │  Editor.tsx + livePreview.ts (CodeMirror 6)     DrawingBoard.tsx (Excalidraw, lazy)    │
 │  navigation.ts (pure reducer)  autosave.ts  outside.ts  palette.ts  formatting.ts …    │
 └───────────────────────────────────────────────────────────────────────────────────────┘
@@ -69,7 +69,7 @@ Rules that hold the shape together:
 
 ## Renderer (`src/renderer`)
 
-- **`App.tsx`** holds the window: the Launchbar, one or two Panes, the Tab list, the Command palette and every View (Explorer, Bookmarks, Search, Editor, Settings, Archive, Trash, Attachments, Onboarding, Drawing board).
+- **`App.tsx`** holds the window: the Launchbar, one or two Panes, the Left sidebar, the Command palette and every View (Explorer, Bookmarks, Search, Editor, Settings, Archive, Trash, Attachments, Onboarding, Drawing board).
 - **`listing.ts`** holds the window's listing as a pure reducer: the Notebook tree, the Archive, Trash and Attachments trees, the Notebook's other files and the Bookmarked paths, and everything derived from them: palette entries, paths, online-only paths, Bookmarks rows and the link context (the Link resolver and the Notebook root). A value comes back as the same object while its inputs are equal: a listing read again returns the same Listing, an unchanged subtree the same Folder, and the resolver is rebuilt only when a path, the Archive or the files changed. So the Editor redraws its Links only when the resolver changed, the Peek reads its Note again only when that Note's modified time changed, and the Explorer keeps its scroll position. `App.tsx` dispatches what it read (`notebook`, `archive`, `trash`, `attachments`, `files`, `bookmarks`) or what Neuron did (`listings`, main's answer to an action; `saved`; `bookmarked`) and derives none of it. The palette entries, paths and online-only paths are kept per Folder, so a change derives them again only for the Folders it touched.
 - **`navigation.ts`** is the navigation model as a pure reducer, ported from `prototypes/navigation-model.html`: which View each Pane shows, what Esc returns to, how Split behaves. The window renders whatever it returns.
 - **The Themes screen** (`ThemesView.tsx`) shows in place of Settings (`settings` in the navigation model says which of the two) and changes the colours of a Theme file, one role a save. `themeEdits.ts` holds the changed ones over the files the window last heard of until main has saved them, so a drag shows at once and is saved once it rests; closing the screen or the window waits for them, and a window that is closing takes no more. A built-in Theme's colours show locked, and main saves it as a sample Theme file where a person chooses (`themes:sample`). Settings and it share their rows, their keys (`fieldKeys.ts`) and how a typed field is saved or follows the file (`typedField.ts`).

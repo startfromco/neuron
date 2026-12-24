@@ -857,7 +857,7 @@ async function createWindow(notebook: string | null) {
   const window = new BrowserWindow({
     width: 1100,
     height: 750,
-    // The Tab list and a readable Editor column both need room.
+    // The Left sidebar and a readable Editor column both need room.
     minWidth: 720,
     minHeight: 400,
     ...bounds,
@@ -865,7 +865,7 @@ async function createWindow(notebook: string | null) {
     backgroundColor,
     title: notebook ? basename(notebook) : 'Neuron',
     // The traffic lights sit in the app's own 40px Launchbar. The overlay draws nothing on macOS: it tells the page
-    // where the lights are, for the icon that pins the Tab list and the Tabs below them (src/shared/window.ts).
+    // where the lights are, for the icon that shows the Left sidebar and the Tabs below them (src/shared/window.ts).
     titleBarStyle: 'hidden',
     trafficLightPosition: TRAFFIC_LIGHTS,
     titleBarOverlay: true,

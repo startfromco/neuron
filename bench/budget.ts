@@ -891,7 +891,7 @@ export const CHANGED_DEFAULTS = {
 } satisfies Partial<Settings>;
 
 /**
- * Pins the Tab list, zooms, changes the Font size and the Tab list's width, each to another value
+ * Shows the Left sidebar, zooms, changes the Font size and the Left sidebar's width, each to another value
  * and back, timing each save to main settled; FAILs if any read a Note, walked the Notebook or sent
  * a listing. The settings file is put back as it was.
  */
@@ -924,7 +924,7 @@ async function timeSettingsChange(run: Run) {
     const work = `${reads} Notes read, ${walks} walks, ${listings} listings sent`;
     return {
       ms,
-      recorded: `Pin the Tab list, Zoom, Font size, the Tab list's width, each there and back: ${work}; runs ${all} ms`,
+      recorded: `Show the Left sidebar, Zoom, Font size, the Left sidebar's width, each there and back: ${work}; runs ${all} ms`,
       wrong: reads || walks || listings ? work : undefined,
     };
   } finally {
