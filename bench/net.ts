@@ -193,6 +193,19 @@ async function paletteRun(page: Page, command: string) {
   );
   await page.key('Enter');
 }
+/** The text of the tooltip that shows, or null. */
+const TOOLTIP = `(document.querySelector('[data-slot=tooltip]')?.textContent ?? null)`;
+/** Rests the pointer on the button `element` finds and gives the text of its tooltip: its name, then its Shortcut. */
+async function tooltip(page: Page, element: string) {
+  await mouse(page, 'mouseMoved', 400, 500, 0);
+  await page.until(`${TOOLTIP} === null`, 'no tooltip');
+  const [x, y] = await page.until<[number, number]>(
+    `(() => { const r = ${element}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+    element,
+  );
+  await mouse(page, 'mouseMoved', x, y, 0);
+  return page.until<string>(TOOLTIP, `the tooltip of ${element}`);
+}
 /** Shows the Explorer in the Pane with the tree focused. */
 async function explorer(page: Page) {
   await page.key('e', { meta: true, shift: true });
@@ -3733,7 +3746,8 @@ const codeBlocks: Scenario = {
         async () => {
           const tops = await page.evaluate(LINE_TOPS);
           await pointAtCode(page, 'log(a)');
-          equal(await page.evaluate(`${COPY_ICON}.title`), 'Copy Code block', 'its tooltip');
+          equal(await tooltip(page, COPY_ICON), 'Copy Code block', 'its tooltip');
+          await pointAtCode(page, 'log(a)');
           equal(await page.evaluate(LINE_TOPS), tops, 'where the lines are');
         },
       );
@@ -3931,7 +3945,83 @@ const codeBlocks: Scenario = {
   },
 };
 
+const tooltips: Scenario = {
+  name: 'Tooltips',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Plan.md': 'plan [[Old]]\n',
+      'Work/Idea.md': 'idea\n',
+      '.archive/Old.md': 'old\n',
+      '.neuron/settings.json': JSON.stringify({ shortcuts: { Bookmarks: 'Mod+Alt+B' } }),
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const LABELLED = (label: string) =>
+      `document.querySelector('[aria-label=${JSON.stringify(label)}]')`;
+    try {
+      await t.check('each icon names itself with its Shortcut, as rebound', async () => {
+        equal(await tooltip(page, LABELLED('Explorer')), 'Explorer⇧⌘E', 'the Explorer icon');
+        equal(await tooltip(page, LABELLED('Bookmarks')), 'Bookmarks⌥⌘B', 'the Bookmarks icon');
+        equal(await tooltip(page, LABELLED('New Folder')), 'New Folder⇧⌘N', 'the header icon');
+        equal(
+          await tooltip(page, `document.querySelector('header button[aria-label^=Notebook]')`),
+          basename(notebook),
+          'the Avatar',
+        );
+      });
+      await t.check('no button has a macOS hover label', async () => {
+        await openByPalette(page, 'Plan', 'Plan.md');
+        equal(
+          await page.evaluate(`document.querySelectorAll('button[title]').length`),
+          0,
+          'buttons with a title',
+        );
+      });
+      await t.check('the Toolbar’s icons have them, a disabled one too', async () => {
+        equal(
+          await tooltip(page, LABELLED('Switch to Read mode')),
+          'Switch to Read mode⌘E',
+          'the mode icon',
+        );
+        await followLink(page, 'Old');
+        await page.until(`${SHOWING} === '.archive/Old.md'`, '.archive/Old.md open');
+        equal(
+          await tooltip(page, LABELLED('Read mode only')),
+          'Read mode only',
+          'the disabled mode icon',
+        );
+      });
+      await t.check('one Esc puts the Note away with a tooltip showing', async () => {
+        await openByPalette(page, 'Plan', 'Plan.md');
+        await tooltip(page, LABELLED('Bookmark'));
+        await page.press('Escape', 27);
+        await page.until(`${SHOWING} === null`, 'the Note put away');
+        equal(await page.evaluate(TOOLTIP), null, 'the tooltip');
+      });
+      await t.check('a click leaves focus in the list, and a drag shows no tooltip', async () => {
+        await explorer(page);
+        const at = (label: string) =>
+          page.evaluate<[number, number]>(
+            `(() => { const r = ${LABELLED(label)}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+          );
+        const [x, y] = await at('Explorer');
+        await tooltip(page, LABELLED('Explorer'));
+        await mouse(page, 'mousePressed', x, y, 1);
+        await mouse(page, 'mouseMoved', x + 12, y, 1);
+        await sleep(600);
+        equal(await page.evaluate(TOOLTIP), null, 'a tooltip while dragging');
+        await mouse(page, 'mouseMoved', x, y, 1);
+        await mouse(page, 'mouseReleased', x, y, 0);
+        equal(await page.evaluate(`document.activeElement?.getAttribute('role')`), 'tree', 'focus');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
+  tooltips,
   save,
   pasteScenario,
   boardColours,

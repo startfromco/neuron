@@ -202,7 +202,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 - A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Drawing.
 - Dragging an icon starts once the pointer moves a few pixels with the button down; a press that does not move is a click. The other icons take their new places at once as the pointer passes each one's middle, the dragged icon in ink, with no ghost and no motion. Release saves the order shown; Escape puts it back and does not also Put away.
-- An icon's Shortcut, Shortcut hint, hover label and lit bar move with it.
+- An icon's Shortcut, Shortcut hint, tooltip and lit bar move with it.
 - The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar order puts the default back.
 - The Notebook's Settings hold the order as two lists of Command names (`viewIcons`, `actionIcons`). A name Neuron does not know, or a repeat, is skipped; an icon a list leaves out joins the end of its kind; a value that is not a list shows the default and is reported. A change to the file from sync or by hand applies at once; during a drag, the drop wins.
 
@@ -226,6 +226,8 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - Pinned, the Panes, the Split and the Drawing board start right of it at whatever width it has. In a window too narrow for that, it shows narrower so the Panes keep at least 360px, and grows back as the window widens; the Setting is unchanged.
 - The newest opened Tab is at the top, as Tab 1, and the numbers run down the list. Showing a Tab already in the list does not move it. Tabs close up when one is closed, and a Note reopened after its Tab closed gets a new Tab at the top. Next Tab (⌃Tab) moves down the list, toward older Tabs, and Previous Tab up; both wrap round.
 - Past the most Tabs kept open (`maxTabs`, default 20), the bottom Tab, the oldest opened, closes, however recently it was shown ([#153](https://github.com/startfromco/neuron/issues/153)). A Tab showing in either Pane and a new Note not yet written are never closed this way: the next one up closes instead. Lowering the Setting closes from the bottom at once.
+
+**Tooltips.** Every icon-only button of the window (the Launchbar, the Explorer header, the Toolbar, a code block's copy icon, the sidebar icon beside the traffic lights, the reset icons in Settings) names itself in a tooltip, with its Shortcut as bound in the Notebook's Settings when that works right now. The Avatar's says the Notebook's name. A tooltip never takes focus, and any key puts it away and still does what it does: one Esc puts a Note away with a tooltip showing.
 
 **Shortcut hints.** The same ⌘ hold shows the Shortcut of everything on screen that has one.
 
