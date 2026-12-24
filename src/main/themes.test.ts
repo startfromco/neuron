@@ -150,10 +150,12 @@ test('a change from outside waits for a save under way, so older files never lan
   expect(heard[0]).toEqual({ Mine: 'saved' });
 });
 
+const unheard = () => {};
+
 test('a sample is the built-in Theme as shipped under the name chosen, and its colours can be changed', async () => {
   const themes = notebookThemes(notebook);
   await themes.makeFolder(); // a Notebook that has no themes folder yet
-  expect(await themes.saveSample('sapphire', join(themesDir(), 'Dusk.json'))).toBeNull();
+  expect(await themes.saveSample('sapphire', join(themesDir(), 'Dusk.json'), unheard)).toBeNull();
   expect(await readdir(themesDir())).toEqual(['Dusk.json']); // nothing left behind
   const files = await themes.read();
   expect(JSON.parse(files.Dusk!)).toEqual({ ...sapphire, name: 'Dusk' });
@@ -169,13 +171,15 @@ test('a sample is refused, saying why, under a name Neuron ignores in the themes
   await symlink(themesDir(), join(notebook, 'linked'));
   for (const file of ['neon.json', 'Neon.json', 'CARBON.json', 'default.json'])
     for (const folder of [themesDir(), join(notebook, 'linked')])
-      expect(await themes.saveSample('neon', join(folder, file)), `${file}`).toContain(
+      expect(await themes.saveSample('neon', join(folder, file), unheard), `${file}`).toContain(
         'another name',
       );
   for (const file of ['Mine.txt', 'Mine', 'Mine.JSON'])
-    expect(await themes.saveSample('neon', join(themesDir(), file)), `${file}`).toContain('.json');
+    expect(await themes.saveSample('neon', join(themesDir(), file), unheard), `${file}`).toContain(
+      '.json',
+    );
   expect(await readdir(themesDir())).toEqual([]);
-  expect(await themes.saveSample('neon', join(notebook, 'neon.json'))).toBeNull();
+  expect(await themes.saveSample('neon', join(notebook, 'neon.json'), unheard)).toBeNull();
   expect(JSON.parse(await readFile(join(notebook, 'neon.json'), 'utf8')).name).toBe('neon');
 });
 
@@ -184,17 +188,49 @@ test('a sample that cannot be saved leaves the file already there as it was', as
   await put('Mine.json', 'mine');
   await chmod(themesDir(), 0o555);
   try {
-    await expect(themes.saveSample('neon', join(themesDir(), 'Mine.json'))).rejects.toThrow(
-      'EACCES',
-    );
+    await expect(
+      themes.saveSample('neon', join(themesDir(), 'Mine.json'), unheard),
+    ).rejects.toThrow('EACCES');
   } finally {
     await chmod(themesDir(), 0o755);
   }
   expect(await themes.read()).toEqual({ Mine: 'mine' });
   // Refused only as it takes its place: a folder has the name.
   await mkdir(join(themesDir(), 'Folder.json'));
-  await expect(themes.saveSample('neon', join(themesDir(), 'Folder.json'))).rejects.toThrow(
-    'EISDIR',
-  );
+  await expect(
+    themes.saveSample('neon', join(themesDir(), 'Folder.json'), unheard),
+  ).rejects.toThrow('EISDIR');
   expect((await readdir(themesDir())).sort()).toEqual(['Folder.json', 'Mine.json']);
+});
+
+test('a sample tells of the Theme files before the next change is made, so its list is never older than that change', async () => {
+  const themes = notebookThemes(notebook);
+  await themes.makeFolder();
+  let done = () => {};
+  const saving = inTurn(themesDir(), () => new Promise<void>((ok) => (done = ok)));
+  const heard: string[] = [];
+  const sample = themes.saveSample('neon', join(themesDir(), 'Dusk.json'), (files) =>
+    heard.push(...Object.keys(files)),
+  );
+  await new Promise((ok) => setTimeout(ok, 100)); // the sample is waiting its turn
+  const next = inTurn(themesDir(), async () => heard.push('the next change'));
+  done();
+  await Promise.all([saving, sample, next]);
+  expect(heard).toEqual(['Dusk', 'the next change']);
+});
+
+test('a sample saved over a file of the same name in another case is judged by the name that file keeps', async () => {
+  const themes = notebookThemes(notebook);
+  await put('default.json', 'old');
+  await put('Mine.JSON', 'old');
+  await put('dusk.json', 'old');
+  const save = (file: string) => themes.saveSample('neon', join(themesDir(), file), unheard);
+  expect(await save('Default.json')).toContain('“default”');
+  expect(await save('Mine.json')).toContain('.json');
+  expect(await themes.read()).toEqual({ default: 'old', dusk: 'old' });
+  expect(await save('Dusk.json')).toBeNull();
+  expect(JSON.parse((await themes.read()).dusk!).name).toBe('dusk');
+  await rm(join(themesDir(), 'default.json'));
+  expect(await save('Default.json')).toBeNull();
+  expect(Object.keys(await themes.read())).toContain('Default');
 });

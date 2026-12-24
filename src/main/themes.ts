@@ -50,18 +50,32 @@ export function notebookThemes(notebook: string) {
     /**
      * Saves the built-in Theme `builtIn` as a Theme file to edit, at the path `file` the person chose.
      * Answers null, or why it is refused: Neuron would ignore a file of that name in the themes folder.
+     * `saved` is given every Theme file, in turn with the changes of a colour, so never an older list
+     * than a change has answered with.
      */
-    async saveSample(builtIn: string, file: string): Promise<string | null> {
-      const name = basename(file).replace(/\.json$/i, '');
+    async saveSample(
+      builtIn: string,
+      file: string,
+      saved: (files: Record<string, string>) => void,
+    ): Promise<string | null> {
       const [chosen, themes] = await Promise.all([realpath(dirname(file)), realpath(dir)]);
-      if (chosen === themes) {
+      const inThemes = chosen === themes;
+      // The Mac's disk ignores case, and a file replaced under another case keeps the name it had.
+      const typed = basename(file);
+      const there = inThemes ? await readdir(dir) : [];
+      const kept = there.includes(typed)
+        ? typed
+        : (there.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed);
+      const name = kept.replace(/\.json$/i, '');
+      if (inThemes) {
         if (isReserved(name))
           return `Neuron ignores a Theme file called “${name}”. Give it another name.`;
-        if (!file.endsWith('.json'))
+        if (!kept.endsWith('.json'))
           return 'Neuron reads only Theme files whose name ends in .json.';
       }
       return inTurn(dir, async () => {
         await replaceFile(file, sampleOf(builtIn, name));
+        saved(await read());
         return null;
       });
     },
