@@ -249,7 +249,7 @@ export type NeuronApi = {
   readDrawing: (path: string) => Promise<string>;
   /**
    * Makes a Drawing at `path`: a blank one, refused when the name is taken (a Broken link's, the Row
-   * menu's); or with `text`, the first write of a New Drawing, which gets " 2" when the name is taken.
+   * menu's); or with `text`, the first write of a New Drawing, which takes the next number when the name is taken.
    */
   createDrawing: (path: string, text?: string) => Promise<Made>;
   /** Replaces a Drawing's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */

@@ -659,7 +659,7 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
 });
 /**
  * Makes a Drawing at `path` (spec section 26): blank, with a refusal when it cannot go there; or with
- * `text`, the first write of a New Drawing, with " 2" added when the name is taken by now.
+ * `text`, the first write of a New Drawing, with the next number when the name is taken by now.
  */
 ipcMain.handle('drawing:create', async (event, path: unknown, text: unknown) => {
   const notebook = openNotebook(event);

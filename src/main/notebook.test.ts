@@ -111,10 +111,11 @@ test('writes a new Drawing whole at its name, or the next free one, never over a
   const drawn = (path: string, text: string) => newDrawing(notebook, path, text);
   expect(await drawn('Untitled.excalidraw', 'one')).toBe('Untitled.excalidraw');
   expect(await drawn('Untitled.excalidraw', 'two')).toBe('Untitled 2.excalidraw');
+  expect(await drawn('Untitled 2.excalidraw', 'three')).toBe('Untitled 3.excalidraw');
   await put('Untitled.md'); // a Note may share the Title
   expect(await readFile(join(notebook, 'Untitled.excalidraw'), 'utf8')).toBe('one');
   expect(await readFile(join(notebook, 'Untitled 2.excalidraw'), 'utf8')).toBe('two');
-  expect((await readdir(notebook)).filter((name) => name.endsWith('.creating'))).toEqual([]);
+  expect((await readdir(notebook)).filter((name) => /\.(creating|saving)$/.test(name))).toEqual([]);
   await expect(drawn('Plan.md', '')).rejects.toThrow('Not a Drawing');
   await expect(drawn('../Plan.excalidraw', '')).rejects.toThrow('Not a Drawing');
 });
