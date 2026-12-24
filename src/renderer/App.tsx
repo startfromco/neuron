@@ -1265,22 +1265,29 @@ export function App({ saved }: { saved: Opened }) {
     );
   };
   /** The Explorer header (DESIGN.md "Explorer header"): each button runs its Command. */
-  const explorerHeader = (
-    ['New Note', 'New Folder', 'Expand all Folders', 'Collapse all Folders'] as const
-  ).map((name) => (
-    <Tip key={name} label={name} hotkey={keyOf(name)} side="top">
-      <Button
-        type="button"
-        size="icon"
-        className={HOVER}
-        aria-label={name}
-        onMouseDown={(e) => e.preventDefault()} // focus stays in the list
-        onClick={() => run(commands.find((c) => c.name === name)!)}
-      >
-        {createElement(iconOf(name), ICON)}
-      </Button>
-    </Tip>
-  ));
+  const explorerHeader = (unfolded: boolean) =>
+    ['New Note', 'New Folder', unfolded ? 'Collapse all Folders' : 'Expand all Folders'].map(
+      (name) => (
+        <Tip
+          // One icon expands or collapses, so a click on it keeps its place and its tooltip.
+          key={name.endsWith('all Folders') ? 'fold' : name}
+          label={name}
+          hotkey={keyOf(name)}
+          side="top"
+        >
+          <Button
+            type="button"
+            size="icon"
+            className={HOVER}
+            aria-label={name}
+            onMouseDown={(e) => e.preventDefault()} // focus stays in the list
+            onClick={() => run(commands.find((c) => c.name === name)!)}
+          >
+            {createElement(iconOf(name), ICON)}
+          </Button>
+        </Tip>
+      ),
+    );
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
   useHotkeys(
     commands.flatMap((c) =>

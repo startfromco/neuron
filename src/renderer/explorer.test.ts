@@ -4,6 +4,7 @@ import type { Folder, Item } from '../shared/notebook';
 import {
   afterLeaving,
   allFolders,
+  anyUnfolded,
   cleanName,
   click,
   dropOn,
@@ -54,6 +55,16 @@ const tree = folder(
   note('Inbox'),
   note('Ideas'),
 );
+
+test('any Folder unfolded counts only what shows: one unfolded inside a folded Folder does not', () => {
+  const any = (...unfolded: string[]) =>
+    anyUnfolded(visibleRows(tree, new Set(unfolded)), new Set(unfolded));
+  expect(any()).toBe(false);
+  expect(any('Areas')).toBe(true); // an empty Folder unfolds too
+  expect(any('Projects', 'Projects/Neuron')).toBe(true);
+  expect(any('Projects/Neuron')).toBe(false);
+  expect(any('Gone')).toBe(false);
+});
 
 const shown = (unfolded: string[]) =>
   visibleRows(tree, new Set(unfolded)).map((row) => `${'  '.repeat(row.depth)}${row.item.name}`);
