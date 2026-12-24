@@ -1,21 +1,8 @@
 import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
-import {
-  Archive,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FolderPlus,
-  PanelLeft,
-  Paperclip,
-  Search as SearchIcon,
-  Shapes,
-  SquarePen,
-  SquareText,
-  Bookmark,
-  Trash,
-  X,
-} from 'lucide-react';
+import { Folder as FolderIcon, X } from 'lucide-react';
 import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/react-hotkeys';
 import {
+  createElement,
   createRef,
   Fragment,
   lazy,
@@ -58,6 +45,7 @@ import { autosave } from './autosave';
 import { dropIndex, moveIcon } from './launchbar';
 import {
   commands as defaults,
+  iconOf,
   rebind,
   several as severalIn,
   type Command,
@@ -68,6 +56,7 @@ import {
 import { Editor, warm, type Jump } from './Editor';
 import { itemCount, placeOf, rowMenu, selectionNotes, untitled, type Draft } from './explorer';
 import type { Menu } from './RowMenu';
+import { fileIcon } from './rowIcon';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Bookmarks } from './BookmarksView';
@@ -185,9 +174,9 @@ const NOTICE =
   'save-notice pointer-events-auto box-border max-w-full rounded-row bg-paper px-2 py-0.5 text-center text-label text-error-ink [overflow-wrap:anywhere]';
 // The Tab list's bottom rows: the special folders' Views.
 const PLACES = [
-  ['attachments', 'Attachments', Paperclip],
-  ['archive', 'Archive', Archive],
-  ['trash', 'Trash', Trash],
+  ['attachments', 'Attachments', iconOf('Show Attachments')],
+  ['archive', 'Archive', iconOf('Show Archive')],
+  ['trash', 'Trash', iconOf('Show Trash')],
 ] as const;
 
 type Live = { path: string } & OpenNote;
@@ -1280,13 +1269,8 @@ export function App({ saved }: { saved: Opened }) {
   };
   /** The Explorer header (DESIGN.md "Explorer header"): each button runs its Command. */
   const explorerHeader = (
-    [
-      ['New Note', SquarePen],
-      ['New Folder', FolderPlus],
-      ['Expand all Folders', ChevronsUpDown],
-      ['Collapse all Folders', ChevronsDownUp],
-    ] as const
-  ).map(([name, Icon]) => (
+    ['New Note', 'New Folder', 'Expand all Folders', 'Collapse all Folders'] as const
+  ).map((name) => (
     <Button
       key={name}
       type="button"
@@ -1297,7 +1281,7 @@ export function App({ saved }: { saved: Opened }) {
       onMouseDown={(e) => e.preventDefault()} // focus stays in the list
       onClick={() => run(commands.find((c) => c.name === name)!)}
     >
-      <Icon {...ICON} />
+      {createElement(iconOf(name), ICON)}
     </Button>
   ));
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
@@ -1407,22 +1391,22 @@ export function App({ saved }: { saved: Opened }) {
   /** Each Launchbar icon by its Command's name, as the Launchbar order names it. */
   const launchbarIcons: Record<string, { glyph: ReactNode; pressed: boolean; run: () => void }> = {
     Explorer: {
-      glyph: <SquareText {...ICON} />,
+      glyph: createElement(iconOf('Explorer'), ICON),
       pressed: showing === null && !nav.search && !nav.settings && nav.base === 'explorer',
       run: () => dispatch({ type: 'icon', view: 'explorer' }),
     },
     Bookmarks: {
-      glyph: <Bookmark {...ICON} />,
+      glyph: createElement(iconOf('Bookmarks'), ICON),
       pressed: showing === null && !nav.search && !nav.settings && nav.base === 'bookmarks',
       run: () => dispatch({ type: 'icon', view: 'bookmarks' }),
     },
     Search: {
-      glyph: <SearchIcon {...ICON} />,
+      glyph: createElement(iconOf('Search'), ICON),
       pressed: nav.search && !nav.settings,
       run: () => dispatch({ type: 'icon', view: 'search' }),
     },
     'New Drawing': {
-      glyph: <Shapes {...ICON} />,
+      glyph: createElement(iconOf('New Drawing'), ICON),
       pressed: drawing !== null,
       run: () => void newDrawing(),
     },
@@ -1978,7 +1962,7 @@ export function App({ saved }: { saved: Opened }) {
           onMouseLeave={overTabs.onMouseLeave}
           onPressedChange={() => run(commands.find((c) => c.name === 'Pin / unpin Tab list')!)}
         >
-          <PanelLeft {...ICON} />
+          {createElement(iconOf('Pin / unpin Tab list'), ICON)}
         </Toggle>
         <nav
           ref={tabsRef}
@@ -2101,10 +2085,14 @@ export function App({ saved }: { saved: Opened }) {
             setPalette(false);
             dispatch({ type: 'open', path });
           }}
-          onBeside={(path) => {
-            setPalette(false);
-            beside(path);
-          }}
+          onBeside={
+            drawing === null
+              ? (path) => {
+                  setPalette(false);
+                  beside(path);
+                }
+              : undefined
+          }
           onRun={run}
           onCreate={(title) => {
             setPalette(false);
@@ -2133,8 +2121,8 @@ export function App({ saved }: { saved: Opened }) {
                       label: note.path.slice(0, -EXTENSIONS[kindOf(note.path)!].length),
                       value: note.path,
                     })),
+                  icon: fileIcon,
                   current: '',
-                  onPreview: () => {},
                   onPick: (path) => {
                     setPalette(false);
                     dispatch({ type: 'open', path });
@@ -2143,6 +2131,7 @@ export function App({ saved }: { saved: Opened }) {
               : typeof palette === 'object' && tree
                 ? {
                     options: foldersOf(tree, palette.move),
+                    icon: () => FolderIcon,
                     first: { label: 'Notebook root', value: '' },
                     onPick: (folder) => {
                       setPalette(false);
@@ -2162,6 +2151,7 @@ export function App({ saved }: { saved: Opened }) {
                 : typeof palette === 'string'
                   ? {
                       options: choices[palette],
+                      icon: () => iconOf('Switch theme'),
                       current: settings[palette],
                       onPreview: (value) => setPreview({ [palette]: value }),
                       onPick: (value) => {

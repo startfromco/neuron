@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Folder, Item } from '../shared/notebook';
-import { choiceRows, foldersOf, entriesOf, results, type Result } from './palette';
+import { choiceRows, foldersOf, entriesOf, hintsFor, results, type Result } from './palette';
 
 const note = (path: string): Item => ({
   kind: 'note',
@@ -141,4 +141,29 @@ test('Drawings are listed by Title and rank among Notes', () => {
     'Projects/Plan sketch.excalidraw',
     'search',
   ]);
+});
+
+test('the footer says what Enter does to the selected row', () => {
+  const [plan] = entriesOf(tree);
+  const says = (row?: Parameters<typeof hintsFor>[0]) =>
+    hintsFor(row, true).map((h) => `${h.keys.join(' ')} ${h.does}`);
+  expect(says({ kind: 'note', note: plan! })).toEqual([
+    '↑ ↓ Navigate',
+    'Enter Open',
+    '⌘ Enter Open in other Pane',
+    'Esc Close',
+  ]);
+  expect(says({ kind: 'command', command: {} })).toContain('Enter Run');
+  expect(says({ kind: 'option' })).toContain('Enter Choose');
+  expect(says({ kind: 'create', text: 'a' })).toContain('Enter Create');
+  expect(says({ kind: 'search', text: 'a' })).toContain('Enter Search');
+});
+
+test('the footer offers no other Pane for a Drawing or while one shows, and no Enter without a row', () => {
+  const [plan] = entriesOf(tree);
+  const drawing = { title: 'Map', path: 'Map.excalidraw', folder: '', key: 'map' };
+  const opens = ['Navigate', 'Open', 'Close'];
+  expect(hintsFor({ kind: 'note', note: drawing }, true).map((h) => h.does)).toEqual(opens);
+  expect(hintsFor({ kind: 'note', note: plan! }, false).map((h) => h.does)).toEqual(opens);
+  expect(hintsFor(undefined, true).map((h) => h.does)).toEqual(['Navigate', 'Close']);
 });

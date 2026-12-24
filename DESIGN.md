@@ -298,7 +298,7 @@ There are no breakpoints. A desktop window only changes width, and the column si
 
 ## Elevation & Depth
 
-Flat by default. The page and the top bar are one surface in one colour. Depth exists only for the things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow. Onboarding dims the window behind it with black at 24%, the one scrim in Neuron; other sheets and the palette don't dim.
+Flat by default. The page and the top bar are one surface in one colour. Depth exists only for the things that float above the page, and even there it is quiet: a sheet-coloured box, a 1px rule border and a soft shadow. Onboarding dims the window behind it with black at 24%, the one scrim in Neuron; other sheets and the palette don't dim. The Command palette blurs the page behind it instead, by 8px with no darkening, so the page steps back in a light Theme as in a dark one. The blur comes and goes at once, is off while Switch theme previews a Theme on the page, and is off when the Mac reduces transparency.
 
 ### Shadow Vocabulary
 
@@ -358,8 +358,11 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Command palette
 
-- **Style:** sheet box, 560px wide, 56px from the top, 1px rule border, 10px corners, the Palette shadow.
-- **Field:** borderless, 15px, rule line beneath. Rows show the Command, its group in pencil and its Shortcut at the right edge.
+- **Style:** sheet box, 560px wide, 56px from the top, 1px rule border, 10px corners, the Palette shadow. It ends at least 16px above the window's bottom: in a low window the list shrinks and scrolls, and the field and footer stay.
+- **Field:** borderless, 15px, a 16px graphite search glass on its left, rule line beneath.
+- **Rows:** every row starts with a 14px Lucide icon, stroke 2, in pencil and never a hue. A Note or Drawing has its Explorer icon, then its Title and its Folder in pencil; a Command has its own icon, then its name and its Shortcut at the right edge. A row that creates has a plus, the Search row a search glass, and a choice the icon of what is chosen: a Folder, a Conflicted copy or a Theme.
+- **Command icons:** each Command has one icon, kept with the Command, and the Launchbar, Explorer header, Toolbar and Places draw the same one. The Toolbar alone changes it to show a state.
+- **Footer:** a strip under the list behind a rule line, 12px in pencil: key caps, then what they do. Navigate, what Enter does to the selected row (Open, Run, Choose, Create, Search), Open in other Pane on a Note (not while a Drawing shows), Close.
 - **Modal:** the page behind is inert while it is open.
 
 ### Tab list

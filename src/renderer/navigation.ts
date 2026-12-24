@@ -366,6 +366,8 @@ function reduceSplit(w: Panes, a: PaneAction): Panes {
       return inPane(w, a.pane, a.action);
     case 'beside': {
       const split = w.panes.length === 1 ? reducePanes(w, { type: 'split' }) : w;
+      // A Drawing never shares the window, so there is no other Pane: it opens in the only one.
+      if (split.panes.length === 1) return inPane(split, 0, a.action);
       return inPane(split, w.panes.length === 1 ? 1 : 1 - w.focus, a.action);
     }
     default:

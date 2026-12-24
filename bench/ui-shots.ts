@@ -153,6 +153,13 @@ try {
     await a.shot(`04-note${s}`);
     await a.key('p', { meta: true });
     await a.shot(`05-palette${s}`);
+    const type = (text: string) =>
+      a.evaluate(`document.execCommand('insertText', false, ${JSON.stringify(text)})`);
+    await type('>');
+    await a.shot(`05-palette-commands${s}`);
+    await type('Switch theme');
+    await a.key('Enter');
+    await a.shot(`05-palette-themes${s}`);
     await a.key('Escape');
     await a.key('P', { meta: true, shift: true });
     await a.shot(`06-search${s}`);

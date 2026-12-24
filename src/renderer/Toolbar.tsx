@@ -1,7 +1,8 @@
-import { BookOpen, Bookmark, Pencil } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import { Pencil } from 'lucide-react';
+import { createElement, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
+import { iconOf } from './commands';
 
 type Props = {
   /** The Note is in Read mode. */
@@ -63,13 +64,16 @@ export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: P
       {button(
         'Switch Read mode and Edit mode',
         readOnly ? 'Read mode only' : read ? 'Switch to Edit mode' : 'Switch to Read mode',
-        read ? <BookOpen {...ICON} /> : <Pencil {...ICON} />,
+        createElement(read ? iconOf('Switch Read mode and Edit mode') : Pencil, ICON),
         { disabled: readOnly },
       )}
       {button(
         'Toggle Bookmark',
         bookmarked ? 'Remove Bookmark' : 'Bookmark',
-        <Bookmark {...ICON} fill={bookmarked ? 'currentColor' : 'none'} />,
+        createElement(iconOf('Toggle Bookmark'), {
+          ...ICON,
+          fill: bookmarked ? 'currentColor' : 'none',
+        }),
         { pressed: bookmarked },
       )}
     </div>

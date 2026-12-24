@@ -1,8 +1,16 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Transaction, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { Copy, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { X } from 'lucide-react';
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
 import { attachments, pastedImages } from './attachments';
 import {
@@ -14,7 +22,7 @@ import {
 } from './codeBlock';
 import { editingKeys } from './editingKeys';
 import { pasteAddress } from './formatting';
-import type { OpenNote } from './commands';
+import { iconOf, type OpenNote } from './commands';
 import { HOVER, Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
 import { TAG, tagSuggestions } from '../shared/search-query';
@@ -598,7 +606,11 @@ export function Editor({
                   onMouseLeave={(e) => leftCopyIcon(view.current!, e.nativeEvent.relatedTarget)}
                   onClick={() => onCommand('Copy Code block', pointed.code)}
                 >
-                  <Copy size={14} strokeWidth={1.3} aria-hidden />
+                  {createElement(iconOf('Copy Code block'), {
+                    size: 14,
+                    strokeWidth: 1.3,
+                    'aria-hidden': true,
+                  })}
                 </Button>
               </div>
             )}

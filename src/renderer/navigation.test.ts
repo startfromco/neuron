@@ -501,6 +501,13 @@ test('a Drawing shown as Search closes still ends the Split it puts back', () =>
   expect(shown(drawn, 0)).toBe('Plan.excalidraw');
 });
 
+test('a Note opened beside a Drawing opens in the only Pane: a Drawing never shares the window', () => {
+  const board = reducePanes(one, open('Plan.excalidraw'));
+  const after = reducePanes(board, { type: 'beside', action: open('B.md') });
+  expect(after.panes.map(showing)).toEqual(['B.md']);
+  expect(after.focus).toBe(0);
+});
+
 test('a result opened beside Search keeps Search; Esc there closes Search on that Note', () => {
   const searched = reducePanes(one, { type: 'search' });
   const opened = reducePanes(searched, { type: 'beside', action: { type: 'open', path: 'B.md' } });
