@@ -1,5 +1,5 @@
 /** What the Command palette lists (spec section 12). Pure, so it can be timed and tested alone. */
-import { notesAndDrawingsIn, parentOf, type Folder } from '../shared/notebook';
+import { isDrawing, notesAndDrawingsIn, parentOf, type Folder } from '../shared/notebook';
 
 /** A Note or Drawing as the palette shows it: Title, then its Folder path in dim text. */
 export type Entry = { title: string; path: string; folder: string; key: string };
@@ -117,3 +117,26 @@ export function choiceRows<O extends Option>(
   if (create && text && !matching.length) rows.push({ kind: 'create', text });
   return rows;
 }
+
+/** What the footer says Enter does to a row of each kind. */
+const ENTER = {
+  note: 'Open',
+  command: 'Run',
+  option: 'Choose',
+  create: 'Create',
+  search: 'Search',
+} as const;
+
+/** One of the footer's entries: the keys, then what they do. */
+export type Hint = { keys: string[]; does: string };
+
+/** The footer's entries for the selected row; no row, nothing for Enter to do. */
+export const hintsFor = (row?: Result<unknown> | { kind: 'option' }): Hint[] => [
+  { keys: ['↑', '↓'], does: 'Navigate' },
+  ...(row ? [{ keys: ['Enter'], does: ENTER[row.kind] }] : []),
+  // The board fills the window, so only a Note opens beside another.
+  ...(row?.kind === 'note' && !isDrawing(row.note.path)
+    ? [{ keys: ['⌘ Enter'], does: 'Open in other Pane' }]
+    : []),
+  { keys: ['Esc'], does: 'Close' },
+];

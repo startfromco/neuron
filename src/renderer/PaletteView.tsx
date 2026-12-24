@@ -1,5 +1,7 @@
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
+import { Plus, Search, type LucideIcon } from 'lucide-react';
 import {
+  createElement,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,19 +12,21 @@ import {
 } from 'react';
 import {
   Command as CommandRoot,
+  CommandFooter,
   CommandInput,
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
-import { detailOf } from '../shared/notebook';
+import { conflicted, isDrawing } from '../shared/notebook';
 import type { Command } from './commands';
-import { choiceRows, results, type Entry, type Option, type Result } from './palette';
+import { choiceRows, hintsFor, results, type Entry, type Option, type Result } from './palette';
+import { fileIcon } from './rowIcon';
 
 type Row = Result<Command> | ({ kind: 'option' } & Option);
 
-/** A row's quiet part: a Folder, the `>` before a Command. */
+/** A row's quiet part: a Folder, "conflicted copy". */
 const dim = 'whitespace-nowrap text-label text-pencil';
 
 type Props = {
@@ -38,9 +42,11 @@ type Props = {
   onCreate: (title: string) => void;
   /** Hands the text to Search; until Search exists its row does nothing. */
   onSearch?: (text: string) => void;
-  /** Lists these choices instead, the current one selected; each is previewed while arrowing and Enter picks it. */
+  /** Lists these choices instead, the current one selected. With `onPreview` each is previewed on the page while arrowing; Enter picks it. */
   choice?: {
     options: Option[];
+    /** The icon of the choice with this value. */
+    icon: (value: string) => LucideIcon;
     current?: string;
     onPreview?: (value: string) => void;
     onPick: (value: string) => void;
@@ -113,6 +119,13 @@ export function Palette({
     else if (row?.kind === 'search') onSearch?.(row.text);
   }
 
+  function iconFor(row: Row): LucideIcon {
+    if (row.kind === 'option') return choice!.icon(row.value);
+    if (row.kind === 'note') return fileIcon(row.note.path);
+    if (row.kind === 'command') return row.command.icon;
+    return row.kind === 'create' ? Plus : Search;
+  }
+
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') onClose();
     else if (e.key === 'ArrowDown') setIndex((i) => Math.min(i + 1, rows.length - 1));
@@ -130,10 +143,14 @@ export function Palette({
       <DialogContent
         className="top-14 w-[min(560px,calc(100%-32px))] overflow-hidden rounded-palette shadow-palette"
         aria-describedby={undefined}
+        // A previewed choice is judged by the page, so the page stays clear.
+        blur={!preview}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           field.current?.focus();
         }}
+        // The keys are the field's, so a click on a row, a gap or the footer leaves it focused.
+        onMouseDown={(e) => e.target !== field.current && e.preventDefault()}
         // Esc is the field's, like every other key here.
         onEscapeKeyDown={(e) => e.preventDefault()}
       >
@@ -173,21 +190,25 @@ export function Palette({
                   value={String(i)}
                   disabled={row.kind === 'search' && !onSearch}
                   onMouseMove={() => setIndex(i)}
-                  onMouseDown={(e) => e.preventDefault()}
                   onSelect={() => choose(row)}
                 >
+                  {createElement(iconFor(row), {
+                    size: 14,
+                    strokeWidth: 2,
+                    'aria-hidden': true,
+                    className: 'shrink-0 self-center text-pencil',
+                  })}
                   {row.kind === 'note' && (
                     <>
                       <span className="truncate">{row.note.title}</span>
-                      {detailOf(row.note.path) && (
-                        <span className={dim}>{detailOf(row.note.path)}</span>
-                      )}
+                      {/* The icon says it to the eye. */}
+                      {isDrawing(row.note.path) && <span className="sr-only">drawing</span>}
+                      {conflicted(row.note.path) && <span className={dim}>conflicted copy</span>}
                       <span className={dim}>{row.note.folder}</span>
                     </>
                   )}
                   {row.kind === 'command' && (
                     <>
-                      <span className={dim}>&gt;</span>
                       <span className="truncate">{row.command.name}</span>
                       {row.command.shortcut && (
                         <Kbd className="ml-auto self-center">
@@ -211,6 +232,16 @@ export function Palette({
               ))}
             </CommandList>
           </div>
+          <CommandFooter>
+            {hintsFor(shown).map(({ keys, does }) => (
+              <span key={does} className="flex items-center gap-1 whitespace-nowrap">
+                {keys.map((key) => (
+                  <Kbd key={key}>{key}</Kbd>
+                ))}
+                <span className="ml-0.5">{does}</span>
+              </span>
+            ))}
+          </CommandFooter>
         </CommandRoot>
       </DialogContent>
     </Dialog>

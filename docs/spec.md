@@ -375,10 +375,12 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 **Palette.**
 
 - Command+P opens it. It matches Note and Drawing Titles and Commands, fuzzily.
-- One list: Notes first with their Folder path in dim text, then Commands marked with `>` and showing their Shortcut on the right. Typing `>` first shows Commands only.
+- One list: Notes first with their Folder path in dim text, then Commands with their Shortcut on the right. Every row starts with an icon: the Explorer's for a Note or Drawing, the Command's own for a Command. Typing `>` first shows Commands only.
 - With nothing typed, the list shows recently opened Notes.
 - The last row is always "Search Notes for '…'", which hands the typed text to Search. If no Note matches, a row offers "Create Note '…'".
 - Archived and trashed Notes do not appear.
+- A footer names the keys: the arrows, what Enter does to the selected row, Command+Enter on a Note, and Esc.
+- The page behind it is blurred, except while Switch theme previews a Theme and when the Mac reduces transparency.
 - Esc closes it and returns focus to exactly where it was. Running a Command or opening a Note closes it. Command+P while open closes it.
 
 **Commands with a default Shortcut.**
@@ -899,7 +901,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
 - An Action icon after the divider: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
-- A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. In the Command palette and the Tab list, which have no icons, a quiet "drawing" label goes where "conflicted copy" goes.
+- A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. The Command palette shows the same icon before its Title. In the Tab list, which has no icons, a quiet "drawing" label goes where "conflicted copy" goes.
 - Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Bookmark for a Drawing.
 - Search does not look inside Drawings and lists none.
 - Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.

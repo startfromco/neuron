@@ -14,6 +14,82 @@ import {
 import { redo, selectAll, undo } from '@codemirror/commands';
 import type { EditorState, TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+import {
+  AppWindow,
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  Bold,
+  BookMarked,
+  BookMinus,
+  BookOpen,
+  BookPlus,
+  Bookmark,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ClipboardPaste,
+  ClipboardType,
+  Code,
+  Columns2,
+  Command as CommandIcon,
+  Copy,
+  CopyX,
+  CornerDownLeft,
+  ExternalLink,
+  Files,
+  FolderInput,
+  FolderPlus,
+  FolderSearch,
+  Hash,
+  Heading1,
+  Heading2,
+  Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
+  Highlighter,
+  Italic,
+  Link,
+  Link2,
+  List,
+  ListOrdered,
+  ListRestart,
+  ListTodo,
+  Minimize2,
+  Minus,
+  Palette,
+  PanelLeft,
+  PanelRight,
+  Paperclip,
+  Pilcrow,
+  Redo2,
+  RefreshCw,
+  RemoveFormatting,
+  RotateCcw,
+  Save,
+  Scissors,
+  Search,
+  Settings,
+  Shapes,
+  SquareCode,
+  SquarePen,
+  SquareText,
+  Strikethrough,
+  SwatchBook,
+  Table,
+  TextCursorInput,
+  TextQuote,
+  TextSelect,
+  Trash,
+  Trash2,
+  Undo2,
+  X,
+  ZoomIn,
+  ZoomOut,
+  type LucideIcon,
+} from 'lucide-react';
 import { codeBlockAt } from './codeBlock';
 import * as format from './formatting';
 import { insertLink } from './links';
@@ -108,6 +184,8 @@ export type Clicked = 'file' | 'folder' | 'space';
 export type Command = {
   /** Fixed: `.neuron/settings.json` maps these names to keys. */
   name: string;
+  /** Its icon in the palette, and wherever else the window draws the Command. */
+  icon: LucideIcon;
   /** The default Shortcut, in TanStack Hotkeys form (`Mod` is Command on a Mac). */
   shortcut?: RegisterableHotkeyChord;
   /** Where the Command applies; it runs anywhere when left out. */
@@ -149,18 +227,21 @@ const inEditMode = (_: Navigation, { note }: Notebook) =>
 /** A Command that changes the open Note in Edit mode, as one undoable transaction. */
 const edit = (
   name: string,
+  icon: LucideIcon,
   transform: (s: EditorState) => TransactionSpec,
   shortcut?: RegisterableHotkeyChord,
 ): Command => ({
   name,
+  icon,
   shortcut,
   when: inEditMode,
   run: (c) => c.note!.view.dispatch(transform(c.note!.view.state)),
 });
 
 /** Copy, Cut and Paste as the Edit menu does them, on the open Note. */
-const native = (name: string, action: 'copy' | 'cut' | 'paste'): Command => ({
+const native = (name: string, icon: LucideIcon, action: 'copy' | 'cut' | 'paste'): Command => ({
   name,
+  icon,
   when: inEditMode,
   run: (c) => {
     c.note!.view.focus(); // from the palette, the Note's selection is what the action takes
@@ -170,27 +251,37 @@ const native = (name: string, action: 'copy' | 'cut' | 'paste'): Command => ({
 });
 
 export const commands: Command[] = [
-  { name: 'Command palette', board: 'neuron', shortcut: 'Mod+P', run: (c) => c.togglePalette() },
+  {
+    name: 'Command palette',
+    icon: CommandIcon,
+    board: 'neuron',
+    shortcut: 'Mod+P',
+    run: (c) => c.togglePalette(),
+  },
   {
     name: 'Explorer',
+    icon: SquareText,
     board: 'neuron',
     shortcut: 'Mod+Shift+E',
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
   },
   {
     name: 'Bookmarks',
+    icon: Bookmark,
     board: 'neuron',
     shortcut: 'Mod+Shift+D',
     run: (c) => c.dispatch({ type: 'icon', view: 'bookmarks' }),
   },
   {
     name: 'Settings',
+    icon: Settings,
     board: 'neuron',
     shortcut: 'Mod+,',
     run: (c) => c.dispatch({ type: 'settings' }),
   },
   {
     name: 'Put away',
+    icon: Minimize2,
     shortcut: 'Escape',
     // Esc closes Settings, then Search, Note or not.
     when: (nav) => showing(nav) || nav.search || nav.settings !== null,
@@ -198,6 +289,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Close',
+    icon: X,
     board: 'neuron',
     shortcut: 'Mod+W',
     when: showing,
@@ -205,13 +297,15 @@ export const commands: Command[] = [
   },
   {
     name: 'Search',
+    icon: Search,
     board: 'neuron',
     shortcut: 'Mod+Shift+P',
     run: (c) => c.dispatch({ type: 'search' }),
   },
-  { name: 'Save now', board: 'neuron', shortcut: 'Mod+S', run: (c) => c.save() },
+  { name: 'Save now', icon: Save, board: 'neuron', shortcut: 'Mod+S', run: (c) => c.save() },
   {
     name: 'New Note',
+    icon: SquarePen,
     board: 'neuron',
     shortcut: 'Mod+N',
     menu: { explorer: ['folder', 'space'] },
@@ -219,6 +313,7 @@ export const commands: Command[] = [
   },
   {
     name: 'New Drawing',
+    icon: Shapes,
     board: 'neuron',
     shortcut: 'Mod+Alt+N',
     menu: { explorer: ['folder', 'space'] },
@@ -226,6 +321,7 @@ export const commands: Command[] = [
   },
   {
     name: 'New Folder',
+    icon: FolderPlus,
     board: 'neuron',
     shortcut: 'Mod+Shift+N',
     menu: { explorer: ['folder', 'space'] },
@@ -233,12 +329,14 @@ export const commands: Command[] = [
   },
   {
     name: 'Expand all Folders',
+    icon: ChevronsUpDown,
     menu: { explorer: ['space'] },
     when: (nav) => onExplorer(nav) && nav.base === 'explorer',
     run: (c) => c.foldAll(true),
   },
   {
     name: 'Collapse all Folders',
+    icon: ChevronsDownUp,
     menu: { explorer: ['space'] },
     when: (nav) => onExplorer(nav) && nav.base === 'explorer',
     run: (c) => c.foldAll(false),
@@ -246,6 +344,7 @@ export const commands: Command[] = [
   {
     // Enter opens the row in the list itself; this row serves the palette and the Row menu.
     name: 'Open',
+    icon: CornerDownLeft,
     menu: {
       explorer: ['file'],
       bookmarks: ['file'],
@@ -263,6 +362,7 @@ export const commands: Command[] = [
   {
     // Search and the palette take Command+Enter on their own selection.
     name: 'Open in other Pane',
+    icon: PanelRight,
     menu: { explorer: ['file'], bookmarks: ['file'] },
     shortcut: 'Mod+Enter',
     when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md') && !several(nav),
@@ -270,6 +370,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Rename',
+    icon: TextCursorInput,
     menu: { explorer: ['file', 'folder'] },
     board: 'neuron',
     shortcut: 'Mod+Shift+R',
@@ -280,6 +381,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Move',
+    icon: FolderInput,
     inPalette: true,
     menu: { explorer: ['file', 'folder'] },
     when: (nav) => (showing(nav) || nav.selected !== null) && !nav.search && !nav.settings,
@@ -287,6 +389,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Toggle Bookmark',
+    icon: Bookmark,
     menu: { explorer: ['file'], bookmarks: ['file'] },
     label: (_view, bookmarked) => (bookmarked ? 'Remove Bookmark' : 'Bookmark'),
     shortcut: 'Mod+D',
@@ -301,6 +404,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Archive',
+    icon: Archive,
     menu: { explorer: ['file', 'folder'], archive: ['file', 'folder'] },
     // In the Archive View the same Command unarchives.
     label: (view) => (view === 'archive' ? 'Unarchive' : 'Archive'),
@@ -315,10 +419,19 @@ export const commands: Command[] = [
     keyWhen: (nav) => !onBoard(nav),
     run: (c) => c.archive(),
   },
-  { name: 'Show Attachments', run: (c) => c.dispatch({ type: 'icon', view: 'attachments' }) },
-  { name: 'Show Archive', run: (c) => c.dispatch({ type: 'icon', view: 'archive' }) },
+  {
+    name: 'Show Attachments',
+    icon: Paperclip,
+    run: (c) => c.dispatch({ type: 'icon', view: 'attachments' }),
+  },
+  {
+    name: 'Show Archive',
+    icon: Archive,
+    run: (c) => c.dispatch({ type: 'icon', view: 'archive' }),
+  },
   {
     name: 'Trash',
+    icon: Trash,
     menu: { explorer: ['file', 'folder'] },
     board: 'dead',
     shortcut: 'Mod+Backspace',
@@ -336,12 +449,14 @@ export const commands: Command[] = [
   },
   {
     name: 'Restore',
+    icon: ArchiveRestore,
     menu: { trash: ['file', 'folder'] },
     when: (nav) => nav.base === 'trash' && !nav.search && !nav.settings,
     run: (c) => c.restore(),
   },
   {
     name: 'Reveal in Finder',
+    icon: FolderSearch,
     menu: {
       explorer: ['file', 'folder'],
       bookmarks: ['file'],
@@ -352,10 +467,11 @@ export const commands: Command[] = [
     when: (nav) => onExplorer(nav) && rowOf(nav) !== null,
     run: (c) => c.reveal(),
   },
-  { name: 'Show Trash', run: (c) => c.dispatch({ type: 'icon', view: 'trash' }) },
-  { name: 'Empty Trash', run: (c) => c.emptyTrash() },
+  { name: 'Show Trash', icon: Trash, run: (c) => c.dispatch({ type: 'icon', view: 'trash' }) },
+  { name: 'Empty Trash', icon: Trash2, run: (c) => c.emptyTrash() },
   {
     name: 'Undo',
+    icon: Undo2,
     shortcut: 'Mod+Z',
     when: onExplorer,
     leaveFields: true,
@@ -363,6 +479,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Split',
+    icon: Columns2,
     board: 'dead',
     shortcut: 'Mod+\\',
     when: (nav) => !onBoard(nav),
@@ -370,6 +487,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Switch Pane',
+    icon: ArrowLeftRight,
     board: 'dead',
     shortcut: 'Mod+Shift+\\' as RegisterableHotkeyChord,
     when: (_nav, { split }) => split,
@@ -377,11 +495,13 @@ export const commands: Command[] = [
   },
   {
     name: 'Close other Tabs',
+    icon: CopyX,
     when: (nav) => showing(nav) && nav.tabs.length > 1,
     run: (c) => c.dispatch({ type: 'closeOthers' }),
   },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): Command => ({
     name: `Go to Tab ${n}`,
+    icon: Hash,
     board: 'neuron',
     shortcut: `Mod+${n}` as RegisterableHotkeyChord,
     when: (nav) => nav.tabs.length >= n,
@@ -389,6 +509,7 @@ export const commands: Command[] = [
   })),
   {
     name: 'Next Tab',
+    icon: ArrowRight,
     board: 'neuron',
     shortcut: 'Control+Tab',
     when: (nav) => nav.tabs.length > 0,
@@ -396,6 +517,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Previous Tab',
+    icon: ArrowLeft,
     board: 'neuron',
     shortcut: 'Control+Shift+Tab',
     when: (nav) => nav.tabs.length > 0,
@@ -403,6 +525,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Switch Read mode and Edit mode',
+    icon: BookOpen,
     board: 'dead',
     shortcut: 'Mod+E',
     when: (_, { note }) => note !== null && !note.readOnly,
@@ -411,9 +534,16 @@ export const commands: Command[] = [
       if (!note!.view.state.readOnly) note!.view.focus();
     },
   },
-  { name: 'Search in Note', shortcut: 'Mod+F', when: inEditor, run: (c) => c.note!.find() },
+  {
+    name: 'Search in Note',
+    icon: Search,
+    shortcut: 'Mod+F',
+    when: inEditor,
+    run: (c) => c.note!.find(),
+  },
   {
     name: 'Copy Path',
+    icon: Link2,
     // ⌥⌘C, Finder's Copy as Pathname. On the Drawing board it takes the key from Excalidraw's Copy styles.
     board: 'neuron',
     shortcut: 'Mod+Alt+C',
@@ -422,6 +552,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Copy Markdown',
+    icon: Copy,
     shortcut: 'Mod+Alt+Shift+C',
     when: inEditor,
     // The body as written, without the Frontmatter or the blank lines under it.
@@ -432,6 +563,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Copy Code block',
+    icon: Copy,
     when: (_, { note }) => codeAtCursor(note) !== null,
     // The code as written, without the fences, the language name, or a list's or quote's indentation.
     // The icon on a block hands over that block's code, wherever the cursor is.
@@ -439,37 +571,49 @@ export const commands: Command[] = [
       if (code !== undefined) copy(code, 'code');
     },
   },
-  edit('Format: Bold', format.bold, 'Mod+B'),
-  edit('Format: Italic', format.italic, 'Mod+I'),
-  edit('Format: Strikethrough', format.strikethrough, 'Mod+Shift+X'),
-  edit('Format: Highlight', format.highlight, 'Mod+Shift+H'),
-  edit('Format: Code', format.code, 'Mod+Shift+C'),
-  edit('Format: Clear formatting', format.clearFormatting),
-  edit('Paragraph: Bullet list', format.paragraph('bullet'), 'Mod+Shift+8'),
-  edit('Paragraph: Numbered list', format.paragraph('numbered'), 'Mod+Shift+7'),
-  edit('Paragraph: Task list', format.paragraph('task'), 'Mod+Shift+9'),
-  ...[1, 2, 3, 4, 5, 6].map((n) =>
-    edit(`Paragraph: Heading ${n}`, format.heading(n), `Mod+Alt+${n}` as RegisterableHotkeyChord),
+  edit('Format: Bold', Bold, format.bold, 'Mod+B'),
+  edit('Format: Italic', Italic, format.italic, 'Mod+I'),
+  edit('Format: Strikethrough', Strikethrough, format.strikethrough, 'Mod+Shift+X'),
+  edit('Format: Highlight', Highlighter, format.highlight, 'Mod+Shift+H'),
+  edit('Format: Code', Code, format.code, 'Mod+Shift+C'),
+  edit('Format: Clear formatting', RemoveFormatting, format.clearFormatting),
+  edit('Paragraph: Bullet list', List, format.paragraph('bullet'), 'Mod+Shift+8'),
+  edit('Paragraph: Numbered list', ListOrdered, format.paragraph('numbered'), 'Mod+Shift+7'),
+  edit('Paragraph: Task list', ListTodo, format.paragraph('task'), 'Mod+Shift+9'),
+  ...[Heading1, Heading2, Heading3, Heading4, Heading5, Heading6].map((icon, i) =>
+    edit(
+      `Paragraph: Heading ${i + 1}`,
+      icon,
+      format.heading(i + 1),
+      `Mod+Alt+${i + 1}` as RegisterableHotkeyChord,
+    ),
   ),
-  edit('Paragraph: Body', format.paragraph('body'), 'Mod+Alt+0'),
-  edit('Paragraph: Quote', format.paragraph('quote')),
-  edit('Insert: Table', format.table),
-  edit('Insert: Horizontal rule', format.horizontalRule),
-  edit('Insert: Code block', format.codeBlock),
+  edit('Paragraph: Body', Pilcrow, format.paragraph('body'), 'Mod+Alt+0'),
+  edit('Paragraph: Quote', TextQuote, format.paragraph('quote')),
+  edit('Insert: Table', Table, format.table),
+  edit('Insert: Horizontal rule', Minus, format.horizontalRule),
+  edit('Insert: Code block', SquareCode, format.codeBlock),
   {
     name: 'Insert: Link',
+    icon: Link,
     shortcut: 'Mod+K',
     when: inEditMode,
     run: (c) => insertLink(c.note!.view),
   },
-  edit('Insert: External link', format.externalLink),
+  edit('Insert: External link', ExternalLink, format.externalLink),
   // The standard Mac keys for these stay with the Edit menu and the Editor; the rows serve the palette.
-  { name: 'Editing: Select all', when: inEditMode, run: (c) => selectAll(c.note!.view) },
-  native('Editing: Copy', 'copy'),
-  native('Editing: Cut', 'cut'),
-  native('Editing: Paste', 'paste'),
+  {
+    name: 'Editing: Select all',
+    icon: TextSelect,
+    when: inEditMode,
+    run: (c) => selectAll(c.note!.view),
+  },
+  native('Editing: Copy', Copy, 'copy'),
+  native('Editing: Cut', Scissors, 'cut'),
+  native('Editing: Paste', ClipboardPaste, 'paste'),
   {
     name: 'Editing: Paste as plain text',
+    icon: ClipboardType,
     shortcut: 'Mod+Shift+V',
     when: inEditMode,
     run: ({ note }) =>
@@ -480,31 +624,49 @@ export const commands: Command[] = [
         }),
       ),
   },
-  { name: 'Editing: Undo', when: inEditMode, run: (c) => undo(c.note!.view) },
-  { name: 'Editing: Redo', when: inEditMode, run: (c) => redo(c.note!.view) },
+  { name: 'Editing: Undo', icon: Undo2, when: inEditMode, run: (c) => undo(c.note!.view) },
+  { name: 'Editing: Redo', icon: Redo2, when: inEditMode, run: (c) => redo(c.note!.view) },
   // No `board`: on the Drawing board these keys zoom Excalidraw's canvas.
-  { name: 'Zoom in', shortcut: 'Mod+=', run: (c) => c.zoom(1) },
-  { name: 'Zoom out', shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
-  { name: 'Reset zoom', shortcut: 'Mod+0', run: (c) => c.zoom(0) },
-  { name: 'Pin / unpin Tab list', run: (c) => c.pinTabs() },
-  { name: 'Reset Launchbar order', run: (c) => c.resetLaunchbarOrder() },
-  { name: 'Themes', run: (c) => c.dispatch({ type: 'settings', themes: true }) },
-  { name: 'Switch theme', inPalette: true, run: (c) => c.choose('theme') },
-  { name: 'Show conflicted copies', inPalette: true, run: (c) => c.choose('conflicted') },
+  { name: 'Zoom in', icon: ZoomIn, shortcut: 'Mod+=', run: (c) => c.zoom(1) },
+  { name: 'Zoom out', icon: ZoomOut, shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
+  { name: 'Reset zoom', icon: RotateCcw, shortcut: 'Mod+0', run: (c) => c.zoom(0) },
+  { name: 'Pin / unpin Tab list', icon: PanelLeft, run: (c) => c.pinTabs() },
+  { name: 'Reset Launchbar order', icon: ListRestart, run: (c) => c.resetLaunchbarOrder() },
+  { name: 'Themes', icon: Palette, run: (c) => c.dispatch({ type: 'settings', themes: true }) },
+  { name: 'Switch theme', icon: SwatchBook, inPalette: true, run: (c) => c.choose('theme') },
+  {
+    name: 'Show conflicted copies',
+    icon: Files,
+    inPalette: true,
+    run: (c) => c.choose('conflicted'),
+  },
   {
     name: 'Switch Notebook',
+    icon: BookMarked,
     board: 'neuron',
     shortcut: 'Mod+O',
     run: () => void window.neuron.notebookCommand('switch'),
   },
-  { name: 'Add Notebook', run: (c) => c.addNotebook() },
-  { name: 'Remove Notebook', run: () => void window.neuron.notebookCommand('remove') },
+  { name: 'Add Notebook', icon: BookPlus, run: (c) => c.addNotebook() },
+  {
+    name: 'Remove Notebook',
+    icon: BookMinus,
+    run: () => void window.neuron.notebookCommand('remove'),
+  },
   {
     name: 'Open Notebook in new window',
+    icon: AppWindow,
     run: () => void window.neuron.notebookCommand('window'),
   },
-  { name: 'Check for updates', run: (c) => c.checkForUpdates() },
+  { name: 'Check for updates', icon: RefreshCw, run: (c) => c.checkForUpdates() },
 ];
+
+/** The icon of the Command `name`, for the places outside the palette that draw one. */
+export function iconOf(name: string): LucideIcon {
+  const command = commands.find((c) => c.name === name);
+  if (!command) throw new Error(`no Command named ${name}`);
+  return command.icon;
+}
 
 /** Esc, the arrows and Enter on their own keep their meaning: no Shortcut override may take them. */
 export const isFixed = (hotkey: string) =>
