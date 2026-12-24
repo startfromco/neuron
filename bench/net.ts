@@ -193,6 +193,15 @@ async function paletteRun(page: Page, command: string) {
   );
   await page.key('Enter');
 }
+/** Unfolds every Folder from the Explorer header: its one icon collapses first when any is unfolded. */
+async function expandAll(page: Page) {
+  await page.evaluate(`document.querySelector('[aria-label="Collapse all Folders"]')?.click()`);
+  await page.until(
+    `document.querySelector('[aria-label="Expand all Folders"]')`,
+    'Expand all Folders',
+  );
+  await page.click('[aria-label="Expand all Folders"]');
+}
 /** The text of the tooltip that shows, or null. */
 const TOOLTIP = `(document.querySelector('[data-slot=tooltip]')?.textContent ?? null)`;
 /** Rests the pointer on the button `element` finds and gives the text of its tooltip: its name, then its Shortcut. */
@@ -235,8 +244,7 @@ async function select(page: Page, paths: string[], label: Tree = 'Explorer') {
     await explorer(page);
     // Only when a row is folded away: unfolding a big Folder can push the rest out of the drawn rows.
     const drawn = await rows(page);
-    if (paths.some((p) => !drawn.includes(p)))
-      await page.click('[aria-label="Expand all Folders"]');
+    if (paths.some((p) => !drawn.includes(p))) await expandAll(page);
   }
   for (const [i, path] of paths.entries())
     await page.click(`${TREE(label)} [data-path=${JSON.stringify(path)}]`, { meta: i > 0 });
@@ -768,7 +776,7 @@ const archiveTrashRestore: Scenario = {
     };
     const inExplorer = async (paths: string[], shown: boolean) => {
       await explorer(page);
-      await page.click('[aria-label="Expand all Folders"]');
+      await expandAll(page);
       const present = await rows(page);
       const wrong = paths.filter((p) => present.includes(p) !== shown);
       if (wrong.length)
@@ -930,7 +938,7 @@ const outsideChanges: Scenario = {
     const file = (path: string) => join(notebook, path);
     const inExplorer = async (path: string, shown: boolean) => {
       await explorer(page);
-      await page.click('[aria-label="Expand all Folders"]');
+      await expandAll(page);
       if ((await rows(page)).includes(path) !== shown)
         throw new Error(`${path} ${shown ? 'missing from' : 'still in'} the Explorer`);
     };
@@ -2310,6 +2318,65 @@ const boardColours: Scenario = {
   },
 };
 
+const explorerHeader: Scenario = {
+  name: 'Explorer header',
+  async run(t) {
+    const files: Record<string, string> = { 'A/B/Deep.md': 'deep\n', 'A/In.md': 'in\n' };
+    // Enough rows to scroll.
+    for (let i = 0; i < 60; i++) files[`Note ${i}.md`] = 'text\n';
+    const labels = `[...document.querySelectorAll('[role=toolbar][aria-label=Explorer] button')].map((b) => b.getAttribute('aria-label'))`;
+    const closed = ['New Note', 'New Folder', 'Expand all Folders'];
+    const open = ['New Note', 'New Folder', 'Collapse all Folders'];
+    // A mouse's scrollbars take room beside the list; a trackpad's lie over it.
+    for (const bars of ['Always', 'WhenScrolling']) {
+      const { notebook, support } = await notebookOf(files);
+      const app = await launch({ notebook, support, args: ['-AppleShowScrollBars', bars] });
+      const { page } = app;
+      try {
+        await t.check(`New Note sits over the first row’s icon, scrollbars ${bars}`, async () => {
+          const [bar, header, row] = await page.until<number[]>(
+            `(() => {
+              const middle = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+              const tree = document.querySelector('${TREE('Explorer')}');
+              return [tree.offsetWidth - tree.clientWidth, middle(document.querySelector('[aria-label="New Note"] svg')), middle(tree.querySelector('[role=treeitem] svg'))];
+            })()`,
+          );
+          equal(bar! > 0, bars === 'Always', 'a scrollbar that takes room');
+          equal(header, row, 'the middle of New Note’s icon');
+        });
+        if (bars === 'WhenScrolling') continue;
+        await t.check('its third icon expands all, then collapses all', async () => {
+          await explorer(page);
+          equal(await page.evaluate(labels), closed, 'the icons');
+          await page.click('[aria-label="Expand all Folders"]');
+          await page.until(`${ROWS('Explorer')}.includes('A/B/Deep.md')`, 'every Folder unfolded');
+          equal(await page.evaluate(labels), open, 'the icons once unfolded');
+          await page.click('[aria-label="Collapse all Folders"]');
+          await page.until(`!${ROWS('Explorer')}.includes('A/B')`, 'every Folder folded');
+          equal(await page.evaluate(labels), closed, 'the icons once folded');
+        });
+        await t.check('it collapses once one Folder is unfolded, and says so', async () => {
+          await page.click(`${TREE('Explorer')} [data-path=A]`);
+          await page.until(`${ROWS('Explorer')}.includes('A/B')`, 'A unfolded');
+          equal(
+            await tooltip(page, `document.querySelector('[aria-label="Collapse all Folders"]')`),
+            'Collapse all Folders',
+            'its tooltip',
+          );
+        });
+        await t.check('the palette keeps both Commands', async () => {
+          await paletteRun(page, 'Expand all Folders');
+          await page.until(`${ROWS('Explorer')}.includes('A/B/Deep.md')`, 'every Folder unfolded');
+          await paletteRun(page, 'Collapse all Folders');
+          await page.until(`!${ROWS('Explorer')}.includes('A/B')`, 'every Folder folded');
+        });
+      } finally {
+        await app.quit();
+      }
+    }
+  },
+};
+
 const sidebarScenario: Scenario = {
   name: 'Left sidebar',
   async run(t) {
@@ -3242,7 +3309,7 @@ const ownActions: Scenario = {
     const agree = async () => {
       const disk = onDisk(notebook);
       await explorer(page);
-      await page.click('[aria-label="Expand all Folders"]');
+      await expandAll(page);
       await page.until(
         `JSON.stringify(${ROWS('Explorer')}.sort()) === ${JSON.stringify(JSON.stringify(disk.explorer))}`,
         `the Explorer listing ${disk.explorer.join(', ')} (it lists ${(await rows(page)).sort().join(', ')})`,
@@ -4104,6 +4171,7 @@ const tooltips: Scenario = {
 
 const scenarios = [
   tooltips,
+  explorerHeader,
   save,
   pasteScenario,
   boardColours,

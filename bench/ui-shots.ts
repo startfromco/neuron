@@ -193,7 +193,8 @@ try {
         await a.evaluate(`document.querySelector('[aria-label="${name}"]').click()`);
         await sleep(300);
       };
-      await clickHeader('Collapse all Folders');
+      // Named by what the next click does: Collapse while any Folder is unfolded.
+      if ((await rowsWith(true)) > 0) await clickHeader('Collapse all Folders');
       const open = await rowsWith(true);
       if (open !== 0) throw new Error(`Collapse all Folders left ${open} Folders unfolded`);
       await clickHeader('Expand all Folders');

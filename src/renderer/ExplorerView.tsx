@@ -20,6 +20,7 @@ import { conflicted, detailOf, type ExplorerState, type Folder } from '../shared
 import {
   afterLeaving,
   allFolders,
+  anyUnfolded,
   click,
   dropOn,
   typeName,
@@ -50,9 +51,10 @@ const ROWS = 'application/x-neuron-rows';
 const ours = (e: DragEvent) => (e.dataTransfer.types.includes(ROWS) ? dragging : null);
 
 // The Explorer: one centred column, rows a fixed 30px so the list can be virtualised.
+// The room a scrollbar takes, kept on both sides whether or not one shows: the list stays centred, and in line with its header.
+const gutters = '[scrollbar-gutter:stable_both-edges]';
 // `.explorer` is a hook for bench; `group/list` steps a selected Item back when keys go elsewhere.
-export const explorerList =
-  'explorer group/list h-full overflow-auto outline-none cursor-default select-none';
+export const explorerList = `explorer group/list h-full overflow-auto ${gutters} outline-none cursor-default select-none`;
 // As wide as the Editor's column (its text plus the 16px gutters), so a Split lines up.
 export const column = 'column relative box-border max-w-[calc(var(--editor-width)+2rem)] mx-auto';
 // The empty list's one quiet line.
@@ -121,8 +123,8 @@ type Props = {
   moved?: { from: string; to: string }[] | null;
   /** Expand or Collapse all Folders: unfold every Folder, or fold them all. */
   fold?: { open: boolean } | null;
-  /** Buttons above the list; only the main Explorer has them, not the Archive, Trash or Attachments. */
-  header?: ReactNode;
+  /** Buttons above the list, by whether any Folder shows unfolded; only the main Explorer has them, not the Archive, Trash or Attachments. */
+  header?: (unfolded: boolean) => ReactNode;
   /** The Row menu on a right-click. */
   menu: Menu;
   /** A drop of dragged rows: the paths that move and their Folder. Left out, rows neither drag nor take drops. */
@@ -256,7 +258,7 @@ export function Explorer({
     getScrollElement: () => scroller.current,
     estimateSize: (i) => (emptyOpen(i) ? 2 * ROW : ROW),
     getItemKey: (i) => rows[i]!.item.path,
-    paddingStart: header ? 8 : 24,
+    paddingStart: header ? 4 : 24,
     // Room below the last row, clear of the window's rounded bottom edge.
     paddingEnd: 96,
   });
@@ -542,12 +544,16 @@ export function Explorer({
   return (
     <div className="flex flex-col h-full" inert={covered}>
       {header && (
-        <div
-          role="toolbar"
-          aria-label="Explorer"
-          className={`${column} w-full flex-none flex items-center gap-1 px-4 pt-4`}
-        >
-          {header}
+        // Never scrolls: `overflow-hidden` is what makes it keep the list's gutters.
+        <div className={`flex-none overflow-hidden ${gutters}`}>
+          <div
+            role="toolbar"
+            aria-label="Explorer"
+            // 25px puts the middle of the first 28px button over the middle of the rows' 14px icons, 39px in.
+            className={`${column} flex items-center gap-1 pl-[25px] pr-4 pt-4 pb-1`}
+          >
+            {header(anyUnfolded(rows, s.unfolded))}
+          </div>
         </div>
       )}
       <RowMenu menu={menu} list={scroller} onRightClick={onRightClick}>

@@ -204,6 +204,10 @@ export function allFolders(tree: Folder): Set<string> {
   return paths;
 }
 
+/** Whether a Folder among the rows that show is unfolded: the header's one icon then collapses all, else it expands all. */
+export const anyUnfolded = (rows: readonly Row[], unfolded: ReadonlySet<string>) =>
+  rows.some(({ item }) => item.kind === 'folder' && unfolded.has(item.path));
+
 /** `unfolded` once the Folder at `from` is at `to`: an unfolded Folder, and those inside it, stay unfolded. */
 export function movedFolds(unfolded: ReadonlySet<string>, from: string, to: string) {
   const next = [...unfolded].map((path) => movedPath(path, from, to));
