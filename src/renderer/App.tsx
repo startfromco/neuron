@@ -65,10 +65,10 @@ import {
   HOLD,
   isDrag,
   PANES_MIN,
-  TAB_LIST_CHROME,
+  LEFT_SIDEBAR_CHROME,
   widthAfterDrag,
   widthToSave,
-} from './tabList';
+} from './leftSidebar';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { textHash } from '../shared/hash';
 import { findQuery } from '../shared/search-query';
@@ -153,7 +153,7 @@ const ignore = () => {};
 /** The Setting "Switch theme" chooses in the palette. */
 type Look = 'theme';
 
-// Tab list and Launchbar clicks leave focus in the Pane.
+// Left sidebar and Launchbar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 // Every icon is Lucide's, at one size and weight.
@@ -163,7 +163,7 @@ const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
  * of the 28px button) starts 9 points past the green light, the lights' own gap, and its middle is level with theirs.
  */
 const pinPlace = (lights: Lights) => ({ left: lights.right + 9 - 7.5, top: lights.middle - 14 });
-/** The Tab list's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
+/** The Left sidebar's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
 const tabsTop = (lights: Lights, zoom: number) =>
   // Less the panel's 4px inset and 1px border.
   Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
@@ -173,7 +173,7 @@ const BAR =
 // `save-notice` stays as the bench's hook. A quiet line on the window's own colour, so the Note under it never shows through the words.
 const NOTICE =
   'save-notice pointer-events-auto box-border max-w-full rounded-row bg-paper px-2 py-0.5 text-center text-label text-error-ink [overflow-wrap:anywhere]';
-// The Tab list's bottom rows: the special folders' Views.
+// The Left sidebar's bottom rows: the special folders' Views.
 const PLACES = [
   ['attachments', 'Attachments', iconOf('Show Attachments')],
   ['archive', 'Archive', iconOf('Show Archive')],
@@ -224,7 +224,7 @@ type IconKind = 'viewIcons' | 'actionIcons';
 /** The divider's flex `order`: the View icons take the places before it, the Action icons those after. */
 const DIVIDER = 100;
 
-/** The window: Launchbar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
+/** The window: Launchbar, Left sidebar, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 /** The Folder New Note, New Drawing and New Folder start in: the selection's, or the Note showing's (spec section 13). */
 function newPlace(tree: Folder, nav: Navigation) {
   return placeOf(tree, nav.selected, nav.active === null ? null : nav.tabs[nav.active]!);
@@ -237,20 +237,21 @@ export function App({ saved }: { saved: Opened }) {
   /** The focused Pane's navigation: Commands, the Launchbar and the Tab list act on it. */
   const nav = split.panes[split.focus]!;
   const [states] = useState(() => new Map<string, EditorState>());
-  // The Tab list floats in while ⌘ is held alone, or while the pointer is at the left edge or over it.
+  // ⌘ held alone shows every Shortcut hint.
   const [held, setHeld] = useState(false);
   // While a Row menu is open the hold shows that menu's Shortcuts only, and other Shortcuts do nothing.
   const [menuOpen, setMenuOpen] = useState(false);
-  /** The hold shows the Tab list and the Launchbar's hints: ⌘ held, with no Row menu open. */
+  /** The hold shows the hints of the Launchbar and the Tabs: ⌘ held, with no Row menu open. */
   const hinting = held && !menuOpen;
   const holdRef = useRef<ReturnType<typeof commandHold>>(undefined);
   const onMenuOpenChange = useCallback((open: boolean) => {
     setMenuOpen(open);
-    // Closing calls the hold off, so the Tab list does not slide in under a ⌘ still down.
+    // Closing calls the hold off, so no hint shows under a ⌘ still down.
     if (!open) holdRef.current?.off();
   }, []);
+  // Hidden, the Left sidebar floats in while the pointer is at the left edge or over it.
   const [hover, setHover] = useState(false);
-  /** The Tab list's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
+  /** The Left sidebar's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
   const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
   const latestDrag = useRef(0);
   /** A Launchbar icon pressed: its kind, its name and the place it would drop at, from the press to its release. */
@@ -269,7 +270,7 @@ export function App({ saved }: { saved: Opened }) {
   /** Whether the last press on a Launchbar icon dragged it: then its release's click, even after Escape, runs nothing. */
   const dragMoved = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const tabsRef = useRef<HTMLElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const hold = commandHold(setHeld);
     holdRef.current = hold;
@@ -386,17 +387,17 @@ export function App({ saved }: { saved: Opened }) {
   const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
-  // Pinning ends what the pointer called up, so unpinning, by whatever means, hides the Tab list even
+  // Showing it ends what the pointer called up, so hiding it, by whatever means, hides the Left sidebar even
   // with the pointer on it or its icon.
-  const [wasPinned, setWasPinned] = useState(settings.pinTabs);
-  if (wasPinned !== settings.pinTabs) {
-    setWasPinned(settings.pinTabs);
+  const [wasShown, setWasShown] = useState(settings.pinTabs);
+  if (wasShown !== settings.pinTabs) {
+    setWasShown(settings.pinTabs);
     setHover(false);
   }
-  const overTabs = {
+  const overSidebar = {
     onMouseEnter: () => {
       clearTimeout(leaving.current);
-      // Pinned, it is shown already: counted then, the pointer would keep it floating once unpinned.
+      // Shown already: counted then, the pointer would keep it floating once hidden.
       if (!settings.pinTabs) setHover(true);
     },
     onMouseLeave: () => {
@@ -1175,7 +1176,7 @@ export function App({ saved }: { saved: Opened }) {
       if (paths[0] != null) setPalette({ move: paths as string[] });
     },
     zoom: (step) => void saveSettings((s) => ({ zoom: zoomed(s.zoom, step) })),
-    pinTabs: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
+    toggleLeftSidebar: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
     resetLaunchbarOrder: () =>
       void saveSettings({ viewIcons: DEFAULTS.viewIcons, actionIcons: DEFAULTS.actionIcons }),
     addNotebook,
@@ -1472,8 +1473,8 @@ export function App({ saved }: { saved: Opened }) {
     window.addEventListener('pointercancel', end, true);
   };
 
-  /** Drag the Tab list's right edge to set its width; the Setting is saved when the drag ends. */
-  const resizeTabs = (e: PointerEvent<HTMLDivElement>) => {
+  /** Drag the Left sidebar's right edge to set its width; the Setting is saved when the drag ends. */
+  const resizeSidebar = (e: PointerEvent<HTMLDivElement>) => {
     // From the width it shows, which pinned in a narrow window is less than the Setting. Whole
     // pixels, as a drag ends on, so one that comes back to where it started saves nothing.
     const from = Math.round(parseFloat(getComputedStyle(e.currentTarget.parentElement!).width));
@@ -1499,13 +1500,13 @@ export function App({ saved }: { saved: Opened }) {
       },
     );
   };
-  const tabListWidth = draggingWidth ?? settings.tabListWidth;
-  // A pinned Tab list takes its own column: what sits beside it starts TAB_LIST_CHROME past its width.
+  const sidebarWidth = draggingWidth ?? settings.tabListWidth;
+  // A shown Left sidebar takes its own column: what sits beside it starts LEFT_SIDEBAR_CHROME past its width.
   // In a narrow window, or at a high Zoom, it shows narrower so the Panes keep PANES_MIN; floating, it
   // always shows at its width.
-  const tabListShown = settings.pinTabs
-    ? `max(0px, min(${tabListWidth}px, 100vw - ${TAB_LIST_CHROME + PANES_MIN}px))`
-    : `${tabListWidth}px`;
+  const sidebarShown = settings.pinTabs
+    ? `max(0px, min(${sidebarWidth}px, 100vw - ${LEFT_SIDEBAR_CHROME + PANES_MIN}px))`
+    : `${sidebarWidth}px`;
   const panesLeft = settings.pinTabs ? 'left-(--panes-left)' : 'left-0';
 
   return (
@@ -1515,8 +1516,8 @@ export function App({ saved }: { saved: Opened }) {
         {
           '--text-size': `${settings.textSize}px`,
           '--editor-width': `${settings.editorWidth}px`,
-          '--tab-list-width': tabListShown,
-          '--panes-left': `calc(var(--tab-list-width) + ${TAB_LIST_CHROME}px)`,
+          '--left-sidebar-width': sidebarShown,
+          '--panes-left': `calc(var(--left-sidebar-width) + ${LEFT_SIDEBAR_CHROME}px)`,
         } as CSSProperties
       }
     >
@@ -1596,7 +1597,7 @@ export function App({ saved }: { saved: Opened }) {
           </Tip>
         </div>
       </header>
-      {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up, or beside them when pinned. */}
+      {/* Below the Launchbar: the Panes, and the Left sidebar floating over their left edge when called up, or beside them when shown. */}
       <div className="relative flex min-h-0" inert={!!palette}>
         <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-(--panes-left)' : ''}`}>
           {split.panes.map((p, i) => {
@@ -1861,7 +1862,7 @@ export function App({ saved }: { saved: Opened }) {
             );
           })}
         </main>
-        {/* The Drawing board fills the window below the Launchbar, right of a pinned Tab list, over the one Pane (spec section 26). */}
+        {/* The Drawing board fills the window below the Launchbar, right of a shown Left sidebar, over the one Pane (spec section 26). */}
         {drawing !== null && (
           <div className={`absolute inset-y-0 right-0 ${panesLeft} bg-paper`}>
             <Suspense fallback={null}>
@@ -1932,57 +1933,59 @@ export function App({ saved }: { saved: Opened }) {
             </span>
           )}
         </output>
-        {/* The left edge: the pointer here calls up the Tab list. */}
+        {/* The left edge: the pointer here calls up the Left sidebar. */}
         <div
           className="absolute inset-y-0 left-0 w-2"
           onMouseEnter={(e) => {
-            // Only a pointer that moves here calls it up. One that came from the Tab list, which overlaps the edge,
-            // is over a floating one still or had it unpinned from under it; one that came from the body had what
+            // Only a pointer that moves here calls it up. One that came from the Left sidebar, which overlaps the edge,
+            // is over a floating one still or had it hidden from under it; one that came from the body had what
             // covered the edge, as the palette does, close under it.
             const from = e.relatedTarget;
-            if (from instanceof Node && tabsRef.current?.contains(from))
+            if (from instanceof Node && sidebarRef.current?.contains(from))
               clearTimeout(leaving.current);
-            else if (e.nativeEvent.relatedTarget !== document.body) overTabs.onMouseEnter();
+            else if (e.nativeEvent.relatedTarget !== document.body) overSidebar.onMouseEnter();
           }}
-          onMouseLeave={overTabs.onMouseLeave}
+          onMouseLeave={overSidebar.onMouseLeave}
         />
-        {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
-        <Tip label="Pin / unpin Tab list" hotkey={keyOf('Pin / unpin Tab list')}>
+        {/* Shows and hides the Left sidebar: one icon beside the traffic lights, shown whether the Left sidebar is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
+        <Tip label="Show / hide Left sidebar" hotkey={keyOf('Show / hide Left sidebar')}>
           <Toggle
             size="icon"
             className="fixed z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
             style={{ zoom: 100 / settings.zoom, ...pinPlace(lights) }}
-            aria-label="Pin / unpin Tab list"
+            aria-label="Show / hide Left sidebar"
             pressed={settings.pinTabs}
             tabIndex={-1}
             onMouseDown={keepFocus}
-            // It lies over the Tab list but outside it: the pointer on it keeps a shown Tab list shown, and does not call up a hidden one.
+            // It lies over the Left sidebar but outside it: the pointer on it keeps a floating one shown, and does not call up a hidden one.
             onMouseEnter={() => clearTimeout(leaving.current)}
-            onMouseLeave={overTabs.onMouseLeave}
-            onPressedChange={() => run(commands.find((c) => c.name === 'Pin / unpin Tab list')!)}
+            onMouseLeave={overSidebar.onMouseLeave}
+            onPressedChange={() =>
+              run(commands.find((c) => c.name === 'Show / hide Left sidebar')!)
+            }
           >
-            {createElement(iconOf('Pin / unpin Tab list'), ICON)}
+            {createElement(iconOf('Show / hide Left sidebar'), ICON)}
           </Toggle>
         </Tip>
         <nav
-          ref={tabsRef}
+          ref={sidebarRef}
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
           // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them, at a small Zoom
           // too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
-          className={`fixed top-1 bottom-1 left-1 z-30 w-(--tab-list-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
-            hinting || hover || draggingWidth !== null || settings.pinTabs
+          className={`fixed top-1 bottom-1 left-1 z-30 w-(--left-sidebar-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
+            hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
           }`}
           style={{ paddingTop: tabsTop(lights, settings.zoom) }}
-          aria-label="Tabs"
-          {...overTabs}
+          aria-label="Left sidebar"
+          {...overSidebar}
         >
           {/* The right edge, dragged to set the width as the line between Panes is; a double-click resets it. */}
           <div
             className="absolute inset-y-0 -right-[5px] z-10 w-[9px] cursor-col-resize touch-none"
-            onPointerDown={resizeTabs}
+            onPointerDown={resizeSidebar}
             onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
           />
           {/* The Tabs scroll; the places below stay put. */}

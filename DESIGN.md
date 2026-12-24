@@ -206,7 +206,7 @@ components:
 
 Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.
 
-The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with the View icons, a divider, the Action icons and an avatar, and a numbered Tab list that floats over the left edge when called up. There is no sidebar and no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
+The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with the View icons, a divider, the Action icons and an avatar, and a Left sidebar with the numbered Tab list, hidden until shown or called up at the left edge. There is no banner; the only right-click menus are the Row menu on a list row and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
 Colour never carries meaning. The palette is one ramp of greys in five built-in Themes (Carbon, Pencil, Sapphire, Neon and Paper), plain in three, cast indigo in Sapphire and cast navy in Neon, and every text role clears 4.5 to 1 on every background it sits on. Neon alone adds colour on top of its greys, a lime on every edge, on links and on what is lit, and six colours in code, and never relies on it. Themes may change the thirteen roles, light the edges of fields through an optional one, and colour code through six more, and nothing else; type, size and column width are separate Settings.
 
@@ -276,7 +276,7 @@ Only Neon has these. Each meets 4.5 to 1 on every background it sits on. Under a
 - **Heading 2** (650, 1.22em, 1.3): `##` headings; deeper headings stay at body size, weight 650.
 - **Body** (400, 15px, 1.65): Note text, set by the `textSize` Setting, in a column of 680px (the `editorWidth` Setting).
 - **Interface** (400, 14px, 1.5): rows in the Explorer and palette, Settings labels.
-- **Small** (400, 13px): the Tab list, tag row, Search excerpts and Search in Note.
+- **Small** (400, 13px): the Left sidebar, tag row, Search excerpts and Search in Note.
 - **Label** (600, 12px): Settings section headings, the Avatar letter. Row actions and notices use 12px at weight 400.
 - **Code** (400, 0.88em mono): inline code and code blocks; keywords in a code block at 650.
 
@@ -290,7 +290,7 @@ Only Neon has these. Each meets 4.5 to 1 on every background it sits on. Under a
 
 The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. The unfocused Pane in a Split sits at 50% opacity; nothing else marks focus.
 
-Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Tab list, when called up, floats over the left edge the whole window height, 4px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Pinned, it takes its own column at that width: the Panes and the Drawing board start 4px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and the Tabs start 40px down.
+Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Left sidebar, called up by the pointer at the left edge, floats over the left edge the whole window height, 4px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Shown, it takes its own column at that width: the Panes and the Drawing board start 4px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and the Tabs start 40px down.
 
 Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and about 26px in the palette. The window keeps a minimum of 720 by 400.
 
@@ -303,7 +303,7 @@ Flat by default. The page and the top bar are one surface in one colour. Depth e
 ### Shadow Vocabulary
 
 - **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette, the only modal surface.
-- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Tab list while it floats, the Row menu and the Shortcut hints.
+- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Left sidebar while it floats, the Row menu and the Shortcut hints.
 
 ### Named Rules
 
@@ -321,7 +321,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Buttons
 
-- **Character:** icons and plain words in the chrome (top bar, Toolbar, Tab list); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only, outside Neon.
+- **Character:** icons and plain words in the chrome (top bar, Toolbar, Left sidebar); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only, outside Neon.
 - **Filled (the default action):** ink fill (the `accent` role, so lime in Neon), paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
 - **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons: New Drawing, the top bar's one make-new button (New Note and New Folder are in the Explorer header, not the top bar). Every icon has a tooltip.
@@ -372,11 +372,11 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Footer:** a strip under the list behind a rule line, 12px in pencil: key caps, then what they do. Navigate, what Enter does to the selected row (Open, Run, Choose, Create, Search), Open in other Pane on a Note (not while a Drawing shows), Close.
 - **Modal:** the page behind is inert while it is open.
 
-### Tab list
+### Left sidebar
 
 - **Style:** a panel in the window's paper, 4px in from the window's top, left and bottom, with a 1px rule border and 8px corners, so it reads as a panel slid in from the left; the Float shadow while it floats over the Panes. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
-- **Shown:** while ⌘ is held alone or the pointer is at the left edge or over it, or always when pinned; unpinning hides it even under the pointer. It appears and goes instantly.
-- **Pin:** a graphite 16px sidebar icon just right of the traffic lights, shown whether the Tab list is or not; a click pins the Tab list and another unpins and hides it. The icon is the same in both states, with no square behind it; under the pointer it turns ink, and it has a tooltip. It sits as a fourth light, the lights' own gap past the green one and level with them, wherever the window says the lights are (their size and spacing change with the macOS version), and keeps that place and size at any Zoom, and the pointer on it keeps a floating Tab list shown. Pinned, the Tab list takes its own column beside the Panes.
+- **Shown:** by its icon or ⌥⌘←, it takes its own column beside the Panes; hiding it hides it even under the pointer. Hidden, it floats over the Panes while the pointer is at the left edge or over it. It appears and goes instantly. The ⌘ hold does not call it up.
+- **Icon:** a graphite 16px sidebar icon just right of the traffic lights, there whether the Left sidebar is or not; a click shows the Left sidebar and another hides it. The icon is the same in both states, with no square behind it; under the pointer it turns ink, and it has a tooltip. It sits as a fourth light, the lights' own gap past the green one and level with them, wherever the window says the lights are (their size and spacing change with the macOS version), and keeps that place and size at any Zoom, and the pointer on it keeps a floating Left sidebar shown.
 - **Width:** its right edge is a 9px drag strip with the resize cursor and no line of its own, dragged like the line between Panes; a double-click resets it to 240px.
 - **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.

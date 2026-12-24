@@ -1,5 +1,5 @@
 // Photographs a window's top-left corner as the screen shows it, traffic lights included (a page's own screenshot
-// leaves them out), and measures where the Tab list's pin icon and the Tabs sit against the lights, in points.
+// leaves them out), and measures where the Left sidebar's icon and the Tabs sit against the lights, in points.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -99,7 +99,7 @@ export async function corner(page: Page, zoom: number) {
       where((r, g, b) => g > r + 40 && g > b + 40),
       'green light',
     );
-    // The icon, in the lights' own row past the red light: the Tab list's border scales with the Zoom.
+    // The icon, in the lights' own row past the red light: the Left sidebar's border scales with the Zoom.
     const pin = box(
       grey.filter(
         ([x, y]) => x / s > red.left && y / s >= lights.top - 4 && y / s <= lights.bottom + 4,
@@ -109,7 +109,7 @@ export async function corner(page: Page, zoom: number) {
     // The Tabs' scrolling list, from the page's pixels times the Zoom.
     const tabs =
       (await page.evaluate<number>(
-        `document.querySelector('nav[aria-label=Tabs] > .overflow-y-auto').getBoundingClientRect().top`,
+        `document.querySelector('nav[aria-label="Left sidebar"] > .overflow-y-auto').getBoundingClientRect().top`,
       )) *
       (zoom / 100);
     const size = green.right - green.left;

@@ -154,8 +154,8 @@ export type Context = {
   choose: (what: 'theme' | 'conflicted') => void;
   /** Zooms the window one step in (`1`) or out (`-1`), or resets it (`0`). */
   zoom: (step: -1 | 0 | 1) => void;
-  /** Pins the Tab list so it stays shown, or unpins it. */
-  pinTabs: () => void;
+  /** Shows the Left sidebar beside the Panes, or hides it. */
+  toggleLeftSidebar: () => void;
   /** Puts the Launchbar order back to the default. */
   resetLaunchbarOrder: () => void;
   /** Opens Onboarding: choose a folder, see its Special folders, pick a Theme. */
@@ -630,7 +630,14 @@ export const commands: Command[] = [
   { name: 'Zoom in', icon: ZoomIn, shortcut: 'Mod+=', run: (c) => c.zoom(1) },
   { name: 'Zoom out', icon: ZoomOut, shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
   { name: 'Reset zoom', icon: RotateCcw, shortcut: 'Mod+0', run: (c) => c.zoom(0) },
-  { name: 'Pin / unpin Tab list', icon: PanelLeft, run: (c) => c.pinTabs() },
+  {
+    // A Right sidebar is to take ⌥⌘→. Not ⇧⌘← and ⇧⌘→: they select to the ends of a line.
+    name: 'Show / hide Left sidebar',
+    icon: PanelLeft,
+    board: 'neuron',
+    shortcut: 'Mod+Alt+ArrowLeft',
+    run: (c) => c.toggleLeftSidebar(),
+  },
   { name: 'Reset Launchbar order', icon: ListRestart, run: (c) => c.resetLaunchbarOrder() },
   { name: 'Themes', icon: Palette, run: (c) => c.dispatch({ type: 'settings', themes: true }) },
   { name: 'Switch theme', icon: SwatchBook, inPalette: true, run: (c) => c.choose('theme') },
@@ -679,6 +686,7 @@ const renamed: Record<string, string> = {
   'Close Note': 'Close',
   Favourites: 'Bookmarks',
   'Favourite / unfavourite': 'Toggle Bookmark',
+  'Pin / unpin Tab list': 'Show / hide Left sidebar',
 };
 
 /**

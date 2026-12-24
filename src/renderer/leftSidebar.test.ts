@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { commandHold, widthAfterDrag, widthToSave, isDrag, HOLD } from './tabList';
+import { commandHold, widthAfterDrag, widthToSave, isDrag, HOLD } from './leftSidebar';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 const meta = { key: 'Meta', repeat: false };
 
-test('holding ⌘ alone shows the Tab list, and letting go hides it', () => {
+test('holding ⌘ alone shows the hints, and letting go hides them', () => {
   const show = vi.fn<(on: boolean) => void>();
   const hold = commandHold(show);
   hold.keydown(meta);
@@ -82,7 +82,7 @@ test('a drag saves the width it ends on, but one to the right never narrows the 
   // Shown at its Setting, the drag's end is saved either way.
   expect(widthToSave(240, 240, 300)).toBe(300);
   expect(widthToSave(240, 240, 200)).toBe(200);
-  // Pinned in a narrow window, shown at 200 of 320: left saves what shows, right keeps the Setting.
+  // In a narrow window, shown at 200 of 320: left saves what shows, right keeps the Setting.
   expect(widthToSave(320, 200, 190)).toBe(190);
   expect(widthToSave(320, 200, 260)).toBe(320);
   expect(widthToSave(320, 200, 360)).toBe(360);

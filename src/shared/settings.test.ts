@@ -177,7 +177,7 @@ test('the most Tabs kept open is 20 unless the file gives a whole number from 1'
     });
 });
 
-test('the Tab list is 240px wide unless the file gives 180 to 400, else it is reported as ignored', () => {
+test('the Left sidebar is 240px wide unless the file gives 180 to 400, else it is reported as ignored', () => {
   for (const tabListWidth of [180, 312, 400])
     expect(readSettings(JSON.stringify({ tabListWidth })).settings.tabListWidth).toBe(tabListWidth);
   for (const tabListWidth of [179, 401, '300', null])
