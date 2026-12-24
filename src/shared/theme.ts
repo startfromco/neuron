@@ -55,6 +55,11 @@ const BUILT_IN: Record<string, Theme & { name: string }> = {
 export const isBuiltIn = (name: string) => Object.hasOwn(BUILT_IN, name.toLowerCase());
 /** A built-in Theme's name on screen. */
 export const builtInLabel = (name: string) => BUILT_IN[name.toLowerCase()]!.name;
+/** A built-in Theme as the text of a Theme file called `name`. */
+export const sampleOf = (builtIn: string, name: string) =>
+  `${JSON.stringify({ ...BUILT_IN[builtIn.toLowerCase()], name }, null, 2)}\n`;
+/** Whether Neuron never offers a Theme file called `name`, in any case: it is a built-in Theme's name, or the old `default`. */
+export const isReserved = (name: string) => isBuiltIn(name) || name.toLowerCase() === 'default';
 /**
  * The Themes a Notebook can choose, as every list of them shows: the built-in ones, then its Theme
  * `files` by name. A file named as a built-in Theme is left out, and so is `default`, the name

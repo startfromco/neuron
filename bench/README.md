@@ -118,7 +118,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 
 ## UI screenshots
 
-`ui-shots.ts` launches the packaged app with a throwaway profile and photographs Onboarding, an empty Notebook, and the Explorer, a Note, the Command palette (Notes, Commands and Themes), Search, Settings and a Drawing in each built-in Theme (43 PNGs). Run it after `pnpm package` and look at the PNGs:
+`ui-shots.ts` launches the packaged app with a throwaway profile and photographs Onboarding, an empty Notebook, and the Explorer, a Note, the Command palette (Notes, Commands and Themes), Search, Settings, the Themes screen and a Drawing in each built-in Theme (48 PNGs). Run it after `pnpm package` and look at the PNGs:
 
 ```sh
 node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/ui-shots.ts <shots folder>
@@ -140,6 +140,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Outside changes**: a file written, changed, renamed, moved or removed from outside, a Drawing written outside and then renamed in Neuron, an outside change over unsaved typing, Folders made, renamed and removed outside (an empty one included), and no outside change sending the window the whole listing.
 - **Settings**: Zoom, Font size, the Theme, what is wrong in a Theme file, the pinned Tab list, a value typed when a Shortcut or quitting leaves Settings or the file changes, a refused value corrected, a hand edit, a renamed Special folder.
 - **Themes**: the Themes screen opened from the palette, a colour shown while it is dragged and saved once, when it rests, with everything else in the Theme file kept, a hex value typed, a change by another app shown, a refused save said and the file’s colour back, a colour picked just before Esc or quitting saved, a value that is no colour refused, a role taken out, a faint colour named under its row, plain names and no code name on screen, the list on screen named where a file has both, a newer, broken or missing file with no colour rows, and each built-in Theme’s colours, locked.
+- **Theme samples**: a built-in Theme saved from the Themes screen in a Notebook with no themes folder yet, through the Mac's Save dialog (the Mac unlocked): cancelled, refused under a built-in Theme's name, and saved, offered at once and a colour of it changed.
 - **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 - **Command palette**: its footer inside the smallest window with the last row still reached, and Command+Enter on a Note opening it in place of a Drawing.

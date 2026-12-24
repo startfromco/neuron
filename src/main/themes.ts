@@ -1,7 +1,7 @@
 import { watch } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { coloursOf, isBuiltIn, STOCK, themeOf } from '../shared/theme';
+import { mkdir, readdir, readFile, realpath } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { coloursOf, isBuiltIn, isReserved, sampleOf, STOCK, themeOf } from '../shared/theme';
 import { withColour, type ThemeEdit } from '../shared/themeFile';
 import { inTurn } from './in-turn';
 import { settingsIn } from './onboarding';
@@ -40,6 +40,31 @@ export function notebookThemes(notebook: string) {
         await replaceFile(join(dir, `${name}.json`), next, join(dir, '.theme.saving'));
         return { ...files, [name]: next };
       }),
+
+    /** The themes folder, made if it is not there: where the Save dialog for a sample opens. */
+    async makeFolder() {
+      await mkdir(dir, { recursive: true });
+      return dir;
+    },
+
+    /**
+     * Saves the built-in Theme `builtIn` as a Theme file to edit, at the path `file` the person chose.
+     * Answers null, or why it is refused: Neuron would ignore a file of that name in the themes folder.
+     */
+    async saveSample(builtIn: string, file: string): Promise<string | null> {
+      const name = basename(file).replace(/\.json$/i, '');
+      const [chosen, themes] = await Promise.all([realpath(dirname(file)), realpath(dir)]);
+      if (chosen === themes) {
+        if (isReserved(name))
+          return `Neuron ignores a Theme file called “${name}”. Give it another name.`;
+        if (!file.endsWith('.json'))
+          return 'Neuron reads only Theme files whose name ends in .json.';
+      }
+      return inTurn(dir, async () => {
+        await replaceFile(file, sampleOf(builtIn, name));
+        return null;
+      });
+    },
 
     /** Calls `changed` each time a Theme file is added, saved or removed. Returns a function that stops it. */
     watch(changed: (files: Record<string, string>) => void) {

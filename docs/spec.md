@@ -662,7 +662,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 
 **Theme files.**
 
-- A Theme file at `.neuron/themes/<name>.json` travels with the Notebook. A person or an agent puts it there; Neuron never creates, copies, renames or deletes one. Sharing a Theme is sending its file. The `theme` Setting names the file.
+- A Theme file at `.neuron/themes/<name>.json` travels with the Notebook. A person or an agent puts it there. Neuron itself makes one only when a person saves a sample from the Themes screen, and never copies, renames or deletes one. Sharing a Theme is sending its file. The `theme` Setting names the file.
 - File shape: a name, a `version` number, plus a `light` colour list, a `dark` colour list, or both. Missing light roles fall back to Paper, missing dark roles to Carbon; a missing optional role falls back to nothing and shows in greys. The optional roles did not change the `version`: it stays 1, and a Neuron from before them ignores them. A Theme with only one list stays in it; one with both follows the Mac.
 - The built-in Themes are built as files of the same shape.
 - A Theme file named `carbon`, `pencil`, `sapphire`, `neon` or `paper`, in any case, is ignored: the built-in Theme of that name wins. One named `default` is not offered either, since that name once meant the stock Theme.
@@ -680,6 +680,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - With both lists in the file, the rows are the list on screen, and the screen says which that is. It never adds a list, which would make the Theme follow the Mac.
 - A save changes that one colour and keeps every other key of the file, so an agent can edit it at the same time. It touches only a file the themes folder lists.
 - A built-in Theme's rows are locked: no picker opens, and a hex can be selected and copied but not changed. An Alert above them says it is built in, and that a Theme of your own is a file in `.neuron/themes/`. A file that is missing, broken or from a newer Neuron shows no rows, and the Alert says why.
+- For a built-in Theme the Alert has a link that saves it as a sample to edit: "Download Neon as a sample". The Mac's Save dialog opens in `.neuron/themes/`, made if it is not there, with `My Neon.json` as the name; another name or folder can be chosen. The file has the Theme's colours as shipped and the name chosen. Saved there, it is offered at once, and choosing it is left to the person. In that folder a name Neuron ignores (a built-in Theme's or `default`, in any case, or one that does not end in `.json`) is refused, saying why, and the dialog opens again.
 
 **Settings files from before the built-in Themes had names.** Then there was one stock Theme, `default`, and an `appearance` Setting of `system`, `light` or `dark`. A file whose `theme` is `default`, or that has no `theme` but has `appearance`, shows Paper where `appearance` is `light` and Carbon otherwise. Reading does not rewrite the file; the next save of any Setting writes the Theme's name. The `appearance` key is left in the file and never read again once `theme` names a Theme. The file's `version` stays 1.
 

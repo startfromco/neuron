@@ -167,6 +167,12 @@ try {
     await a.key(',', { meta: true });
     await a.shot(`07-settings${s}`);
     await a.key('Escape');
+    await a.key('p', { meta: true });
+    await type('>Themes');
+    await a.key('Enter');
+    await a.until("!!document.querySelector('[data-slot=alert]')");
+    await a.shot(`10-themes${s}`);
+    await a.key('Escape');
     await a.key('E', { meta: true, shift: true });
     await a.evaluate(
       "[...document.querySelectorAll('[role=treeitem]')].find(e => e.querySelector('[data-slot=item-title]')?.textContent === 'Easel')?.click()",

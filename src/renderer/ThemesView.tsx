@@ -17,6 +17,7 @@ import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './Set
 import { faultLines, faultText, fieldText, problemText } from './themeFaults';
 import { useTypedField } from './typedField';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { ColourInput } from '@/components/ui/colour-input';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,8 @@ type Props = {
   locked: boolean;
   onChoose: (name: string) => void;
   onEdit: (edit: ThemeEdit) => void;
+  /** Saves the built-in Theme that shows as a Theme file to edit. */
+  onSample: () => void;
   onClose: () => void;
 };
 
@@ -114,6 +117,7 @@ export function ThemesView({
   locked,
   onChoose,
   onEdit,
+  onSample,
   onClose,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -180,7 +184,11 @@ export function ThemesView({
                   {builtInLabel(name)} is built in, so its colours are locked.
                 </AlertTitle>
                 <AlertDescription>
-                  To make your own Theme, put a Theme file in .neuron/themes/.
+                  To make your own Theme, put a Theme file in .neuron/themes/.{' '}
+                  <Button className="underline cursor-pointer" onClick={onSample}>
+                    Download {builtInLabel(name)} as a sample
+                  </Button>{' '}
+                  to start from.
                 </AlertDescription>
               </Alert>
             ) : (

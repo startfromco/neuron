@@ -2093,6 +2093,101 @@ const themesScenario: Scenario = {
   },
 };
 
+const themeSamples: Scenario = {
+  name: 'Theme samples',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      '.neuron/settings.json': '{"version":1,"theme":"neon"}',
+    });
+    const folder = join(notebook, '.neuron/themes');
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    // The Save dialog is native, reached through Accessibility, which sees no window while the Mac is locked.
+    const process_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
+    const sheet = `${process_} to tell sheet 1 of window 1`;
+    /** What `script` answers, once it can be run. */
+    const answer = async (script: string, what: string) => {
+      for (let i = 0; i < 50; i++, await sleep(100)) {
+        const said = osascript(script);
+        if (said !== null) return said;
+      }
+      if (Number(osascript(`${process_} to count windows`))) throw new Error(`no ${what}`);
+      return skip('Accessibility sees no window here, so the Save dialog cannot be answered');
+    };
+    // The panel's search field comes before its name field.
+    const nameField =
+      '(first text field of splitter group 1 whose value of attribute "AXIdentifier" is "saveAsNameTextField")';
+    const NAME = `${sheet} to get value of ${nameField}`;
+    const press = (button: string) =>
+      answer(`${sheet} to click button "${button}" of splitter group 1`, `${button} button`);
+    const link = `document.querySelector('[data-slot=alert] button')`;
+    const download = async () => {
+      await page.until(`!!${link}`, 'the link');
+      await page.evaluate(`${link}.focus()`);
+      await page.press('Enter', 13);
+      return answer(NAME, 'Save dialog');
+    };
+    const gone = () =>
+      eventually(() => osascript(`${process_} to count sheets of window 1`) === '0', 'no dialog');
+    try {
+      await t.check('Cancel in the Save dialog for a sample writes no file', async () => {
+        await paletteRun(page, 'Themes');
+        equal((await download()).replace('.json', ''), 'My Neon', 'the name suggested');
+        await press('Cancel');
+        await gone();
+        equal(readdirSync(folder), [], 'the Theme files');
+      });
+      await t.check('a name Neuron ignores is refused, and asked for again', async () => {
+        await download();
+        await answer(`${sheet} to set value of ${nameField} to "neon"`, 'name field');
+        await press('Save');
+        await answer(`${sheet} to click button "OK"`, 'refusal');
+        equal((await answer(NAME, 'Save dialog')).replace('.json', ''), 'neon', 'the name asked');
+        await press('Cancel');
+        await gone();
+        equal(readdirSync(folder), [], 'the Theme files');
+      });
+      await t.check(
+        'a sample saved is offered at once and its colours can be changed',
+        async () => {
+          await download();
+          await press('Save');
+          await page.until(
+            `[...document.querySelectorAll('[data-slot=native-select] option')].some((o) => o.value === 'My Neon')`,
+            'the Theme offered',
+          );
+          equal(readdirSync(folder), ['My Neon.json'], 'the Theme files');
+          const file = () => JSON.parse(readFileSync(join(folder, 'My Neon.json'), 'utf8'));
+          equal(
+            file(),
+            { name: 'My Neon', version: 1, dark: builtInColours('neon') },
+            'the Theme file',
+          );
+          await page.until(`!!${link}`, 'still the built-in Theme on screen');
+          await page.evaluate(
+            `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'My Neon'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+          );
+          const field = `document.querySelector('[aria-labelledby=canvas-label]').nextElementSibling`;
+          await page.until(`!${link} && !${field}.readOnly`, 'rows that can be changed');
+          await page.evaluate(`${field}.focus(), ${field}.select()`);
+          await page.type('#101010');
+          await page.key('Enter');
+          await eventually(() => file().dark.canvas === '#101010', 'the colour in the file');
+          await page.until(CANVAS_SHOWN('#101010'), 'the colour on screen');
+          equal(
+            await page.evaluate(`document.querySelectorAll('[id$="-problem"]:not(:empty)').length`),
+            0,
+            'faults',
+          );
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 /** Rows the Explorer shows as selected. */
 const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
 
@@ -3824,6 +3919,7 @@ const scenarios = [
   listingUpdate,
   settingsScenario,
   themesScenario,
+  themeSamples,
   paletteScenario,
   launchScenario,
   tabListScenario,

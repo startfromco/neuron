@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import carbon from '../shared/themes/carbon.json';
 import paper from '../shared/themes/paper.json';
 import sapphire from '../shared/themes/sapphire.json';
+import { themeOf } from '../shared/theme';
 import { inTurn } from './in-turn';
 import { firstCanvas, notebookThemes } from './themes';
 
@@ -147,4 +148,47 @@ test('a change from outside waits for a save under way, so older files never lan
   await first;
   stop();
   expect(heard[0]).toEqual({ Mine: 'saved' });
+});
+
+test('a sample is the built-in Theme as shipped under the name chosen, and its colours can be changed', async () => {
+  const themes = notebookThemes(notebook);
+  await themes.makeFolder(); // a Notebook that has no themes folder yet
+  expect(await themes.saveSample('sapphire', join(themesDir(), 'Dusk.json'))).toBeNull();
+  expect(await readdir(themesDir())).toEqual(['Dusk.json']); // nothing left behind
+  const files = await themes.read();
+  expect(JSON.parse(files.Dusk!)).toEqual({ ...sapphire, name: 'Dusk' });
+  expect(themeOf('Dusk', files)).toMatchObject({ problem: null, faults: [] });
+  await themes.setColour({ name: 'Dusk', scheme: 'dark', role: 'canvas', colour: '#101010' });
+  expect(JSON.parse((await themes.read()).Dusk!).dark.canvas).toBe('#101010');
+});
+
+test('a sample is refused, saying why, under a name Neuron ignores in the themes folder, and only there', async () => {
+  const themes = notebookThemes(notebook);
+  await themes.makeFolder();
+  // The folder by another path, as the Save dialog may give it.
+  await symlink(themesDir(), join(notebook, 'linked'));
+  for (const file of ['neon.json', 'Neon.json', 'CARBON.json', 'default.json', 'Default.json'])
+    for (const folder of [themesDir(), join(notebook, 'linked')])
+      expect(await themes.saveSample('neon', join(folder, file)), `${file}`).toContain(
+        'another name',
+      );
+  for (const file of ['Mine.txt', 'Mine', 'Mine.JSON'])
+    expect(await themes.saveSample('neon', join(themesDir(), file)), `${file}`).toContain('.json');
+  expect(await readdir(themesDir())).toEqual([]);
+  expect(await themes.saveSample('neon', join(notebook, 'neon.json'))).toBeNull();
+  expect(JSON.parse(await readFile(join(notebook, 'neon.json'), 'utf8')).name).toBe('neon');
+});
+
+test('a sample that cannot be saved leaves the file already there as it was', async () => {
+  const themes = notebookThemes(notebook);
+  await put('Mine.json', 'mine');
+  await chmod(themesDir(), 0o555);
+  try {
+    await expect(themes.saveSample('neon', join(themesDir(), 'Mine.json'))).rejects.toThrow(
+      'EACCES',
+    );
+  } finally {
+    await chmod(themesDir(), 0o755);
+  }
+  expect(await themes.read()).toEqual({ Mine: 'mine' });
 });

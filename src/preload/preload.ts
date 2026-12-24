@@ -103,6 +103,7 @@ const api: NeuronApi = {
     return () => void ipcRenderer.off('settings:changed', listener);
   },
   setThemeColour: (edit) => ipcRenderer.invoke('themes:colour', edit),
+  saveThemeSample: (builtIn) => ipcRenderer.invoke('themes:sample', builtIn),
   onThemes: (changed) => {
     const listener = (_event: unknown, themes: Record<string, string>) => changed(themes);
     ipcRenderer.on('themes:changed', listener);
