@@ -154,6 +154,8 @@ export async function launch({
       ...(notebook ? [notebook] : []),
       `--user-data-dir=${support}`,
       '--remote-debugging-port=0',
+      // Someone at the Mac may cover the window: it goes on drawing, or each mouse event sent waits for a frame.
+      '--disable-backgrounding-occluded-windows',
       ...args,
     ],
     { env: { ...process.env, NEURON_BENCH: '1' } },

@@ -2541,10 +2541,16 @@ const newDrawing: Scenario = {
       });
       await t.check('the first change writes it at once, and two never share a file', async () => {
         const at = await start();
-        const since = Date.now();
+        // From the press that draws to the file's own birth: a slow Mac's input is no part of it.
+        await page.evaluate(
+          `void window.addEventListener('pointerdown', () => { window.net.pressed = Date.now(); }, true)`,
+        );
         await rectangle(at);
-        await eventually(() => existsSync(file(BLANK)), 'its file', 900);
-        if (Date.now() - since > 2000) throw new Error('written late');
+        await eventually(() => existsSync(file(BLANK)), 'its file');
+        const pressed = await page.evaluate<number>('window.net.pressed');
+        const after = statSync(file(BLANK)).birthtimeMs - pressed;
+        console.log(`  a new Drawing's file after its first change: ${Math.round(after)} ms`);
+        if (after > 900) throw new Error(`written ${Math.round(after)} ms after the first change`);
         const next = await start('Untitled 2.excalidraw');
         await rectangle(next);
         await rectangle(next, 90);
