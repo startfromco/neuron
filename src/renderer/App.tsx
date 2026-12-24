@@ -23,6 +23,7 @@ import {
 import { brokenPath, movedPath } from '../shared/links';
 import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
 import {
+  BLANK_DRAWING,
   conflicted as isConflicted,
   detailOf,
   EXTENSIONS,
@@ -289,9 +290,26 @@ export function App({ saved }: { saved: Opened }) {
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
   /** What the Notebook and its Special folders hold, and everything the Views derive from that. */
   const [listing, changeListing] = useListing(saved.tree);
+  /** New Notes and Drawings not yet on disk, and the Notes being written. */
+  const [unwritten] = useState(() => new Set<string>());
+  const [writing] = useState(() => new Map<string, Promise<void>>());
+  /** Where a new Drawing was written, when its name was taken by then. */
+  const [landed] = useState(() => new Map<string, string>());
+  /** Writes a new Drawing's file for the first time and gives its path. */
+  const writeNew = useRef<(from: string, text: string) => Promise<string>>(undefined);
+  // oxlint-disable-next-line react/refs -- a save runs from an event or a timer, never while rendering
   const [saver] = useState(() =>
     autosave(
       async (path, text, expected) => {
+        // Here, in the saver's own turn: no other write of the Drawing can come before its file is made.
+        if (isDrawing(path) && unwritten.has(path)) return writeNew.current!(path, text);
+        // Drawn before the board heard its file landed at another name: that change belongs there too.
+        const at = expected === undefined && isDrawing(path) ? landed.get(path) : undefined;
+        if (at !== undefined) {
+          const modified = await window.neuron.writeDrawing(at, text);
+          if (modified !== false) changeListing({ type: 'saved', path: at, modified });
+          return at;
+        }
         const start = performance.now();
         // The text is sent once: main checks the file against the hash of what was last read or written.
         const hash = expected === undefined ? undefined : await textHash(expected);
@@ -330,9 +348,6 @@ export function App({ saved }: { saved: Opened }) {
   const { resolver } = links;
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<Draft | null>(null);
-  /** New Notes not yet on disk, and those being written. */
-  const [unwritten] = useState(() => new Set<string>());
-  const [writing] = useState(() => new Map<string, Promise<void>>());
   const latest = useRef({ nav, tree, split });
   useEffect(() => {
     latest.current = { nav, tree, split };
@@ -810,33 +825,75 @@ export function App({ saved }: { saved: Opened }) {
     [renaming, rename],
   );
 
-  /** New Note (spec section 13): at the Notebook root, or in `folder` from the Explorer header. */
-  const newNote = useCallback(
-    (folder = '') => {
+  /** The path a new Note takes in `folder`; its Title serves a new Drawing too. */
+  const newName = useCallback(
+    (folder: string) => {
       const { tree, nav } = latest.current;
-      if (!tree) return;
-      // The one showing untyped is about to vanish, so its name is free.
-      const path = untitled(
-        tree,
-        folder,
-        nav.tabs.filter((t) => t !== nav.fresh),
-      );
-      unwritten.add(path);
-      dispatch({ type: 'new', path });
+      if (!tree) return null;
+      // Closed with its first write still due, a Drawing keeps its name; one showing blank is about to vanish.
+      const taken = new Set([...nav.tabs, ...unwritten]);
+      if (nav.fresh !== null) taken.delete(nav.fresh);
+      return untitled(tree, folder, [...taken]);
     },
     [unwritten],
   );
 
-  /** New Drawing (spec section 26): main shows the save panel where New Note would write; a confirmed Drawing opens on the Drawing board. */
-  const newDrawing = useCallback(async () => {
-    const { tree } = latest.current;
-    const made = await window.neuron.createDrawing({
-      folder: tree ? newPlace(tree, latest.current.nav) : '',
-    });
-    if (!made) return;
-    acted(made);
-    dispatch({ type: 'open', path: made.path });
-  }, [acted]);
+  /** New Note (spec section 13): at the Notebook root, or in `folder` from the Explorer header. */
+  const newNote = useCallback(
+    (folder = '') => {
+      const path = newName(folder);
+      if (path === null) return;
+      unwritten.add(path);
+      dispatch({ type: 'new', path });
+    },
+    [unwritten, newName],
+  );
+
+  /** New Drawing (spec section 26): a blank one at the Notebook root, on the Drawing board at once. */
+  const newDrawing = useCallback(() => {
+    const path = newName('')?.replace(/md$/, 'excalidraw');
+    if (path === undefined) return;
+    landed.delete(path);
+    unwritten.add(path);
+    dispatch({ type: 'new', path });
+  }, [unwritten, landed, newName]);
+
+  useEffect(() => {
+    writeNew.current = async (from, text) => {
+      const made = await window.neuron.createDrawing(from, text);
+      unwritten.delete(from);
+      if (made.path !== from) landed.set(from, made.path);
+      dispatch({ type: 'created', from, to: made.path });
+      acted(made);
+      return made.path;
+    };
+  }, [unwritten, landed, acted]);
+
+  /** The first real change to a new Drawing keeps it and writes its file at once; the rest autosave. */
+  const onDrawn = useCallback(
+    (path: string) => {
+      if (!unwritten.has(path) || latest.current.nav.fresh !== path) return;
+      dispatch({ type: 'keep', path });
+      void saver.save();
+    },
+    [unwritten, saver],
+  );
+
+  /** Runs `then` with the path of a file: a new Drawing still without one is written first, blank or not. */
+  const withFile = (path: string, then: (path: string) => void) => {
+    if (!isDrawing(path) || !unwritten.has(path)) return then(path);
+    dispatch({ type: 'keep', path });
+    void saver
+      .exclusive(async () => {
+        // Changes just saved made the file; ones that could not be are still pending, and said so.
+        if (unwritten.has(path) && !saver.pending(path))
+          saver.moved(path, await writeNew.current!(path, BLANK_DRAWING));
+      })
+      .then(
+        () => unwritten.has(path) || then(landed.get(path) ?? path),
+        (e) => setQuiet({ text: `Couldn’t create ${titleOf(path)}: ${whyNot(e)}` }),
+      );
+  };
 
   /**
    * A new row in the Explorer with its name ready to type: New Folder's, or New Note's or New
@@ -876,9 +933,9 @@ export function App({ saved }: { saved: Opened }) {
         made =
           kind === 'note'
             ? await window.neuron.createNote(parent, name, created(new Date()))
-            : (await window.neuron.createDrawing({
-                path: `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
-              }))!;
+            : await window.neuron.createDrawing(
+                `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
+              );
       } catch (e) {
         // The row stays with the name typed, to change it or Esc.
         creating.current = false;
@@ -901,13 +958,16 @@ export function App({ saved }: { saved: Opened }) {
     let field: HTMLElement | null = null;
     const onClosing = async () => {
       field = leaveField(); // saves what is typed there, before the saves are waited for
+      landed.clear(); // from here it says only where these last saves land
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
       const refused = savingSettings.refused();
       await Promise.all([...writing.values(), themeColours.close()]);
-      await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
-      // A typed new Note that could not be written counts as a failed save.
-      const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
+      await saver.save(); // a new Drawing's first write gives it a Tab to restore
+      const written = tabs.filter((t) => !unwritten.has(t)).map((t) => landed.get(t) ?? t);
+      await window.neuron.saveTabs({ tabs: written, selected });
+      // A typed new Note that could not be written counts as a failed save; a Drawing is the saver's to tell.
+      const lost = tabs.some((t) => !isDrawing(t) && unwritten.has(t) && !fresh.includes(t));
       const notes = await saver.save();
       // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
       const leave = () => (field = leaveField() ?? field);
@@ -922,7 +982,7 @@ export function App({ saved }: { saved: Opened }) {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing, themeColours, savingSettings]);
+  }, [saver, unwritten, writing, landed, themeColours, savingSettings]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
@@ -1114,7 +1174,7 @@ export function App({ saved }: { saved: Opened }) {
     togglePalette: () => (palette ? closePalette() : setPalette(true)),
     save: () => void saver.save(),
     newNote: () => newNote(),
-    newDrawing: () => void newDrawing(),
+    newDrawing,
     newFolder,
     open: () => {
       if (!picked) return;
@@ -1132,8 +1192,10 @@ export function App({ saved }: { saved: Opened }) {
       }
       // From the Drawing board: put it away to the Explorer, its row ready to rename.
       if (drawing !== null) {
-        dispatch({ type: 'icon', view: 'explorer' });
-        return setRenaming(drawing);
+        return withFile(drawing, (path) => {
+          dispatch({ type: 'icon', view: 'explorer' });
+          setRenaming(path);
+        });
       }
       const row = nav.selected ?? tree?.children[0]?.path;
       if (row) setRenaming(row);
@@ -1141,6 +1203,7 @@ export function App({ saved }: { saved: Opened }) {
     undo: () => void undo(),
     archive: () => {
       const archived = (path: string | null) => isIn(settings.archiveFolder, path);
+      if (showing !== null && showing === nav.fresh) return dispatch({ type: 'close' }); // blank: nothing to keep
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
       if (showing !== null) return void (archived(showing) || mirror([showing], 'archive'));
       // The two lists share the selection: one from the other list stands for the first row, as it shows.
@@ -1152,6 +1215,7 @@ export function App({ saved }: { saved: Opened }) {
     },
     trash: () => {
       if (several) return void mirror(nav.paths, 'trash');
+      if (showing !== null && showing === nav.fresh) return dispatch({ type: 'close' }); // blank: nothing to keep
       const path = showing ?? picked;
       if (path && !putAway(path)) void mirror([path], 'trash');
     },
@@ -1173,15 +1237,17 @@ export function App({ saved }: { saved: Opened }) {
     choose: setPalette,
     toggleBookmark: () => void bookmark(),
     copyPath: () => {
-      if (files && showing !== null) copy(`${files.root}/${showing}`, 'path');
+      if (files && showing !== null)
+        withFile(showing, (path) => copy(`${files.root}/${path}`, 'path'));
     },
     copy,
     reveal: () => {
       if (picked) void window.neuron.reveal(picked);
     },
     move: () => {
-      const paths = several ? nav.paths : [showing ?? picked];
-      if (paths[0] != null) setPalette({ move: paths as string[] });
+      if (several) return setPalette({ move: nav.paths });
+      const path = showing ?? picked;
+      if (path != null) withFile(path, (path) => setPalette({ move: [path] }));
     },
     zoom: (step) => void saveSettings((s) => ({ zoom: zoomed(s.zoom, step) })),
     toggleLeftSidebar: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
@@ -1349,10 +1415,11 @@ export function App({ saved }: { saved: Opened }) {
 
   useEffect(() => {
     for (const path of states.keys()) if (!nav.tabs.includes(path)) states.delete(path);
-    // A new Note that vanished; one being written settles itself.
+    // A new Note or Drawing that vanished; one being written settles itself.
     for (const path of unwritten)
-      if (!nav.tabs.includes(path) && !writing.has(path)) unwritten.delete(path);
-  }, [nav.tabs, states, unwritten, writing]);
+      if (!nav.tabs.includes(path) && !writing.has(path) && !saver.pending(path))
+        unwritten.delete(path);
+  }, [nav.tabs, states, unwritten, writing, saver]);
 
   // Past the most Tabs kept open, the oldest opened close as by hand; a showing or unwritten Note stays.
   // The Split kept under Search comes back when Search closes, so its Notes count as showing.
@@ -1388,7 +1455,7 @@ export function App({ saved }: { saved: Opened }) {
         try {
           // Main refuses a Drawing where New Drawing would (spec section 26), and either an unusable name.
           const made = isDrawing(broken)
-            ? (await window.neuron.createDrawing({ path: broken }))!
+            ? await window.neuron.createDrawing(broken)
             : await window.neuron.createNote(
                 parentOf(broken),
                 titleOf(broken),
@@ -1442,7 +1509,7 @@ export function App({ saved }: { saved: Opened }) {
     'New Drawing': {
       glyph: createElement(iconOf('New Drawing'), ICON),
       pressed: drawing !== null,
-      run: () => void newDrawing(),
+      run: newDrawing,
     },
   };
 
@@ -1917,6 +1984,8 @@ export function App({ saved }: { saved: Opened }) {
                 onRun={run}
                 onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
                 readOnly={putAway(drawing)}
+                unwritten={unwritten}
+                onDrawn={onDrawn}
                 changedOnDisk={changedOnDisk}
                 onConflicted={setConflicted}
               />

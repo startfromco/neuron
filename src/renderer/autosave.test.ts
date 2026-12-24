@@ -9,6 +9,8 @@ let failing: boolean;
 let failed: boolean[];
 let disk: Map<string, string>;
 let changedOnDisk: string[];
+/** Where a new Drawing's first write lands instead, its name taken meanwhile. */
+let landsAt: string | undefined;
 let saver: ReturnType<typeof autosave>;
 
 beforeEach(() => {
@@ -18,9 +20,17 @@ beforeEach(() => {
   failed = [];
   disk = new Map([['a.md', 'one']]);
   changedOnDisk = [];
+  landsAt = undefined;
   saver = autosave(
     async (path, doc, expected) => {
       if (failing) throw new Error('disk full');
+      if (landsAt) {
+        const to = landsAt;
+        landsAt = undefined;
+        writes.push([to, doc]);
+        disk.set(to, doc);
+        return to;
+      }
       if (expected !== undefined && disk.has(path) && disk.get(path) !== expected) return false;
       writes.push([path, doc]);
       disk.set(path, doc);
@@ -271,6 +281,25 @@ describe('a Drawing', () => {
     failing = false;
     await saver.save();
     expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
+  });
+
+  test('says which updates are real changes', () => {
+    expect(changed(1, blank, scene)).toBe(false);
+    expect(changed(2, blank, scene)).toBe(true);
+    expect(changed(2, blank, scene)).toBe(false);
+  });
+
+  test('a first write that lands at another path carries on there, later changes included', async () => {
+    landsAt = 'Plan 2.excalidraw';
+    changed(2, blank, scene);
+    const saved = saver.save();
+    await Promise.resolve(); // the write is out
+    changed(3, blank, scene);
+    await saved;
+    await saver.save();
+    expect(writes.map(([path]) => path)).toEqual(['Plan 2.excalidraw', 'Plan 2.excalidraw']);
+    expect(saver.unsaved('Plan 2.excalidraw')).toBeUndefined();
+    expect(saver.text('Plan.excalidraw')).toBeUndefined();
   });
 
   test('left and saved, nothing of it stays in memory', async () => {

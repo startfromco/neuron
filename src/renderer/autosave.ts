@@ -14,10 +14,11 @@ const same = (a: Doc, b: Doc) =>
  * Autosave (spec section 16): writes a Note, or a Drawing (section 26), one second after typing stops, or at once on `save()`.
  * Writes only text that differs from what is on disk; a failed write keeps the text and is retried
  * on the next edit or save. A Note or Drawing whose file changed on disk since it was read or written
- * is not written: `write` resolves false and `onChangedOnDisk` takes it to the conflict path.
+ * is not written: `write` resolves false and `onChangedOnDisk` takes it to the conflict path. A path
+ * it resolves is where a new Drawing's first write landed: what is kept for the Drawing moves there.
  */
 export function autosave(
-  write: (path: string, text: string, expected?: string) => Promise<boolean>,
+  write: (path: string, text: string, expected?: string) => Promise<boolean | string>,
   onFailed: (failed: boolean) => void,
   onChangedOnDisk: (path: string) => void,
 ) {
@@ -32,14 +33,18 @@ export function autosave(
     for (const [path, doc] of unsaved) {
       const was = onDisk.get(path);
       try {
-        if (!was || !same(doc, was))
-          if (!(await write(path, doc.toString(), was?.toString()))) {
+        let at = path;
+        if (!was || !same(doc, was)) {
+          const written = await write(path, doc.toString(), was?.toString());
+          if (written === false) {
             onChangedOnDisk(path);
             continue;
           }
-        onDisk.set(path, doc);
+          if (typeof written === 'string') moved(path, (at = written));
+        }
+        onDisk.set(at, doc);
         // A newer edit may have come in while writing; it stays for the next save.
-        if (unsaved.get(path) === doc) unsaved.delete(path);
+        if (unsaved.get(at) === doc) unsaved.delete(at);
       } catch {
         ok = false;
       }
@@ -52,6 +57,17 @@ export function autosave(
   function save() {
     clearTimeout(timer);
     return (queue = queue.then(writeAll));
+  }
+
+  /** `from` was renamed or moved to `to`, by Neuron or outside it: what is kept for it and everything under it moves too. */
+  function moved(from: string, to: string) {
+    for (const map of [onDisk, unsaved])
+      for (const [path, doc] of [...map]) {
+        const now = movedPath(path, from, to);
+        if (now === path) continue;
+        map.delete(path);
+        map.set(now, doc);
+      }
   }
 
   /** Whether there are changes not yet written. */
@@ -98,16 +114,7 @@ export function autosave(
       );
       return done;
     },
-    /** `from` was renamed or moved to `to`, by Neuron or outside it: what is kept for it and everything under it moves too. */
-    moved(from: string, to: string) {
-      for (const map of [onDisk, unsaved])
-        for (const [path, doc] of [...map]) {
-          const now = movedPath(path, from, to);
-          if (now === path) continue;
-          map.delete(path);
-          map.set(now, doc);
-        }
-    },
+    moved,
   };
 }
 
@@ -123,7 +130,7 @@ type Saved = {
  * Excalidraw's `onChange` fires on every update, hover and scroll included. This passes only real
  * changes on to `saver`: a new `hashElementsVersion(elements)` or a new saved `appState` key. The
  * first call after `read(text)` is the scene read as `text`, the baseline. `serialize` is called
- * only when the scene is written, and once.
+ * only when the scene is written, and once. Says whether it was a real change.
  */
 export function drawingChanges(saver: ReturnType<typeof autosave>, path: string) {
   let key: string | undefined;
@@ -136,8 +143,9 @@ export function drawingChanges(saver: ReturnType<typeof autosave>, path: string)
       state.gridStep,
       state.gridModeEnabled,
     ].join(' ');
-    if (now === key) return;
-    if (key === undefined) {
+    if (now === key) return false;
+    const real = key !== undefined;
+    if (!real) {
       const text = read; // the file, so a write checks it is unchanged
       // Shown from changes a failed save kept: they stay unsaved until a retry writes them.
       if (!saver.pending(path)) saver.opened(path, { key: now, toString: () => text });
@@ -146,6 +154,7 @@ export function drawingChanges(saver: ReturnType<typeof autosave>, path: string)
       saver.edited(path, { key: now, toString: () => (text ??= serialize()) });
     }
     key = now;
+    return real;
   };
   /** `text` was read from the file: the next call is its scene. */
   changed.read = (text: string) => {

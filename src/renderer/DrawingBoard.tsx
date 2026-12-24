@@ -13,7 +13,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import './drawingBoard.css';
 import { useEffect, useRef, useState } from 'react';
-import { objectOf } from '../shared/notebook';
+import { BLANK_DRAWING, objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
 import {
@@ -112,6 +112,7 @@ const busy = (api: ExcalidrawImperativeAPI | null) => {
  * autosave through `saver`; leaving saves at once. Changed outside Neuron, or refused by a save
  * (`changedOnDisk`), it reloads in place keeping zoom and scroll, first keeping unsaved changes as a
  * Conflicted copy it passes to `onConflicted` (spec section 26).
+ * One in `unwritten` is new and has no file yet: it starts blank, and `onDrawn` hears each real change.
  * A `readOnly` Drawing (archived or trashed) opens in view mode, so its file is never rewritten.
  */
 export default function DrawingBoard({
@@ -125,6 +126,8 @@ export default function DrawingBoard({
   readOnly,
   changedOnDisk,
   onConflicted,
+  unwritten,
+  onDrawn,
 }: {
   path: string;
   title: string;
@@ -139,6 +142,9 @@ export default function DrawingBoard({
   readOnly: boolean;
   changedOnDisk: Set<(path: string) => void>;
   onConflicted: (copy: string) => void;
+  /** New Drawings with no file yet; the same set always. */
+  unwritten: ReadonlySet<string>;
+  onDrawn: (path: string) => void;
 }) {
   const [changed] = useState(() => drawingChanges(saver, path));
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
@@ -204,7 +210,11 @@ export default function DrawingBoard({
     void saver
       .save()
       // Changes a failed save kept show in place of the file until a retry writes them (spec section 16).
-      .then(() => saver.unsaved(path) ?? window.neuron.readDrawing(path))
+      .then(
+        () =>
+          saver.unsaved(path) ??
+          (unwritten.has(path) ? BLANK_DRAWING : window.neuron.readDrawing(path)),
+      )
       .then(
         (text) => {
           if (!live) return;
@@ -218,10 +228,11 @@ export default function DrawingBoard({
       // Leaving the Drawing, switching Tab, closing the Tab: only the Drawing on screen stays in memory.
       void saver.save().then(() => saver.left(path));
     };
-  }, [path, saver, changed]);
+  }, [path, saver, changed, unwritten]);
 
   useEffect(() => {
     const reload = async () => {
+      if (unwritten.has(path)) return; // a file of its name is not this Drawing's
       const disk = await window.neuron.readDrawing(path).catch(() => null);
       if (disk === null) return; // gone or moved: the Tab closes or follows
       const api = board.current;
@@ -281,7 +292,7 @@ export default function DrawingBoard({
       stop();
       changedOnDisk.delete(refused);
     };
-  }, [path, saver, changed, changedOnDisk, onConflicted]);
+  }, [path, saver, changed, changedOnDisk, onConflicted, unwritten]);
 
   if (scene === undefined) return null;
   if (scene === null)
@@ -312,9 +323,10 @@ export default function DrawingBoard({
               appState: { viewBackgroundColor: show },
               captureUpdate: CaptureUpdateAction.NEVER,
             });
-          changed(hashElementsVersion(elements), state, () =>
+          const real = changed(hashElementsVersion(elements), state, () =>
             serializeAsJSON(elements, state, files, 'local'),
           );
+          if (real) onDrawn(path);
         }}
       />
     </div>

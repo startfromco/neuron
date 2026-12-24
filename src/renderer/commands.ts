@@ -120,7 +120,7 @@ export type Context = {
   save: () => void;
   /** A new Note at the Notebook root, its Title ready to type. */
   newNote: () => void;
-  /** The save panel for a new Drawing, then the Drawing on the Drawing board. */
+  /** A new Drawing at the Notebook root, on the Drawing board at once. */
   newDrawing: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;

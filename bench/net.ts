@@ -2391,6 +2391,216 @@ const quickCapture: Scenario = {
           );
         },
       );
+      await t.check('a new Note never edited again leaves when deleted outside', async () => {
+        await explorer(page);
+        await page.key('n', { meta: true });
+        await showing('Untitled.md');
+        await page.type('Fleeting'); // over its Title, selected as it opens
+        await page.key('Enter');
+        await eventually(() => filesIn(notebook).includes('Fleeting.md'), 'its file');
+        await explorer(page);
+        await page.until(`${ROWS('Explorer')}.includes('Fleeting.md')`, 'its row');
+        await sleep(1000); // the watcher is done with Neuron's own write
+        rmSync(join(notebook, 'Fleeting.md'));
+        await page.until(`!${ROWS('Explorer')}.includes('Fleeting.md')`, 'its row gone');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const newDrawing: Scenario = {
+  name: 'New Drawing',
+  async run(t) {
+    const before = { 'Work/Idea.md': 'idea\n', 'Plan.md': 'plan\n' };
+    const kept = ['Plan.md', 'Work/Idea.md'];
+    const { notebook, support } = await notebookOf(before);
+    let app = await launch({ notebook, support });
+    let { page } = app;
+    const BLANK = 'Untitled.excalidraw';
+    const file = (path: string) => join(notebook, path);
+    const elements = (path: string) =>
+      (JSON.parse(read(notebook, path)) as { elements: { isDeleted?: boolean }[] }).elements.length;
+    const files = (expected: string[], what: string) => equal(filesIn(notebook), expected, what);
+    const showing = (path: string | null) =>
+      page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path ?? 'the Explorer'} showing`);
+    /** Starts one, and gives the middle of its canvas once it can be drawn on. */
+    const start = async (path = BLANK) => {
+      await page.key('n', { meta: true, alt: true });
+      await showing(path);
+      return canvas();
+    };
+    const canvas = async () => {
+      const at = await page.until<{ x: number; y: number }>(
+        `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`,
+        'the canvas',
+        15000,
+      );
+      await sleep(300); // Excalidraw's own first updates
+      return at;
+    };
+    const rectangle = async ({ x, y }: { x: number; y: number }, across = 0) => {
+      await clickAt(page, x + 200, y + 150); // the board has the keyboard before the tool key
+      await page.press('r', 82);
+      await drag(page, x - 200 + across, y - 40, x - 140 + across, y);
+    };
+    const away = async () => {
+      await page.key('Escape');
+      await showing(null);
+    };
+    /** Deletes one from outside, once the watcher is done with Neuron's own write of it. */
+    const remove = async (path: string) => {
+      await sleep(1000);
+      rmSync(file(path));
+      await page.until(`!${ROWS('Explorer')}.includes(${JSON.stringify(path)})`, `${path} gone`);
+    };
+    try {
+      await t.check('opens blank at the root with a Folder selected, and vanishes', async () => {
+        for (const begin of [
+          () =>
+            page.evaluate(
+              `document.querySelector('[data-icon][aria-label="New Drawing"]').click()`,
+            ),
+          () => page.key('n', { meta: true, alt: true }),
+          () => paletteRun(page, 'New Drawing'),
+        ]) {
+          await select(page, ['Work']);
+          await begin();
+          await showing(BLANK);
+          const { x, y } = await canvas();
+          await mouse(page, 'mouseMoved', x, y, 0);
+          for (const modifiers of [0, 2])
+            // a scroll, then a pinch
+            await page.send('Input.dispatchMouseEvent', {
+              type: 'mouseWheel',
+              x,
+              y,
+              deltaX: 0,
+              deltaY: 40,
+              modifiers,
+            });
+          await clickAt(page, x, y);
+          await sleep(1300); // past autosave
+          files(kept, 'the files while it is blank');
+          await away();
+          equal(await page.evaluate(TABS), [], 'the Tabs');
+        }
+        files(kept, 'the files');
+      });
+      await t.check('Archive and Trash close a blank one and keep nothing', async () => {
+        for (const command of ['Archive', 'Trash']) {
+          await start();
+          await paletteRun(page, command);
+          await showing(null);
+          equal(await page.evaluate(TABS), [], 'the Tabs');
+          files(kept, 'the files');
+        }
+      });
+      await t.check('Copy Path, Move and Rename write a blank one first', async () => {
+        await page.evaluate(
+          `void (navigator.clipboard.writeText = async (text) => { window.net.text = text; })`,
+        );
+        await start();
+        await paletteRun(page, 'Copy Path');
+        await page.until(`window.net.text?.endsWith('/${BLANK}')`, 'the path copied');
+        equal(elements(BLANK), 0, 'what is on disk');
+        await away();
+        await remove(BLANK);
+
+        await start();
+        await paletteRun(page, 'Move');
+        await eventually(() => existsSync(file(BLANK)), 'its file');
+        await page.until(
+          `document.querySelector('#palette-list [aria-selected=true]')`,
+          'the Folders',
+        );
+        await page.type('Work');
+        await page.until(
+          `document.querySelector('#palette-list [aria-selected=true]')?.textContent.includes('Work')`,
+          'Work in the palette',
+        );
+        await page.key('Enter');
+        await eventually(() => existsSync(file(`Work/${BLANK}`)), 'it in Work');
+        await showing(`Work/${BLANK}`);
+        await away();
+        await page.evaluate(`void (window.net.outside.length = 0)`);
+        rmSync(file(`Work/${BLANK}`));
+        await page.until(`window.net.outside.length`, 'Neuron to see it gone');
+
+        await start();
+        await page.key('r', { meta: true, shift: true });
+        const field = '[aria-label="Rename Untitled"]';
+        await page.until(`document.activeElement?.matches('${field}')`, 'the rename field');
+        await page.fill(field, 'Sketch');
+        await page.key('Enter');
+        await eventually(() => existsSync(file('Sketch.excalidraw')), 'Sketch.excalidraw');
+        files([...kept, 'Sketch.excalidraw'].sort(), 'the files');
+        await explorer(page);
+        await remove('Sketch.excalidraw');
+      });
+      await t.check('the first change writes it at once, and two never share a file', async () => {
+        const at = await start();
+        const since = Date.now();
+        await rectangle(at);
+        await eventually(() => existsSync(file(BLANK)), 'its file', 900);
+        if (Date.now() - since > 2000) throw new Error('written late');
+        const next = await start('Untitled 2.excalidraw');
+        await rectangle(next);
+        await rectangle(next, 90);
+        await eventually(
+          () =>
+            existsSync(file('Untitled 2.excalidraw')) && elements('Untitled 2.excalidraw') === 2,
+          'two rectangles in the second',
+        );
+        equal(elements(BLANK), 1, 'rectangles in the first');
+      });
+      await t.check('a name taken meanwhile is left alone', async () => {
+        const at = await start('Untitled 3.excalidraw');
+        writeFileSync(file('Untitled 3.excalidraw'), DRAWING);
+        await rectangle(at);
+        await showing('Untitled 3 2.excalidraw');
+        await eventually(() => elements('Untitled 3 2.excalidraw') === 1, 'the rectangle on disk');
+        await sleep(1300);
+        equal(read(notebook, 'Untitled 3.excalidraw'), DRAWING, 'the other file');
+        files(
+          [...kept, BLANK, ...['2', '3', '3 2'].map((n) => `Untitled ${n}.excalidraw`)].sort(),
+          'the files',
+        );
+      });
+      await t.check('a first write that fails keeps it, says so and is tried again', async () => {
+        const path = 'Untitled 4.excalidraw';
+        const at = await start(path);
+        chmodSync(notebook, 0o555);
+        try {
+          await rectangle(at);
+          await page.until(`${NOTICE}.includes('Couldn’t save')`, 'the failed save');
+          await showing(path);
+        } finally {
+          chmodSync(notebook, 0o755);
+        }
+        await rectangle(await canvas(), 90);
+        await eventually(() => existsSync(file(path)) && elements(path) === 2, 'both on disk');
+        await page.until(`!${NOTICE}.includes('Couldn’t save')`, 'the notice gone');
+      });
+      await t.check('quitting keeps one just drawn and forgets a blank one', async () => {
+        const relaunch = async () => {
+          await app.quit();
+          app = await launch({ notebook, support });
+          ({ page } = app);
+        };
+        const drawn = 'Untitled 5.excalidraw';
+        await rectangle(await start(drawn));
+        await relaunch();
+        equal(elements(drawn), 1, 'rectangles on disk');
+        const tabs = await page.evaluate<string[]>(TABS);
+        equal(tabs.includes('Untitled 5'), true, 'its Tab restored');
+        const now = filesIn(notebook);
+        await start('Untitled 6.excalidraw');
+        await relaunch();
+        equal(await page.evaluate(TABS), tabs, 'the Tabs');
+        files(now, 'the files');
+      });
     } finally {
       await app.quit();
     }
@@ -4252,6 +4462,7 @@ const scenarios = [
   tooltips,
   explorerHeader,
   quickCapture,
+  newDrawing,
   save,
   pasteScenario,
   boardColours,

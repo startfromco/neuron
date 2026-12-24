@@ -463,9 +463,9 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 - It opens at once in the Editor with "Untitled" selected. Typing replaces it and Enter moves to the body. The body starts empty.
 - The file is written only once a Title or any body text is typed. A new Note left without typing vanishes.
 
-**New Drawing.** The save panel first, at the Notebook root, then the Drawing board (section 26).
+**New Drawing.** At the Notebook root as well, blank on the Drawing board at once, with no save panel; its file comes with the first real change (section 26).
 
-**New Note and New Drawing from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. No save panel, and the Note is written at once.
+**New Note and New Drawing from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. Named by hand, the Note or Drawing is written at once.
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
@@ -772,6 +772,7 @@ The later ticket wins in each case; the sections above already say the later thi
 | Onboarding's second step picks an Appearance ([Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19)) | It picks a Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 | In dark, the Drawing board's canvas comes out slightly darker than the Launchbar, accepted ([How the Drawing board looks](https://github.com/startfromco/neuron/issues/86)) | The canvas is the Theme's canvas in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 | Holding ⌘ calls up the Tab list ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | The hold shows Shortcut hints only; Option+Command+Left shows the Left sidebar ([#223](https://github.com/startfromco/neuron/issues/223)) |
+| The save panel comes first, and a Drawing always has a file ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)) | It opens blank at once, with no panel, and has a file from its first real change ([#226](https://github.com/startfromco/neuron/issues/226)) |
 
 ## 23. Readings confirmed in review
 
@@ -878,12 +879,14 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **File format.** Excalidraw's own JSON (`type`, `version`, `source`, `elements`, `appState`, `files`), images inline as data URLs, so a Drawing is self-contained. Loaded with `initialData`; saved with `serializeAsJSON(..., "local")`. Opening never rewrites the file; the first real change rewrites it whole in Excalidraw's format, dropping anything another tool added that Excalidraw does not know. The one entry Neuron adds is `trashed` (Trash, below).
 
-**Starting a Drawing** ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)). A Drawing always has a file; there is no unsaved Drawing.
+**Starting a Drawing** ([#226](https://github.com/startfromco/neuron/issues/226)). Quick capture, as for a new Note (section 13): draw first, name and file it later.
 
-- The Launchbar icon and the New Drawing Command (Option+Command+N) show the macOS save panel first, in the Folder where a New Note would land (section 13), with "Untitled" filled in ("Untitled 2" if taken in that Folder) and `.excalidraw` fixed. A Folder gone by then, or one it would refuse (the attachment, archive or trash folder, as when the Note showing is archived), starts it at the Notebook's root.
-- The panel refuses, and stays open saying why: a place outside the Notebook, inside the attachment, archive or trash folders, or the name of an existing file. A new Drawing never replaces one.
-- Confirming writes a blank Drawing and opens it on the Drawing board. Cancelling opens nothing.
-- A Broken link to a Drawing, and New Drawing from the Row menu (section 13), are the ways without the panel (Links, below).
+- The Launchbar icon, Option+Command+N and the palette open a blank Drawing on the Drawing board at once, with no save panel. It is named "Untitled" ("Untitled 2" if taken) at the Notebook root, whatever is selected or showing.
+- It has no file until the first real change (Autosave, below), which writes one at once. Hover, selection, scroll and zoom write nothing. If a file took its name meanwhile, it gets " 2" appended as any clash does; a new Drawing never replaces a file.
+- A blank Drawing left without a change vanishes: putting it away, closing it, switching Tab or quitting removes its Tab and leaves no file, and it is not restored at launch.
+- Rename, Move and Copy Path on a blank Drawing write its file first, then act on it. Archive and Trash only close it.
+- If the first write fails the Drawing stays open with its changes and it shows as any failed save does; saving is tried again as you draw, and quitting warns.
+- A Broken link to a Drawing (Links, below), and New Drawing from the Row menu (section 13), name their Drawing, so its blank file is written at once. Both refuse a place inside the attachment, archive or trash folders, and the name of an existing file.
 
 **Autosave.** As for a Note (section 16): one second after the last real change, and at once on leaving the Drawing, switching Tab or Notebook, quitting, and Save now. A real change is an element added, edited, deleted or reordered, or the background or grid changed (`hashElementsVersion` plus the four saved `appState` keys); hover, selection, scroll and zoom are not. `onChange` fires on every update, so it is never the trigger by itself. No prompts; a failed save behaves as for a Note.
 
@@ -916,7 +919,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - Written with the extension: `[[Plan.excalidraw]]`, shown as "Plan" (or the text after a bar). `[[Plan]]` still means only a Note, so a Note and a Drawing may share a Title. A shared Drawing Title resolves as for Notes; `[[Folder/Plan.excalidraw]]` names one exactly.
 - `[[` completion in the Editor offers Drawings and inserts the extension.
 - Following one opens the Drawing on the Drawing board, ending a Split; an archived one opens read-only; a trashed one is a Broken link.
-- A Broken link to a Drawing creates a blank Drawing at that name beside the linking Note (or at the path the Link names) and opens it, with no panel.
+- A Broken link to a Drawing creates a blank Drawing at that name beside the linking Note (or at the path the Link names) and opens it.
 - Renaming or moving a Drawing rewrites every Link to it, with undo, as for a Note.
 - Not in this version: Links from a Drawing to a Note (a web link on a shape stays a web link), the markdown form `[text](Plan.excalidraw)`, and Embeds of Drawings.
 
