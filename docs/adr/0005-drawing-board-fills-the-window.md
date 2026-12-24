@@ -4,4 +4,4 @@ The Drawing board fills the whole window below the Launchbar instead of showing 
 
 ## Consequences
 
-Open drawings are still ordinary Tabs, so the Tab list (hold ⌘) is how to move between Drawings and Notes. Only the Drawing on screen is held in memory; zoom, scroll and undo do not survive leaving it.
+Open drawings are still ordinary Tabs, so the Tab list (in the Left sidebar) is how to move between Drawings and Notes. Only the Drawing on screen is held in memory; zoom, scroll and undo do not survive leaving it.

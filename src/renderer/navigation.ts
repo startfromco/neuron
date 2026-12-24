@@ -25,7 +25,7 @@ export type Navigation = {
   selectedBookmark: string | null;
   /** Settings, or the Themes screen in its place, shows over the rest of the Pane. */
   settings: 'settings' | 'themes' | null;
-  /** A new Note not yet written: it vanishes with its Tab once it stops showing. */
+  /** A new Note or Drawing not yet written: it vanishes with its Tab once it stops showing. */
   fresh: string | null;
   /** Search is open on top of whatever shows. */
   search: boolean;
@@ -59,11 +59,11 @@ export type Action =
   /** Command+, or the Avatar menu's Settings item; with `themes`, the Themes screen. */
   | { type: 'settings'; themes?: true }
 
-  /** New Note: a Tab for `path`, not yet on disk. */
+  /** New Note or New Drawing: a Tab for `path`, not yet on disk. */
   | { type: 'new'; path: string }
-  /** The new Note was typed into, so it is being written and stays. */
+  /** The new Note was typed into or the new Drawing drawn on, so it is being written and stays. */
   | { type: 'keep'; path: string }
-  /** The new Note was written at `to`. */
+  /** The new Note or Drawing was written at `to`. */
   | { type: 'created'; from: string; to: string }
   /** A Note or Folder was renamed or moved, by Neuron or outside it: everything under it moves too. */
   | { type: 'moved'; from: string; to: string }
@@ -135,6 +135,7 @@ function step(s: Navigation, a: Action): Navigation {
       return {
         ...s,
         tabs: s.tabs.map((t) => (t === a.from ? a.to : t)),
+        fresh: s.fresh === a.from ? null : s.fresh,
         selected: a.to,
         paths: [],
         anchor: null,

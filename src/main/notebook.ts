@@ -13,6 +13,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { textHash } from '../shared/hash';
 import {
+  BLANK_DRAWING,
   byName,
   EXTENSIONS,
   isDrawing,
@@ -251,20 +252,6 @@ async function unchanged(
   return disk === null || (await textHash(disk)) === expected;
 }
 
-/** Excalidraw's empty file, as it writes one (spec section 26). */
-export const BLANK_DRAWING = `${JSON.stringify(
-  {
-    type: 'excalidraw',
-    version: 2,
-    source: 'neuron',
-    elements: [],
-    appState: { gridSize: 20, gridStep: 5, gridModeEnabled: false, viewBackgroundColor: '#ffffff' },
-    files: {},
-  },
-  null,
-  2,
-)}\n`;
-
 /** Writes a blank Drawing at `path`, making its Folders, and returns `path`. Never replaces a file: one there fails with EEXIST. */
 export async function createDrawing(notebook: string, path: string): Promise<string> {
   const file = drawingFile(notebook, path);
@@ -286,28 +273,6 @@ function specialOf(notebook: string, file: string, folders: SpecialFolders) {
       ['Trash', folders.trashFolder],
     ] as const
   ).find(([, folder]) => sameFolder(top, folder))?.[0];
-}
-
-/**
- * The first free path for a new Drawing in `folder` ('' for the root): "Untitled", then "Untitled 2",
- * and so on. A `folder` the save panel would refuse, gone, outside the Notebook or one of the
- * attachment, archive and trash folders, gives a path at the root.
- */
-export async function freeDrawing(
-  notebook: string,
-  folder: string,
-  folders: SpecialFolders,
-): Promise<string> {
-  const dir = resolve(notebook, folder);
-  const usable =
-    inNotebook(notebook, dir) &&
-    !specialOf(notebook, dir, folders) &&
-    (await stat(dir).catch(() => null))?.isDirectory();
-  const prefix = usable && folder ? `${folder}/` : '';
-  for (let n = 1; ; n++) {
-    const path = `${prefix}Untitled${n === 1 ? '' : ` ${n}`}.excalidraw`;
-    if (!(await lstat(join(notebook, path)).catch(() => null))) return path;
-  }
 }
 
 /**
@@ -360,14 +325,15 @@ function check(notebook: string, folder: string, name: string) {
     throw new Error(`Not in this Notebook: ${folder}`);
 }
 
-/** Tries `name`, then `name 2`, `name 3`… in `folder` until `make` finds none there. */
+/** Tries `name`, then `name 2`, `name 3`… in `folder` until `make` finds none there; from `name n` when `n` is given. */
 async function firstFree(
   notebook: string,
   folder: string,
   name: string,
   make: (file: string) => Promise<unknown>,
+  n = 1,
 ) {
-  for (let n = 1; ; n++) {
+  for (; ; n++) {
     const path = (folder ? `${folder}/` : '') + (n === 1 ? name : `${name} ${n}`);
     try {
       await make(join(notebook, path));
@@ -378,20 +344,43 @@ async function firstFree(
   }
 }
 
-/** Writes a new Note with `text` in `folder`, making the Folder if need be, and returns its path. Written beside itself and linked into place, so it appears whole and never replaces a Note. */
-export async function createNote(notebook: string, folder: string, title: string, text: string) {
+/**
+ * Writes a new `title` + `ext` with `text` in `folder`, making the Folder if need be, and returns its
+ * path; a name taken gets " 2", or the number after `n`. Written beside itself and linked into place,
+ * so it appears whole and never replaces a file.
+ */
+async function createWhole(
+  notebook: string,
+  folder: string,
+  title: string,
+  ext: string,
+  text: string,
+  n?: number,
+) {
   title = title.trim();
   check(notebook, folder, title);
   await mkdir(join(notebook, folder), { recursive: true }); // a Broken link may name Folders not made yet
   const temp = join(notebook, folder, `.${title}.creating`);
   await writeFile(temp, text);
   try {
-    return await firstFree(notebook, folder, title, (file) => link(temp, `${file}.md`)).then(
-      (path) => `${path}.md`,
-    );
+    return (await firstFree(notebook, folder, title, (file) => link(temp, file + ext), n)) + ext;
   } finally {
+    // Another file takes the temp name before it goes: with the linked one deleted there, macOS sends
+    // no event when the new file is deleted later, and Neuron would go on listing it.
+    await replaceFile(temp, '').catch(() => {});
     await unlink(temp);
   }
+}
+
+/** Writes a new Note with `text` in `folder` and returns its path. */
+export const createNote = (notebook: string, folder: string, title: string, text: string) =>
+  createWhole(notebook, folder, title, EXTENSIONS.note, text);
+
+/** The first write of a New Drawing, `text` its scene: at `path`, or when that is taken by now the next number, "Untitled 3" after "Untitled 2". */
+export async function newDrawing(notebook: string, path: string, text: string) {
+  drawingFile(notebook, path); // refuses what is not a Drawing in this Notebook
+  const [, title, n] = /^(.*?)(?: (\d+))?$/.exec(titleOf(path))!;
+  return createWhole(notebook, parentOf(path), title!, EXTENSIONS.drawing, text, Number(n ?? 1));
 }
 
 /** Makes a new Folder and returns its path. */

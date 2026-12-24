@@ -89,7 +89,7 @@ function perform(
     restore: () => (restoring = true),
     emptyTrash: () => (emptying = true),
     zoom: () => {},
-    pinTabs: () => {},
+    toggleLeftSidebar: () => {},
     resetLaunchbarOrder: () => {},
     checkForUpdates: () => (checking = true),
   };
@@ -450,6 +450,15 @@ test('a shortcuts entry saved before Favourites became Bookmarks still applies',
   const list = rebind(commands, { Favourites: 'Mod+Shift+J', 'Favourite / unfavourite': 'Mod+J' });
   expect(shortcutOf(list, 'Bookmarks')).toBe('Mod+Shift+J');
   expect(shortcutOf(list, 'Toggle Bookmark')).toBe('Mod+J');
+});
+
+test('Show / hide Left sidebar has ⌥⌘←, keeps an entry saved as Pin / unpin Tab list, and leaves ⌥⌘→ free', () => {
+  const name = 'Show / hide Left sidebar';
+  expect(shortcutOf(rebind(commands, {}), name)).toBe('Mod+Alt+ArrowLeft');
+  expect(shortcutOf(rebind(commands, { 'Pin / unpin Tab list': 'Mod+J' }), name)).toBe('Mod+J');
+  expect(commands.some((c) => c.name === 'Pin / unpin Tab list')).toBe(false);
+  // Kept for a Right sidebar.
+  expect(commands.some((c) => c.shortcut === 'Mod+Alt+ArrowRight')).toBe(false);
 });
 
 test('editing a Shortcut in Settings drops the entries saved under its old names', () => {

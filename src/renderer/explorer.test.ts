@@ -4,6 +4,7 @@ import type { Folder, Item } from '../shared/notebook';
 import {
   afterLeaving,
   allFolders,
+  anyUnfolded,
   cleanName,
   click,
   dropOn,
@@ -54,6 +55,16 @@ const tree = folder(
   note('Inbox'),
   note('Ideas'),
 );
+
+test('any Folder unfolded counts only what shows: one unfolded inside a folded Folder does not', () => {
+  const any = (...unfolded: string[]) =>
+    anyUnfolded(visibleRows(tree, new Set(unfolded)), new Set(unfolded));
+  expect(any()).toBe(false);
+  expect(any('Areas')).toBe(true); // an empty Folder unfolds too
+  expect(any('Projects', 'Projects/Neuron')).toBe(true);
+  expect(any('Projects/Neuron')).toBe(false);
+  expect(any('Gone')).toBe(false);
+});
 
 const shown = (unfolded: string[]) =>
   visibleRows(tree, new Set(unfolded)).map((row) => `${'  '.repeat(row.depth)}${row.item.name}`);
@@ -197,6 +208,10 @@ test('new Notes are named Untitled, then Untitled 2, inside their Folder', () =>
   const t = folder('', note('Untitled'), note('untitled 2'), folder('P', note('P/Plan')));
   expect(untitled(t, '')).toBe('Untitled 3.md');
   expect(untitled(t, 'P')).toBe('P/Untitled.md');
+  // One open and not yet written keeps its name; one of that name in another Folder does not matter.
+  expect(untitled(t, '', ['Untitled 3.md', 'P/Untitled 4.md'])).toBe('Untitled 4.md');
+  expect(untitled(t, 'P', ['P/Untitled.excalidraw'])).toBe('P/Untitled 2.md');
+  expect(untitled(t, '', [], '.excalidraw')).toBe('Untitled 3.excalidraw');
 });
 
 test('a new Folder row shows first in its Folder, one level in', () => {

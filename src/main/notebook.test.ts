@@ -21,7 +21,7 @@ import {
   download,
   downloadLimit,
   drawingProblem,
-  freeDrawing,
+  newDrawing,
   inNotebook,
   itemFile,
   readFiles,
@@ -107,33 +107,17 @@ test('reads a Drawing without rewriting it, and refuses anything that is not one
   );
 });
 
-const specials = {
-  attachmentFolder: '.attachment',
-  archiveFolder: '.archive',
-  trashFolder: '.trash',
-};
-
-test('names a new Drawing Untitled, then Untitled 2 while that is taken', async () => {
-  expect(await freeDrawing(notebook, '', specials)).toBe('Untitled.excalidraw');
-  await put('Untitled.excalidraw');
-  await put('Untitled 3.excalidraw');
-  expect(await freeDrawing(notebook, '', specials)).toBe('Untitled 2.excalidraw');
-});
-
-test('names a new Drawing in a Folder by what that Folder holds', async () => {
-  await put('Untitled.excalidraw');
-  await put('Projects/Plan.md');
-  expect(await freeDrawing(notebook, 'Projects', specials)).toBe('Projects/Untitled.excalidraw');
-  await put('Projects/Untitled.excalidraw');
-  expect(await freeDrawing(notebook, 'Projects', specials)).toBe('Projects/Untitled 2.excalidraw');
-});
-
-test('names a new Drawing at the root for a Folder the save panel would refuse, gone, a file, or outside', async () => {
-  await put('Plan.md');
-  await put('.archive/Old.md');
-  await put('.trash/Gone.md');
-  for (const folder of ['Gone', '..', 'Plan.md', '.archive', '.trash'])
-    expect(await freeDrawing(notebook, folder, specials)).toBe('Untitled.excalidraw');
+test('writes a new Drawing whole at its name, or the next free one, never over a file', async () => {
+  const drawn = (path: string, text: string) => newDrawing(notebook, path, text);
+  expect(await drawn('Untitled.excalidraw', 'one')).toBe('Untitled.excalidraw');
+  expect(await drawn('Untitled.excalidraw', 'two')).toBe('Untitled 2.excalidraw');
+  expect(await drawn('Untitled 2.excalidraw', 'three')).toBe('Untitled 3.excalidraw');
+  await put('Untitled.md'); // a Note may share the Title
+  expect(await readFile(join(notebook, 'Untitled.excalidraw'), 'utf8')).toBe('one');
+  expect(await readFile(join(notebook, 'Untitled 2.excalidraw'), 'utf8')).toBe('two');
+  expect((await readdir(notebook)).filter((name) => /\.(creating|saving)$/.test(name))).toEqual([]);
+  await expect(drawn('Plan.md', '')).rejects.toThrow('Not a Drawing');
+  await expect(drawn('../Plan.excalidraw', '')).rejects.toThrow('Not a Drawing');
 });
 
 test('refuses a new Drawing outside the Notebook, in a Special folder, or over a file', async () => {

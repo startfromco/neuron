@@ -248,11 +248,10 @@ export type NeuronApi = {
   /** A Drawing's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
   readDrawing: (path: string) => Promise<string>;
   /**
-   * New Drawing: given `folder` ('' for the root), the save panel there, then a blank Drawing where
-   * it says; its path, or null when cancelled. Given `path` (a Broken link's), a blank Drawing there
-   * with no panel.
+   * Makes a Drawing at `path`: a blank one, refused when the name is taken (a Broken link's, the Row
+   * menu's); or with `text`, the first write of a New Drawing, which takes the next number when the name is taken.
    */
-  createDrawing: (at: { folder: string } | { path: string }) => Promise<Made | null>;
+  createDrawing: (path: string, text?: string) => Promise<Made>;
   /** Replaces a Drawing's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
   writeDrawing: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
@@ -372,3 +371,17 @@ export type SearchResults = {
   /** How many Notes in the Archive match, counted with the first page; their hits come on request. */
   archived: number;
 };
+
+/** Excalidraw's empty file, as it writes one (spec section 26). */
+export const BLANK_DRAWING = `${JSON.stringify(
+  {
+    type: 'excalidraw',
+    version: 2,
+    source: 'neuron',
+    elements: [],
+    appState: { gridSize: 20, gridStep: 5, gridModeEnabled: false, viewBackgroundColor: '#ffffff' },
+    files: {},
+  },
+  null,
+  2,
+)}\n`;

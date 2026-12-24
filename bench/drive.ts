@@ -138,10 +138,26 @@ process.on('exit', () => {
  * Launches the packaged app on `notebook` (none: the Notebooks the support folder had open) and
  * waits until its first window is usable. `support` keeps this run's app state apart from every other.
  */
-export async function launch({ notebook, support }: { notebook?: string; support: string }) {
+export async function launch({
+  notebook,
+  support,
+  args = [],
+}: {
+  notebook?: string;
+  support: string;
+  /** More for the command line, such as a macOS default for this run alone. */
+  args?: readonly string[];
+}) {
   const child = spawn(
     APP,
-    [...(notebook ? [notebook] : []), `--user-data-dir=${support}`, '--remote-debugging-port=0'],
+    [
+      ...(notebook ? [notebook] : []),
+      `--user-data-dir=${support}`,
+      '--remote-debugging-port=0',
+      // Someone at the Mac may cover the window: it goes on drawing, or each mouse event sent waits for a frame.
+      '--disable-backgrounding-occluded-windows',
+      ...args,
+    ],
     { env: { ...process.env, NEURON_BENCH: '1' } },
   );
   running.add(child);

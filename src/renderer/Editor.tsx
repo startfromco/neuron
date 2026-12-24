@@ -2,6 +2,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Transaction, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { X } from 'lucide-react';
+import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import {
   createElement,
   useCallback,
@@ -23,6 +24,7 @@ import {
 import { editingKeys } from './editingKeys';
 import { pasteAddress } from './formatting';
 import { iconOf, type OpenNote } from './commands';
+import { Tip } from './Tip';
 import { HOVER, Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
 import { TAG, tagSuggestions } from '../shared/search-query';
@@ -169,8 +171,8 @@ type Props = {
   onFollow: (link: Followed, from: string) => void;
   /** Runs the Command `name`, for the Toolbar; a code block's copy icon hands over that block's `code`. */
   onCommand: (name: string, code?: string) => void;
-  /** The Shortcut of the Command `name` as shown to the user, for the Toolbar's tooltips. */
-  shortcutOf: (name: string) => string | undefined;
+  /** The Shortcut of the Command `name` when it has one that works, for the Toolbar's tooltips. */
+  shortcutOf: (name: string) => RegisterableHotkeyChord | undefined;
 };
 
 /** A followed Link's Note, opened at its heading, or at the top. */
@@ -415,9 +417,10 @@ export function Editor({
     };
   }, [path, unwritten, readOnly, states, onUnreadable, saver, liveRef, onEdit, land]);
 
-  // Switch Pane or a click brings focus back to the Note.
+  // Switch Pane or a click brings focus back to the Note; on its Title already, a new Note's as it opens, it stays.
   useEffect(() => {
-    if (focused && host.current!.dataset.note) view.current!.focus();
+    if (focused && host.current!.dataset.note && document.activeElement !== title.current)
+      view.current!.focus();
   }, [focused]);
 
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
@@ -590,28 +593,29 @@ export function Editor({
                   height: pointed.height - 4,
                 }}
               >
-                <Button
-                  type="button"
-                  size="corner"
-                  data-copy-code
-                  // Search in Note floats over the same corner: while it is open the icon stops below it.
-                  className={`${HOVER} pointer-events-auto sticky ${row.search ? 'top-12' : 'top-2'} bg-code-paper`}
-                  aria-label="Copy Code block"
-                  // No Shortcut beside the name: a Shortcut copies the block the cursor is in, which need not be this one.
-                  title="Copy Code block"
-                  tabIndex={-1} // the Command serves the keyboard
-                  onMouseDown={(e) => e.preventDefault()} // focus and the cursor stay where they are
-                  onMouseMove={(e) => movedOnCopyIcon(view.current!, e)}
-                  // The browser's own event: React names the nearest element it drew, which the Note's text is not.
-                  onMouseLeave={(e) => leftCopyIcon(view.current!, e.nativeEvent.relatedTarget)}
-                  onClick={() => onCommand('Copy Code block', pointed.code)}
-                >
-                  {createElement(iconOf('Copy Code block'), {
-                    size: 14,
-                    strokeWidth: 1.3,
-                    'aria-hidden': true,
-                  })}
-                </Button>
+                {/* No Shortcut beside the name: a Shortcut copies the block the cursor is in, which need not be this one. */}
+                <Tip label="Copy Code block" side="top">
+                  <Button
+                    type="button"
+                    size="corner"
+                    data-copy-code
+                    // Search in Note floats over the same corner: while it is open the icon stops below it.
+                    className={`${HOVER} pointer-events-auto sticky ${row.search ? 'top-12' : 'top-2'} bg-code-paper`}
+                    aria-label="Copy Code block"
+                    tabIndex={-1} // the Command serves the keyboard
+                    onMouseDown={(e) => e.preventDefault()} // focus and the cursor stay where they are
+                    onMouseMove={(e) => movedOnCopyIcon(view.current!, e)}
+                    // The browser's own event: React names the nearest element it drew, which the Note's text is not.
+                    onMouseLeave={(e) => leftCopyIcon(view.current!, e.nativeEvent.relatedTarget)}
+                    onClick={() => onCommand('Copy Code block', pointed.code)}
+                  >
+                    {createElement(iconOf('Copy Code block'), {
+                      size: 14,
+                      strokeWidth: 1.3,
+                      'aria-hidden': true,
+                    })}
+                  </Button>
+                </Tip>
               </div>
             )}
           </div>

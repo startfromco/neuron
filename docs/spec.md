@@ -196,43 +196,44 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (the Drawing board's "shapes" icon, section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, and New Drawing with its "shapes" icon, section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
 
 **Launchbar order** ([#189](https://github.com/startfromco/neuron/issues/189)).
 
-- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Drawing.
+- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Note, New Drawing.
 - Dragging an icon starts once the pointer moves a few pixels with the button down; a press that does not move is a click. The other icons take their new places at once as the pointer passes each one's middle, the dragged icon in ink, with no ghost and no motion. Release saves the order shown; Escape puts it back and does not also Put away.
-- An icon's Shortcut, Shortcut hint, hover label and lit bar move with it.
+- An icon's Shortcut, Shortcut hint, tooltip and lit bar move with it.
 - The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar order puts the default back.
-- The Notebook's Settings hold the order as two lists of Command names (`viewIcons`, `actionIcons`). A name Neuron does not know, or a repeat, is skipped; an icon a list leaves out joins the end of its kind; a value that is not a list shows the default and is reported. A change to the file from sync or by hand applies at once; during a drag, the drop wins.
+- The Notebook's Settings hold the order as two lists of Command names (`viewIcons`, `actionIcons`). A name Neuron does not know, or a repeat, is skipped; an icon a list leaves out, as one newer than the file is, takes its default place: before the first icon that comes after it by default, else last; a value that is not a list shows the default and is reported. A change to the file from sync or by hand applies at once; during a drag, the drop wins.
 
 **Views.** Each Pane shows one View at a time in one centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Archive or the Trash. The Drawing board is a View too, but fills the window below the Launchbar instead of a Pane (section 26).
 
 - The Explorer is the base and the default. Bookmarks takes its place when chosen.
 - The Editor opens on top of it. Search opens on top of either.
-- With a Note showing, no Launchbar icon is lit; the active Tab shows where you are.
+- With a Note showing, New Note is lit, as New Drawing is with a Drawing; the active Tab shows which.
 
-**Tab list.** Every opened Note or Drawing becomes a Tab in a vertical list that floats over the left edge, hidden until called up.
+**Left sidebar.** A panel at the window's left edge. Every opened Note or Drawing becomes a Tab in its vertical Tab list; Attachments, Archive and Trash sit below.
 
-- Holding ⌘ alone for 300 ms shows it, and letting go hides it. Another key or a mouse press first calls it off, so a Shortcut or a ⌘-click never flashes it; Go to Tab 1 to 9 still works while it shows.
-- The pointer at the window's left edge shows it too. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
-- It never takes focus and never moves the Panes. It shows even with no Open notes.
-- The sidebar icon beside the traffic lights, or the Pin / unpin Tab list Command, keeps it shown until unpinned; unpinning hides it at once, even with the pointer over it or the icon. The Notebook's Settings remember it (`pinTabs`, off by default).
+- Hidden, the pointer at the window's left edge floats it over the Panes. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
+- It never takes focus, and floating it never moves the Panes. It shows even with no Open notes.
+- The sidebar icon beside the traffic lights, or the Show / hide Left sidebar Command (Option+Command+Left), shows it until hidden the same way; hiding is at once, even with the pointer over it or the icon. The Notebook's Settings remember it (`pinTabs`, a name from when showing it was pinning the Tab list; off by default). Option+Command+Right is kept for a Right sidebar.
 - Under a rule at its bottom are Attachments, Archive and Trash. Clicking one shows that View in the focused Pane, and the row of the showing View is on the highlight; Esc returns to the Explorer. They have no Shortcuts; the palette has Show Attachments, Show Archive and Show Trash.
 - Attachments lists the files in the attachment folder (the Setting, default `.attachment`), Folders unfolding. Opening one opens a PDF in Preview, an image, text, audio or video file in its default app, and shows anything else in Finder. It is view-only. With no attachment folder it says "No Attachments. Paste or drop a file into a Note to add one." and nothing is made on disk.
 - An empty or missing Archive or Trash says "Nothing in the Archive" or "The Trash is empty" the same way, centred at the top of the column.
 - A sheet box, 240px wide by default: number then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
-- Dragging its right edge sets its width, from 180px to 400px, floating and pinned alike; a double-click on the edge resets it to 240px. A floating list stays shown until the drag ends. The Notebook's Settings remember the width (`tabListWidth`), and the Settings View edits it ([#154](https://github.com/startfromco/neuron/issues/154)).
-- Pinned, the Panes, the Split and the Drawing board start right of it at whatever width it has. In a window too narrow for that, it shows narrower so the Panes keep at least 360px, and grows back as the window widens; the Setting is unchanged.
+- Dragging its right edge sets its width, from 180px to 400px, floating and shown alike; a double-click on the edge resets it to 240px. A floating one stays shown until the drag ends. The Notebook's Settings remember the width (`tabListWidth`), and the Settings View edits it ([#154](https://github.com/startfromco/neuron/issues/154)).
+- Shown, the Panes, the Split and the Drawing board start right of it at whatever width it has. In a window too narrow for that, it shows narrower so the Panes keep at least 360px, and grows back as the window widens; the Setting is unchanged.
 - The newest opened Tab is at the top, as Tab 1, and the numbers run down the list. Showing a Tab already in the list does not move it. Tabs close up when one is closed, and a Note reopened after its Tab closed gets a new Tab at the top. Next Tab (⌃Tab) moves down the list, toward older Tabs, and Previous Tab up; both wrap round.
 - Past the most Tabs kept open (`maxTabs`, default 20), the bottom Tab, the oldest opened, closes, however recently it was shown ([#153](https://github.com/startfromco/neuron/issues/153)). A Tab showing in either Pane and a new Note not yet written are never closed this way: the next one up closes instead. Lowering the Setting closes from the bottom at once.
 
-**Shortcut hints.** The same ⌘ hold shows the Shortcut of everything on screen that has one.
+**Tooltips.** Every icon-only button of the window (the Launchbar, the Explorer header, the Toolbar, a code block's copy icon, the sidebar icon beside the traffic lights, the reset icons in Settings) names itself in a tooltip, with its Shortcut as bound in the Notebook's Settings when that works right now. The Avatar's says the Notebook's name. A tooltip never takes focus, and any key puts it away and still does what it does: one Esc puts a Note away with a tooltip showing.
 
-- Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Explorer, Bookmarks and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
-- With a Row menu open, the hold shows the Shortcuts of that menu's entries only: the Tab list does not slide in, and the Launchbar icons and the Avatar show no caps. A Tab list pinned or shown by the pointer stays, without hints. A hold already showing when the menu opens shows its caps at once. Closing the menu calls the hold off until ⌘ is let go and held again.
+**Shortcut hints.** Holding ⌘ alone for 300 ms shows the Shortcut of everything on screen that has one, and letting go hides them. Another key or a mouse press first calls it off, so a Shortcut or a ⌘-click never flashes them; Go to Tab 1 to 9 still works while they show. The hold does not call up a hidden Left sidebar.
+
+- With the Left sidebar on screen, Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Explorer, Bookmarks and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
+- With a Row menu open, the hold shows the Shortcuts of that menu's entries only: the Launchbar icons, the Avatar and the Tabs show no caps. A hold already showing when the menu opens shows its caps at once. Closing the menu calls the hold off until ⌘ is let go and held again.
 - A hint shows the Shortcut as bound in the Notebook's Settings, and only when it works right now.
-- The pointer at the left edge shows the Tab list without hints. The crosses on Tabs get none.
+- The crosses on Tabs get none.
 - VoiceOver reads each Shortcut from its button at any time, without the hold.
 
 **Esc.**
@@ -252,7 +253,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 From [Explorer layout](https://github.com/startfromco/neuron/issues/10) and [Command palette and keyboard map](https://github.com/startfromco/neuron/issues/20).
 
 - One centred list of the whole Notebook in which Folders unfold in place. Each level of nesting is indented and marked with a Sideline.
-- **Header**: four icons above the list run New Note, New Folder, Expand all Folders and Collapse all Folders. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Bookmarks and the Places have no header.
+- **Header**: three icons above the list run New Note, New Folder, and one that expands or collapses: Collapse all Folders while any Folder in the list is unfolded, else Expand all Folders. Its icon and tooltip name what the next click does. The palette and the Row menu keep both Commands. Collapse all Folders moves a selection inside a Folder to its top-level Folder. Bookmarks and the Places have no header.
 - **Row**: Title on the left, one dim detail on the right: modified date for a Note, item count for a Folder. A small chevron on Folders; a small icon on each Note and Drawing (one for each), and on each Attachment by kind: image, PDF, other. No preview text, no Tags.
 - **Order**: Folders first, then Notes and Drawings together, both A to Z. No sort control.
 - **Drawings** carry the Drawing icon in place of a label (section 26).
@@ -415,6 +416,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Save now | Command+S |
 | Split (add or close a Pane) | Command+\ |
 | Switch Pane | Command+Shift+\ |
+| Show / hide Left sidebar | Option+Command+Left |
 | Open (the selected row, as Enter does; used by the Row menu) | none |
 | Open in other Pane | Command+Enter (Explorer, Search, palette) |
 | Format: Bold | Command+B |
@@ -447,7 +449,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
 - Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
 - Esc, arrows and Enter are fixed. If two Commands land on one key, the override wins and the other loses its key.
-- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived, and "Favourites" and "Favourite / unfavourite" became "Bookmarks" and "Toggle Bookmark"; a `shortcuts` entry under an old name still applies. An entry under the name now wins over one under the old name, unless it is one the Shortcut rules ignore. Changing or clearing that Shortcut in Settings drops the old-name entry; nothing else rewrites it.
+- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived, and "Favourites" and "Favourite / unfavourite" became "Bookmarks" and "Toggle Bookmark", and "Pin / unpin Tab list" became "Show / hide Left sidebar"; a `shortcuts` entry under an old name still applies. An entry under the name now wins over one under the old name, unless it is one the Shortcut rules ignore. Changing or clearing that Shortcut in Settings drops the old-name entry; nothing else rewrites it.
 - On the Drawing board, which keys are Neuron's and which Excalidraw's, and which Commands apply, are in section 26.
 
 ## 13. Everyday flows
@@ -456,13 +458,14 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **New Note.**
 
-- In the Explorer it lands in the selected Folder, or beside the selected Note. From the Editor it lands in the Folder of the Note showing. Otherwise at the Notebook root.
+- The Launchbar icon, Command+N and the palette make it at the Notebook root, whatever is selected or showing: quick capture, filed later with Move.
+- The New Note icon above the Explorer's list makes it in the selected Folder, or beside the selected Note, and its tooltip then says "New Note in" and the Folder's name, without the Shortcut.
 - It opens at once in the Editor with "Untitled" selected. Typing replaces it and Enter moves to the body. The body starts empty.
 - The file is written only once a Title or any body text is typed. A new Note left without typing vanishes.
 
-**New Drawing.** The save panel first, in the Folder where a New Note would land, then the Drawing board (section 26).
+**New Drawing.** At the Notebook root as well, blank on the Drawing board at once, with no save panel; its file comes with the first real change (section 26).
 
-**New Note and New Drawing from the Row menu.** A row appears first in that Folder in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. No save panel, and the Note is written at once.
+**New Note and New Drawing from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. Named by hand, the Note or Drawing is written at once.
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
@@ -768,13 +771,15 @@ The later ticket wins in each case; the sections above already say the later thi
 | "Switch appearance", and "Switch theme" only with a Theme file ([Theming model](https://github.com/startfromco/neuron/issues/21)) | "Switch theme" alone, always in the palette ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 | Onboarding's second step picks an Appearance ([Notebook registry, settings and avatars](https://github.com/startfromco/neuron/issues/19)) | It picks a Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
 | In dark, the Drawing board's canvas comes out slightly darker than the Launchbar, accepted ([How the Drawing board looks](https://github.com/startfromco/neuron/issues/86)) | The canvas is the Theme's canvas in every Theme ([Built-in Themes](https://github.com/startfromco/neuron/issues/182)) |
+| Holding ⌘ calls up the Tab list ([Navigation model](https://github.com/startfromco/neuron/issues/9)) | The hold shows Shortcut hints only; Option+Command+Left shows the Left sidebar ([#223](https://github.com/startfromco/neuron/issues/223)) |
+| The save panel comes first, and a Drawing always has a file ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)) | It opens blank at once, with no panel, and has a file from its first real change ([#226](https://github.com/startfromco/neuron/issues/226)) |
 
 ## 23. Readings confirmed in review
 
 These began as the agent's own readings, recorded in the tickets as unconfirmed. The user read them in this spec and confirmed them, changing one: Esc returns to the View a Note was opened from (section 7), not always to the Explorer.
 
 - Bookmarks is a View that takes the Explorer's place at the base.
-- With a Note showing, no Launchbar icon is lit. In a split, the lit icon follows the focused Pane.
+- In a split, the lit icon follows the focused Pane.
 - A Note with no `tags` gets a block list when its first Tag is added.
 - `trashed` uses the same date form as `created`.
 - The Trash is reviewed at launch only, so a Mac left running for weeks empties late.
@@ -874,19 +879,21 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **File format.** Excalidraw's own JSON (`type`, `version`, `source`, `elements`, `appState`, `files`), images inline as data URLs, so a Drawing is self-contained. Loaded with `initialData`; saved with `serializeAsJSON(..., "local")`. Opening never rewrites the file; the first real change rewrites it whole in Excalidraw's format, dropping anything another tool added that Excalidraw does not know. The one entry Neuron adds is `trashed` (Trash, below).
 
-**Starting a Drawing** ([Life of a new Drawing](https://github.com/startfromco/neuron/issues/79)). A Drawing always has a file; there is no unsaved Drawing.
+**Starting a Drawing** ([#226](https://github.com/startfromco/neuron/issues/226)). Quick capture, as for a new Note (section 13): draw first, name and file it later.
 
-- The Launchbar icon and the New Drawing Command (Option+Command+N) show the macOS save panel first, in the Folder where a New Note would land (section 13), with "Untitled" filled in ("Untitled 2" if taken in that Folder) and `.excalidraw` fixed. A Folder gone by then, or one it would refuse (the attachment, archive or trash folder, as when the Note showing is archived), starts it at the Notebook's root.
-- The panel refuses, and stays open saying why: a place outside the Notebook, inside the attachment, archive or trash folders, or the name of an existing file. A new Drawing never replaces one.
-- Confirming writes a blank Drawing and opens it on the Drawing board. Cancelling opens nothing.
-- A Broken link to a Drawing, and New Drawing from the Row menu (section 13), are the ways without the panel (Links, below).
+- The Launchbar icon, Option+Command+N and the palette open a blank Drawing on the Drawing board at once, with no save panel. It is named "Untitled" ("Untitled 2" if taken) at the Notebook root, whatever is selected or showing.
+- It has no file until the first real change (Autosave, below), which writes one at once. Hover, selection, scroll and zoom write nothing. If a file made outside takes its name before then, the Drawing takes the next free one; it never replaces a file.
+- A blank Drawing left without a change vanishes: putting it away, closing it, switching Tab or quitting removes its Tab and leaves no file, and it is not restored at launch.
+- Rename, Move and Copy Path on a blank Drawing write its file first, then act on it. Archive and Trash only close it.
+- If the first write fails the Drawing stays open with its changes and it shows as any failed save does; saving is tried again as you draw, and quitting warns.
+- A Broken link to a Drawing (Links, below), and New Drawing from the Row menu (section 13), name their Drawing, so its blank file is written at once. Both refuse a place inside the attachment, archive or trash folders, and the name of an existing file.
 
 **Autosave.** As for a Note (section 16): one second after the last real change, and at once on leaving the Drawing, switching Tab or Notebook, quitting, and Save now. A real change is an element added, edited, deleted or reordered, or the background or grid changed (`hashElementsVersion` plus the four saved `appState` keys); hover, selection, scroll and zoom are not. `onChange` fires on every update, so it is never the trigger by itself. No prompts; a failed save behaves as for a Note.
 
 **The Drawing board in the window** ([An open Drawing in the window](https://github.com/startfromco/neuron/issues/80)).
 
 - It fills the whole window below the Launchbar, edge to edge, outside the Pane layout. A Drawing never shows in a Pane, beside a Note or beside another Drawing. Opening one in a Split ends the Split, as Search or Bookmarks do; putting it away returns to a single Pane.
-- An Open drawing is a Tab in the one Tab list, numbered with the Open notes. Command+1 to 9, Control+Tab, the ⌘ hold and the left edge reach it. It is restored at launch, but read only when it shows.
+- An Open drawing is a Tab in the one Tab list, numbered with the Open notes. Command+1 to 9, Control+Tab and the Left sidebar reach it. It is restored at launch, but read only when it shows.
 - Only the Drawing on screen is in memory. Returning to its Tab re-reads the file, fits the drawing to the window and starts undo afresh: zoom, scroll and undo do not survive leaving.
 - Esc (when Excalidraw has nothing to cancel), Close, or a Launchbar icon puts it away to the View it was opened from, as for a Note.
 - An archived or trashed Drawing opens in Excalidraw's view mode: pan and zoom only. No Read mode toggle for other Drawings.
@@ -912,7 +919,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - Written with the extension: `[[Plan.excalidraw]]`, shown as "Plan" (or the text after a bar). `[[Plan]]` still means only a Note, so a Note and a Drawing may share a Title. A shared Drawing Title resolves as for Notes; `[[Folder/Plan.excalidraw]]` names one exactly.
 - `[[` completion in the Editor offers Drawings and inserts the extension.
 - Following one opens the Drawing on the Drawing board, ending a Split; an archived one opens read-only; a trashed one is a Broken link.
-- A Broken link to a Drawing creates a blank Drawing at that name beside the linking Note (or at the path the Link names) and opens it, with no panel.
+- A Broken link to a Drawing creates a blank Drawing at that name beside the linking Note (or at the path the Link names) and opens it.
 - Renaming or moving a Drawing rewrites every Link to it, with undo, as for a Note.
 - Not in this version: Links from a Drawing to a Note (a web link on a shape stays a web link), the markdown form `[text](Plan.excalidraw)`, and Embeds of Drawings.
 
@@ -934,11 +941,11 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84), [Toolbar: keep the mode and Bookmark icons](https://github.com/startfromco/neuron/issues/138)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
 
-- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Command+1 to 9, Control+Tab and Control+Shift+Tab.
+- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Option+Command+Left (the Left sidebar), Command+1 to 9, Control+Tab and Control+Shift+Tab.
 - Excalidraw's: Command+Z and Command+Shift+Z, Command+F (find in the Drawing), Command+K (a web link on a shape), Command+D, Command+A, the clipboard keys, Command+Shift+V, Command+G, arrows, zoom keys, Command+Enter, its single-key tools, and `?` for its help.
 - Dead: Command+Shift+S, Command+Backspace, Command+\, Command+Shift+\ and Command+E.
 - Esc goes to Excalidraw while it has something to cancel (a selection, a shape or text in progress, a tool other than selection, a menu or dialog); otherwise it puts the Drawing away.
-- Holding ⌘ shows the Tab list as everywhere. Holding ⌘ for 0.3 s before a ⌘-drag shows it until ⌘ is let go: accepted.
+- Holding ⌘ shows the Shortcut hints as everywhere. Holding ⌘ for 0.3 s before a ⌘-drag shows them until ⌘ is let go: accepted.
 
 **Commands while a Drawing shows** ([The Toolbar and Commands on the Drawing board](https://github.com/startfromco/neuron/issues/88)).
 

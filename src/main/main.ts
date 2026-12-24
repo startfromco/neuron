@@ -15,10 +15,11 @@ import {
 import { execFile } from 'node:child_process';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { linkablesIn, webAddress } from '../shared/links';
 import {
+  BLANK_DRAWING,
   isDrawing,
   isIn,
   kindOf,
@@ -35,7 +36,6 @@ import { explorerState, stateDir } from './explorer-state';
 import { copyMoves, copyStore, keeper } from './keep';
 import type { Listings } from '../shared/changes';
 import {
-  BLANK_DRAWING,
   createDrawing,
   createFolder,
   createNote,
@@ -44,8 +44,8 @@ import {
   download,
   drawingFile,
   drawingProblem,
-  freeDrawing,
   inNotebook,
+  newDrawing,
   itemFile,
   noteFile,
   readAttachments,
@@ -452,7 +452,7 @@ ipcMain.handle('themes:sample', async (event, builtIn: unknown) => {
       sendTo(notebook, 'themes:changed', files),
     );
     if (!why) return;
-    // As for a new Drawing: the panel cannot refuse and stay open.
+    // shortcut: Electron's panel cannot refuse and stay open, so it says why on a sheet and opens again where it was.
     await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
     defaultPath = filePath;
   }
@@ -658,47 +658,25 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   return made(event, notebook, done);
 });
 /**
- * New Drawing (spec section 26): the save panel in `folder`, then a blank Drawing where it says; or,
- * given `path`, a blank Drawing there with no panel. Returns the new Drawing's path, or null when cancelled.
+ * Makes a Drawing at `path` (spec section 26): blank, with a refusal when it cannot go there; or with
+ * `text`, the first write of a New Drawing, with the next number when the name is taken by now.
  */
-ipcMain.handle('drawing:create', async (event, at: unknown) => {
+ipcMain.handle('drawing:create', async (event, path: unknown, text: unknown) => {
   const notebook = openNotebook(event);
-  const { path, folder } = (at ?? {}) as { path?: unknown; folder?: unknown };
-  if (typeof path !== 'string' && typeof folder !== 'string') throw badArguments();
-  const specials = await indexOf(notebook).specials();
-  // A Broken link names its Drawing: no panel, but the panel's refusals (spec section 26).
-  if (typeof path === 'string') {
+  if (typeof path !== 'string' || !(text === undefined || typeof text === 'string'))
+    throw badArguments();
+  if (text === undefined) {
+    const specials = await indexOf(notebook).specials();
     const why = await drawingProblem(notebook, resolve(notebook, path), specials);
     if (why) throw new Error(why);
-    return drawn(event, notebook, () => createDrawing(notebook, path));
   }
-  const window = BrowserWindow.fromWebContents(event.sender)!;
-  let defaultPath = join(notebook, await freeDrawing(notebook, String(folder), specials));
-  for (;;) {
-    const { canceled, filePath } = await dialog.showSaveDialog(window, {
-      defaultPath,
-      buttonLabel: 'Create',
-      filters: [{ name: 'Drawing', extensions: ['excalidraw'] }],
-      properties: ['createDirectory'],
-    });
-    if (canceled || !filePath) return null;
-    const why = await drawingProblem(notebook, filePath, specials);
-    // shortcut: Electron's panel cannot refuse and stay open, so it says why on a sheet and opens again where it was.
-    if (why) {
-      await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
-      defaultPath = filePath;
-      continue;
-    }
-    const chosen = relative(notebook, filePath).split(sep).join('/');
-    return drawn(event, notebook, () => createDrawing(notebook, chosen));
-  }
-});
-/** A blank Drawing Neuron makes with `create`, known to the index as Neuron's own from before it is written. */
-async function drawn(event: IpcMainInvokeEvent, notebook: string, create: () => Promise<string>) {
-  const done = await indexOf(notebook).created(BLANK_DRAWING, create);
+  // Known to the index as Neuron's own from before it is written.
+  const done = await indexOf(notebook).created(text ?? BLANK_DRAWING, () =>
+    text === undefined ? createDrawing(notebook, path) : newDrawing(notebook, path, text),
+  );
   void openKeeper(notebook)?.refresh([done.path]);
   return made(event, notebook, done);
-}
+});
 ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof parent !== 'string' || typeof name !== 'string') throw badArguments();
@@ -857,7 +835,7 @@ async function createWindow(notebook: string | null) {
   const window = new BrowserWindow({
     width: 1100,
     height: 750,
-    // The Tab list and a readable Editor column both need room.
+    // The Left sidebar and a readable Editor column both need room.
     minWidth: 720,
     minHeight: 400,
     ...bounds,
@@ -865,7 +843,7 @@ async function createWindow(notebook: string | null) {
     backgroundColor,
     title: notebook ? basename(notebook) : 'Neuron',
     // The traffic lights sit in the app's own 40px Launchbar. The overlay draws nothing on macOS: it tells the page
-    // where the lights are, for the icon that pins the Tab list and the Tabs below them (src/shared/window.ts).
+    // where the lights are, for the icon that shows the Left sidebar and the Tabs below them (src/shared/window.ts).
     titleBarStyle: 'hidden',
     trafficLightPosition: TRAFFIC_LIGHTS,
     titleBarOverlay: true,

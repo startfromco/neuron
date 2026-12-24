@@ -78,7 +78,7 @@ Measured in the packaged app with the 10,000-Note test Notebook, on AC power: a 
 
 ### Changing a Setting: 1,672.5 ms to 6 ms, no Note read (December 2026)
 
-Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Pin the Tab list, Zoom, Font size and the Tab list's width, each changed and changed back, from the save to main settled, the median of 8.
+Measured in the packaged app with the 10,000-Note test Notebook, on AC power: Show the Left sidebar, Zoom, Font size and the Left sidebar's width, each changed and changed back, from the save to main settled, the median of 8.
 
 | Per change                                   | Before         | After      |
 | -------------------------------------------- | -------------- | ---------- |

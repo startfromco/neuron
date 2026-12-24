@@ -23,11 +23,13 @@ import {
 import { brokenPath, movedPath } from '../shared/links';
 import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
 import {
+  BLANK_DRAWING,
   conflicted as isConflicted,
   detailOf,
   EXTENSIONS,
   isDrawing,
   isIn,
+  itemAt,
   kindOf,
   parentOf,
   titleOf,
@@ -65,10 +67,10 @@ import {
   HOLD,
   isDrag,
   PANES_MIN,
-  TAB_LIST_CHROME,
+  LEFT_SIDEBAR_CHROME,
   widthAfterDrag,
   widthToSave,
-} from './tabList';
+} from './leftSidebar';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { textHash } from '../shared/hash';
 import { findQuery } from '../shared/search-query';
@@ -113,6 +115,7 @@ import { Search } from './SearchView';
 import { Peek } from './peek';
 import { findIn, setSearch } from './searchInNote';
 import { SettingsView } from './SettingsView';
+import { Tip } from './Tip';
 import { HOVER } from './Toolbar';
 
 /** Why main refused, from the error an `invoke` rejects with. */
@@ -152,17 +155,17 @@ const ignore = () => {};
 /** The Setting "Switch theme" chooses in the palette. */
 type Look = 'theme';
 
-// Tab list and Launchbar clicks leave focus in the Pane.
+// Left sidebar and Launchbar clicks leave focus in the Pane.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 // Every icon is Lucide's, at one size and weight.
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 /**
- * The pin icon's place, in points, as a fourth traffic light: its drawing (1.5px into the 16px icon, in the middle
+ * The Left sidebar icon's place, in points, as a fourth traffic light: its drawing (1.5px into the 16px icon, in the middle
  * of the 28px button) starts 9 points past the green light, the lights' own gap, and its middle is level with theirs.
  */
 const pinPlace = (lights: Lights) => ({ left: lights.right + 9 - 7.5, top: lights.middle - 14 });
-/** The Tab list's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
+/** The Left sidebar's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
 const tabsTop = (lights: Lights, zoom: number) =>
   // Less the panel's 4px inset and 1px border.
   Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
@@ -172,7 +175,7 @@ const BAR =
 // `save-notice` stays as the bench's hook. A quiet line on the window's own colour, so the Note under it never shows through the words.
 const NOTICE =
   'save-notice pointer-events-auto box-border max-w-full rounded-row bg-paper px-2 py-0.5 text-center text-label text-error-ink [overflow-wrap:anywhere]';
-// The Tab list's bottom rows: the special folders' Views.
+// The Left sidebar's bottom rows: the special folders' Views.
 const PLACES = [
   ['attachments', 'Attachments', iconOf('Show Attachments')],
   ['archive', 'Archive', iconOf('Show Archive')],
@@ -223,8 +226,8 @@ type IconKind = 'viewIcons' | 'actionIcons';
 /** The divider's flex `order`: the View icons take the places before it, the Action icons those after. */
 const DIVIDER = 100;
 
-/** The window: Launchbar, Tab list, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
-/** The Folder New Note, New Drawing and New Folder start in: the selection's, or the Note showing's (spec section 13). */
+/** The window: Launchbar, Left sidebar, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
+/** The Folder New Folder, New Note from the Explorer header, and both kinds from the Row menu, start in: the selection's, or the Note showing's (spec section 13). */
 function newPlace(tree: Folder, nav: Navigation) {
   return placeOf(tree, nav.selected, nav.active === null ? null : nav.tabs[nav.active]!);
 }
@@ -236,20 +239,21 @@ export function App({ saved }: { saved: Opened }) {
   /** The focused Pane's navigation: Commands, the Launchbar and the Tab list act on it. */
   const nav = split.panes[split.focus]!;
   const [states] = useState(() => new Map<string, EditorState>());
-  // The Tab list floats in while ⌘ is held alone, or while the pointer is at the left edge or over it.
+  // ⌘ held alone shows every Shortcut hint.
   const [held, setHeld] = useState(false);
   // While a Row menu is open the hold shows that menu's Shortcuts only, and other Shortcuts do nothing.
   const [menuOpen, setMenuOpen] = useState(false);
-  /** The hold shows the Tab list and the Launchbar's hints: ⌘ held, with no Row menu open. */
+  /** The hold shows the hints of the Launchbar and the Tabs: ⌘ held, with no Row menu open. */
   const hinting = held && !menuOpen;
   const holdRef = useRef<ReturnType<typeof commandHold>>(undefined);
   const onMenuOpenChange = useCallback((open: boolean) => {
     setMenuOpen(open);
-    // Closing calls the hold off, so the Tab list does not slide in under a ⌘ still down.
+    // Closing calls the hold off, so no hint shows under a ⌘ still down.
     if (!open) holdRef.current?.off();
   }, []);
+  // Hidden, the Left sidebar floats in while the pointer is at the left edge or over it.
   const [hover, setHover] = useState(false);
-  /** The Tab list's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
+  /** The Left sidebar's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
   const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
   const latestDrag = useRef(0);
   /** A Launchbar icon pressed: its kind, its name and the place it would drop at, from the press to its release. */
@@ -268,7 +272,7 @@ export function App({ saved }: { saved: Opened }) {
   /** Whether the last press on a Launchbar icon dragged it: then its release's click, even after Escape, runs nothing. */
   const dragMoved = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const tabsRef = useRef<HTMLElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const hold = commandHold(setHeld);
     holdRef.current = hold;
@@ -287,9 +291,26 @@ export function App({ saved }: { saved: Opened }) {
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
   /** What the Notebook and its Special folders hold, and everything the Views derive from that. */
   const [listing, changeListing] = useListing(saved.tree);
+  /** New Notes and Drawings not yet on disk, and those being written. */
+  const [unwritten] = useState(() => new Set<string>());
+  const [writing] = useState(() => new Map<string, Promise<void>>());
+  /** Where a new Drawing was written, when its name was taken by then. */
+  const [landed] = useState(() => new Map<string, string>());
+  /** Writes a new Drawing's file for the first time and gives its path. */
+  const writeNew = useRef<(from: string, text: string) => Promise<string>>(undefined);
+  // oxlint-disable-next-line react/refs -- a save runs from an event or a timer, never while rendering
   const [saver] = useState(() =>
     autosave(
       async (path, text, expected) => {
+        // Here, in the saver's own turn: no other write of the Drawing can come before its file is made.
+        if (isDrawing(path) && unwritten.has(path)) return writeNew.current!(path, text);
+        // Drawn before the board heard its file landed at another name: that change belongs there too.
+        const at = expected === undefined && isDrawing(path) ? landed.get(path) : undefined;
+        if (at !== undefined) {
+          const modified = await window.neuron.writeDrawing(at, text);
+          if (modified !== false) changeListing({ type: 'saved', path: at, modified });
+          return at;
+        }
         const start = performance.now();
         // The text is sent once: main checks the file against the hash of what was last read or written.
         const hash = expected === undefined ? undefined : await textHash(expected);
@@ -328,9 +349,6 @@ export function App({ saved }: { saved: Opened }) {
   const { resolver } = links;
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<Draft | null>(null);
-  /** New Notes not yet on disk, and those being written. */
-  const [unwritten] = useState(() => new Set<string>());
-  const [writing] = useState(() => new Map<string, Promise<void>>());
   const latest = useRef({ nav, tree, split });
   useEffect(() => {
     latest.current = { nav, tree, split };
@@ -385,17 +403,17 @@ export function App({ saved }: { saved: Opened }) {
   const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
-  // Pinning ends what the pointer called up, so unpinning, by whatever means, hides the Tab list even
+  // Showing it ends what the pointer called up, so hiding it, by whatever means, hides the Left sidebar even
   // with the pointer on it or its icon.
-  const [wasPinned, setWasPinned] = useState(settings.pinTabs);
-  if (wasPinned !== settings.pinTabs) {
-    setWasPinned(settings.pinTabs);
+  const [wasShown, setWasShown] = useState(settings.pinTabs);
+  if (wasShown !== settings.pinTabs) {
+    setWasShown(settings.pinTabs);
     setHover(false);
   }
-  const overTabs = {
+  const overSidebar = {
     onMouseEnter: () => {
       clearTimeout(leaving.current);
-      // Pinned, it is shown already: counted then, the pointer would keep it floating once unpinned.
+      // Shown already: counted then, the pointer would keep it floating once hidden.
       if (!settings.pinTabs) setHover(true);
     },
     onMouseLeave: () => {
@@ -808,25 +826,93 @@ export function App({ saved }: { saved: Opened }) {
     [renaming, rename],
   );
 
-  /** New Note (spec section 13). A Command for the palette. */
-  const newNote = useCallback(() => {
-    const { tree } = latest.current;
-    if (!tree) return;
-    const path = untitled(tree, newPlace(tree, latest.current.nav));
+  /** The path a new Note, or with a Drawing's `ext` a new Drawing, takes in `folder`. */
+  const newName = useCallback(
+    (folder: string, ext?: string) => {
+      const { tree, nav } = latest.current;
+      if (!tree) return null;
+      // Closed with its first write still due, a Drawing keeps its name; one showing blank is about to vanish.
+      const taken = new Set([...nav.tabs, ...unwritten]);
+      if (nav.fresh !== null) taken.delete(nav.fresh);
+      return untitled(tree, folder, [...taken], ext);
+    },
+    [unwritten],
+  );
+
+  /** New Note (spec section 13): at the Notebook root, or in `folder` from the Explorer header. */
+  const newNote = useCallback(
+    (folder = '') => {
+      const path = newName(folder);
+      if (path === null) return;
+      unwritten.add(path);
+      dispatch({ type: 'new', path });
+    },
+    [unwritten, newName],
+  );
+
+  /** New Drawing (spec section 26): a blank one at the Notebook root, on the Drawing board at once. */
+  const newDrawing = useCallback(() => {
+    const path = newName('', EXTENSIONS.drawing);
+    if (path === null) return;
+    landed.delete(path);
     unwritten.add(path);
     dispatch({ type: 'new', path });
-  }, [unwritten]);
+  }, [unwritten, landed, newName]);
 
-  /** New Drawing (spec section 26): main shows the save panel where New Note would write; a confirmed Drawing opens on the Drawing board. */
-  const newDrawing = useCallback(async () => {
-    const { tree } = latest.current;
-    const made = await window.neuron.createDrawing({
-      folder: tree ? newPlace(tree, latest.current.nav) : '',
-    });
-    if (!made) return;
-    acted(made);
-    dispatch({ type: 'open', path: made.path });
-  }, [acted]);
+  useEffect(() => {
+    writeNew.current = async (from, text) => {
+      const making = window.neuron.createDrawing(from, text);
+      const settled = making.then(
+        () => {},
+        () => {},
+      );
+      writing.set(from, settled);
+      const made = await making.finally(() => writing.delete(from));
+      unwritten.delete(from);
+      if (made.path !== from) landed.set(from, made.path);
+      dispatch({ type: 'created', from, to: made.path });
+      acted(made);
+      return made.path;
+    };
+  }, [unwritten, writing, landed, acted]);
+
+  /** A file made outside takes the name of a new Drawing still without one: the Drawing takes the next name, so each opens as itself. */
+  useEffect(() => {
+    if (!tree) return;
+    for (const from of [...unwritten]) {
+      if (!isDrawing(from) || writing.has(from) || !itemAt(tree, from)) continue;
+      const to = newName('', EXTENSIONS.drawing)!;
+      unwritten.delete(from);
+      unwritten.add(to);
+      saver.moved(from, to);
+      dispatch({ type: 'moved', from, to });
+    }
+  }, [tree, unwritten, writing, newName, saver]);
+
+  /** The first real change to a new Drawing keeps it and writes its file at once; the rest autosave. */
+  const onDrawn = useCallback(
+    (path: string) => {
+      if (!unwritten.has(path) || latest.current.nav.fresh !== path) return;
+      dispatch({ type: 'keep', path });
+      void saver.save();
+    },
+    [unwritten, saver],
+  );
+
+  /** Runs `then` with the path of a file: a new Drawing still without one is written first, blank or not. */
+  const withFile = (path: string, then: (path: string) => void) => {
+    if (!isDrawing(path) || !unwritten.has(path)) return then(path);
+    void saver
+      .exclusive(async () => {
+        // Changes just saved made the file; ones that could not be are still pending, and said so.
+        if (unwritten.has(path) && !saver.pending(path))
+          saver.moved(path, await writeNew.current!(path, BLANK_DRAWING));
+      })
+      .then(
+        () => unwritten.has(path) || then(landed.get(path) ?? path),
+        (e) => setQuiet({ text: `Couldn’t create ${titleOf(path)}: ${whyNot(e)}` }),
+      );
+  };
 
   /**
    * A new row in the Explorer with its name ready to type: New Folder's, or New Note's or New
@@ -866,9 +952,9 @@ export function App({ saved }: { saved: Opened }) {
         made =
           kind === 'note'
             ? await window.neuron.createNote(parent, name, created(new Date()))
-            : (await window.neuron.createDrawing({
-                path: `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
-              }))!;
+            : await window.neuron.createDrawing(
+                `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
+              );
       } catch (e) {
         // The row stays with the name typed, to change it or Esc.
         creating.current = false;
@@ -891,13 +977,16 @@ export function App({ saved }: { saved: Opened }) {
     let field: HTMLElement | null = null;
     const onClosing = async () => {
       field = leaveField(); // saves what is typed there, before the saves are waited for
+      landed.clear(); // from here it says only where these last saves land
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
       const refused = savingSettings.refused();
       await Promise.all([...writing.values(), themeColours.close()]);
-      await window.neuron.saveTabs({ tabs: tabs.filter((t) => !unwritten.has(t)), selected });
-      // A typed new Note that could not be written counts as a failed save.
-      const lost = tabs.some((t) => unwritten.has(t) && !fresh.includes(t));
+      await saver.save(); // a new Drawing's first write gives it a Tab to restore
+      const written = tabs.filter((t) => !unwritten.has(t)).map((t) => landed.get(t) ?? t);
+      await window.neuron.saveTabs({ tabs: written, selected });
+      // A typed new Note that could not be written counts as a failed save; a Drawing is the saver's to tell.
+      const lost = tabs.some((t) => !isDrawing(t) && unwritten.has(t) && !fresh.includes(t));
       const notes = await saver.save();
       // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
       const leave = () => (field = leaveField() ?? field);
@@ -912,7 +1001,7 @@ export function App({ saved }: { saved: Opened }) {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing, themeColours, savingSettings]);
+  }, [saver, unwritten, writing, landed, themeColours, savingSettings]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
@@ -928,6 +1017,7 @@ export function App({ saved }: { saved: Opened }) {
     const check = (path: string) => (checking = checking.then(() => checkOne(path)));
     const checkOne = async (path: string) => {
       if (isDrawing(path)) {
+        if (unwritten.has(path)) return; // the file is not this Drawing's, which takes another name
         // The Drawing on screen sees to its own; one left with unsaved changes is seen to here.
         if (path === drawingOf(latest.current.split)) return;
         const copy = await leftDrawingChanged(
@@ -1009,7 +1099,7 @@ export function App({ saved }: { saved: Opened }) {
       stop();
       changedOnDisk.delete(refused);
     };
-  }, [saver, states, lives, liveOf, changedOnDisk, changeListing, refresh]);
+  }, [saver, states, lives, liveOf, changedOnDisk, changeListing, refresh, unwritten]);
 
   useEffect(() => {
     if (!conflicted) return;
@@ -1030,6 +1120,8 @@ export function App({ saved }: { saved: Opened }) {
 
   /** Several rows are selected in the list that shows: the batch Commands take them all. */
   const several = severalIn(nav);
+  /** A new Note or Drawing with nothing in it shows: Archive and Trash only close it. */
+  const blank = showing !== null && showing === nav.fresh;
   /** The Notes the Selection holds, a selected Folder counting by its Notes in the Explorer's tree. */
   const notes = useMemo(
     () => (tree ? selectionNotes(tree, several ? nav.paths : picked ? [picked] : []) : []),
@@ -1103,8 +1195,8 @@ export function App({ saved }: { saved: Opened }) {
     dispatch,
     togglePalette: () => (palette ? closePalette() : setPalette(true)),
     save: () => void saver.save(),
-    newNote,
-    newDrawing: () => void newDrawing(),
+    newNote: () => newNote(),
+    newDrawing,
     newFolder,
     open: () => {
       if (!picked) return;
@@ -1122,8 +1214,10 @@ export function App({ saved }: { saved: Opened }) {
       }
       // From the Drawing board: put it away to the Explorer, its row ready to rename.
       if (drawing !== null) {
-        dispatch({ type: 'icon', view: 'explorer' });
-        return setRenaming(drawing);
+        return withFile(drawing, (path) => {
+          dispatch({ type: 'icon', view: 'explorer' });
+          setRenaming(path);
+        });
       }
       const row = nav.selected ?? tree?.children[0]?.path;
       if (row) setRenaming(row);
@@ -1131,8 +1225,12 @@ export function App({ saved }: { saved: Opened }) {
     undo: () => void undo(),
     archive: () => {
       const archived = (path: string | null) => isIn(settings.archiveFolder, path);
+      if (blank) return dispatch({ type: 'close' });
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
-      if (showing !== null) return void (archived(showing) || mirror([showing], 'archive'));
+      if (showing !== null)
+        return void (
+          archived(showing) || withFile(showing, (path) => void mirror([path], 'archive'))
+        );
       // The two lists share the selection: one from the other list stands for the first row, as it shows.
       const back = nav.base === 'archive';
       if (several) return void mirror(nav.paths, back ? 'unarchive' : 'archive');
@@ -1142,8 +1240,9 @@ export function App({ saved }: { saved: Opened }) {
     },
     trash: () => {
       if (several) return void mirror(nav.paths, 'trash');
+      if (blank) return dispatch({ type: 'close' });
       const path = showing ?? picked;
-      if (path && !putAway(path)) void mirror([path], 'trash');
+      if (path && !putAway(path)) withFile(path, (path) => void mirror([path], 'trash'));
     },
     restore: () => {
       if (several) return void mirror(nav.paths, 'restore');
@@ -1163,18 +1262,20 @@ export function App({ saved }: { saved: Opened }) {
     choose: setPalette,
     toggleBookmark: () => void bookmark(),
     copyPath: () => {
-      if (files && showing !== null) copy(`${files.root}/${showing}`, 'path');
+      if (files && showing !== null)
+        withFile(showing, (path) => copy(`${files.root}/${path}`, 'path'));
     },
     copy,
     reveal: () => {
       if (picked) void window.neuron.reveal(picked);
     },
     move: () => {
-      const paths = several ? nav.paths : [showing ?? picked];
-      if (paths[0] != null) setPalette({ move: paths as string[] });
+      if (several) return setPalette({ move: nav.paths });
+      const path = showing ?? picked;
+      if (path != null) withFile(path, (path) => setPalette({ move: [path] }));
     },
     zoom: (step) => void saveSettings((s) => ({ zoom: zoomed(s.zoom, step) })),
-    pinTabs: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
+    toggleLeftSidebar: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
     resetLaunchbarOrder: () =>
       void saveSettings({ viewIcons: DEFAULTS.viewIcons, actionIcons: DEFAULTS.actionIcons }),
     addNotebook,
@@ -1262,28 +1363,47 @@ export function App({ saved }: { saved: Opened }) {
       )
     );
   };
-  /** The hover label of a Launchbar button: its name, then its Shortcut when it has one that works. */
-  const tip = (name: string, label = name) => {
-    const shortcut = keyOf(name);
-    return shortcut ? `${label} (${format(shortcut, { separatorToken: '' }) as string})` : label;
+  /**
+   * The Explorer header (DESIGN.md "Explorer header") of the Pane showing `p`. New Note lands where
+   * the selection is, and its tooltip says so; at the root it is the Command, Shortcut and all.
+   */
+  const explorerHeader = (p: Navigation, unfolded: boolean) => {
+    const folder = tree ? newPlace(tree, p) : '';
+    const fold = unfolded ? 'Collapse all Folders' : 'Expand all Folders';
+    const command = (name: string) => ({
+      icon: iconOf(name),
+      label: name,
+      hotkey: keyOf(name),
+      run: () => run(commands.find((c) => c.name === name)!),
+    });
+    const buttons = {
+      note: folder
+        ? {
+            icon: iconOf('New Note'),
+            label: `New Note in ${folder.split('/').at(-1)}`,
+            hotkey: undefined,
+            run: () => newNote(folder),
+          }
+        : command('New Note'),
+      folder: command('New Folder'),
+      // One icon that expands or collapses, so a click on it keeps its place and its tooltip.
+      fold: command(fold),
+    };
+    return Object.entries(buttons).map(([key, { icon, label, hotkey, run }]) => (
+      <Tip key={key} label={label} hotkey={hotkey} side="top">
+        <Button
+          type="button"
+          size="icon"
+          className={HOVER}
+          aria-label={label}
+          onMouseDown={(e) => e.preventDefault()} // focus stays in the list
+          onClick={run}
+        >
+          {createElement(icon, ICON)}
+        </Button>
+      </Tip>
+    ));
   };
-  /** The Explorer header (DESIGN.md "Explorer header"): each button runs its Command. */
-  const explorerHeader = (
-    ['New Note', 'New Folder', 'Expand all Folders', 'Collapse all Folders'] as const
-  ).map((name) => (
-    <Button
-      key={name}
-      type="button"
-      size="icon"
-      className={HOVER}
-      aria-label={name}
-      title={tip(name)}
-      onMouseDown={(e) => e.preventDefault()} // focus stays in the list
-      onClick={() => run(commands.find((c) => c.name === name)!)}
-    >
-      {createElement(iconOf(name), ICON)}
-    </Button>
-  ));
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
   useHotkeys(
     commands.flatMap((c) =>
@@ -1320,10 +1440,11 @@ export function App({ saved }: { saved: Opened }) {
 
   useEffect(() => {
     for (const path of states.keys()) if (!nav.tabs.includes(path)) states.delete(path);
-    // A new Note that vanished; one being written settles itself.
+    // A new Note or Drawing that vanished; one being written settles itself.
     for (const path of unwritten)
-      if (!nav.tabs.includes(path) && !writing.has(path)) unwritten.delete(path);
-  }, [nav.tabs, states, unwritten, writing]);
+      if (!nav.tabs.includes(path) && !writing.has(path) && !saver.pending(path))
+        unwritten.delete(path);
+  }, [nav.tabs, states, unwritten, writing, saver]);
 
   // Past the most Tabs kept open, the oldest opened close as by hand; a showing or unwritten Note stays.
   // The Split kept under Search comes back when Search closes, so its Notes count as showing.
@@ -1359,7 +1480,7 @@ export function App({ saved }: { saved: Opened }) {
         try {
           // Main refuses a Drawing where New Drawing would (spec section 26), and either an unusable name.
           const made = isDrawing(broken)
-            ? (await window.neuron.createDrawing({ path: broken }))!
+            ? await window.neuron.createDrawing(broken)
             : await window.neuron.createNote(
                 parentOf(broken),
                 titleOf(broken),
@@ -1405,10 +1526,15 @@ export function App({ saved }: { saved: Opened }) {
       pressed: nav.search && !nav.settings,
       run: () => dispatch({ type: 'icon', view: 'search' }),
     },
+    'New Note': {
+      glyph: createElement(iconOf('New Note'), ICON),
+      pressed: showing !== null && drawing === null && !nav.search && !nav.settings,
+      run: () => newNote(),
+    },
     'New Drawing': {
       glyph: createElement(iconOf('New Drawing'), ICON),
       pressed: drawing !== null,
-      run: () => void newDrawing(),
+      run: newDrawing,
     },
   };
 
@@ -1476,9 +1602,9 @@ export function App({ saved }: { saved: Opened }) {
     window.addEventListener('pointercancel', end, true);
   };
 
-  /** Drag the Tab list's right edge to set its width; the Setting is saved when the drag ends. */
-  const resizeTabs = (e: PointerEvent<HTMLDivElement>) => {
-    // From the width it shows, which pinned in a narrow window is less than the Setting. Whole
+  /** Drag the Left sidebar's right edge to set its width; the Setting is saved when the drag ends. */
+  const resizeSidebar = (e: PointerEvent<HTMLDivElement>) => {
+    // From the width it shows, which shown in a narrow window is less than the Setting. Whole
     // pixels, as a drag ends on, so one that comes back to where it started saves nothing.
     const from = Math.round(parseFloat(getComputedStyle(e.currentTarget.parentElement!).width));
     const drag = ++latestDrag.current;
@@ -1503,13 +1629,13 @@ export function App({ saved }: { saved: Opened }) {
       },
     );
   };
-  const tabListWidth = draggingWidth ?? settings.tabListWidth;
-  // A pinned Tab list takes its own column: what sits beside it starts TAB_LIST_CHROME past its width.
+  const sidebarWidth = draggingWidth ?? settings.tabListWidth;
+  // A shown Left sidebar takes its own column: what sits beside it starts LEFT_SIDEBAR_CHROME past its width.
   // In a narrow window, or at a high Zoom, it shows narrower so the Panes keep PANES_MIN; floating, it
   // always shows at its width.
-  const tabListShown = settings.pinTabs
-    ? `max(0px, min(${tabListWidth}px, 100vw - ${TAB_LIST_CHROME + PANES_MIN}px))`
-    : `${tabListWidth}px`;
+  const sidebarShown = settings.pinTabs
+    ? `max(0px, min(${sidebarWidth}px, 100vw - ${LEFT_SIDEBAR_CHROME + PANES_MIN}px))`
+    : `${sidebarWidth}px`;
   const panesLeft = settings.pinTabs ? 'left-(--panes-left)' : 'left-0';
 
   return (
@@ -1519,8 +1645,8 @@ export function App({ saved }: { saved: Opened }) {
         {
           '--text-size': `${settings.textSize}px`,
           '--editor-width': `${settings.editorWidth}px`,
-          '--tab-list-width': tabListShown,
-          '--panes-left': `calc(var(--tab-list-width) + ${TAB_LIST_CHROME}px)`,
+          '--left-sidebar-width': sidebarShown,
+          '--panes-left': `calc(var(--left-sidebar-width) + ${LEFT_SIDEBAR_CHROME}px)`,
         } as CSSProperties
       }
     >
@@ -1547,30 +1673,29 @@ export function App({ saved }: { saved: Opened }) {
               {(held?.dom ?? latest).map((name) => {
                 const icon = launchbarIcons[name]!;
                 return (
-                  <Toggle
-                    key={name}
-                    data-icon={kind}
-                    data-dragging={held?.moved && held.name === name ? '' : undefined}
-                    aria-label={name}
-                    title={tip(name)}
-                    aria-keyshortcuts={formatAria(keyOf(name))}
-                    size="bar"
-                    className={`${BAR} data-dragging:text-ink`}
-                    // The DOM keeps the order asked for, as VoiceOver reads it; a drag shows its new order by
-                    // `order` alone, so the icon pressed stays the node its release lands on.
-                    style={{
-                      order: (kind === 'actionIcons' ? DIVIDER + 1 : 0) + shown.indexOf(name),
-                    }}
-                    pressed={icon.pressed}
-                    tabIndex={-1}
-                    onMouseDown={keepFocus}
-                    onPointerDown={(e) => dragIcon(e, kind, name)}
-                    // A click with no press behind it (VoiceOver, `detail` 0) always runs the icon.
-                    onClick={(e) => (e.detail > 0 && dragMoved.current ? undefined : icon.run())}
-                  >
-                    {icon.glyph}
-                    {hint(name)}
-                  </Toggle>
+                  <Tip key={name} label={name} hotkey={keyOf(name)}>
+                    <Toggle
+                      data-icon={kind}
+                      data-dragging={held?.moved && held.name === name ? '' : undefined}
+                      aria-label={name}
+                      size="bar"
+                      className={`${BAR} data-dragging:text-ink`}
+                      // The DOM keeps the order asked for, as VoiceOver reads it; a drag shows its new order by
+                      // `order` alone, so the icon pressed stays the node its release lands on.
+                      style={{
+                        order: (kind === 'actionIcons' ? DIVIDER + 1 : 0) + shown.indexOf(name),
+                      }}
+                      pressed={icon.pressed}
+                      tabIndex={-1}
+                      onMouseDown={keepFocus}
+                      onPointerDown={(e) => dragIcon(e, kind, name)}
+                      // A click with no press behind it (VoiceOver, `detail` 0) always runs the icon.
+                      onClick={(e) => (e.detail > 0 && dragMoved.current ? undefined : icon.run())}
+                    >
+                      {icon.glyph}
+                      {hint(name)}
+                    </Toggle>
+                  </Tip>
                 );
               })}
             </Fragment>
@@ -1581,26 +1706,27 @@ export function App({ saved }: { saved: Opened }) {
           <span className="max-w-[160px] truncate text-small text-pencil" aria-hidden>
             {saved.name}
           </span>
-          <Button
-            type="button"
-            // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
-            className="relative size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
-            aria-label={`Notebook ${saved.name}`}
-            aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
-            title={saved.name}
-            tabIndex={-1}
-            onMouseDown={keepFocus}
-            onClick={(e) => {
-              const { left, bottom } = e.currentTarget.getBoundingClientRect();
-              void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
-            }}
-          >
-            {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
-            {hint('Switch Notebook', 'right')}
-          </Button>
+          <Tip label={saved.name}>
+            <Button
+              type="button"
+              // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
+              className="relative size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
+              aria-label={`Notebook ${saved.name}`}
+              aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
+              tabIndex={-1}
+              onMouseDown={keepFocus}
+              onClick={(e) => {
+                const { left, bottom } = e.currentTarget.getBoundingClientRect();
+                void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
+              }}
+            >
+              {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
+              {hint('Switch Notebook', 'right')}
+            </Button>
+          </Tip>
         </div>
       </header>
-      {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up, or beside them when pinned. */}
+      {/* Below the Launchbar: the Panes, and the Left sidebar floating over their left edge when called up, or beside them when shown. */}
       <div className="relative flex min-h-0" inert={!!palette}>
         <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-(--panes-left)' : ''}`}>
           {split.panes.map((p, i) => {
@@ -1675,7 +1801,9 @@ export function App({ saved }: { saved: Opened }) {
                     moved={moved}
                     fold={fold?.pane === i ? fold : null}
                     // An empty Notebook has only its empty state, even while a first draft is typed.
-                    header={tree?.children.length ? explorerHeader : undefined}
+                    header={
+                      tree?.children.length ? (unfolded) => explorerHeader(p, unfolded) : undefined
+                    }
                     menu={menuOf('explorer')}
                     onDrop={(paths, folder) => void relocate(paths, 'move', folder)}
                   />
@@ -1789,10 +1917,7 @@ export function App({ saved }: { saved: Opened }) {
                           code,
                         )
                       }
-                      shortcutOf={(name) => {
-                        const key = keyOf(name);
-                        return key && (format(key, { separatorToken: '' }) as string);
-                      }}
+                      shortcutOf={keyOf}
                       readOnly={putAway(shows)}
                     />
                   )}
@@ -1868,7 +1993,7 @@ export function App({ saved }: { saved: Opened }) {
             );
           })}
         </main>
-        {/* The Drawing board fills the window below the Launchbar, right of a pinned Tab list, over the one Pane (spec section 26). */}
+        {/* The Drawing board fills the window below the Launchbar, right of a shown Left sidebar, over the one Pane (spec section 26). */}
         {drawing !== null && (
           <div className={`absolute inset-y-0 right-0 ${panesLeft} bg-paper`}>
             <Suspense fallback={null}>
@@ -1884,6 +2009,8 @@ export function App({ saved }: { saved: Opened }) {
                 onRun={run}
                 onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
                 readOnly={putAway(drawing)}
+                unwritten={unwritten}
+                onDrawn={onDrawn}
                 changedOnDisk={changedOnDisk}
                 onConflicted={setConflicted}
               />
@@ -1939,55 +2066,59 @@ export function App({ saved }: { saved: Opened }) {
             </span>
           )}
         </output>
-        {/* The left edge: the pointer here calls up the Tab list. */}
+        {/* The left edge: the pointer here calls up the Left sidebar. */}
         <div
           className="absolute inset-y-0 left-0 w-2"
           onMouseEnter={(e) => {
-            // Only a pointer that moves here calls it up. One that came from the Tab list, which overlaps the edge,
-            // is over a floating one still or had it unpinned from under it; one that came from the body had what
+            // Only a pointer that moves here calls it up. One that came from the Left sidebar, which overlaps the edge,
+            // is over a floating one still or had it hidden from under it; one that came from the body had what
             // covered the edge, as the palette does, close under it.
             const from = e.relatedTarget;
-            if (from instanceof Node && tabsRef.current?.contains(from))
+            if (from instanceof Node && sidebarRef.current?.contains(from))
               clearTimeout(leaving.current);
-            else if (e.nativeEvent.relatedTarget !== document.body) overTabs.onMouseEnter();
+            else if (e.nativeEvent.relatedTarget !== document.body) overSidebar.onMouseEnter();
           }}
-          onMouseLeave={overTabs.onMouseLeave}
+          onMouseLeave={overSidebar.onMouseLeave}
         />
-        {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
-        <Toggle
-          size="icon"
-          className="fixed z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
-          style={{ zoom: 100 / settings.zoom, ...pinPlace(lights) }}
-          aria-label="Pin / unpin Tab list"
-          pressed={settings.pinTabs}
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          // It lies over the Tab list but outside it: the pointer on it keeps a shown Tab list shown, and does not call up a hidden one.
-          onMouseEnter={() => clearTimeout(leaving.current)}
-          onMouseLeave={overTabs.onMouseLeave}
-          onPressedChange={() => run(commands.find((c) => c.name === 'Pin / unpin Tab list')!)}
-        >
-          {createElement(iconOf('Pin / unpin Tab list'), ICON)}
-        </Toggle>
+        {/* Shows and hides the Left sidebar: one icon beside the traffic lights, shown whether the Left sidebar is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
+        <Tip label="Show / hide Left sidebar" hotkey={keyOf('Show / hide Left sidebar')}>
+          <Toggle
+            size="icon"
+            className="fixed z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
+            style={{ zoom: 100 / settings.zoom, ...pinPlace(lights) }}
+            aria-label="Show / hide Left sidebar"
+            pressed={settings.pinTabs}
+            tabIndex={-1}
+            onMouseDown={keepFocus}
+            // It lies over the Left sidebar but outside it: the pointer on it keeps a floating one shown, and does not call up a hidden one.
+            onMouseEnter={() => clearTimeout(leaving.current)}
+            onMouseLeave={overSidebar.onMouseLeave}
+            onPressedChange={() =>
+              run(commands.find((c) => c.name === 'Show / hide Left sidebar')!)
+            }
+          >
+            {createElement(iconOf('Show / hide Left sidebar'), ICON)}
+          </Toggle>
+        </Tip>
         <nav
-          ref={tabsRef}
+          ref={sidebarRef}
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
           // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them, at a small Zoom
           // too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
-          className={`fixed top-1 bottom-1 left-1 z-30 w-(--tab-list-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
-            hinting || hover || draggingWidth !== null || settings.pinTabs
+          className={`fixed top-1 bottom-1 left-1 z-30 w-(--left-sidebar-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
+            hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
           }`}
           style={{ paddingTop: tabsTop(lights, settings.zoom) }}
-          aria-label="Tabs"
-          {...overTabs}
+          aria-label="Left sidebar"
+          {...overSidebar}
         >
           {/* The right edge, dragged to set the width as the line between Panes is; a double-click resets it. */}
           <div
             className="absolute inset-y-0 -right-[5px] z-10 w-[9px] cursor-col-resize touch-none"
-            onPointerDown={resizeTabs}
+            onPointerDown={resizeSidebar}
             onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
           />
           {/* The Tabs scroll; the places below stay put. */}

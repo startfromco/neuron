@@ -43,6 +43,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { moveIcon } from './launchbar';
+import { Tip } from './Tip';
 
 type Props = {
   loaded: Loaded;
@@ -386,17 +387,18 @@ export function SettingsView({
   const reset = (key: 'textSize' | 'zoom') => {
     const label = key === 'zoom' ? 'Reset zoom' : 'Reset font size';
     return (
-      <Button
-        type="button"
-        size="icon"
-        className="text-graphite"
-        aria-label={label}
-        title={label}
-        disabled={s[key] === DEFAULTS[key]}
-        onClick={() => onSave({ [key]: DEFAULTS[key] })}
-      >
-        <RotateCcwIcon aria-hidden="true" className="size-4" />
-      </Button>
+      <Tip label={label}>
+        <Button
+          type="button"
+          size="icon"
+          className="text-graphite disabled:pointer-events-auto"
+          aria-label={label}
+          disabled={s[key] === DEFAULTS[key]}
+          onClick={() => onSave({ [key]: DEFAULTS[key] })}
+        >
+          <RotateCcwIcon aria-hidden="true" className="size-4" />
+        </Button>
+      </Tip>
     );
   };
   const needle = query.trim().toLowerCase();
@@ -526,7 +528,7 @@ export function SettingsView({
               />
               <Field
                 id="tabListWidth"
-                label="Tab list width (px)"
+                label="Left sidebar width (px)"
                 value={s.tabListWidth}
                 problem={problemOf('tabListWidth')}
                 onCommit={number('tabListWidth')}

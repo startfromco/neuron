@@ -193,6 +193,28 @@ async function paletteRun(page: Page, command: string) {
   );
   await page.key('Enter');
 }
+/** Unfolds every Folder from the Explorer header: its one icon collapses first when any is unfolded. */
+async function expandAll(page: Page) {
+  await page.evaluate(`document.querySelector('[aria-label="Collapse all Folders"]')?.click()`);
+  await page.until(
+    `document.querySelector('[aria-label="Expand all Folders"]')`,
+    'Expand all Folders',
+  );
+  await page.click('[aria-label="Expand all Folders"]');
+}
+/** The text of the tooltip that shows, or null. */
+const TOOLTIP = `(document.querySelector('[data-slot=tooltip]')?.textContent ?? null)`;
+/** Rests the pointer on the button `element` finds and gives the text of its tooltip: its name, then its Shortcut. */
+async function tooltip(page: Page, element: string) {
+  await mouse(page, 'mouseMoved', 400, 500, 0);
+  await page.until(`${TOOLTIP} === null`, 'no tooltip');
+  const [x, y] = await page.until<[number, number]>(
+    `(() => { const r = ${element}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+    element,
+  );
+  await mouse(page, 'mouseMoved', x, y, 0);
+  return page.until<string>(TOOLTIP, `the tooltip of ${element}`);
+}
 /** Shows the Explorer in the Pane with the tree focused. */
 async function explorer(page: Page) {
   await page.key('e', { meta: true, shift: true });
@@ -222,8 +244,7 @@ async function select(page: Page, paths: string[], label: Tree = 'Explorer') {
     await explorer(page);
     // Only when a row is folded away: unfolding a big Folder can push the rest out of the drawn rows.
     const drawn = await rows(page);
-    if (paths.some((p) => !drawn.includes(p)))
-      await page.click('[aria-label="Expand all Folders"]');
+    if (paths.some((p) => !drawn.includes(p))) await expandAll(page);
   }
   for (const [i, path] of paths.entries())
     await page.click(`${TREE(label)} [data-path=${JSON.stringify(path)}]`, { meta: i > 0 });
@@ -755,7 +776,7 @@ const archiveTrashRestore: Scenario = {
     };
     const inExplorer = async (paths: string[], shown: boolean) => {
       await explorer(page);
-      await page.click('[aria-label="Expand all Folders"]');
+      await expandAll(page);
       const present = await rows(page);
       const wrong = paths.filter((p) => present.includes(p) !== shown);
       if (wrong.length)
@@ -878,7 +899,7 @@ const archiveTrashRestore: Scenario = {
 };
 
 /** The Tab list's Titles, newest first. */
-const TABS = `[...document.querySelectorAll('nav[aria-label=Tabs] button .text-ellipsis')].map((s) => s.textContent)`;
+const TABS = `[...document.querySelectorAll('nav[aria-label="Left sidebar"] button .text-ellipsis')].map((s) => s.textContent)`;
 /** The palette's rows for `query`; Esc closes it again. */
 async function paletteRows(page: Page, query: string) {
   await page.key('p', { meta: true });
@@ -917,7 +938,7 @@ const outsideChanges: Scenario = {
     const file = (path: string) => join(notebook, path);
     const inExplorer = async (path: string, shown: boolean) => {
       await explorer(page);
-      await page.click('[aria-label="Expand all Folders"]');
+      await expandAll(page);
       if ((await rows(page)).includes(path) !== shown)
         throw new Error(`${path} ${shown ? 'missing from' : 'still in'} the Explorer`);
     };
@@ -1152,7 +1173,7 @@ const painted = (page: Page, role: string) =>
 const CANVAS_SHOWN = (colour: string) => `${CANVAS} === '${colour}'`;
 const CARBON_SHOWN = CANVAS_SHOWN(builtInColours('carbon').canvas!);
 const PAPER_SHOWN = CANVAS_SHOWN(builtInColours('paper').canvas!);
-const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
+const SIDEBAR_SHOWN = `!document.querySelector('nav[aria-label="Left sidebar"]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
 async function choose(page: Page, command: string, label: string) {
@@ -1192,14 +1213,14 @@ const settingsScenario: Scenario = {
       // Before the checks below change the Zoom.
       await t.check('dragging a View icon reorders the Launchbar and is saved', async () => {
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
           'the default Launchbar order',
         );
         const search = await at('Search');
         const explorerIcon = await at('Explorer');
         await drag(page, search.x, search.y, explorerIcon.x - 10, search.y);
         await page.until(
-          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
           'Search moved first',
         );
         await eventually(
@@ -1227,12 +1248,12 @@ const settingsScenario: Scenario = {
           const explorerIcon = await at('Explorer');
           await press(page, search.x, search.y, explorerIcon.x + 10, search.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
             'Search moving while dragged',
           );
           await page.key('Escape');
           await page.until(
-            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
             'the order from before the drag',
           );
           // Let go over Search itself: the release still belongs to the drag, and opens nothing.
@@ -1242,7 +1263,7 @@ const settingsScenario: Scenario = {
           equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
           equal(
             await page.evaluate<string>(LAUNCHBAR),
-            'Search,Explorer,Bookmarks,New Drawing',
+            'Search,Explorer,Bookmarks,New Note,New Drawing',
             'the order after the release',
           );
           equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the release');
@@ -1256,7 +1277,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT('Search')}; s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
         );
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
           'Search moved last',
         );
         await eventually(
@@ -1271,7 +1292,7 @@ const settingsScenario: Scenario = {
           const [second, third] = await Promise.all(['Bookmarks', 'Search'].map(at));
           await press(page, third.x, third.y, second.x - 10, third.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
             'Search moving while dragged',
           );
           // Another device puts Search first while the drag is held.
@@ -1283,12 +1304,12 @@ const settingsScenario: Scenario = {
           // The icon under the pointer still shows where the pointer is, and the drag still moves.
           await mouse(page, 'mouseMoved', second.x - 12, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
             'Search kept under the pointer',
           );
           await mouse(page, 'mouseMoved', third.x + 10, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
             'Search following the pointer after the change',
           );
           await mouse(page, 'mouseReleased', third.x + 10, third.y, 0);
@@ -1306,7 +1327,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
         await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
         await page.until(
-          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing'`,
           'both places in the Launchbar',
         );
         await eventually(
@@ -1353,13 +1374,13 @@ const settingsScenario: Scenario = {
         await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
         await eventually(() => saved().theme === 'paper', 'theme paper in the settings file');
       });
-      await t.check('pinning the Tab list from the palette applies and is saved', async () => {
-        await paletteRun(page, 'Pin / unpin Tab list');
-        await page.until(TAB_LIST_SHOWN, 'the Tab list shown');
+      await t.check('showing the Left sidebar from the palette applies and is saved', async () => {
+        await paletteRun(page, 'Show / hide Left sidebar');
+        await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
         await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
       });
       await t.check(
-        'Zoom, Font size, Theme and the pinned Tab list persist after a relaunch',
+        'Zoom, Font size, Theme and the shown Left sidebar persist after a relaunch',
         async () => {
           await app.quit();
           app = await launch({ notebook, support });
@@ -1367,7 +1388,7 @@ const settingsScenario: Scenario = {
           await page.until(ZOOMED(ratio * 1.1), 'the page at 110%');
           await page.until(`${TEXT_SIZE} === '16px'`, 'the Font size 16px');
           await page.until(`${SCHEME} === 'light' && ${PAPER_SHOWN}`, 'Paper on screen');
-          await page.until(TAB_LIST_SHOWN, 'the Tab list pinned');
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
         },
       );
       await t.check('a Settings field typed in just before quitting is saved', async () => {
@@ -2217,7 +2238,7 @@ const themeSamples: Scenario = {
 /** Rows the Explorer shows as selected. */
 const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
 
-// ---- The pin icon beside the traffic lights, as the screen shows it ----
+// ---- The Left sidebar icon beside the traffic lights, as the screen shows it ----
 
 /** Sets the Zoom as Settings does and waits until the window is drawn at it. */
 async function zoomTo(page: Page, zoom: number, base: number) {
@@ -2240,8 +2261,8 @@ async function misplaced(pid: number, page: Page, zoom: number) {
   }
   const wrong = [
     Math.abs(c.pinGap - c.lightGap) > 1 &&
-      `the pin is ${c.pinGap.toFixed(1)}pt past the green light, not ${c.lightGap.toFixed(1)}pt`,
-    Math.abs(c.pinLow) > 1 && `the pin's middle is ${c.pinLow.toFixed(1)}pt off the lights'`,
+      `the icon is ${c.pinGap.toFixed(1)}pt past the green light, not ${c.lightGap.toFixed(1)}pt`,
+    Math.abs(c.pinLow) > 1 && `the icon's middle is ${c.pinLow.toFixed(1)}pt off the lights'`,
     c.tabsBelow < 3 && `the Tabs start ${c.tabsBelow.toFixed(1)}pt below the lights`,
   ].filter(Boolean);
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
@@ -2297,16 +2318,385 @@ const boardColours: Scenario = {
   },
 };
 
-const tabListScenario: Scenario = {
-  name: 'Tab list',
+const quickCapture: Scenario = {
+  name: 'Quick capture',
   async run(t) {
-    const { notebook, support } = await notebookOf({ 'Note.md': 'note\n' });
+    const { notebook, support } = await notebookOf({
+      'Work/Idea.md': 'idea\n',
+      'Plan.md': 'plan\n',
+      // Saved before New Note was a Launchbar icon.
+      '.neuron/settings.json': JSON.stringify({ actionIcons: ['New Drawing'] }),
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const ICON = (name: string) =>
+      `document.querySelector('[data-icon][aria-label=${JSON.stringify(name)}]')`;
+    const LIT = `[...document.querySelectorAll('[data-icon][aria-pressed=true]')].map((b) => b.getAttribute('aria-label')).join()`;
+    const HEADER = `document.querySelector('[role=toolbar][aria-label=Explorer] button')`;
+    const select = async (path: string) => {
+      await explorer(page);
+      await page.click(`${TREE('Explorer')} [data-path=${JSON.stringify(path)}]`);
+    };
+    const showing = (path: string | null) =>
+      page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path ?? 'the Explorer'} showing`);
+    try {
+      await t.check('a saved Launchbar order gets New Note just before New Drawing', async () => {
+        equal(
+          await page.evaluate(LAUNCHBAR),
+          'Explorer,Bookmarks,Search,New Note,New Drawing',
+          'the Launchbar',
+        );
+        equal(await page.evaluate(LIT), 'Explorer', 'the lit icon');
+      });
+      await t.check(
+        'New Note opens at the root with a Folder selected, and vanishes untyped',
+        async () => {
+          for (const start of [
+            () => page.evaluate(`${ICON('New Note')}.click()`),
+            () => page.key('n', { meta: true }),
+            () => paletteRun(page, 'New Note'),
+          ]) {
+            await select('Work');
+            await start();
+            await showing('Untitled.md');
+            equal(await page.evaluate(LIT), 'New Note', 'the lit icon');
+            await page.key('Escape');
+            await showing(null);
+          }
+          equal(filesIn(notebook), ['Plan.md', 'Work/Idea.md'], 'the files');
+        },
+      );
+      await t.check('New Note opens at the root with a Note in a Folder showing', async () => {
+        await openByPalette(page, 'Idea', 'Work/Idea.md');
+        equal(await page.evaluate(LIT), 'New Note', 'the lit icon');
+        await page.key('n', { meta: true });
+        await showing('Untitled.md');
+        await page.key('Escape');
+        await showing(null);
+      });
+      await t.check(
+        'the icon above the list lands in the selected Folder and says so',
+        async () => {
+          await select('Plan.md');
+          equal(await tooltip(page, HEADER), 'New Note⌘N', 'its tooltip at the root');
+          await select('Work');
+          equal(await tooltip(page, HEADER), 'New Note in Work', 'its tooltip');
+          await page.evaluate(`${HEADER}.click()`);
+          await showing('Work/Untitled.md');
+          await cursor(page);
+          await page.type('typed words');
+          await eventually(
+            () => filesIn(notebook).includes('Work/Untitled.md'),
+            'the Note in Work',
+          );
+        },
+      );
+      await t.check('a new Note never edited again leaves when deleted outside', async () => {
+        await explorer(page);
+        await page.key('n', { meta: true });
+        await showing('Untitled.md');
+        await page.type('Fleeting'); // over its Title, selected as it opens
+        await page.key('Enter');
+        await eventually(() => filesIn(notebook).includes('Fleeting.md'), 'its file');
+        await explorer(page);
+        await page.until(`${ROWS('Explorer')}.includes('Fleeting.md')`, 'its row');
+        await sleep(1000); // the watcher is done with Neuron's own write
+        rmSync(join(notebook, 'Fleeting.md'));
+        await page.until(`!${ROWS('Explorer')}.includes('Fleeting.md')`, 'its row gone');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const newDrawing: Scenario = {
+  name: 'New Drawing',
+  async run(t) {
+    const before = { 'Work/Idea.md': 'idea\n', 'Plan.md': 'plan\n' };
+    const kept = ['Plan.md', 'Work/Idea.md'];
+    const { notebook, support } = await notebookOf(before);
+    let app = await launch({ notebook, support });
+    let { page } = app;
+    const BLANK = 'Untitled.excalidraw';
+    const file = (path: string) => join(notebook, path);
+    const elements = (path: string) =>
+      (JSON.parse(read(notebook, path)) as { elements: { isDeleted?: boolean }[] }).elements.length;
+    const files = (expected: string[], what: string) => equal(filesIn(notebook), expected, what);
+    const showing = (path: string | null) =>
+      page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path ?? 'the Explorer'} showing`);
+    /** Starts one, and gives the middle of its canvas once it can be drawn on. */
+    const start = async (path = BLANK) => {
+      await page.key('n', { meta: true, alt: true });
+      await showing(path);
+      return canvas();
+    };
+    const canvas = async () => {
+      const at = await page.until<{ x: number; y: number }>(
+        `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`,
+        'the canvas',
+        15000,
+      );
+      await sleep(300); // Excalidraw's own first updates
+      return at;
+    };
+    const rectangle = async ({ x, y }: { x: number; y: number }, across = 0) => {
+      await clickAt(page, x + 200, y + 150); // the board has the keyboard before the tool key
+      await page.press('r', 82);
+      await drag(page, x - 200 + across, y - 40, x - 140 + across, y);
+    };
+    const away = async () => {
+      await page.key('Escape');
+      await showing(null);
+    };
+    /** Deletes one from outside, once the watcher is done with Neuron's own write of it. */
+    const remove = async (path: string) => {
+      await sleep(1000);
+      rmSync(file(path));
+      await page.until(`!${ROWS('Explorer')}.includes(${JSON.stringify(path)})`, `${path} gone`);
+    };
+    try {
+      await t.check('opens blank at the root with a Folder selected, and vanishes', async () => {
+        for (const begin of [
+          () =>
+            page.evaluate(
+              `document.querySelector('[data-icon][aria-label="New Drawing"]').click()`,
+            ),
+          () => page.key('n', { meta: true, alt: true }),
+          () => paletteRun(page, 'New Drawing'),
+        ]) {
+          await select(page, ['Work']);
+          await begin();
+          await showing(BLANK);
+          const { x, y } = await canvas();
+          await mouse(page, 'mouseMoved', x, y, 0);
+          for (const modifiers of [0, 2])
+            // a scroll, then a pinch
+            await page.send('Input.dispatchMouseEvent', {
+              type: 'mouseWheel',
+              x,
+              y,
+              deltaX: 0,
+              deltaY: 40,
+              modifiers,
+            });
+          await clickAt(page, x, y);
+          await sleep(1300); // past autosave
+          files(kept, 'the files while it is blank');
+          await away();
+          equal(await page.evaluate(TABS), [], 'the Tabs');
+        }
+        files(kept, 'the files');
+      });
+      await t.check('Archive and Trash close a blank one and keep nothing', async () => {
+        for (const command of ['Archive', 'Trash']) {
+          await start();
+          await paletteRun(page, command);
+          await showing(null);
+          equal(await page.evaluate(TABS), [], 'the Tabs');
+          files(kept, 'the files');
+        }
+      });
+      await t.check('Copy Path, Move and Rename write a blank one first', async () => {
+        await page.evaluate(
+          `void (navigator.clipboard.writeText = async (text) => { window.net.text = text; })`,
+        );
+        await start();
+        await paletteRun(page, 'Copy Path');
+        await page.until(`window.net.text?.endsWith('/${BLANK}')`, 'the path copied');
+        equal(elements(BLANK), 0, 'what is on disk');
+        await away();
+        await remove(BLANK);
+
+        await start();
+        await paletteRun(page, 'Move');
+        await eventually(() => existsSync(file(BLANK)), 'its file');
+        await page.until(
+          `document.querySelector('#palette-list [aria-selected=true]')`,
+          'the Folders',
+        );
+        await page.type('Work');
+        await page.until(
+          `document.querySelector('#palette-list [aria-selected=true]')?.textContent.includes('Work')`,
+          'Work in the palette',
+        );
+        await page.key('Enter');
+        await eventually(() => existsSync(file(`Work/${BLANK}`)), 'it in Work');
+        await showing(`Work/${BLANK}`);
+        await away();
+        await page.evaluate(`void (window.net.outside.length = 0)`);
+        rmSync(file(`Work/${BLANK}`));
+        await page.until(`window.net.outside.length`, 'Neuron to see it gone');
+
+        await start();
+        await page.key('r', { meta: true, shift: true });
+        const field = '[aria-label="Rename Untitled"]';
+        await page.until(`document.activeElement?.matches('${field}')`, 'the rename field');
+        await page.fill(field, 'Sketch');
+        await page.key('Enter');
+        await eventually(() => existsSync(file('Sketch.excalidraw')), 'Sketch.excalidraw');
+        files([...kept, 'Sketch.excalidraw'].sort(), 'the files');
+        await explorer(page);
+        await remove('Sketch.excalidraw');
+      });
+      await t.check('the first change writes it at once, and two never share a file', async () => {
+        const at = await start();
+        // From the press that draws to the file's own birth: a slow Mac's input is no part of it.
+        await page.evaluate(
+          `void window.addEventListener('pointerdown', () => { window.net.pressed = Date.now(); }, true)`,
+        );
+        await rectangle(at);
+        await eventually(() => existsSync(file(BLANK)), 'its file');
+        const pressed = await page.evaluate<number>('window.net.pressed');
+        const after = statSync(file(BLANK)).birthtimeMs - pressed;
+        console.log(`  a new Drawing's file after its first change: ${Math.round(after)} ms`);
+        if (after > 900) throw new Error(`written ${Math.round(after)} ms after the first change`);
+        const next = await start('Untitled 2.excalidraw');
+        await rectangle(next);
+        await rectangle(next, 90);
+        await eventually(
+          () =>
+            existsSync(file('Untitled 2.excalidraw')) && elements('Untitled 2.excalidraw') === 2,
+          'two rectangles in the second',
+        );
+        equal(elements(BLANK), 1, 'rectangles in the first');
+      });
+      await t.check('a name taken meanwhile is left alone', async () => {
+        const at = await start('Untitled 3.excalidraw');
+        writeFileSync(file('Untitled 3.excalidraw'), DRAWING);
+        await showing('Untitled 4.excalidraw'); // still blank, it makes way
+        await rectangle(at);
+        await eventually(() => existsSync(file('Untitled 4.excalidraw')), 'its file');
+        await eventually(() => elements('Untitled 4.excalidraw') === 1, 'the rectangle on disk');
+        await sleep(1300);
+        equal(read(notebook, 'Untitled 3.excalidraw'), DRAWING, 'the other file');
+        files(
+          [...kept, BLANK, ...[2, 3, 4].map((n) => `Untitled ${n}.excalidraw`)].sort(),
+          'the files',
+        );
+      });
+      await t.check('a first write that fails keeps it, says so and is tried again', async () => {
+        const path = 'Untitled 5.excalidraw';
+        await start(path);
+        chmodSync(notebook, 0o555);
+        try {
+          await paletteRun(page, 'Copy Path');
+          await page.until(`${NOTICE}.includes('Couldn’t create Untitled 5')`, 'it said so');
+          await away(); // blank still, so it goes
+          equal(await page.evaluate(`${TABS}.includes('Untitled 5')`), false, 'its Tab');
+          await rectangle(await start(path));
+          await page.until(`${NOTICE}.includes('Couldn’t save')`, 'the failed save');
+          await showing(path);
+        } finally {
+          chmodSync(notebook, 0o755);
+        }
+        await rectangle(await canvas(), 90);
+        await eventually(() => existsSync(file(path)) && elements(path) === 2, 'both on disk');
+        await page.until(`!${NOTICE}.includes('Couldn’t save')`, 'the notice gone');
+      });
+      await t.check('quitting keeps one just drawn and forgets a blank one', async () => {
+        const relaunch = async () => {
+          await app.quit();
+          app = await launch({ notebook, support });
+          ({ page } = app);
+        };
+        const drawn = 'Untitled 6.excalidraw';
+        await rectangle(await start(drawn));
+        await relaunch();
+        equal(elements(drawn), 1, 'rectangles on disk');
+        const tabs = await page.evaluate<string[]>(TABS);
+        equal(tabs.includes('Untitled 6'), true, 'its Tab restored');
+        const now = filesIn(notebook);
+        await start('Untitled 7.excalidraw');
+        await relaunch();
+        equal(await page.evaluate(TABS), tabs, 'the Tabs');
+        files(now, 'the files');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const explorerHeader: Scenario = {
+  name: 'Explorer header',
+  async run(t) {
+    const files: Record<string, string> = { 'A/B/Deep.md': 'deep\n', 'A/In.md': 'in\n' };
+    // Enough rows to scroll.
+    for (let i = 0; i < 60; i++) files[`Note ${i}.md`] = 'text\n';
+    const labels = `[...document.querySelectorAll('[role=toolbar][aria-label=Explorer] button')].map((b) => b.getAttribute('aria-label'))`;
+    const closed = ['New Note in A', 'New Folder', 'Expand all Folders'];
+    const open = ['New Note in A', 'New Folder', 'Collapse all Folders'];
+    // A mouse's scrollbars take room beside the list; a trackpad's lie over it.
+    for (const bars of ['Always', 'WhenScrolling']) {
+      const { notebook, support } = await notebookOf(files);
+      const app = await launch({ notebook, support, args: ['-AppleShowScrollBars', bars] });
+      const { page } = app;
+      try {
+        await t.check(`New Note sits over the first row’s icon, scrollbars ${bars}`, async () => {
+          const [bar, header, row] = await page.until<number[]>(
+            `(() => {
+              const middle = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+              const tree = document.querySelector('${TREE('Explorer')}');
+              return [tree.offsetWidth - tree.clientWidth, middle(document.querySelector('[role=toolbar][aria-label=Explorer] svg')), middle(tree.querySelector('[role=treeitem] svg'))];
+            })()`,
+          );
+          equal(bar! > 0, bars === 'Always', 'a scrollbar that takes room');
+          equal(header, row, 'the middle of New Note’s icon');
+        });
+        if (bars === 'WhenScrolling') continue;
+        await t.check('its third icon expands all, then collapses all', async () => {
+          await explorer(page);
+          equal(await page.evaluate(labels), closed, 'the icons');
+          await page.click('[aria-label="Expand all Folders"]');
+          await page.until(`${ROWS('Explorer')}.includes('A/B/Deep.md')`, 'every Folder unfolded');
+          equal(await page.evaluate(labels), open, 'the icons once unfolded');
+          await page.click('[aria-label="Collapse all Folders"]');
+          await page.until(`!${ROWS('Explorer')}.includes('A/B')`, 'every Folder folded');
+          equal(await page.evaluate(labels), closed, 'the icons once folded');
+        });
+        await t.check('it collapses once one Folder is unfolded, and says so', async () => {
+          await page.click(`${TREE('Explorer')} [data-path=A]`);
+          await page.until(`${ROWS('Explorer')}.includes('A/B')`, 'A unfolded');
+          equal(
+            await tooltip(page, `document.querySelector('[aria-label="Collapse all Folders"]')`),
+            'Collapse all Folders',
+            'its tooltip',
+          );
+        });
+        await t.check('the palette keeps both Commands', async () => {
+          await paletteRun(page, 'Expand all Folders');
+          await page.until(`${ROWS('Explorer')}.includes('A/B/Deep.md')`, 'every Folder unfolded');
+          await paletteRun(page, 'Collapse all Folders');
+          await page.until(`!${ROWS('Explorer')}.includes('A/B')`, 'every Folder folded');
+        });
+      } finally {
+        await app.quit();
+      }
+    }
+  },
+};
+
+const sidebarScenario: Scenario = {
+  name: 'Left sidebar',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      'Sketch.excalidraw': JSON.stringify({
+        type: 'excalidraw',
+        version: 2,
+        source: '',
+        elements: [],
+        appState: {},
+        files: {},
+      }),
+    });
     const app = await launch({ notebook, support });
     const { page } = app;
     const settingsFile = join(notebook, '.neuron/settings.json');
     const saved = () => JSON.parse(readFileSync(settingsFile, 'utf8')) as { pinTabs?: boolean };
-    const PIN = `document.querySelector('[aria-label="Pin / unpin Tab list"]')`;
-    const HIDDEN = `!(${TAB_LIST_SHOWN})`;
+    const PIN = `document.querySelector('[aria-label="Show / hide Left sidebar"]')`;
+    const HIDDEN = `!(${SIDEBAR_SHOWN})`;
     const PINNED = `${PIN}.getAttribute('aria-pressed') === 'true'`;
     try {
       const pin = await page.evaluate<{ x: number; y: number }>(
@@ -2314,19 +2704,19 @@ const tabListScenario: Scenario = {
       );
       const move = (x: number, y: number) => mouse(page, 'mouseMoved', x, y, 0);
       const click = () => clickAt(page, pin.x, pin.y);
-      /** Pinned, with the pointer resting on the list, `x` from the window's left. */
+      /** Shown, with the pointer resting on the list, `x` from the window's left. */
       const pinnedUnderPointer = async (x = 100) => {
         await move(600, 300);
         if (!(await page.evaluate<boolean>(PINNED))) await click();
-        await page.until(`${PINNED} && ${TAB_LIST_SHOWN}`, 'the Tab list pinned');
+        await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
         await move(x, 200);
       };
-      /** Unpinned and hidden, and still so once anything the pointer set off has had time to show it. */
+      /** Hidden, and still so once anything the pointer set off has had time to show it. */
       const gone = async () => {
-        await page.until(`!(${PINNED})`, 'the Tab list unpinned');
-        await page.until(HIDDEN, 'the unpinned Tab list hidden');
+        await page.until(`!(${PINNED})`, 'the icon unlit');
+        await page.until(HIDDEN, 'the Left sidebar hidden');
         await sleep(500);
-        equal(await page.evaluate<boolean>(HIDDEN), true, 'the Tab list still hidden');
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'the Left sidebar still hidden');
       };
       await t.check(
         'its icon hides it when the pointer came to the icon over the list',
@@ -2337,15 +2727,15 @@ const tabListScenario: Scenario = {
         },
       );
       await t.check(
-        'its icon pins and hides it again with the pointer left on the icon',
+        'its icon shows and hides it again with the pointer left on the icon',
         async () => {
           await click();
-          await page.until(`${PINNED} && ${TAB_LIST_SHOWN}`, 'the Tab list pinned');
+          await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
           await click();
           await gone();
         },
       );
-      await t.check('two quick clicks on its icon pin and unpin it', async () => {
+      await t.check('two quick clicks on its icon show and hide it', async () => {
         await move(pin.x, pin.y);
         // In one go, so the second is sure to come before the first is saved, as a fast hand's can.
         await page.evaluate(`(() => {
@@ -2358,22 +2748,22 @@ const tabListScenario: Scenario = {
         })()`);
         await sleep(500);
         await gone();
-        equal(await page.evaluate(`window.net.pins`), ['true', 'false'], 'pinned, then unpinned');
+        equal(await page.evaluate(`window.net.pins`), ['true', 'false'], 'shown, then hidden');
         equal(saved().pinTabs, false, 'pinTabs in the settings file');
       });
       await t.check('the palette Command hides it under the pointer', async () => {
         await pinnedUnderPointer();
-        await paletteRun(page, 'Pin / unpin Tab list');
+        await paletteRun(page, 'Show / hide Left sidebar');
         await gone();
       });
-      await t.check('unpinned in the settings file, it hides under the pointer', async () => {
+      await t.check('hidden in the settings file, it hides under the pointer', async () => {
         await pinnedUnderPointer();
         await eventually(() => saved().pinTabs === true, 'pinTabs in the settings file');
         writeFileSync(settingsFile, JSON.stringify({ ...saved(), pinTabs: false }, null, 2));
         await gone();
       });
       // The list's leftmost pixels lie over the strip at the window's left edge that calls it up.
-      await t.check('unpinned with the pointer on its left border, it stays hidden', async () => {
+      await t.check('hidden with the pointer on its left border, it stays hidden', async () => {
         // The strip hears the pointer only once it moves again.
         const nudged = async () => {
           await move(6, 201);
@@ -2386,21 +2776,93 @@ const tabListScenario: Scenario = {
         await gone();
         await nudged();
         await pinnedUnderPointer(6);
-        await paletteRun(page, 'Pin / unpin Tab list');
+        await paletteRun(page, 'Show / hide Left sidebar');
         await gone();
         await nudged();
       });
+      const hidden = async (what: string) =>
+        equal(await page.evaluate<boolean>(HIDDEN), true, what);
+      /** ⌥⌘←, through the window's input. */
+      const shortcut = () => page.press('ArrowLeft', 37, { meta: true, alt: true });
+      await t.check(
+        '⌥⌘← shows and hides it, in the Explorer and with the cursor in a Note',
+        async () => {
+          await move(600, 300);
+          await explorer(page);
+          await shortcut();
+          await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
+          await shortcut();
+          await gone();
+          await openByPalette(page, 'Note', 'Note.md');
+          await page.evaluate(`${VIEW}.focus(), ${VIEW}.dispatch({ selection: { anchor: 4 } })`);
+          await shortcut();
+          await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
+          equal(
+            await page.evaluate(`${VIEW}.state.selection.main.toJSON()`),
+            { anchor: 4, head: 4 },
+            'the cursor',
+          );
+          await shortcut();
+          await gone();
+          await page.press('ArrowLeft', 37, { meta: true, shift: true });
+          equal(
+            await page.evaluate(`${VIEW}.state.selection.main.head`),
+            0,
+            '⇧⌘← selects to the line’s start',
+          );
+          await hidden('hidden after ⇧⌘←');
+        },
+      );
+      await t.check('⌥⌘← works on the Drawing board', async () => {
+        await openByPalette(page, 'Sketch', 'Sketch.excalidraw');
+        await page.until(`document.querySelector('[data-drawing] canvas')`, 'the board');
+        await shortcut();
+        await page.until(`${PINNED} && ${SIDEBAR_SHOWN}`, 'the Left sidebar shown');
+        await shortcut();
+        await gone();
+        await openByPalette(page, 'Note', 'Note.md');
+      });
+      await t.check(
+        'holding ⌘ shows the Shortcut hints and not a hidden Left sidebar',
+        async () => {
+          const hint = `[...document.querySelectorAll('[data-icon] kbd')].map((k) => k.textContent).join()`;
+          const hold = (type: string) =>
+            page.send('Input.dispatchKeyEvent', {
+              type,
+              key: 'Meta',
+              code: 'MetaLeft',
+              windowsVirtualKeyCode: 91,
+              modifiers: type === 'keyDown' ? 4 : 0,
+            });
+          await hold('keyDown');
+          await page.until(`${hint}.includes('⇧⌘E')`, 'the Launchbar’s hints');
+          await sleep(500);
+          await hidden('hidden during the hold');
+          await hold('keyUp');
+          await page.until(`${hint} === ''`, 'the hints gone');
+          await shortcut();
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
+          await hold('keyDown');
+          await page.until(
+            `document.querySelector('nav[aria-label="Left sidebar"]').textContent.includes('⌘1')`,
+            'the Tabs’ hints',
+          );
+          await hold('keyUp');
+          await shortcut();
+          await gone();
+        },
+      );
       await t.check(
         'the left edge still calls it up, and the pointer on its icon keeps it',
         async () => {
           await move(600, 300);
           await move(2, 300);
-          await page.until(TAB_LIST_SHOWN, 'the Tab list called up');
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar called up');
           await move(pin.x, pin.y);
           await sleep(500);
-          equal(await page.evaluate<boolean>(TAB_LIST_SHOWN), true, 'the Tab list kept shown');
+          equal(await page.evaluate<boolean>(SIDEBAR_SHOWN), true, 'the Left sidebar kept shown');
           await move(600, 300);
-          await page.until(HIDDEN, 'the Tab list hidden once the pointer left');
+          await page.until(HIDDEN, 'the Left sidebar hidden once the pointer left');
         },
       );
     } finally {
@@ -2545,7 +3007,7 @@ const lightsScenario: Scenario = {
       const base = await app.page.evaluate<number>('devicePixelRatio');
       for (const width of [760, 1400])
         await t.check(
-          `at ${width}pt wide, the pin sits a light's gap past the green light, level with the lights, at every Zoom, and the Tabs start below them`,
+          `at ${width}pt wide, the Left sidebar icon sits a light's gap past the green light, level with the lights, at every Zoom, and the Tabs start below them`,
           async () => {
             resize(app.pid, width, 700);
             const wrong: string[] = [];
@@ -2556,23 +3018,29 @@ const lightsScenario: Scenario = {
             if (wrong.length) throw new Error(wrong.join('; '));
           },
         );
-      await t.check('the pin keeps its place when the page reloads at 190% Zoom', async () => {
-        await zoomTo(app.page, 190, base);
-        await app.page.evaluate('location.reload()');
-        await app.page.until(`document.querySelector('[role=tree]') !== null`, 'the Explorer');
-        await sleep(300);
-        const wrong = await misplaced(app.pid, app.page, 190);
-        if (wrong.length) throw new Error(wrong.join('; '));
-      });
-      await t.check('the pin is in place when the app opens at 190% Zoom', async () => {
-        await app.quit();
-        app = await launch({ notebook, support });
-        front(app.pid);
-        await app.page.until(`Math.abs(devicePixelRatio / ${base} - 1.9) < 0.001`, 'Zoom 190');
-        await sleep(300);
-        const wrong = await misplaced(app.pid, app.page, 190);
-        if (wrong.length) throw new Error(wrong.join('; '));
-      });
+      await t.check(
+        'the Left sidebar icon keeps its place when the page reloads at 190% Zoom',
+        async () => {
+          await zoomTo(app.page, 190, base);
+          await app.page.evaluate('location.reload()');
+          await app.page.until(`document.querySelector('[role=tree]') !== null`, 'the Explorer');
+          await sleep(300);
+          const wrong = await misplaced(app.pid, app.page, 190);
+          if (wrong.length) throw new Error(wrong.join('; '));
+        },
+      );
+      await t.check(
+        'the Left sidebar icon is in place when the app opens at 190% Zoom',
+        async () => {
+          await app.quit();
+          app = await launch({ notebook, support });
+          front(app.pid);
+          await app.page.until(`Math.abs(devicePixelRatio / ${base} - 1.9) < 0.001`, 'Zoom 190');
+          await sleep(300);
+          const wrong = await misplaced(app.pid, app.page, 190);
+          if (wrong.length) throw new Error(wrong.join('; '));
+        },
+      );
     } finally {
       await app.quit();
     }
@@ -3147,7 +3615,7 @@ const ownActions: Scenario = {
     const agree = async () => {
       const disk = onDisk(notebook);
       await explorer(page);
-      await page.click('[aria-label="Expand all Folders"]');
+      await expandAll(page);
       await page.until(
         `JSON.stringify(${ROWS('Explorer')}.sort()) === ${JSON.stringify(JSON.stringify(disk.explorer))}`,
         `the Explorer listing ${disk.explorer.join(', ')} (it lists ${(await rows(page)).sort().join(', ')})`,
@@ -3733,7 +4201,8 @@ const codeBlocks: Scenario = {
         async () => {
           const tops = await page.evaluate(LINE_TOPS);
           await pointAtCode(page, 'log(a)');
-          equal(await page.evaluate(`${COPY_ICON}.title`), 'Copy Code block', 'its tooltip');
+          equal(await tooltip(page, COPY_ICON), 'Copy Code block', 'its tooltip');
+          await pointAtCode(page, 'log(a)');
           equal(await page.evaluate(LINE_TOPS), tops, 'where the lines are');
         },
       );
@@ -3931,7 +4400,86 @@ const codeBlocks: Scenario = {
   },
 };
 
+const tooltips: Scenario = {
+  name: 'Tooltips',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Plan.md': 'plan [[Old]]\n',
+      'Work/Idea.md': 'idea\n',
+      '.archive/Old.md': 'old\n',
+      '.neuron/settings.json': JSON.stringify({ shortcuts: { Bookmarks: 'Mod+Alt+B' } }),
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const LABELLED = (label: string) =>
+      `document.querySelector('[aria-label=${JSON.stringify(label)}]')`;
+    try {
+      await t.check('each icon names itself with its Shortcut, as rebound', async () => {
+        equal(await tooltip(page, LABELLED('Explorer')), 'Explorer⇧⌘E', 'the Explorer icon');
+        equal(await tooltip(page, LABELLED('Bookmarks')), 'Bookmarks⌥⌘B', 'the Bookmarks icon');
+        equal(await tooltip(page, LABELLED('New Folder')), 'New Folder⇧⌘N', 'the header icon');
+        equal(
+          await tooltip(page, `document.querySelector('header button[aria-label^=Notebook]')`),
+          basename(notebook),
+          'the Avatar',
+        );
+      });
+      await t.check('no button has a macOS hover label', async () => {
+        await openByPalette(page, 'Plan', 'Plan.md');
+        equal(
+          await page.evaluate(`document.querySelectorAll('button[title]').length`),
+          0,
+          'buttons with a title',
+        );
+      });
+      await t.check('the Toolbar’s icons have them, a disabled one too', async () => {
+        equal(
+          await tooltip(page, LABELLED('Switch to Read mode')),
+          'Switch to Read mode⌘E',
+          'the mode icon',
+        );
+        await followLink(page, 'Old');
+        await page.until(`${SHOWING} === '.archive/Old.md'`, '.archive/Old.md open');
+        equal(
+          await tooltip(page, LABELLED('Read mode only')),
+          'Read mode only',
+          'the disabled mode icon',
+        );
+      });
+      await t.check('one Esc puts the Note away with a tooltip showing', async () => {
+        await openByPalette(page, 'Plan', 'Plan.md');
+        await tooltip(page, LABELLED('Bookmark'));
+        await page.press('Escape', 27);
+        await page.until(`${SHOWING} === null`, 'the Note put away');
+        equal(await page.evaluate(TOOLTIP), null, 'the tooltip');
+      });
+      await t.check('a click leaves focus in the list, and a drag shows no tooltip', async () => {
+        await explorer(page);
+        const at = (label: string) =>
+          page.evaluate<[number, number]>(
+            `(() => { const r = ${LABELLED(label)}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+          );
+        const [x, y] = await at('Explorer');
+        await tooltip(page, LABELLED('Explorer'));
+        await mouse(page, 'mousePressed', x, y, 1);
+        await mouse(page, 'mouseMoved', x + 12, y, 1);
+        await sleep(600);
+        equal(await page.evaluate(TOOLTIP), null, 'a tooltip while dragging');
+        await mouse(page, 'mouseMoved', x, y, 1);
+        await mouse(page, 'mouseReleased', x, y, 0);
+        equal(await page.evaluate(`document.activeElement?.getAttribute('role')`), 'tree', 'focus');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const scenarios = [
+  tooltips,
+  explorerHeader,
+  quickCapture,
+  newDrawing,
   save,
   pasteScenario,
   boardColours,
@@ -3948,7 +4496,7 @@ const scenarios = [
   themeSamples,
   paletteScenario,
   launchScenario,
-  tabListScenario,
+  sidebarScenario,
   lightsScenario,
   smallParts,
   twoWindows,
