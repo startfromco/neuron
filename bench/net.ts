@@ -12,6 +12,7 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -1595,6 +1596,11 @@ const settingsScenario: Scenario = {
   },
 };
 
+/** Chooses a Theme on the Themes screen, as its select does. */
+const pickTheme = (page: Page, theme: string) =>
+  page.evaluate(
+    `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+  );
 const themesScenario: Scenario = {
   name: 'Themes',
   async run(t) {
@@ -1632,11 +1638,7 @@ const themesScenario: Scenario = {
       if (value) await page.type(value);
       else await page.press('Backspace', 8);
     };
-    /** Chooses a Theme on the screen, as its select does. */
-    const pick = (theme: string) =>
-      page.evaluate(
-        `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-      );
+    const pick = (theme: string) => pickTheme(page, theme);
     try {
       await t.check('Themes in the palette opens the screen, and Esc closes it', async () => {
         await page.until(CANVAS_SHOWN('#f4ecd8'), 'the Theme file on screen');
@@ -2128,6 +2130,10 @@ const themeSamples: Scenario = {
       await page.press('Enter', 13);
       return answer(NAME, 'Save dialog');
     };
+    const nameIt = (name: string) =>
+      answer(`${sheet} to set value of ${nameField} to "${name}"`, 'name field');
+    const offered = (theme: string) =>
+      `[...document.querySelectorAll('[data-slot=native-select] option')].some((o) => o.value === '${theme}')`;
     const gone = () =>
       eventually(() => osascript(`${process_} to count sheets of window 1`) === '0', 'no dialog');
     try {
@@ -2140,7 +2146,7 @@ const themeSamples: Scenario = {
       });
       await t.check('a name Neuron ignores is refused, and asked for again', async () => {
         await download();
-        await answer(`${sheet} to set value of ${nameField} to "neon"`, 'name field');
+        await nameIt('neon');
         await press('Save');
         await answer(`${sheet} to click button "OK"`, 'refusal');
         equal((await answer(NAME, 'Save dialog')).replace('.json', ''), 'neon', 'the name asked');
@@ -2153,10 +2159,7 @@ const themeSamples: Scenario = {
         async () => {
           await download();
           await press('Save');
-          await page.until(
-            `[...document.querySelectorAll('[data-slot=native-select] option')].some((o) => o.value === 'My Neon')`,
-            'the Theme offered',
-          );
+          await page.until(offered('My Neon'), 'the Theme offered');
           equal(readdirSync(folder), ['My Neon.json'], 'the Theme files');
           const file = () => JSON.parse(readFileSync(join(folder, 'My Neon.json'), 'utf8'));
           equal(
@@ -2165,9 +2168,7 @@ const themeSamples: Scenario = {
             'the Theme file',
           );
           await page.until(`!!${link}`, 'still the built-in Theme on screen');
-          await page.evaluate(
-            `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'My Neon'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-          );
+          await pickTheme(page, 'My Neon');
           const field = `document.querySelector('[aria-labelledby=canvas-label]').nextElementSibling`;
           await page.until(`!${link} && !${field}.readOnly`, 'rows that can be changed');
           await page.evaluate(`${field}.focus(), ${field}.select()`);
@@ -2182,6 +2183,31 @@ const themeSamples: Scenario = {
           );
         },
       );
+      await t.check(
+        'a sample saved in a themes folder that is a link is offered at once',
+        async () => {
+          const elsewhere = join(support, 'linked themes');
+          renameSync(folder, elsewhere);
+          symlinkSync(elsewhere, folder);
+          await pickTheme(page, 'neon');
+          await download();
+          await nameIt('Linked');
+          await press('Save');
+          await page.until(offered('Linked'), 'the Theme offered');
+        },
+      );
+      await t.check('the window can save nothing but a built-in Theme', async () => {
+        const before = readdirSync(folder);
+        for (const name of ['My Neon', '../settings', '', '__proto__'])
+          equal(
+            await page.evaluate(
+              `window.neuron.saveThemeSample(${JSON.stringify(name)}).then(() => 'asked', () => 'refused')`,
+            ),
+            'refused',
+            `“${name}”`,
+          );
+        equal(readdirSync(folder), before, 'the Theme files');
+      });
     } finally {
       await app.quit();
     }

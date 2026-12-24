@@ -448,7 +448,8 @@ ipcMain.handle('themes:sample', async (event, builtIn: unknown) => {
     });
     if (canceled || !filePath) return;
     const why = await themes.saveSample(builtIn, filePath);
-    if (!why) return;
+    // Sent, not left to the watch, which sees nothing in a themes folder that is a link to another.
+    if (!why) return sendTo(notebook, 'themes:changed', await themes.read());
     // As for a new Drawing: the panel cannot refuse and stay open.
     await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
     defaultPath = filePath;

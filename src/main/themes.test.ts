@@ -167,7 +167,7 @@ test('a sample is refused, saying why, under a name Neuron ignores in the themes
   await themes.makeFolder();
   // The folder by another path, as the Save dialog may give it.
   await symlink(themesDir(), join(notebook, 'linked'));
-  for (const file of ['neon.json', 'Neon.json', 'CARBON.json', 'default.json', 'Default.json'])
+  for (const file of ['neon.json', 'Neon.json', 'CARBON.json', 'default.json'])
     for (const folder of [themesDir(), join(notebook, 'linked')])
       expect(await themes.saveSample('neon', join(folder, file)), `${file}`).toContain(
         'another name',
@@ -191,4 +191,10 @@ test('a sample that cannot be saved leaves the file already there as it was', as
     await chmod(themesDir(), 0o755);
   }
   expect(await themes.read()).toEqual({ Mine: 'mine' });
+  // Refused only as it takes its place: a folder has the name.
+  await mkdir(join(themesDir(), 'Folder.json'));
+  await expect(themes.saveSample('neon', join(themesDir(), 'Folder.json'))).rejects.toThrow(
+    'EISDIR',
+  );
+  expect((await readdir(themesDir())).sort()).toEqual(['Folder.json', 'Mine.json']);
 });

@@ -32,7 +32,7 @@ type Props = {
   /** The built-in Themes, then those in .neuron/themes. */
   themes: { label: string; value: string }[];
   /** The Settings file cannot be saved, so no other Theme can be chosen. */
-  locked: boolean;
+  choiceLocked: boolean;
   onChoose: (name: string) => void;
   onEdit: (edit: ThemeEdit) => void;
   /** Saves the built-in Theme that shows as a Theme file to edit. */
@@ -42,7 +42,7 @@ type Props = {
 
 /**
  * One colour: what it is for, a picker and its hex. Emptied, the role leaves the file and falls back.
- * `fixed`, it is a built-in Theme's: the picker does not open, and the hex can be copied but not changed.
+ * `locked`, it is a built-in Theme's: the picker does not open, and the hex can be copied but not changed.
  */
 function Colour(props: {
   role: AnyRole;
@@ -52,11 +52,11 @@ function Colour(props: {
   /** The colour on screen, the file's or the one it falls back to; undefined for an optional one nothing sets. */
   shown: string | undefined;
   problem: string | null;
-  fixed: boolean;
+  locked: boolean;
   /** A colour chosen for the list `scheme`: the Mac may turn light or dark while one is typed. */
   onChange: (colour: string | null, scheme: Scheme) => void;
 }) {
-  const { role, scheme, value, shown, fixed } = props;
+  const { role, scheme, value, shown, locked } = props;
   const { label, use } = specOf(role);
   const hex = useTypedField({
     value,
@@ -82,7 +82,7 @@ function Colour(props: {
             aria-labelledby={`${role}-label`}
             value={long?.slice(0, 7)}
             chosen={isColour(value)}
-            disabled={fixed}
+            disabled={locked}
             onChange={(e) => {
               // The picker takes over from what was typed, and from what was wrong with it.
               hex.drop();
@@ -98,7 +98,7 @@ function Colour(props: {
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? `${role}-problem` : undefined}
             placeholder="Not set"
-            readOnly={fixed}
+            readOnly={locked}
             spellCheck={false}
           />
         </span>
@@ -114,7 +114,7 @@ export function ThemesView({
   read,
   scheme,
   themes,
-  locked,
+  choiceLocked,
   onChoose,
   onEdit,
   onSample,
@@ -147,7 +147,7 @@ export function ThemesView({
             value={list[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
             shown={colours[role]}
             problem={fault ? faultText(fault, false) : null}
-            fixed={builtIn}
+            locked={builtIn}
             onChange={(colour, scheme) => onEdit({ name, scheme, role, colour })}
           />
         );
@@ -161,10 +161,10 @@ export function ThemesView({
         <ThemeChoice
           name={name}
           themes={themes}
-          disabled={locked}
+          disabled={choiceLocked}
           onChange={(e) => onChoose(e.currentTarget.value)}
         />
-        {locked && (
+        {choiceLocked && (
           <p className="text-pencil">
             Neuron can’t save .neuron/settings.json, so no other Theme can be chosen.
           </p>

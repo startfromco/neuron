@@ -307,11 +307,11 @@ Flat by default. The page and the top bar are one surface in one colour. Depth e
 
 ### Named Rules
 
-**The One Surface Rule.** If it is part of the page, it has no shadow and no border box. Only something that covers the page may lift off it.
+**The One Surface Rule.** If it is part of the page, it has no shadow and no border box, but for the Alert, which must not read as one more row. Only something that covers the page may lift off it.
 
 ## Shapes
 
-Gently rounded and small. Corners grow with the size of the thing: 2px on a highlighted mark, 4px on fields and inline code, 6px on rows, hits and top-bar buttons, 8px on Search in Note, 10px on the palette. The Avatar is the one circle. Edges are 1px: graphite on fields (rule is too quiet to find an empty field by), rule everywhere else. Quotes and embedded Notes hang a 2px bar on the left; nothing else gets a coloured edge.
+Gently rounded and small. Corners grow with the size of the thing: 2px on a highlighted mark, 4px on fields and inline code, 6px on rows, hits and top-bar buttons, 8px on Search in Note, 10px on the palette. The Avatar is the one circle. Edges are 1px: graphite on fields (rule is too quiet to find an empty field by, so it marks one that is locked), rule everywhere else. Quotes and embedded Notes hang a 2px bar on the left; nothing else gets a coloured edge.
 
 ## Components
 
@@ -409,8 +409,8 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 - **Don't** use hue to say anything in a built-in Theme: no blue links, no red errors, no coloured badges.
 - **Don't** add a sidebar, toolbar or banner, or a right-click menu beyond the two there are: the Row menu on a list row and the Mac's spelling suggestions on a misspelled word.
-- **Don't** put shadows or boxes on anything that is part of the page.
-- **Don't** use rule-coloured edges on fields; they are too faint to find.
+- **Don't** put shadows or boxes on anything that is part of the page, but for the Alert's 1px edge.
+- **Don't** use rule-coloured edges on fields that can be changed; they are too faint to find.
 - **Don't** hand-roll a control or ship a bare native widget where a shadcn component exists or can be added.
 - **Don't** add translucency or vibrancy to the canvas.
 - **Don't** add animation; there is none in the app.
