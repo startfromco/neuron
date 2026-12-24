@@ -360,9 +360,9 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 - **Style:** sheet box, 560px wide, 56px from the top, 1px rule border, 10px corners, the Palette shadow.
 - **Field:** borderless, 15px, a 16px graphite search glass on its left, rule line beneath.
-- **Rows:** every row starts with a 14px Lucide icon, stroke 2, in pencil and never a hue. A Note or Drawing has its Explorer icon, then its Title and its Folder in pencil; a Command has its own icon, then its name and its Shortcut at the right edge. A row that creates has a plus, the Search row a search glass, and a choice the icon of what is chosen: a Folder, a file or a Theme.
-- **Command icons:** each Command has one icon, kept with the Command, and the top bar, Explorer header, Toolbar and Places draw the same one. The Toolbar alone changes it to show a state.
-- **Footer:** a strip under the list behind a rule line, 12px in pencil: key caps, then what they do. Navigate, what Enter does to the selected row (Open, Run, Choose, Create, Search), Open in other Pane on a Note, Close.
+- **Rows:** every row starts with a 14px Lucide icon, stroke 2, in pencil and never a hue. A Note or Drawing has its Explorer icon, then its Title and its Folder in pencil; a Command has its own icon, then its name and its Shortcut at the right edge. A row that creates has a plus, the Search row a search glass, and a choice the icon of what is chosen: a Folder, a Conflicted copy or a Theme.
+- **Command icons:** each Command has one icon, kept with the Command, and the Launchbar, Explorer header, Toolbar and Places draw the same one. The Toolbar alone changes it to show a state.
+- **Footer:** a strip under the list behind a rule line, 12px in pencil: key caps, then what they do. Navigate, what Enter does to the selected row (Open, Run, Choose, Create, Search), Open in other Pane on a Note (not while a Drawing shows), Close.
 - **Modal:** the page behind is inert while it is open.
 
 ### Tab list

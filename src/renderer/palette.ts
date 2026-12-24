@@ -130,12 +130,15 @@ const ENTER = {
 /** One of the footer's entries: the keys, then what they do. */
 export type Hint = { keys: string[]; does: string };
 
-/** The footer's entries for the selected row; no row, nothing for Enter to do. */
-export const hintsFor = (row?: Result<unknown> | { kind: 'option' }): Hint[] => [
+/** The footer's entries for the selected row; no row, nothing for Enter to do. `beside`: a Note can open in the other Pane. */
+export const hintsFor = (
+  row: Result<unknown> | { kind: 'option' } | undefined,
+  beside: boolean,
+): Hint[] => [
   { keys: ['↑', '↓'], does: 'Navigate' },
   ...(row ? [{ keys: ['Enter'], does: ENTER[row.kind] }] : []),
-  // The board fills the window, so only a Note opens beside another.
-  ...(row?.kind === 'note' && !isDrawing(row.note.path)
+  // A Drawing fills the window, so only a Note opens beside another.
+  ...(beside && row?.kind === 'note' && !isDrawing(row.note.path)
     ? [{ keys: ['⌘ Enter'], does: 'Open in other Pane' }]
     : []),
   { keys: ['Esc'], does: 'Close' },

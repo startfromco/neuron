@@ -118,7 +118,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 
 ## UI screenshots
 
-`ui-shots.ts` launches the packaged app with a throwaway profile and photographs Onboarding, an empty Notebook, and the Explorer, a Note, the Command palette, Search, Settings and a Drawing in each built-in Theme (27 PNGs). Run it after `pnpm package` and look at the PNGs:
+`ui-shots.ts` launches the packaged app with a throwaway profile and photographs Onboarding, an empty Notebook, and the Explorer, a Note, the Command palette (Notes, Commands and Themes), Search, Settings and a Drawing in each built-in Theme (43 PNGs). Run it after `pnpm package` and look at the PNGs:
 
 ```sh
 node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/ui-shots.ts <shots folder>

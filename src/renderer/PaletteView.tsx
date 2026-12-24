@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
-import { conflicted, isDrawing } from '../shared/notebook';
+import { conflicted, detailOf } from '../shared/notebook';
 import type { Command } from './commands';
 import { choiceRows, hintsFor, results, type Entry, type Option, type Result } from './palette';
 import { fileIcon } from './rowIcon';
@@ -36,8 +36,8 @@ type Props = {
   /** Recently opened Notes by path, newest first. */
   recent: string[];
   onOpen: (path: string) => void;
-  /** Command+Enter on a Note: open it in the other Pane. */
-  onBeside: (path: string) => void;
+  /** Command+Enter on a Note: open it in the other Pane. Left out while a Drawing fills the window; the key then opens it as Enter does. */
+  onBeside?: (path: string) => void;
   onRun: (command: Command) => void;
   onCreate: (title: string) => void;
   /** Hands the text to Search; until Search exists its row does nothing. */
@@ -130,7 +130,7 @@ export function Palette({
     if (e.key === 'Escape') onClose();
     else if (e.key === 'ArrowDown') setIndex((i) => Math.min(i + 1, rows.length - 1));
     else if (e.key === 'ArrowUp') setIndex((i) => Math.max(i - 1, 0));
-    else if (e.key === 'Enter' && e.metaKey && rows[index]?.kind === 'note')
+    else if (e.key === 'Enter' && e.metaKey && onBeside && rows[index]?.kind === 'note')
       onBeside(rows[index].note.path);
     else if (e.key === 'Enter') choose(rows[index]);
     else return;
@@ -201,9 +201,12 @@ export function Palette({
                   {row.kind === 'note' && (
                     <>
                       <span className="truncate">{row.note.title}</span>
-                      {/* The icon says it to the eye. */}
-                      {isDrawing(row.note.path) && <span className="sr-only">drawing</span>}
-                      {conflicted(row.note.path) && <span className={dim}>conflicted copy</span>}
+                      {/* The icon says "drawing" to the eye; only "conflicted copy" stays as a word. */}
+                      {detailOf(row.note.path) && (
+                        <span className={conflicted(row.note.path) ? dim : 'sr-only'}>
+                          {detailOf(row.note.path)}
+                        </span>
+                      )}
                       <span className={dim}>{row.note.folder}</span>
                     </>
                   )}
@@ -233,12 +236,12 @@ export function Palette({
             </CommandList>
           </div>
           <CommandFooter>
-            {hintsFor(shown).map(({ keys, does }) => (
+            {hintsFor(shown, !!onBeside).map(({ keys, does }) => (
               <span key={does} className="flex items-center gap-1 whitespace-nowrap">
                 {keys.map((key) => (
                   <Kbd key={key}>{key}</Kbd>
                 ))}
-                <span className="ml-0.5">{does}</span>
+                {does}
               </span>
             ))}
           </CommandFooter>

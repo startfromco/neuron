@@ -2085,10 +2085,14 @@ export function App({ saved }: { saved: Opened }) {
             setPalette(false);
             dispatch({ type: 'open', path });
           }}
-          onBeside={(path) => {
-            setPalette(false);
-            beside(path);
-          }}
+          onBeside={
+            drawing === null
+              ? (path) => {
+                  setPalette(false);
+                  beside(path);
+                }
+              : undefined
+          }
           onRun={run}
           onCreate={(title) => {
             setPalette(false);

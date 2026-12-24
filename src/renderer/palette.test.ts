@@ -146,7 +146,7 @@ test('Drawings are listed by Title and rank among Notes', () => {
 test('the footer says what Enter does to the selected row', () => {
   const [plan] = entriesOf(tree);
   const says = (row?: Parameters<typeof hintsFor>[0]) =>
-    hintsFor(row).map((h) => `${h.keys.join(' ')} ${h.does}`);
+    hintsFor(row, true).map((h) => `${h.keys.join(' ')} ${h.does}`);
   expect(says({ kind: 'note', note: plan! })).toEqual([
     '↑ ↓ Navigate',
     'Enter Open',
@@ -159,12 +159,11 @@ test('the footer says what Enter does to the selected row', () => {
   expect(says({ kind: 'search', text: 'a' })).toContain('Enter Search');
 });
 
-test('the footer offers no other Pane for a Drawing, and no Enter without a row', () => {
+test('the footer offers no other Pane for a Drawing or while one shows, and no Enter without a row', () => {
+  const [plan] = entriesOf(tree);
   const drawing = { title: 'Map', path: 'Map.excalidraw', folder: '', key: 'map' };
-  expect(hintsFor({ kind: 'note', note: drawing }).map((h) => h.does)).toEqual([
-    'Navigate',
-    'Open',
-    'Close',
-  ]);
-  expect(hintsFor().map((h) => h.does)).toEqual(['Navigate', 'Close']);
+  const opens = ['Navigate', 'Open', 'Close'];
+  expect(hintsFor({ kind: 'note', note: drawing }, true).map((h) => h.does)).toEqual(opens);
+  expect(hintsFor({ kind: 'note', note: plan! }, false).map((h) => h.does)).toEqual(opens);
+  expect(hintsFor(undefined, true).map((h) => h.does)).toEqual(['Navigate', 'Close']);
 });
