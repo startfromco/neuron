@@ -417,9 +417,10 @@ export function Editor({
     };
   }, [path, unwritten, readOnly, states, onUnreadable, saver, liveRef, onEdit, land]);
 
-  // Switch Pane or a click brings focus back to the Note.
+  // Switch Pane or a click brings focus back to the Note; on its Title already, a new Note's as it opens, it stays.
   useEffect(() => {
-    if (focused && host.current!.dataset.note) view.current!.focus();
+    if (focused && host.current!.dataset.note && document.activeElement !== title.current)
+      view.current!.focus();
   }, [focused]);
 
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
