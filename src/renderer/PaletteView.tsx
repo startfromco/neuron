@@ -139,9 +139,9 @@ export function Palette({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      {/* A field over one list, near the top of the window. */}
+      {/* A field over one list, near the top of the window. In a low window the list gives way, so the footer stays in it. */}
       <DialogContent
-        className="top-14 w-[min(560px,calc(100%-32px))] overflow-hidden rounded-palette shadow-palette"
+        className="top-14 flex max-h-[calc(100%-72px)] w-[min(560px,calc(100%-32px))] flex-col overflow-hidden rounded-palette shadow-palette"
         aria-describedby={undefined}
         // A previewed choice is judged by the page, so the page stays clear.
         blur={!preview}
@@ -157,6 +157,7 @@ export function Palette({
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         {/* Neuron's ranking feeds the rows; the selection is Neuron's index, which pointer hover sets. */}
         <CommandRoot
+          className="min-h-0"
           value={String(index)}
           label="Command palette"
           disablePointerSelection
@@ -180,7 +181,7 @@ export function Palette({
             onKeyDown={onKeyDown}
           />
           {/* cmdk names the listbox itself; this names the list for the bench. */}
-          <div id="palette-list">
+          <div id="palette-list" className="flex min-h-0 flex-col">
             <CommandList ref={listEl} label="Results">
               {rows.map((row, i) => (
                 <CommandItem

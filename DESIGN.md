@@ -358,7 +358,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Command palette
 
-- **Style:** sheet box, 560px wide, 56px from the top, 1px rule border, 10px corners, the Palette shadow.
+- **Style:** sheet box, 560px wide, 56px from the top, 1px rule border, 10px corners, the Palette shadow. It ends at least 16px above the window's bottom: in a low window the list shrinks and scrolls, and the field and footer stay.
 - **Field:** borderless, 15px, a 16px graphite search glass on its left, rule line beneath.
 - **Rows:** every row starts with a 14px Lucide icon, stroke 2, in pencil and never a hue. A Note or Drawing has its Explorer icon, then its Title and its Folder in pencil; a Command has its own icon, then its name and its Shortcut at the right edge. A row that creates has a plus, the Search row a search glass, and a choice the icon of what is chosen: a Folder, a Conflicted copy or a Theme.
 - **Command icons:** each Command has one icon, kept with the Command, and the Launchbar, Explorer header, Toolbar and Places draw the same one. The Toolbar alone changes it to show a state.

@@ -2413,6 +2413,80 @@ const lightsScenario: Scenario = {
   },
 };
 
+/** The Command palette's shape in a low window, and its Command+Enter over a Drawing. */
+const paletteScenario: Scenario = {
+  name: 'Command palette',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Easel.excalidraw': DRAWING,
+      'Plan.md': 'plan text\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const FOOTER = `document.querySelector('[data-slot=command-footer]')`;
+    try {
+      await t.check(
+        'at the smallest window its footer shows and its last row is reached',
+        async () => {
+          await page.send('Emulation.setDeviceMetricsOverride', {
+            width: 720,
+            height: 400,
+            deviceScaleFactor: 0,
+            mobile: false,
+          });
+          try {
+            await page.until('innerHeight === 400', 'the low window');
+            await page.key('p', { meta: true });
+            await page.until(`!!${FOOTER}`, 'the palette');
+            await page.type('>');
+            const LAST = `[...document.querySelectorAll('#palette-list [role=option]')].at(-1)`;
+            await page.until(
+              `document.querySelectorAll('#palette-list [role=option]').length > 12`,
+              'the Commands',
+            );
+            const bottom = await page.evaluate<number>(`${FOOTER}.getBoundingClientRect().bottom`);
+            equal(bottom <= 400, true, `the footer inside the window, its bottom at ${bottom}`);
+            const rows = await page.evaluate<number>(
+              `document.querySelectorAll('#palette-list [role=option]').length`,
+            );
+            for (let i = 1; i < rows; i++) await page.key('ArrowDown');
+            await page.until(`${LAST}.getAttribute('aria-selected') === 'true'`, 'the last row');
+            equal(
+              await page.evaluate<boolean>(
+                `${LAST}.getBoundingClientRect().bottom <= ${FOOTER}.getBoundingClientRect().top`,
+              ),
+              true,
+              'the last row above the footer',
+            );
+            await page.key('Escape');
+          } finally {
+            await page.send('Emulation.clearDeviceMetricsOverride');
+          }
+        },
+      );
+      await t.check('Command+Enter on a Note opens it in place of a Drawing', async () => {
+        await openByPalette(page, 'Easel', 'Easel.excalidraw');
+        await page.key('p', { meta: true });
+        await page.until(`!!${FOOTER}`, 'the palette');
+        await page.type('Plan');
+        await page.until(
+          `document.querySelector('#palette-list [aria-selected=true]')?.textContent.includes('Plan')`,
+          'Plan in the palette',
+        );
+        equal(
+          await page.evaluate<boolean>(`${FOOTER}.textContent.includes('other Pane')`),
+          false,
+          'the other Pane offered',
+        );
+        await page.key('Enter', { meta: true });
+        await page.until(`${SHOWING} === 'Plan.md'`, 'Plan open');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const launchScenario: Scenario = {
   name: 'Launch',
   async run(t) {
@@ -3705,6 +3779,7 @@ const scenarios = [
   listingUpdate,
   settingsScenario,
   themesScenario,
+  paletteScenario,
   launchScenario,
   tabListScenario,
   lightsScenario,
