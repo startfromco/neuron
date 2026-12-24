@@ -64,6 +64,7 @@ import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { actions, type Action } from './acting';
 import { notebookSettings } from './settings';
 import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/settings';
+import { builtInLabel, isBuiltIn } from '../shared/theme';
 import { isThemeEdit } from '../shared/themeFile';
 import { TRAFFIC_LIGHTS } from '../shared/window';
 import { confirm, survey } from './onboarding';
@@ -431,6 +432,30 @@ ipcMain.handle('themes:colour', (event, edit: unknown) => {
   const notebook = openNotebook(event);
   if (!isThemeEdit(edit)) throw badArguments();
   return notebookThemes(notebook).setColour(edit);
+});
+/** A built-in Theme saved as a Theme file to edit (spec section 18): the Save dialog in the themes folder. */
+ipcMain.handle('themes:sample', async (event, builtIn: unknown) => {
+  const notebook = openNotebook(event);
+  if (typeof builtIn !== 'string' || !isBuiltIn(builtIn)) throw badArguments();
+  const themes = notebookThemes(notebook);
+  const window = BrowserWindow.fromWebContents(event.sender)!;
+  let defaultPath = join(await themes.makeFolder(), `My ${builtInLabel(builtIn)}.json`);
+  for (;;) {
+    const { canceled, filePath } = await dialog.showSaveDialog(window, {
+      defaultPath,
+      filters: [{ name: 'Theme file', extensions: ['json'] }],
+      properties: ['createDirectory'],
+    });
+    if (canceled || !filePath) return;
+    // Sent, not left to the watch, which sees nothing in a themes folder that is a link to another.
+    const why = await themes.saveSample(builtIn, filePath, (files) =>
+      sendTo(notebook, 'themes:changed', files),
+    );
+    if (!why) return;
+    // As for a new Drawing: the panel cannot refuse and stay open.
+    await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
+    defaultPath = filePath;
+  }
 });
 ipcMain.handle('explorer:rescan', async (event) => {
   const notebook = notebookOf(event);

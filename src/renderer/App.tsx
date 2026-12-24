@@ -1834,9 +1834,14 @@ export function App({ saved }: { saved: Opened }) {
                       read={themeRead}
                       scheme={schemeOf(themeRead.theme)}
                       themes={choices.theme}
-                      locked={loaded.problem !== null}
+                      choiceLocked={loaded.problem !== null}
                       onChoose={(name) => void saveSettings({ theme: name })}
                       onEdit={themeColours.change}
+                      onSample={() =>
+                        void window.neuron
+                          .saveThemeSample(settings.theme)
+                          .catch((e) => setQuiet({ text: `Couldn’t save the Theme: ${whyNot(e)}` }))
+                      }
                       onClose={closeSettings}
                     />
                   )}

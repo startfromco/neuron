@@ -1,4 +1,4 @@
-import { open, rename } from 'node:fs/promises';
+import { open, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 /**
@@ -20,6 +20,11 @@ export async function replaceFile(
   } finally {
     await handle.close();
   }
-  await rename(temp, file);
+  try {
+    await rename(temp, file);
+  } catch (error) {
+    await rm(temp, { force: true }); // `file` may be locked: leave nothing beside it
+    throw error;
+  }
   return modified;
 }

@@ -12,6 +12,7 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -1136,11 +1137,12 @@ const outsideChanges: Scenario = {
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
 const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
-/** A built-in Theme's canvas, from its file, which Node cannot import as the app does. */
-const canvasOf = (name: string, scheme: 'light' | 'dark'): string =>
-  JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'))[
-    scheme
-  ].canvas;
+/** A built-in Theme's colours, from its file, which Node cannot import as the app does. */
+const builtInColours = (name: string): Record<string, string> => {
+  const file = new URL(`../src/shared/themes/${name}.json`, import.meta.url);
+  const { light, dark } = JSON.parse(readFileSync(file, 'utf8'));
+  return light ?? dark;
+};
 /** The colour a Theme role paints, as the browser writes it. */
 const painted = (page: Page, role: string) =>
   page.evaluate<string>(
@@ -1148,8 +1150,8 @@ const painted = (page: Page, role: string) =>
   );
 /** The window shows a Theme whose canvas is `colour`. */
 const CANVAS_SHOWN = (colour: string) => `${CANVAS} === '${colour}'`;
-const CARBON_SHOWN = CANVAS_SHOWN(canvasOf('carbon', 'dark'));
-const PAPER_SHOWN = CANVAS_SHOWN(canvasOf('paper', 'light'));
+const CARBON_SHOWN = CANVAS_SHOWN(builtInColours('carbon').canvas!);
+const PAPER_SHOWN = CANVAS_SHOWN(builtInColours('paper').canvas!);
 const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
@@ -1594,6 +1596,11 @@ const settingsScenario: Scenario = {
   },
 };
 
+/** Chooses a Theme on the Themes screen, as its select does. */
+const pickTheme = (page: Page, theme: string) =>
+  page.evaluate(
+    `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+  );
 const themesScenario: Scenario = {
   name: 'Themes',
   async run(t) {
@@ -1631,11 +1638,7 @@ const themesScenario: Scenario = {
       if (value) await page.type(value);
       else await page.press('Backspace', 8);
     };
-    /** Chooses a Theme on the screen, as its select does. */
-    const pick = (theme: string) =>
-      page.evaluate(
-        `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-      );
+    const pick = (theme: string) => pickTheme(page, theme);
     try {
       await t.check('Themes in the palette opens the screen, and Esc closes it', async () => {
         await page.until(CANVAS_SHOWN('#f4ecd8'), 'the Theme file on screen');
@@ -1886,16 +1889,15 @@ const themesScenario: Scenario = {
         },
       );
       await t.check(
-        'a built-in Theme, and a newer or broken file, show no colour rows',
+        'a newer or broken file says why in the Alert and shows no colour rows',
         async () => {
           for (const [theme, why] of [
-            ['carbon', 'Carbon is built in'],
             ['Newer', 'Newer.json is from a newer Neuron'],
             ['Broken', 'Broken.json isn’t a Theme file Neuron can read'],
           ] as const) {
             await pick(theme);
             await page.until(
-              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('h1').parentElement.textContent.includes('${why}')`,
+              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('[data-slot=alert]')?.textContent.includes('${why}')`,
               `why ${theme} cannot be changed`,
             );
             equal(
@@ -1918,6 +1920,51 @@ const themesScenario: Scenario = {
           );
         },
       );
+      await t.check('a built-in Theme shows its colours, locked, and says why', async () => {
+        const files = () => readdirSync(folder).map((f) => readFileSync(join(folder, f), 'utf8'));
+        const before = files();
+        for (const [theme, label] of [
+          ['carbon', 'Carbon'],
+          ['pencil', 'Pencil'],
+          ['sapphire', 'Sapphire'],
+          ['paper', 'Paper'],
+          ['neon', 'Neon'],
+        ] as const) {
+          await pick(theme);
+          await page.until(
+            `document.querySelector('[data-slot=alert-title]')?.textContent === '${label} is built in, so its colours are locked.'`,
+            `why ${label} cannot be changed`,
+          );
+          const shipped = Object.values(builtInColours(theme));
+          equal(
+            await page.evaluate(
+              `[...document.querySelectorAll('[data-slot=colour-input]')].map((i) => i.disabled && i.nextElementSibling.readOnly && i.nextElementSibling.value).filter((v) => v !== '')`,
+            ),
+            shipped,
+            `the colours of ${label}`,
+          );
+        }
+        equal(
+          await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
+          20,
+          'rows',
+        );
+        const canvas = builtInColours('neon').canvas!;
+        await type('canvas', '#ffffff');
+        equal(
+          await page.evaluate(`[${field('canvas')}.value, getSelection().toString()]`),
+          [canvas, canvas],
+          'the hex after typing, still selected to copy',
+        );
+        await page.key('Enter');
+        await sleep(400); // long enough for a save, had one been made
+        equal(files(), before, 'the Theme files');
+        await page.evaluate(`${field('canvas')}.focus()`);
+        await page.key('Escape');
+        await page.until(`!${swatch('canvas')}`, 'the screen closed from a locked field');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+      });
       await t.check('with both lists the rows are the one on screen, which it names', async () => {
         await pick('Both');
         const dark = await page.evaluate<boolean>(
@@ -2042,6 +2089,125 @@ const themesScenario: Scenario = {
           equal(file().light.canvas, '#e0ffe0', 'the colour kept');
         },
       );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const themeSamples: Scenario = {
+  name: 'Theme samples',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      '.neuron/settings.json': '{"version":1,"theme":"neon"}',
+    });
+    const folder = join(notebook, '.neuron/themes');
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    // The Save dialog is native, reached through Accessibility, which sees no window while the Mac is locked.
+    const process_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
+    const sheet = `${process_} to tell sheet 1 of window 1`;
+    /** What `script` answers, once it can be run. */
+    const answer = async (script: string, what: string) => {
+      for (let i = 0; i < 50; i++, await sleep(100)) {
+        const said = osascript(script);
+        if (said !== null) return said;
+      }
+      if (Number(osascript(`${process_} to count windows`))) throw new Error(`no ${what}`);
+      return skip('Accessibility sees no window here, so the Save dialog cannot be answered');
+    };
+    // The panel's search field comes before its name field.
+    const nameField =
+      '(first text field of splitter group 1 whose value of attribute "AXIdentifier" is "saveAsNameTextField")';
+    const NAME = `${sheet} to get value of ${nameField}`;
+    const press = (button: string) =>
+      answer(`${sheet} to click button "${button}" of splitter group 1`, `${button} button`);
+    const link = `document.querySelector('[data-slot=alert] button')`;
+    const download = async () => {
+      await page.until(`!!${link}`, 'the link');
+      await page.evaluate(`${link}.focus()`);
+      await page.press('Enter', 13);
+      return answer(NAME, 'Save dialog');
+    };
+    const nameIt = (name: string) =>
+      answer(`${sheet} to set value of ${nameField} to "${name}"`, 'name field');
+    const offered = (theme: string) =>
+      `[...document.querySelectorAll('[data-slot=native-select] option')].some((o) => o.value === '${theme}')`;
+    const gone = () =>
+      eventually(() => osascript(`${process_} to count sheets of window 1`) === '0', 'no dialog');
+    try {
+      await t.check('Cancel in the Save dialog for a sample writes no file', async () => {
+        await paletteRun(page, 'Themes');
+        equal((await download()).replace('.json', ''), 'My Neon', 'the name suggested');
+        await press('Cancel');
+        await gone();
+        equal(readdirSync(folder), [], 'the Theme files');
+      });
+      await t.check('a name Neuron ignores is refused, and asked for again', async () => {
+        await download();
+        await nameIt('neon');
+        await press('Save');
+        await answer(`${sheet} to click button "OK"`, 'refusal');
+        equal((await answer(NAME, 'Save dialog')).replace('.json', ''), 'neon', 'the name asked');
+        await press('Cancel');
+        await gone();
+        equal(readdirSync(folder), [], 'the Theme files');
+      });
+      await t.check(
+        'a sample saved is offered at once and its colours can be changed',
+        async () => {
+          await download();
+          await press('Save');
+          await page.until(offered('My Neon'), 'the Theme offered');
+          equal(readdirSync(folder), ['My Neon.json'], 'the Theme files');
+          const file = () => JSON.parse(readFileSync(join(folder, 'My Neon.json'), 'utf8'));
+          equal(
+            file(),
+            { name: 'My Neon', version: 1, dark: builtInColours('neon') },
+            'the Theme file',
+          );
+          await page.until(`!!${link}`, 'still the built-in Theme on screen');
+          await pickTheme(page, 'My Neon');
+          const field = `document.querySelector('[aria-labelledby=canvas-label]').nextElementSibling`;
+          await page.until(`!${link} && !${field}.readOnly`, 'rows that can be changed');
+          await page.evaluate(`${field}.focus(), ${field}.select()`);
+          await page.type('#101010');
+          await page.key('Enter');
+          await eventually(() => file().dark.canvas === '#101010', 'the colour in the file');
+          await page.until(CANVAS_SHOWN('#101010'), 'the colour on screen');
+          equal(
+            await page.evaluate(`document.querySelectorAll('[id$="-problem"]:not(:empty)').length`),
+            0,
+            'faults',
+          );
+        },
+      );
+      await t.check(
+        'a sample saved in a themes folder that is a link is offered at once',
+        async () => {
+          const elsewhere = join(support, 'linked themes');
+          renameSync(folder, elsewhere);
+          symlinkSync(elsewhere, folder);
+          await pickTheme(page, 'neon');
+          await download();
+          await nameIt('Linked');
+          await press('Save');
+          await page.until(offered('Linked'), 'the Theme offered');
+        },
+      );
+      await t.check('the window can save nothing but a built-in Theme', async () => {
+        const before = readdirSync(folder);
+        for (const name of ['My Neon', '../settings', '', '__proto__'])
+          equal(
+            await page.evaluate(
+              `window.neuron.saveThemeSample(${JSON.stringify(name)}).then(() => 'asked', () => 'refused')`,
+            ),
+            'refused',
+            `“${name}”`,
+          );
+        equal(readdirSync(folder), before, 'the Theme files');
+      });
     } finally {
       await app.quit();
     }
@@ -3779,6 +3945,7 @@ const scenarios = [
   listingUpdate,
   settingsScenario,
   themesScenario,
+  themeSamples,
   paletteScenario,
   launchScenario,
   tabListScenario,

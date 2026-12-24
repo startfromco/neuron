@@ -53,6 +53,13 @@ const BUILT_IN: Record<string, Theme & { name: string }> = {
  * ignored, as the Mac's disk ignores it: `Carbon.json` is `carbon.json`.
  */
 export const isBuiltIn = (name: string) => Object.hasOwn(BUILT_IN, name.toLowerCase());
+/** A built-in Theme's name on screen. */
+export const builtInLabel = (name: string) => BUILT_IN[name.toLowerCase()]!.name;
+/** A built-in Theme as the text of a Theme file called `name`. */
+export const sampleOf = (builtIn: string, name: string) =>
+  `${JSON.stringify({ ...BUILT_IN[builtIn.toLowerCase()], name }, null, 2)}\n`;
+/** Whether Neuron never offers a Theme file called `name`: it is a built-in Theme's name, in any case, or the old `default`. */
+export const isReserved = (name: string) => isBuiltIn(name) || name === 'default';
 /**
  * The Themes a Notebook can choose, as every list of them shows: the built-in ones, then its Theme
  * `files` by name. A file named as a built-in Theme is left out, and so is `default`, the name
@@ -61,7 +68,7 @@ export const isBuiltIn = (name: string) => Object.hasOwn(BUILT_IN, name.toLowerC
 export const themeChoices = (files: readonly string[] = []) => [
   ...Object.entries(BUILT_IN).map(([value, { name }]) => ({ value, label: name })),
   ...files
-    .filter((name) => !isBuiltIn(name) && name !== 'default')
+    .filter((name) => !isReserved(name))
     .sort()
     .map((value) => ({ value, label: value })),
 ];

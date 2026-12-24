@@ -1,6 +1,8 @@
 import { useRef } from 'react';
+import { Info, Lock } from 'lucide-react';
 import type { Settings } from '../shared/settings';
 import {
+  builtInLabel,
   coloursOf,
   isBuiltIn,
   isColour,
@@ -14,6 +16,8 @@ import { useFieldKeys } from './fieldKeys';
 import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
 import { faultLines, faultText, fieldText, problemText } from './themeFaults';
 import { useTypedField } from './typedField';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { ColourInput } from '@/components/ui/colour-input';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -28,13 +32,18 @@ type Props = {
   /** The built-in Themes, then those in .neuron/themes. */
   themes: { label: string; value: string }[];
   /** The Settings file cannot be saved, so no other Theme can be chosen. */
-  locked: boolean;
+  choiceLocked: boolean;
   onChoose: (name: string) => void;
   onEdit: (edit: ThemeEdit) => void;
+  /** Saves the built-in Theme that shows as a Theme file to edit. */
+  onSample: () => void;
   onClose: () => void;
 };
 
-/** One colour: what it is for, a picker and its hex. Emptied, the role leaves the file and falls back. */
+/**
+ * One colour: what it is for, a picker and its hex. Emptied, the role leaves the file and falls back.
+ * `locked`, it is a built-in Theme's: the picker does not open, and the hex can be copied but not changed.
+ */
 function Colour(props: {
   role: AnyRole;
   scheme: Scheme;
@@ -43,10 +52,11 @@ function Colour(props: {
   /** The colour on screen, the file's or the one it falls back to; undefined for an optional one nothing sets. */
   shown: string | undefined;
   problem: string | null;
+  locked: boolean;
   /** A colour chosen for the list `scheme`: the Mac may turn light or dark while one is typed. */
   onChange: (colour: string | null, scheme: Scheme) => void;
 }) {
-  const { role, scheme, value, shown } = props;
+  const { role, scheme, value, shown, locked } = props;
   const { label, use } = specOf(role);
   const hex = useTypedField({
     value,
@@ -72,6 +82,7 @@ function Colour(props: {
             aria-labelledby={`${role}-label`}
             value={long?.slice(0, 7)}
             chosen={isColour(value)}
+            disabled={locked}
             onChange={(e) => {
               // The picker takes over from what was typed, and from what was wrong with it.
               hex.drop();
@@ -87,6 +98,7 @@ function Colour(props: {
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? `${role}-problem` : undefined}
             placeholder="Not set"
+            readOnly={locked}
             spellCheck={false}
           />
         </span>
@@ -96,20 +108,22 @@ function Colour(props: {
   );
 }
 
-/** The Themes screen (spec section 18): the colours of the Theme file that shows, changed one at a time. */
+/** The Themes screen (spec section 18): the colours of the Theme that shows, changed one at a time where it is a Theme file. */
 export function ThemesView({
   name,
   read,
   scheme,
   themes,
-  locked,
+  choiceLocked,
   onChoose,
   onEdit,
+  onSample,
   onClose,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   useFieldKeys(root, onClose);
   const { theme, problem, faults } = read;
+  const builtIn = isBuiltIn(name);
   const list = theme[scheme] ?? {};
   const { colours } = coloursOf(theme, scheme === 'dark');
   // What no row below can say: a name that is no role, or a whole list that is not one.
@@ -133,6 +147,7 @@ export function ThemesView({
             value={list[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
             shown={colours[role]}
             problem={fault ? faultText(fault, false) : null}
+            locked={builtIn}
             onChange={(colour, scheme) => onEdit({ name, scheme, role, colour })}
           />
         );
@@ -146,31 +161,44 @@ export function ThemesView({
         <ThemeChoice
           name={name}
           themes={themes}
-          disabled={locked}
+          disabled={choiceLocked}
           onChange={(e) => onChoose(e.currentTarget.value)}
         />
-        {locked && (
+        {choiceLocked && (
           <p className="text-pencil">
             Neuron can’t save .neuron/settings.json, so no other Theme can be chosen.
           </p>
         )}
-        {isBuiltIn(name) ? (
-          <p className="text-pencil">
-            {themes.find((t) => t.value === name.toLowerCase())?.label} is built in, so its colours
-            stay as they are. A Theme of your own is a file in .neuron/themes/.
-          </p>
-        ) : problem ? (
-          <p className="text-pencil">
-            {problemText(name, problem)} Its colours can’t be changed here.
-          </p>
+        {problem ? (
+          <Alert className="mt-4">
+            <Info size={14} aria-hidden />
+            <AlertTitle>{problemText(name, problem)}</AlertTitle>
+            <AlertDescription>Its colours can’t be changed here.</AlertDescription>
+          </Alert>
         ) : (
           <>
-            <p className="text-pencil">
-              Colours are hex, such as #1c1c1a. Empty one to take it out of the file.
-              {theme.light &&
-                theme.dark &&
-                ` These are the Theme’s ${scheme} colours, which show while the Mac is ${scheme}.`}
-            </p>
+            {builtIn ? (
+              <Alert className="mt-4">
+                <Lock size={14} aria-hidden />
+                <AlertTitle>
+                  {builtInLabel(name)} is built in, so its colours are locked.
+                </AlertTitle>
+                <AlertDescription>
+                  To make your own Theme, put a Theme file in .neuron/themes/.{' '}
+                  <Button className="underline cursor-pointer" onClick={onSample}>
+                    Download {builtInLabel(name)} as a sample
+                  </Button>{' '}
+                  to start from.
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <p className="text-pencil">
+                Colours are hex, such as #1c1c1a. Empty one to take it out of the file.
+                {theme.light &&
+                  theme.dark &&
+                  ` These are the Theme’s ${scheme} colours, which show while the Mac is ${scheme}.`}
+              </p>
+            )}
             {others.length > 0 && <FaultList lines={others} />}
             {section('Colours', REQUIRED_ROLES)}
             {section('Optional colours', OPTIONAL_ROLES)}

@@ -1,11 +1,23 @@
 import { watch } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { coloursOf, isBuiltIn, STOCK, themeOf } from '../shared/theme';
+import { lstat, mkdir, readdir, readFile, realpath } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { coloursOf, isBuiltIn, isReserved, sampleOf, STOCK, themeOf } from '../shared/theme';
 import { withColour, type ThemeEdit } from '../shared/themeFile';
 import { inTurn } from './in-turn';
 import { settingsIn } from './onboarding';
 import { replaceFile } from './replace-file';
+
+/**
+ * The name the file at `file` has when only its case differs from the one given: replaced, it keeps
+ * that name. Undefined on a disk that tells case apart, where the two are different files.
+ */
+async function keptName(file: string) {
+  const typed = basename(file);
+  const names = await readdir(dirname(file));
+  if (names.includes(typed)) return undefined;
+  const there = await lstat(file).catch(() => undefined);
+  return there && names.find((name) => name.toLowerCase() === typed.toLowerCase());
+}
 
 /** A Notebook's Theme files, `.neuron/themes/<name>.json`, as text by name. */
 export function notebookThemes(notebook: string) {
@@ -40,6 +52,40 @@ export function notebookThemes(notebook: string) {
         await replaceFile(join(dir, `${name}.json`), next, join(dir, '.theme.saving'));
         return { ...files, [name]: next };
       }),
+
+    /** The themes folder, made if it is not there: where the Save dialog for a sample opens. */
+    async makeFolder() {
+      await mkdir(dir, { recursive: true });
+      return dir;
+    },
+
+    /**
+     * Saves the built-in Theme `builtIn` as a Theme file to edit, at the path `file` the person chose.
+     * Answers null, or why it is refused: Neuron would ignore a file of that name in the themes folder.
+     * `saved` is given every Theme file, in turn with the changes of a colour, so never an older list
+     * than a change has answered with.
+     */
+    async saveSample(
+      builtIn: string,
+      file: string,
+      saved: (files: Record<string, string>) => void,
+    ): Promise<string | null> {
+      const [chosen, themes] = await Promise.all([realpath(dirname(file)), realpath(dir)]);
+      const inThemes = chosen === themes;
+      const kept = (inThemes && (await keptName(file))) || basename(file);
+      const name = kept.replace(/\.json$/i, '');
+      if (inThemes) {
+        if (isReserved(name))
+          return `Neuron ignores a Theme file called “${name}”. Give it another name.`;
+        if (!kept.endsWith('.json'))
+          return 'Neuron reads only Theme files whose name ends in .json.';
+      }
+      return inTurn(dir, async () => {
+        await replaceFile(file, sampleOf(builtIn, name));
+        saved(await read());
+        return null;
+      });
+    },
 
     /** Calls `changed` each time a Theme file is added, saved or removed. Returns a function that stops it. */
     watch(changed: (files: Record<string, string>) => void) {

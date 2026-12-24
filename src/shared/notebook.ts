@@ -345,6 +345,8 @@ export type NeuronApi = {
   onSettings: (changed: (loaded: Loaded) => void) => () => void;
   /** Changes one colour of a Theme file that is there, keeping the rest of it, and answers with every Theme file. */
   setThemeColour: (edit: ThemeEdit) => Promise<Record<string, string>>;
+  /** Asks where to save the built-in Theme `builtIn` as a Theme file to edit, and saves it there; nothing when cancelled. */
+  saveThemeSample: (builtIn: string) => Promise<void>;
   /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
   onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
   /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
