@@ -116,7 +116,7 @@ The View that shows an Open note, on top of the Explorer, in either mode.
 _Avoid_: Preview, reader, canvas
 
 **Drawing board**:
-The View that shows an Open drawing and the tools to draw on it. Unlike other Views it fills the whole window below the Launchbar, beside a pinned Tab list, not a Pane.
+The View that shows an Open drawing and the tools to draw on it. Unlike other Views it fills the whole window below the Launchbar, beside the Left sidebar when it is shown, not a Pane.
 _Avoid_: Canvas, whiteboard, drawing tool
 
 **Search**:
@@ -175,8 +175,12 @@ An Open note's or Open drawing's entry in the Tab list. Tabs are listed and numb
 _Avoid_: Buffer, item
 
 **Tab list**:
-The vertical list of Tabs at the left edge of the window. It is hidden until called up, by holding ⌘ or moving the pointer to the left edge, and then floats over the left edge; pinned, it stays and takes its own column beside the Panes. Below the Tabs it always has Attachments, Archive and Trash.
-_Avoid_: Sidebar, tab bar, strip, rail
+The vertical list of Tabs in the Left sidebar.
+_Avoid_: Tab bar, strip, rail (and "Tab list" for the whole Left sidebar)
+
+**Left sidebar**:
+The panel at the left edge of the window that holds the Tab list and, below it, Attachments, Archive and Trash. Shown, it stays and takes its own column beside the Panes. Hidden, it floats over the left edge while the pointer is there. The verbs are show and hide.
+_Avoid_: Tab list (for the panel), drawer, rail, pin and unpin
 
 **Put away**:
 To leave an Open note or Open drawing for the View it was opened from without closing it; it stays in the Tab list and is selected and focused in that View.
@@ -195,7 +199,7 @@ A Launchbar icon that switches to a View: the Explorer, Bookmarks or Search. The
 _Avoid_: Tab, nav icon, launcher
 
 **Action icon**:
-A Launchbar icon that runs a Command, such as New Drawing. The Action icons sit right of the Launchbar's divider.
+A Launchbar icon that runs a Command: New Note or New Drawing. The Action icons sit right of the Launchbar's divider.
 _Avoid_: Button, shortcut, launcher, Toolbar icon
 
 **Launchbar order**:
