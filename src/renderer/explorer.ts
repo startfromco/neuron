@@ -3,6 +3,7 @@ import { movedPath, notesIn } from '../shared/links';
 import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
 import {
+  EXTENSIONS,
   isIn,
   itemAt,
   kindOf,
@@ -285,7 +286,7 @@ function find(folder: Folder, path: string): Item | undefined {
   }
 }
 
-/** The Folder New Folder, and New Note from the Explorer header or the Row menu, land in (spec section 13): the Folder of the Note showing, else the selected Folder, else beside the selected Note, else the root. */
+/** The Folder New Folder, New Note from the Explorer header or the Row menu, and New Drawing from the Row menu, land in (spec section 13): the Folder of the Note showing, else the selected Folder, else beside the selected Note, else the root. */
 export function placeOf(tree: Folder, selected: string | null, showing: string | null): string {
   if (showing) return parentOf(showing);
   // With nothing selected the Explorer highlights its first row.
@@ -294,8 +295,13 @@ export function placeOf(tree: Folder, selected: string | null, showing: string |
   return item.kind === 'folder' ? item.path : parentOf(item.path);
 }
 
-/** The path for a New Note in `folder`: "Untitled", then "Untitled 2", and so on, past the names of `open`, which may not be written yet. */
-export function untitled(tree: Folder, folder: string, open: readonly string[] = []): string {
+/** The path for a New Note, or with a Drawing's `ext` a New Drawing, in `folder`: "Untitled", then "Untitled 2", and so on, past the names of `open`, which may not be written yet. */
+export function untitled(
+  tree: Folder,
+  folder: string,
+  open: readonly string[] = [],
+  ext: string = EXTENSIONS.note,
+): string {
   const inside = folder ? find(tree, folder) : tree;
   const taken = new Set(
     (inside?.kind === 'folder' ? inside.children : []).map((item) => item.name.toLowerCase()),
@@ -303,7 +309,7 @@ export function untitled(tree: Folder, folder: string, open: readonly string[] =
   for (const path of open) if (parentOf(path) === folder) taken.add(titleOf(path).toLowerCase());
   let n = 1;
   while (taken.has(n === 1 ? 'untitled' : `untitled ${n}`)) n++;
-  return `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}.md`;
+  return `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}${ext}`;
 }
 
 /**

@@ -96,7 +96,7 @@
       {
         "name": "float",
         "value": "0 2px 12px rgb(0 0 0 / 8%)",
-        "purpose": "Search in Note, the Tab list and the Shortcut hints: small things floating over the page."
+        "purpose": "Search in Note, the Left sidebar and the Shortcut hints: small things floating over the page."
       }
     ],
     "motion": [],

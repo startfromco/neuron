@@ -29,6 +29,7 @@ import {
   EXTENSIONS,
   isDrawing,
   isIn,
+  itemAt,
   kindOf,
   parentOf,
   titleOf,
@@ -160,7 +161,7 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
 // Every icon is Lucide's, at one size and weight.
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 /**
- * The pin icon's place, in points, as a fourth traffic light: its drawing (1.5px into the 16px icon, in the middle
+ * The Left sidebar icon's place, in points, as a fourth traffic light: its drawing (1.5px into the 16px icon, in the middle
  * of the 28px button) starts 9 points past the green light, the lights' own gap, and its middle is level with theirs.
  */
 const pinPlace = (lights: Lights) => ({ left: lights.right + 9 - 7.5, top: lights.middle - 14 });
@@ -226,7 +227,7 @@ type IconKind = 'viewIcons' | 'actionIcons';
 const DIVIDER = 100;
 
 /** The window: Launchbar, Left sidebar, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
-/** The Folder New Folder, and New Note and New Drawing from beside the list, start in: the selection's, or the Note showing's (spec section 13). */
+/** The Folder New Folder, New Note from the Explorer header, and both kinds from the Row menu, start in: the selection's, or the Note showing's (spec section 13). */
 function newPlace(tree: Folder, nav: Navigation) {
   return placeOf(tree, nav.selected, nav.active === null ? null : nav.tabs[nav.active]!);
 }
@@ -290,7 +291,7 @@ export function App({ saved }: { saved: Opened }) {
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
   /** What the Notebook and its Special folders hold, and everything the Views derive from that. */
   const [listing, changeListing] = useListing(saved.tree);
-  /** New Notes and Drawings not yet on disk, and the Notes being written. */
+  /** New Notes and Drawings not yet on disk, and those being written. */
   const [unwritten] = useState(() => new Set<string>());
   const [writing] = useState(() => new Map<string, Promise<void>>());
   /** Where a new Drawing was written, when its name was taken by then. */
@@ -825,15 +826,15 @@ export function App({ saved }: { saved: Opened }) {
     [renaming, rename],
   );
 
-  /** The path a new Note takes in `folder`; its Title serves a new Drawing too. */
+  /** The path a new Note, or with a Drawing's `ext` a new Drawing, takes in `folder`. */
   const newName = useCallback(
-    (folder: string) => {
+    (folder: string, ext?: string) => {
       const { tree, nav } = latest.current;
       if (!tree) return null;
       // Closed with its first write still due, a Drawing keeps its name; one showing blank is about to vanish.
       const taken = new Set([...nav.tabs, ...unwritten]);
       if (nav.fresh !== null) taken.delete(nav.fresh);
-      return untitled(tree, folder, [...taken]);
+      return untitled(tree, folder, [...taken], ext);
     },
     [unwritten],
   );
@@ -851,8 +852,8 @@ export function App({ saved }: { saved: Opened }) {
 
   /** New Drawing (spec section 26): a blank one at the Notebook root, on the Drawing board at once. */
   const newDrawing = useCallback(() => {
-    const path = newName('')?.replace(/md$/, 'excalidraw');
-    if (path === undefined) return;
+    const path = newName('', EXTENSIONS.drawing);
+    if (path === null) return;
     landed.delete(path);
     unwritten.add(path);
     dispatch({ type: 'new', path });
@@ -860,14 +861,33 @@ export function App({ saved }: { saved: Opened }) {
 
   useEffect(() => {
     writeNew.current = async (from, text) => {
-      const made = await window.neuron.createDrawing(from, text);
+      const making = window.neuron.createDrawing(from, text);
+      const settled = making.then(
+        () => {},
+        () => {},
+      );
+      writing.set(from, settled);
+      const made = await making.finally(() => writing.delete(from));
       unwritten.delete(from);
       if (made.path !== from) landed.set(from, made.path);
       dispatch({ type: 'created', from, to: made.path });
       acted(made);
       return made.path;
     };
-  }, [unwritten, landed, acted]);
+  }, [unwritten, writing, landed, acted]);
+
+  /** A file made outside takes the name of a new Drawing still without one: the Drawing takes the next name, so each opens as itself. */
+  useEffect(() => {
+    if (!tree) return;
+    for (const from of [...unwritten]) {
+      if (!isDrawing(from) || writing.has(from) || !itemAt(tree, from)) continue;
+      const to = newName('', EXTENSIONS.drawing)!;
+      unwritten.delete(from);
+      unwritten.add(to);
+      saver.moved(from, to);
+      dispatch({ type: 'moved', from, to });
+    }
+  }, [tree, unwritten, writing, newName, saver]);
 
   /** The first real change to a new Drawing keeps it and writes its file at once; the rest autosave. */
   const onDrawn = useCallback(
@@ -882,7 +902,6 @@ export function App({ saved }: { saved: Opened }) {
   /** Runs `then` with the path of a file: a new Drawing still without one is written first, blank or not. */
   const withFile = (path: string, then: (path: string) => void) => {
     if (!isDrawing(path) || !unwritten.has(path)) return then(path);
-    dispatch({ type: 'keep', path });
     void saver
       .exclusive(async () => {
         // Changes just saved made the file; ones that could not be are still pending, and said so.
@@ -998,6 +1017,7 @@ export function App({ saved }: { saved: Opened }) {
     const check = (path: string) => (checking = checking.then(() => checkOne(path)));
     const checkOne = async (path: string) => {
       if (isDrawing(path)) {
+        if (unwritten.has(path)) return; // the file is not this Drawing's, which takes another name
         // The Drawing on screen sees to its own; one left with unsaved changes is seen to here.
         if (path === drawingOf(latest.current.split)) return;
         const copy = await leftDrawingChanged(
@@ -1079,7 +1099,7 @@ export function App({ saved }: { saved: Opened }) {
       stop();
       changedOnDisk.delete(refused);
     };
-  }, [saver, states, lives, liveOf, changedOnDisk, changeListing, refresh]);
+  }, [saver, states, lives, liveOf, changedOnDisk, changeListing, refresh, unwritten]);
 
   useEffect(() => {
     if (!conflicted) return;
@@ -1100,6 +1120,8 @@ export function App({ saved }: { saved: Opened }) {
 
   /** Several rows are selected in the list that shows: the batch Commands take them all. */
   const several = severalIn(nav);
+  /** A new Note or Drawing with nothing in it shows: Archive and Trash only close it. */
+  const blank = showing !== null && showing === nav.fresh;
   /** The Notes the Selection holds, a selected Folder counting by its Notes in the Explorer's tree. */
   const notes = useMemo(
     () => (tree ? selectionNotes(tree, several ? nav.paths : picked ? [picked] : []) : []),
@@ -1203,9 +1225,12 @@ export function App({ saved }: { saved: Opened }) {
     undo: () => void undo(),
     archive: () => {
       const archived = (path: string | null) => isIn(settings.archiveFolder, path);
-      if (showing !== null && showing === nav.fresh) return dispatch({ type: 'close' }); // blank: nothing to keep
+      if (blank) return dispatch({ type: 'close' });
       // An archived Note is unarchived from its row in the Archive View, not while it shows.
-      if (showing !== null) return void (archived(showing) || mirror([showing], 'archive'));
+      if (showing !== null)
+        return void (
+          archived(showing) || withFile(showing, (path) => void mirror([path], 'archive'))
+        );
       // The two lists share the selection: one from the other list stands for the first row, as it shows.
       const back = nav.base === 'archive';
       if (several) return void mirror(nav.paths, back ? 'unarchive' : 'archive');
@@ -1215,9 +1240,9 @@ export function App({ saved }: { saved: Opened }) {
     },
     trash: () => {
       if (several) return void mirror(nav.paths, 'trash');
-      if (showing !== null && showing === nav.fresh) return dispatch({ type: 'close' }); // blank: nothing to keep
+      if (blank) return dispatch({ type: 'close' });
       const path = showing ?? picked;
-      if (path && !putAway(path)) void mirror([path], 'trash');
+      if (path && !putAway(path)) withFile(path, (path) => void mirror([path], 'trash'));
     },
     restore: () => {
       if (several) return void mirror(nav.paths, 'restore');
@@ -1579,7 +1604,7 @@ export function App({ saved }: { saved: Opened }) {
 
   /** Drag the Left sidebar's right edge to set its width; the Setting is saved when the drag ends. */
   const resizeSidebar = (e: PointerEvent<HTMLDivElement>) => {
-    // From the width it shows, which pinned in a narrow window is less than the Setting. Whole
+    // From the width it shows, which shown in a narrow window is less than the Setting. Whole
     // pixels, as a drag ends on, so one that comes back to where it started saves nothing.
     const from = Math.round(parseFloat(getComputedStyle(e.currentTarget.parentElement!).width));
     const drag = ++latestDrag.current;

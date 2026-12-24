@@ -2238,7 +2238,7 @@ const themeSamples: Scenario = {
 /** Rows the Explorer shows as selected. */
 const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
 
-// ---- The pin icon beside the traffic lights, as the screen shows it ----
+// ---- The Left sidebar icon beside the traffic lights, as the screen shows it ----
 
 /** Sets the Zoom as Settings does and waits until the window is drawn at it. */
 async function zoomTo(page: Page, zoom: number, base: number) {
@@ -2261,8 +2261,8 @@ async function misplaced(pid: number, page: Page, zoom: number) {
   }
   const wrong = [
     Math.abs(c.pinGap - c.lightGap) > 1 &&
-      `the pin is ${c.pinGap.toFixed(1)}pt past the green light, not ${c.lightGap.toFixed(1)}pt`,
-    Math.abs(c.pinLow) > 1 && `the pin's middle is ${c.pinLow.toFixed(1)}pt off the lights'`,
+      `the icon is ${c.pinGap.toFixed(1)}pt past the green light, not ${c.lightGap.toFixed(1)}pt`,
+    Math.abs(c.pinLow) > 1 && `the icon's middle is ${c.pinLow.toFixed(1)}pt off the lights'`,
     c.tabsBelow < 3 && `the Tabs start ${c.tabsBelow.toFixed(1)}pt below the lights`,
   ].filter(Boolean);
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
@@ -2558,22 +2558,27 @@ const newDrawing: Scenario = {
       await t.check('a name taken meanwhile is left alone', async () => {
         const at = await start('Untitled 3.excalidraw');
         writeFileSync(file('Untitled 3.excalidraw'), DRAWING);
+        await showing('Untitled 4.excalidraw'); // still blank, it makes way
         await rectangle(at);
-        await showing('Untitled 3 2.excalidraw');
-        await eventually(() => elements('Untitled 3 2.excalidraw') === 1, 'the rectangle on disk');
+        await eventually(() => existsSync(file('Untitled 4.excalidraw')), 'its file');
+        await eventually(() => elements('Untitled 4.excalidraw') === 1, 'the rectangle on disk');
         await sleep(1300);
         equal(read(notebook, 'Untitled 3.excalidraw'), DRAWING, 'the other file');
         files(
-          [...kept, BLANK, ...['2', '3', '3 2'].map((n) => `Untitled ${n}.excalidraw`)].sort(),
+          [...kept, BLANK, ...[2, 3, 4].map((n) => `Untitled ${n}.excalidraw`)].sort(),
           'the files',
         );
       });
       await t.check('a first write that fails keeps it, says so and is tried again', async () => {
-        const path = 'Untitled 4.excalidraw';
-        const at = await start(path);
+        const path = 'Untitled 5.excalidraw';
+        await start(path);
         chmodSync(notebook, 0o555);
         try {
-          await rectangle(at);
+          await paletteRun(page, 'Copy Path');
+          await page.until(`${NOTICE}.includes('Couldn’t create Untitled 5')`, 'it said so');
+          await away(); // blank still, so it goes
+          equal(await page.evaluate(`${TABS}.includes('Untitled 5')`), false, 'its Tab');
+          await rectangle(await start(path));
           await page.until(`${NOTICE}.includes('Couldn’t save')`, 'the failed save');
           await showing(path);
         } finally {
@@ -2589,14 +2594,14 @@ const newDrawing: Scenario = {
           app = await launch({ notebook, support });
           ({ page } = app);
         };
-        const drawn = 'Untitled 5.excalidraw';
+        const drawn = 'Untitled 6.excalidraw';
         await rectangle(await start(drawn));
         await relaunch();
         equal(elements(drawn), 1, 'rectangles on disk');
         const tabs = await page.evaluate<string[]>(TABS);
-        equal(tabs.includes('Untitled 5'), true, 'its Tab restored');
+        equal(tabs.includes('Untitled 6'), true, 'its Tab restored');
         const now = filesIn(notebook);
-        await start('Untitled 6.excalidraw');
+        await start('Untitled 7.excalidraw');
         await relaunch();
         equal(await page.evaluate(TABS), tabs, 'the Tabs');
         files(now, 'the files');
@@ -2996,7 +3001,7 @@ const lightsScenario: Scenario = {
       const base = await app.page.evaluate<number>('devicePixelRatio');
       for (const width of [760, 1400])
         await t.check(
-          `at ${width}pt wide, the pin sits a light's gap past the green light, level with the lights, at every Zoom, and the Tabs start below them`,
+          `at ${width}pt wide, the Left sidebar icon sits a light's gap past the green light, level with the lights, at every Zoom, and the Tabs start below them`,
           async () => {
             resize(app.pid, width, 700);
             const wrong: string[] = [];
@@ -3007,23 +3012,29 @@ const lightsScenario: Scenario = {
             if (wrong.length) throw new Error(wrong.join('; '));
           },
         );
-      await t.check('the pin keeps its place when the page reloads at 190% Zoom', async () => {
-        await zoomTo(app.page, 190, base);
-        await app.page.evaluate('location.reload()');
-        await app.page.until(`document.querySelector('[role=tree]') !== null`, 'the Explorer');
-        await sleep(300);
-        const wrong = await misplaced(app.pid, app.page, 190);
-        if (wrong.length) throw new Error(wrong.join('; '));
-      });
-      await t.check('the pin is in place when the app opens at 190% Zoom', async () => {
-        await app.quit();
-        app = await launch({ notebook, support });
-        front(app.pid);
-        await app.page.until(`Math.abs(devicePixelRatio / ${base} - 1.9) < 0.001`, 'Zoom 190');
-        await sleep(300);
-        const wrong = await misplaced(app.pid, app.page, 190);
-        if (wrong.length) throw new Error(wrong.join('; '));
-      });
+      await t.check(
+        'the Left sidebar icon keeps its place when the page reloads at 190% Zoom',
+        async () => {
+          await zoomTo(app.page, 190, base);
+          await app.page.evaluate('location.reload()');
+          await app.page.until(`document.querySelector('[role=tree]') !== null`, 'the Explorer');
+          await sleep(300);
+          const wrong = await misplaced(app.pid, app.page, 190);
+          if (wrong.length) throw new Error(wrong.join('; '));
+        },
+      );
+      await t.check(
+        'the Left sidebar icon is in place when the app opens at 190% Zoom',
+        async () => {
+          await app.quit();
+          app = await launch({ notebook, support });
+          front(app.pid);
+          await app.page.until(`Math.abs(devicePixelRatio / ${base} - 1.9) < 0.001`, 'Zoom 190');
+          await sleep(300);
+          const wrong = await misplaced(app.pid, app.page, 190);
+          if (wrong.length) throw new Error(wrong.join('; '));
+        },
+      );
     } finally {
       await app.quit();
     }

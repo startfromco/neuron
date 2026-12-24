@@ -452,7 +452,7 @@ ipcMain.handle('themes:sample', async (event, builtIn: unknown) => {
       sendTo(notebook, 'themes:changed', files),
     );
     if (!why) return;
-    // As for a new Drawing: the panel cannot refuse and stay open.
+    // shortcut: Electron's panel cannot refuse and stay open, so it says why on a sheet and opens again where it was.
     await dialog.showMessageBox(window, { type: 'warning', message: why, buttons: ['OK'] });
     defaultPath = filePath;
   }

@@ -135,6 +135,7 @@ function step(s: Navigation, a: Action): Navigation {
       return {
         ...s,
         tabs: s.tabs.map((t) => (t === a.from ? a.to : t)),
+        fresh: s.fresh === a.from ? null : s.fresh,
         selected: a.to,
         paths: [],
         anchor: null,

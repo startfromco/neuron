@@ -45,7 +45,7 @@ export const resize = (pid: number, width: number, height: number) =>
   ]);
 
 /**
- * The lights (their size and gap, from the red and green ones), the pin icon's drawing, and how far the Tabs start
+ * The lights (their size and gap, from the red and green ones), the Left sidebar icon's drawing, and how far the Tabs start
  * below the lights, all in points. Throws when the photograph shows no lights or no icon.
  */
 export async function corner(page: Page, zoom: number) {
@@ -104,7 +104,7 @@ export async function corner(page: Page, zoom: number) {
       grey.filter(
         ([x, y]) => x / s > red.left && y / s >= lights.top - 4 && y / s <= lights.bottom + 4,
       ),
-      'pin icon',
+      'Left sidebar icon',
     );
     // The Tabs' scrolling list, from the page's pixels times the Zoom.
     const tabs =
