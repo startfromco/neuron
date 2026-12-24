@@ -1136,11 +1136,12 @@ const outsideChanges: Scenario = {
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
 const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
-/** A built-in Theme's canvas, from its file, which Node cannot import as the app does. */
-const canvasOf = (name: string, scheme: 'light' | 'dark'): string =>
-  JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'))[
-    scheme
-  ].canvas;
+/** A built-in Theme's colours, from its file, which Node cannot import as the app does. */
+const builtInColours = (name: string): Record<string, string> => {
+  const file = new URL(`../src/shared/themes/${name}.json`, import.meta.url);
+  const { light, dark } = JSON.parse(readFileSync(file, 'utf8'));
+  return light ?? dark;
+};
 /** The colour a Theme role paints, as the browser writes it. */
 const painted = (page: Page, role: string) =>
   page.evaluate<string>(
@@ -1148,8 +1149,8 @@ const painted = (page: Page, role: string) =>
   );
 /** The window shows a Theme whose canvas is `colour`. */
 const CANVAS_SHOWN = (colour: string) => `${CANVAS} === '${colour}'`;
-const CARBON_SHOWN = CANVAS_SHOWN(canvasOf('carbon', 'dark'));
-const PAPER_SHOWN = CANVAS_SHOWN(canvasOf('paper', 'light'));
+const CARBON_SHOWN = CANVAS_SHOWN(builtInColours('carbon').canvas!);
+const PAPER_SHOWN = CANVAS_SHOWN(builtInColours('paper').canvas!);
 const TAB_LIST_SHOWN = `!document.querySelector('nav[aria-label=Tabs]').classList.contains('opacity-0')`;
 const ZOOMED = (ratio: number) => `Math.abs(devicePixelRatio - ${ratio}) < 0.01`;
 /** Runs a palette Command that asks for a choice, and picks `label`. */
@@ -1886,16 +1887,15 @@ const themesScenario: Scenario = {
         },
       );
       await t.check(
-        'a built-in Theme, and a newer or broken file, show no colour rows',
+        'a newer or broken file says why in the Alert and shows no colour rows',
         async () => {
           for (const [theme, why] of [
-            ['carbon', 'Carbon is built in'],
             ['Newer', 'Newer.json is from a newer Neuron'],
             ['Broken', 'Broken.json isn’t a Theme file Neuron can read'],
           ] as const) {
             await pick(theme);
             await page.until(
-              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('h1').parentElement.textContent.includes('${why}')`,
+              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('[data-slot=alert]')?.textContent.includes('${why}')`,
               `why ${theme} cannot be changed`,
             );
             equal(
@@ -1918,6 +1918,51 @@ const themesScenario: Scenario = {
           );
         },
       );
+      await t.check('a built-in Theme shows its colours, locked, and says why', async () => {
+        const files = () => readdirSync(folder).map((f) => readFileSync(join(folder, f), 'utf8'));
+        const before = files();
+        for (const [theme, label] of [
+          ['carbon', 'Carbon'],
+          ['pencil', 'Pencil'],
+          ['sapphire', 'Sapphire'],
+          ['paper', 'Paper'],
+          ['neon', 'Neon'],
+        ] as const) {
+          await pick(theme);
+          await page.until(
+            `document.querySelector('[data-slot=alert-title]')?.textContent === '${label} is built in, so its colours are locked.'`,
+            `why ${label} cannot be changed`,
+          );
+          const shipped = Object.values(builtInColours(theme));
+          equal(
+            await page.evaluate(
+              `[...document.querySelectorAll('[data-slot=colour-input]')].map((i) => i.disabled && i.nextElementSibling.readOnly && i.nextElementSibling.value).filter((v) => v !== '')`,
+            ),
+            shipped,
+            `the colours of ${label}`,
+          );
+        }
+        equal(
+          await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
+          20,
+          'rows',
+        );
+        const canvas = builtInColours('neon').canvas!;
+        await type('canvas', '#ffffff');
+        equal(
+          await page.evaluate(`[${field('canvas')}.value, getSelection().toString()]`),
+          [canvas, canvas],
+          'the hex after typing, still selected to copy',
+        );
+        await page.key('Enter');
+        await sleep(400); // long enough for a save, had one been made
+        equal(files(), before, 'the Theme files');
+        await page.evaluate(`${field('canvas')}.focus()`);
+        await page.key('Escape');
+        await page.until(`!${swatch('canvas')}`, 'the screen closed from a locked field');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${swatch('canvas')}`, 'the screen again');
+      });
       await t.check('with both lists the rows are the one on screen, which it names', async () => {
         await pick('Both');
         const dark = await page.evaluate<boolean>(

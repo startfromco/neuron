@@ -53,6 +53,8 @@ const BUILT_IN: Record<string, Theme & { name: string }> = {
  * ignored, as the Mac's disk ignores it: `Carbon.json` is `carbon.json`.
  */
 export const isBuiltIn = (name: string) => Object.hasOwn(BUILT_IN, name.toLowerCase());
+/** A built-in Theme's name on screen. */
+export const builtInLabel = (name: string) => BUILT_IN[name.toLowerCase()]!.name;
 /**
  * The Themes a Notebook can choose, as every list of them shows: the built-in ones, then its Theme
  * `files` by name. A file named as a built-in Theme is left out, and so is `default`, the name

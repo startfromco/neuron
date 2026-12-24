@@ -219,7 +219,7 @@ The View that shows a Notebook's Settings and lets them be changed.
 _Avoid_: Preferences, options
 
 **Themes screen**:
-The View that shows the colours of a Notebook's Theme file and lets them be changed. It shows in place of Settings, and calls each colour by a plain name, such as Faint text, never by its key in the file. It is the one View called a screen, since Themes alone would mean the Themes themselves.
+The View that shows the colours of the Notebook's Theme and, for a Theme file, lets them be changed. A built-in Theme's are locked: shown, never changed. It shows in place of Settings, and calls each colour by a plain name, such as Faint text, never by its key in the file. It is the one View called a screen, since Themes alone would mean the Themes themselves.
 _Avoid_: Theme editor, Themes View
 
 **Theme**:
