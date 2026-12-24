@@ -324,7 +324,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Character:** icons and plain words in the chrome (top bar, Toolbar, Tab list); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only, outside Neon.
 - **Filled (the default action):** ink fill (the `accent` role, so lime in Neon), paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
-- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons: New Drawing, the top bar's one make-new button (New Note and New Folder are in the Explorer header, not the top bar). Every icon has a hover label: its name and Shortcut.
+- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons: New Drawing, the top bar's one make-new button (New Note and New Folder are in the Explorer header, not the top bar). Every icon has a tooltip.
 - **Launchbar order:** an icon dragged sideways moves among the icons of its kind and never past the divider. It is drawn in ink while dragged; the others jump to their new places as the pointer passes each one's middle. No ghost, no insertion line, no motion. The Settings View's Launchbar section sets the same order with a place select per icon.
 - **Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.
 - **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them (with a Row menu open, only the menu's rows show caps): the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
@@ -347,9 +347,15 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
 - **Drag:** the Folder a drop would land in takes the highlight fill while the pointer is over it or one of its rows; the Notebook root has no row and shows nothing. No ghost styling, no insertion line, no motion.
 - **Depth:** Sidelines, 1px rule-coloured verticals 24px apart, each straight down from the centre of its parent Folder's chevron; they give way before the Title does.
-- **Explorer header:** above the rows of the Explorer only (not Bookmarks or the Places): New Note, New Folder, Expand all Folders, Collapse all Folders as graphite 16px icons in 28px squares, 4px apart, the first on the rows' left edge. Hover fills code paper; each has a hover label of its name and Shortcut. Clicking one leaves focus in the list. Hidden on an empty Notebook, where the empty state stands alone.
+- **Explorer header:** above the rows of the Explorer only (not Bookmarks or the Places): New Note, New Folder, Expand all Folders, Collapse all Folders as graphite 16px icons in 28px squares, 4px apart, the first on the rows' left edge. Hover fills code paper; each has a tooltip. Clicking one leaves focus in the list. Hidden on an empty Notebook, where the empty state stands alone.
 - **Overflow:** names end in an ellipsis; nothing is cut mid-letter.
 - **Empty Notebook:** a 30px title "No Notes yet", one pencil sentence, then New Note (filled) and All Commands (bordered), each showing its Shortcut. Gone as soon as there is one Note.
+
+### Tooltip
+
+- **Where:** every icon-only button of the Launchbar, the Explorer header, the Toolbar and a code block, the sidebar icon beside the traffic lights, and the reset icons in Settings. The Avatar's says the Notebook's name. No macOS hover labels.
+- **Style:** a small sheet box 6px from its button, 1px rule border, 6px corners, the Float shadow, at least 28px tall: the name in 12px ink, then the Shortcut as a key cap when it has one that works right now. Below its button; left of the Toolbar's column, and above the Explorer header's icons and a code block's, clear of what is under them. It keeps 8px from the window's edges.
+- **Shown:** once the pointer has rested 0.4s, or at once on the next icon along; also when the keyboard focuses the button. Any key, press or leaving the button puts it away at once. None shows during a drag. It never takes focus or the pointer. No motion.
 
 ### Row menu
 
@@ -370,7 +376,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 - **Style:** a panel in the window's paper, 4px in from the window's top, left and bottom, with a 1px rule border and 8px corners, so it reads as a panel slid in from the left; the Float shadow while it floats over the Panes. Numbered entries in 13px, number in graphite, Title in pencil; the Notes on screen in ink, the focused one on the highlight, and in a Split at weight 600.
 - **Shown:** while ⌘ is held alone or the pointer is at the left edge or over it, or always when pinned; unpinning hides it even under the pointer. It appears and goes instantly.
-- **Pin:** a graphite 16px sidebar icon just right of the traffic lights, shown whether the Tab list is or not; a click pins the Tab list and another unpins and hides it. The icon is the same in both states, with no square behind it and no tooltip; under the pointer it turns ink. It sits as a fourth light, the lights' own gap past the green one and level with them, wherever the window says the lights are (their size and spacing change with the macOS version), and keeps that place and size at any Zoom, and the pointer on it keeps a floating Tab list shown. Pinned, the Tab list takes its own column beside the Panes.
+- **Pin:** a graphite 16px sidebar icon just right of the traffic lights, shown whether the Tab list is or not; a click pins the Tab list and another unpins and hides it. The icon is the same in both states, with no square behind it; under the pointer it turns ink, and it has a tooltip. It sits as a fourth light, the lights' own gap past the green one and level with them, wherever the window says the lights are (their size and spacing change with the macOS version), and keeps that place and size at any Zoom, and the pointer on it keeps a floating Tab list shown. Pinned, the Tab list takes its own column beside the Panes.
 - **Width:** its right edge is a 9px drag strip with the resize cursor and no line of its own, dragged like the line between Panes; a double-click resets it to 240px.
 - **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
@@ -389,7 +395,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Live Markdown
 
 - **Links:** underlined ink. Broken links: dashed underline, pencil.
-- **Code:** code paper fill, mono at 0.88em; blocks get 14px padding. Under the pointer a block shows a copy icon over its top right corner, 2px down and 4px in: a graphite 14px icon in a 24px square on code paper, 6px corners, ink under the pointer, with a hover label of its Command's name. It takes no room in the block, and stays 8px under the top of the Pane while a taller block scrolls past.
+- **Code:** code paper fill, mono at 0.88em; blocks get 14px padding. Under the pointer a block shows a copy icon over its top right corner, 2px down and 4px in: a graphite 14px icon in a 24px square on code paper, 6px corners, ink under the pointer, with a tooltip of its Command's name alone. It takes no room in the block, and stays 8px under the top of the Pane while a taller block scrolls past.
 - **Quotes:** 2px graphite bar, 14px in, pencil italic.
 - **Checkboxes:** 0.85em squares, 1.5px pencil edge, 3px corners, filled pencil when done.
 

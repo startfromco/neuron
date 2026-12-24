@@ -113,6 +113,7 @@ import { Search } from './SearchView';
 import { Peek } from './peek';
 import { findIn, setSearch } from './searchInNote';
 import { SettingsView } from './SettingsView';
+import { Tip } from './Tip';
 import { HOVER } from './Toolbar';
 
 /** Why main refused, from the error an `invoke` rejects with. */
@@ -1262,27 +1263,22 @@ export function App({ saved }: { saved: Opened }) {
       )
     );
   };
-  /** The hover label of a Launchbar button: its name, then its Shortcut when it has one that works. */
-  const tip = (name: string, label = name) => {
-    const shortcut = keyOf(name);
-    return shortcut ? `${label} (${format(shortcut, { separatorToken: '' }) as string})` : label;
-  };
   /** The Explorer header (DESIGN.md "Explorer header"): each button runs its Command. */
   const explorerHeader = (
     ['New Note', 'New Folder', 'Expand all Folders', 'Collapse all Folders'] as const
   ).map((name) => (
-    <Button
-      key={name}
-      type="button"
-      size="icon"
-      className={HOVER}
-      aria-label={name}
-      title={tip(name)}
-      onMouseDown={(e) => e.preventDefault()} // focus stays in the list
-      onClick={() => run(commands.find((c) => c.name === name)!)}
-    >
-      {createElement(iconOf(name), ICON)}
-    </Button>
+    <Tip key={name} label={name} hotkey={keyOf(name)} side="top">
+      <Button
+        type="button"
+        size="icon"
+        className={HOVER}
+        aria-label={name}
+        onMouseDown={(e) => e.preventDefault()} // focus stays in the list
+        onClick={() => run(commands.find((c) => c.name === name)!)}
+      >
+        {createElement(iconOf(name), ICON)}
+      </Button>
+    </Tip>
   ));
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
   useHotkeys(
@@ -1547,30 +1543,29 @@ export function App({ saved }: { saved: Opened }) {
               {(held?.dom ?? latest).map((name) => {
                 const icon = launchbarIcons[name]!;
                 return (
-                  <Toggle
-                    key={name}
-                    data-icon={kind}
-                    data-dragging={held?.moved && held.name === name ? '' : undefined}
-                    aria-label={name}
-                    title={tip(name)}
-                    aria-keyshortcuts={formatAria(keyOf(name))}
-                    size="bar"
-                    className={`${BAR} data-dragging:text-ink`}
-                    // The DOM keeps the order asked for, as VoiceOver reads it; a drag shows its new order by
-                    // `order` alone, so the icon pressed stays the node its release lands on.
-                    style={{
-                      order: (kind === 'actionIcons' ? DIVIDER + 1 : 0) + shown.indexOf(name),
-                    }}
-                    pressed={icon.pressed}
-                    tabIndex={-1}
-                    onMouseDown={keepFocus}
-                    onPointerDown={(e) => dragIcon(e, kind, name)}
-                    // A click with no press behind it (VoiceOver, `detail` 0) always runs the icon.
-                    onClick={(e) => (e.detail > 0 && dragMoved.current ? undefined : icon.run())}
-                  >
-                    {icon.glyph}
-                    {hint(name)}
-                  </Toggle>
+                  <Tip key={name} label={name} hotkey={keyOf(name)}>
+                    <Toggle
+                      data-icon={kind}
+                      data-dragging={held?.moved && held.name === name ? '' : undefined}
+                      aria-label={name}
+                      size="bar"
+                      className={`${BAR} data-dragging:text-ink`}
+                      // The DOM keeps the order asked for, as VoiceOver reads it; a drag shows its new order by
+                      // `order` alone, so the icon pressed stays the node its release lands on.
+                      style={{
+                        order: (kind === 'actionIcons' ? DIVIDER + 1 : 0) + shown.indexOf(name),
+                      }}
+                      pressed={icon.pressed}
+                      tabIndex={-1}
+                      onMouseDown={keepFocus}
+                      onPointerDown={(e) => dragIcon(e, kind, name)}
+                      // A click with no press behind it (VoiceOver, `detail` 0) always runs the icon.
+                      onClick={(e) => (e.detail > 0 && dragMoved.current ? undefined : icon.run())}
+                    >
+                      {icon.glyph}
+                      {hint(name)}
+                    </Toggle>
+                  </Tip>
                 );
               })}
             </Fragment>
@@ -1581,23 +1576,24 @@ export function App({ saved }: { saved: Opened }) {
           <span className="max-w-[160px] truncate text-small text-pencil" aria-hidden>
             {saved.name}
           </span>
-          <Button
-            type="button"
-            // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
-            className="relative size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
-            aria-label={`Notebook ${saved.name}`}
-            aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
-            title={saved.name}
-            tabIndex={-1}
-            onMouseDown={keepFocus}
-            onClick={(e) => {
-              const { left, bottom } = e.currentTarget.getBoundingClientRect();
-              void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
-            }}
-          >
-            {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
-            {hint('Switch Notebook', 'right')}
-          </Button>
+          <Tip label={saved.name}>
+            <Button
+              type="button"
+              // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
+              className="relative size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
+              aria-label={`Notebook ${saved.name}`}
+              aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
+              tabIndex={-1}
+              onMouseDown={keepFocus}
+              onClick={(e) => {
+                const { left, bottom } = e.currentTarget.getBoundingClientRect();
+                void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
+              }}
+            >
+              {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
+              {hint('Switch Notebook', 'right')}
+            </Button>
+          </Tip>
         </div>
       </header>
       {/* Below the Launchbar: the Panes, and the Tab list floating over their left edge when called up, or beside them when pinned. */}
@@ -1789,10 +1785,7 @@ export function App({ saved }: { saved: Opened }) {
                           code,
                         )
                       }
-                      shortcutOf={(name) => {
-                        const key = keyOf(name);
-                        return key && (format(key, { separatorToken: '' }) as string);
-                      }}
+                      shortcutOf={keyOf}
                       readOnly={putAway(shows)}
                     />
                   )}
@@ -1954,21 +1947,23 @@ export function App({ saved }: { saved: Opened }) {
           onMouseLeave={overTabs.onMouseLeave}
         />
         {/* Pins the Tab list: one icon beside the traffic lights, shown whether the Tab list is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
-        <Toggle
-          size="icon"
-          className="fixed z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
-          style={{ zoom: 100 / settings.zoom, ...pinPlace(lights) }}
-          aria-label="Pin / unpin Tab list"
-          pressed={settings.pinTabs}
-          tabIndex={-1}
-          onMouseDown={keepFocus}
-          // It lies over the Tab list but outside it: the pointer on it keeps a shown Tab list shown, and does not call up a hidden one.
-          onMouseEnter={() => clearTimeout(leaving.current)}
-          onMouseLeave={overTabs.onMouseLeave}
-          onPressedChange={() => run(commands.find((c) => c.name === 'Pin / unpin Tab list')!)}
-        >
-          {createElement(iconOf('Pin / unpin Tab list'), ICON)}
-        </Toggle>
+        <Tip label="Pin / unpin Tab list" hotkey={keyOf('Pin / unpin Tab list')}>
+          <Toggle
+            size="icon"
+            className="fixed z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
+            style={{ zoom: 100 / settings.zoom, ...pinPlace(lights) }}
+            aria-label="Pin / unpin Tab list"
+            pressed={settings.pinTabs}
+            tabIndex={-1}
+            onMouseDown={keepFocus}
+            // It lies over the Tab list but outside it: the pointer on it keeps a shown Tab list shown, and does not call up a hidden one.
+            onMouseEnter={() => clearTimeout(leaving.current)}
+            onMouseLeave={overTabs.onMouseLeave}
+            onPressedChange={() => run(commands.find((c) => c.name === 'Pin / unpin Tab list')!)}
+          >
+            {createElement(iconOf('Pin / unpin Tab list'), ICON)}
+          </Toggle>
+        </Tip>
         <nav
           ref={tabsRef}
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.

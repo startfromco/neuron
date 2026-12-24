@@ -1,8 +1,10 @@
 import { Pencil } from 'lucide-react';
+import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import { createElement, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 import { iconOf } from './commands';
+import { Tip } from './Tip';
 
 type Props = {
   /** The Note is in Read mode. */
@@ -12,12 +14,12 @@ type Props = {
   readOnly?: boolean;
   /** Runs the Command `name` on the Note. */
   onCommand: (name: string) => void;
-  /** The Shortcut of the Command `name` as shown to the user, when it has one. */
-  shortcutOf: (name: string) => string | undefined;
+  /** The Shortcut of the Command `name`, when it has one that works. */
+  shortcutOf: (name: string) => RegisterableHotkeyChord | undefined;
 };
 
 // The Tab list's hover, so the app has one.
-// Pointer events stay on when disabled, so its title still shows.
+// Pointer events stay on when disabled, so its tooltip still shows.
 export const HOVER =
   'text-graphite enabled:hover:bg-code-paper enabled:hover:text-ink disabled:pointer-events-auto';
 
@@ -29,26 +31,28 @@ export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: P
     icon: ReactNode,
     more?: { pressed?: boolean; disabled?: boolean },
   ) => {
-    const key = shortcutOf(command);
     const shared = {
       size: 'icon',
       className: HOVER,
       'aria-label': label,
-      title: key ? `${label} ${key}` : label,
       disabled: more?.disabled,
       onMouseDown: (e: MouseEvent) => e.preventDefault(), // focus stays in the Note
       onClick: () => onCommand(command),
       children: icon,
     } as const;
-    return more?.pressed === undefined ? (
-      <Button type="button" {...shared} />
-    ) : (
-      // The filled icon marks a pressed Toolbar toggle, so it is not lit; hovering still lights it.
-      <Toggle
-        pressed={more.pressed}
-        {...shared}
-        className={`${HOVER} aria-pressed:bg-transparent aria-pressed:enabled:hover:bg-code-paper`}
-      />
+    return (
+      <Tip label={label} hotkey={shortcutOf(command)} side="left">
+        {more?.pressed === undefined ? (
+          <Button type="button" {...shared} />
+        ) : (
+          // The filled icon marks a pressed Toolbar toggle, so it is not lit; hovering still lights it.
+          <Toggle
+            pressed={more.pressed}
+            {...shared}
+            className={`${HOVER} aria-pressed:bg-transparent aria-pressed:enabled:hover:bg-code-paper`}
+          />
+        )}
+      </Tip>
     );
   };
 
