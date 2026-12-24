@@ -882,7 +882,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Starting a Drawing** ([#226](https://github.com/startfromco/neuron/issues/226)). Quick capture, as for a new Note (section 13): draw first, name and file it later.
 
 - The Launchbar icon, Option+Command+N and the palette open a blank Drawing on the Drawing board at once, with no save panel. It is named "Untitled" ("Untitled 2" if taken) at the Notebook root, whatever is selected or showing.
-- It has no file until the first real change (Autosave, below), which writes one at once. Hover, selection, scroll and zoom write nothing. If a file took its name meanwhile, it gets " 2" appended as any clash does; a new Drawing never replaces a file.
+- It has no file until the first real change (Autosave, below), which writes one at once. Hover, selection, scroll and zoom write nothing. If a file made outside takes its name before then, the Drawing takes the next free one; it never replaces a file.
 - A blank Drawing left without a change vanishes: putting it away, closing it, switching Tab or quitting removes its Tab and leaves no file, and it is not restored at launch.
 - Rename, Move and Copy Path on a blank Drawing write its file first, then act on it. Archive and Trash only close it.
 - If the first write fails the Drawing stays open with its changes and it shows as any failed save does; saving is tried again as you draw, and quitting warns.
@@ -941,7 +941,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84), [Toolbar: keep the mode and Bookmark icons](https://github.com/startfromco/neuron/issues/138)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
 
-- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Command+1 to 9, Control+Tab and Control+Shift+Tab.
+- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Option+Command+Left (the Left sidebar), Command+1 to 9, Control+Tab and Control+Shift+Tab.
 - Excalidraw's: Command+Z and Command+Shift+Z, Command+F (find in the Drawing), Command+K (a web link on a shape), Command+D, Command+A, the clipboard keys, Command+Shift+V, Command+G, arrows, zoom keys, Command+Enter, its single-key tools, and `?` for its help.
 - Dead: Command+Shift+S, Command+Backspace, Command+\, Command+Shift+\ and Command+E.
 - Esc goes to Excalidraw while it has something to cancel (a selection, a shape or text in progress, a tool other than selection, a menu or dialog); otherwise it puts the Drawing away.

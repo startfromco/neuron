@@ -47,8 +47,8 @@ export const isDrag = (by: number) => Math.abs(by) >= DRAG_THRESHOLD;
 
 /**
  * The width a drag of the edge from `from` to `to` saves, with `saved` the Setting. Shown in a
- * narrow window the list shows narrower than its Setting: there a drag to the left saves what shows,
- * and one to the right never saves less than the Setting, since the list showed no narrower for it.
+ * narrow window it shows narrower than its Setting: there a drag to the left saves what shows,
+ * and one to the right never saves less than the Setting, since it showed no narrower for it.
  */
 export const widthToSave = (saved: number, from: number, to: number) =>
   to > from ? Math.max(to, saved) : to;

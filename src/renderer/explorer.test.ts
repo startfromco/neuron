@@ -211,6 +211,7 @@ test('new Notes are named Untitled, then Untitled 2, inside their Folder', () =>
   // One open and not yet written keeps its name; one of that name in another Folder does not matter.
   expect(untitled(t, '', ['Untitled 3.md', 'P/Untitled 4.md'])).toBe('Untitled 4.md');
   expect(untitled(t, 'P', ['P/Untitled.excalidraw'])).toBe('P/Untitled 2.md');
+  expect(untitled(t, '', [], '.excalidraw')).toBe('Untitled 3.excalidraw');
 });
 
 test('a new Folder row shows first in its Folder, one level in', () => {

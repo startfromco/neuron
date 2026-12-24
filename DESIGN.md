@@ -414,7 +414,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Don't:
 
 - **Don't** use hue to say anything in a built-in Theme: no blue links, no red errors, no coloured badges.
-- **Don't** add a sidebar, toolbar or banner, or a right-click menu beyond the two there are: the Row menu on a list row and the Mac's spelling suggestions on a misspelled word.
+- **Don't** add another sidebar, a toolbar or banner, or a right-click menu beyond the two there are: the Row menu on a list row and the Mac's spelling suggestions on a misspelled word.
 - **Don't** put shadows or boxes on anything that is part of the page, but for the Alert's 1px edge.
 - **Don't** use rule-coloured edges on fields that can be changed; they are too faint to find.
 - **Don't** hand-roll a control or ship a bare native widget where a shadcn component exists or can be added.

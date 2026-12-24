@@ -172,6 +172,16 @@ test('a typed new Note stays, takes its written path in its Tab, and its row is 
   ).toMatchObject({ tabs: ['Plan.md'], active: 0, selected: 'Plan.md' });
 });
 
+test('a blank Drawing written for a rename or a copied path stays when left', () => {
+  const s = run(
+    start,
+    { type: 'new', path: 'U.excalidraw' },
+    { type: 'created', from: 'U.excalidraw', to: 'U.excalidraw' },
+    { type: 'esc' },
+  );
+  expect(s).toMatchObject({ tabs: ['U.excalidraw'], active: null, fresh: null });
+});
+
 test('a retried write of an older new Note leaves the new Note showing fresh', () => {
   const s = run(
     start,
