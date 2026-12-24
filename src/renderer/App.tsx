@@ -225,7 +225,7 @@ type IconKind = 'viewIcons' | 'actionIcons';
 const DIVIDER = 100;
 
 /** The window: Launchbar, Left sidebar, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
-/** The Folder New Note, New Drawing and New Folder start in: the selection's, or the Note showing's (spec section 13). */
+/** The Folder New Folder, and New Note and New Drawing from beside the list, start in: the selection's, or the Note showing's (spec section 13). */
 function newPlace(tree: Folder, nav: Navigation) {
   return placeOf(tree, nav.selected, nav.active === null ? null : nav.tabs[nav.active]!);
 }
@@ -810,14 +810,22 @@ export function App({ saved }: { saved: Opened }) {
     [renaming, rename],
   );
 
-  /** New Note (spec section 13). A Command for the palette. */
-  const newNote = useCallback(() => {
-    const { tree } = latest.current;
-    if (!tree) return;
-    const path = untitled(tree, newPlace(tree, latest.current.nav));
-    unwritten.add(path);
-    dispatch({ type: 'new', path });
-  }, [unwritten]);
+  /** New Note (spec section 13): at the Notebook root, or in `folder` from the Explorer header. */
+  const newNote = useCallback(
+    (folder = '') => {
+      const { tree, nav } = latest.current;
+      if (!tree) return;
+      // The one showing untyped is about to vanish, so its name is free.
+      const path = untitled(
+        tree,
+        folder,
+        nav.tabs.filter((t) => t !== nav.fresh),
+      );
+      unwritten.add(path);
+      dispatch({ type: 'new', path });
+    },
+    [unwritten],
+  );
 
   /** New Drawing (spec section 26): main shows the save panel where New Note would write; a confirmed Drawing opens on the Drawing board. */
   const newDrawing = useCallback(async () => {
@@ -1105,7 +1113,7 @@ export function App({ saved }: { saved: Opened }) {
     dispatch,
     togglePalette: () => (palette ? closePalette() : setPalette(true)),
     save: () => void saver.save(),
-    newNote,
+    newNote: () => newNote(),
     newDrawing: () => void newDrawing(),
     newFolder,
     open: () => {
@@ -1264,30 +1272,47 @@ export function App({ saved }: { saved: Opened }) {
       )
     );
   };
-  /** The Explorer header (DESIGN.md "Explorer header"): each button runs its Command. */
-  const explorerHeader = (unfolded: boolean) =>
-    ['New Note', 'New Folder', unfolded ? 'Collapse all Folders' : 'Expand all Folders'].map(
-      (name) => (
-        <Tip
-          // One icon expands or collapses, so a click on it keeps its place and its tooltip.
-          key={name.endsWith('all Folders') ? 'fold' : name}
-          label={name}
-          hotkey={keyOf(name)}
-          side="top"
+  /**
+   * The Explorer header (DESIGN.md "Explorer header") of the Pane showing `p`. New Note lands where
+   * the selection is, and its tooltip says so; at the root it is the Command, Shortcut and all.
+   */
+  const explorerHeader = (p: Navigation, unfolded: boolean) => {
+    const folder = tree ? newPlace(tree, p) : '';
+    const fold = unfolded ? 'Collapse all Folders' : 'Expand all Folders';
+    const command = (name: string) => ({
+      icon: iconOf(name),
+      label: name,
+      hotkey: keyOf(name),
+      run: () => run(commands.find((c) => c.name === name)!),
+    });
+    const buttons = {
+      note: folder
+        ? {
+            icon: iconOf('New Note'),
+            label: `New Note in ${folder.split('/').at(-1)}`,
+            hotkey: undefined,
+            run: () => newNote(folder),
+          }
+        : command('New Note'),
+      folder: command('New Folder'),
+      // One icon that expands or collapses, so a click on it keeps its place and its tooltip.
+      fold: command(fold),
+    };
+    return Object.entries(buttons).map(([key, { icon, label, hotkey, run }]) => (
+      <Tip key={key} label={label} hotkey={hotkey} side="top">
+        <Button
+          type="button"
+          size="icon"
+          className={HOVER}
+          aria-label={label}
+          onMouseDown={(e) => e.preventDefault()} // focus stays in the list
+          onClick={run}
         >
-          <Button
-            type="button"
-            size="icon"
-            className={HOVER}
-            aria-label={name}
-            onMouseDown={(e) => e.preventDefault()} // focus stays in the list
-            onClick={() => run(commands.find((c) => c.name === name)!)}
-          >
-            {createElement(iconOf(name), ICON)}
-          </Button>
-        </Tip>
-      ),
-    );
+          {createElement(icon, ICON)}
+        </Button>
+      </Tip>
+    ));
+  };
   // Keys the Editor, the Explorer or the palette used are theirs (Esc, arrows, Enter).
   useHotkeys(
     commands.flatMap((c) =>
@@ -1408,6 +1433,11 @@ export function App({ saved }: { saved: Opened }) {
       glyph: createElement(iconOf('Search'), ICON),
       pressed: nav.search && !nav.settings,
       run: () => dispatch({ type: 'icon', view: 'search' }),
+    },
+    'New Note': {
+      glyph: createElement(iconOf('New Note'), ICON),
+      pressed: showing !== null && drawing === null && !nav.search && !nav.settings,
+      run: () => newNote(),
     },
     'New Drawing': {
       glyph: createElement(iconOf('New Drawing'), ICON),
@@ -1679,7 +1709,9 @@ export function App({ saved }: { saved: Opened }) {
                     moved={moved}
                     fold={fold?.pane === i ? fold : null}
                     // An empty Notebook has only its empty state, even while a first draft is typed.
-                    header={tree?.children.length ? explorerHeader : undefined}
+                    header={
+                      tree?.children.length ? (unfolded) => explorerHeader(p, unfolded) : undefined
+                    }
                     menu={menuOf('explorer')}
                     onDrop={(paths, folder) => void relocate(paths, 'move', folder)}
                   />

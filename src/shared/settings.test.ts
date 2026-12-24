@@ -31,7 +31,7 @@ const defaults = {
   maxTabs: 20,
   shortcuts: {},
   viewIcons: ['Explorer', 'Bookmarks', 'Search'],
-  actionIcons: ['New Drawing'],
+  actionIcons: ['New Note', 'New Drawing'],
 };
 
 test('a Notebook with no file runs on the defaults', () => {
@@ -201,12 +201,29 @@ test('only a change to a Special folder name makes the Special folders differ', 
 test('the Launchbar order is read from the file, one list per kind of icon', () => {
   const text = JSON.stringify({
     viewIcons: ['Search', 'Explorer', 'Bookmarks'],
-    actionIcons: ['New Drawing'],
+    actionIcons: ['New Drawing', 'New Note'],
   });
   expect(readSettings(text).settings).toMatchObject({
     viewIcons: ['Search', 'Explorer', 'Bookmarks'],
-    actionIcons: ['New Drawing'],
+    actionIcons: ['New Drawing', 'New Note'],
   });
+});
+
+test('an icon a saved order leaves out takes its default place among its kind', () => {
+  const read = (saved: object) => readSettings(JSON.stringify(saved)).settings;
+  // Saved before New Note was a Launchbar icon.
+  expect(read({ actionIcons: ['New Drawing'] }).actionIcons).toEqual(['New Note', 'New Drawing']);
+  expect(read({ viewIcons: ['Search', 'Bookmarks'] }).viewIcons).toEqual([
+    'Explorer',
+    'Search',
+    'Bookmarks',
+  ]);
+  // Nothing comes after Search by default, so it goes last.
+  expect(read({ viewIcons: ['Bookmarks', 'Explorer'] }).viewIcons).toEqual([
+    'Bookmarks',
+    'Explorer',
+    'Search',
+  ]);
 });
 
 test('a Launchbar order never hides an icon or shows one twice', () => {
@@ -216,8 +233,10 @@ test('a Launchbar order never hides an icon or shows one twice', () => {
     actionIcons: [],
   });
   expect(readSettings(text)).toMatchObject({
-    // What the list leaves out joins the end of its kind, in the default order.
-    settings: { viewIcons: ['Search', 'Explorer', 'Bookmarks'], actionIcons: ['New Drawing'] },
+    settings: {
+      viewIcons: ['Explorer', 'Bookmarks', 'Search'],
+      actionIcons: ['New Note', 'New Drawing'],
+    },
     ignored: [],
   });
 });
@@ -225,7 +244,10 @@ test('a Launchbar order never hides an icon or shows one twice', () => {
 test('a Launchbar order that is not a list shows the default and is reported as ignored', () => {
   const text = JSON.stringify({ viewIcons: 'Search', actionIcons: { 0: 'New Drawing' } });
   expect(readSettings(text)).toMatchObject({
-    settings: { viewIcons: ['Explorer', 'Bookmarks', 'Search'], actionIcons: ['New Drawing'] },
+    settings: {
+      viewIcons: ['Explorer', 'Bookmarks', 'Search'],
+      actionIcons: ['New Note', 'New Drawing'],
+    },
     ignored: ['viewIcons', 'actionIcons'],
   });
 });

@@ -42,6 +42,7 @@ import {
   FolderInput,
   FolderPlus,
   FolderSearch,
+  FolderTree,
   Hash,
   Heading1,
   Heading2,
@@ -75,7 +76,6 @@ import {
   Shapes,
   SquareCode,
   SquarePen,
-  SquareText,
   Strikethrough,
   SwatchBook,
   Table,
@@ -118,7 +118,7 @@ export type Context = {
   togglePalette: () => void;
   /** Saves the Notes with changes now, without waiting for autosave's pause. */
   save: () => void;
-  /** A new Note where the user is working, its Title ready to type. */
+  /** A new Note at the Notebook root, its Title ready to type. */
   newNote: () => void;
   /** The save panel for a new Drawing, then the Drawing on the Drawing board. */
   newDrawing: () => void;
@@ -260,7 +260,7 @@ export const commands: Command[] = [
   },
   {
     name: 'Explorer',
-    icon: SquareText,
+    icon: FolderTree,
     board: 'neuron',
     shortcut: 'Mod+Shift+E',
     run: (c) => c.dispatch({ type: 'icon', view: 'explorer' }),
