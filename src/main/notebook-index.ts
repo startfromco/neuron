@@ -684,10 +684,13 @@ export function notebookIndex({
       const listed = listedIn(specials);
       const written = new Map(list.flatMap((done) => Object.entries(done.written)));
       const pairs: [string, string][] = [];
-      if (real.length && onlineOnly.size) {
+      if (real.length && (onlineOnly.size || drawings.size)) {
         // One pass, however many items moved: each path looks up its own Folders, not every move.
         const move = through(real.map((done) => [done.from, done.to] as const));
         onlineOnly = new Set([...onlineOnly].map(move));
+        const hashes = [...drawings];
+        drawings.clear();
+        for (const [path, hash] of hashes) drawings.set(move(path), hash);
       }
       for (const [path, text] of written) if (isDrawing(path)) seen(path, text);
       const gone: string[] = [];

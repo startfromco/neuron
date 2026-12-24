@@ -316,6 +316,19 @@ test('Neuron’s saves, new Notes and Drawings show at once in Search, Bookmarks
   await agreesWithDisk(['review', 'meeting', 'harbour']);
 });
 
+test('a renamed Drawing is still known, so its rename is not an outside change and its removal is', async () => {
+  await put({ 'Work/Board.excalidraw': '{}', 'Inbox.md': 'hello' });
+  open();
+  await index.reconcile();
+  await index.settled();
+  index.seen('Work/Board.excalidraw', '{}'); // the board read it
+  await index.moved([await rename(notebook, 'Work/Board.excalidraw', 'Sketch', index)]);
+  expect(index.hashOf('Work/Sketch.excalidraw')).toBe(contentHash('{}'));
+  expect(await detect('Work/Board.excalidraw', 'Work/Sketch.excalidraw')).toBeNull();
+  await rm(join(notebook, 'Work/Sketch.excalidraw'));
+  expect((await detect('Work/Sketch.excalidraw'))?.removed).toEqual(['Work/Sketch.excalidraw']);
+});
+
 test('a new Note, Drawing or Conflicted copy is Neuron’s own from before its write: a look meanwhile reports nothing', async () => {
   await put({ 'Plan.md': 'meeting' });
   open();
