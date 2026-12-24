@@ -72,17 +72,23 @@ export const DEFAULTS: Settings = {
   maxTabs: 20,
   shortcuts: {},
   viewIcons: ['Explorer', 'Bookmarks', 'Search'],
-  actionIcons: ['New Drawing'],
+  actionIcons: ['New Note', 'New Drawing'],
 };
 
 /**
  * `order` as a Launchbar order of the icons `known` (a kind's default order): unknown names and
- * repeats are dropped, and each known icon the order leaves out joins the end, so none is hidden.
+ * repeats are skipped, and an icon left out, as one newer than the file is, takes its default place:
+ * before the first icon that comes after it by default, else last.
  */
 export const iconOrder = (order: readonly unknown[], known: readonly string[]): string[] => {
-  const kept = known.filter((name) => order.includes(name));
-  kept.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  return [...kept, ...known.filter((name) => !kept.includes(name))];
+  const icons = known.filter((name) => order.includes(name));
+  icons.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  for (const [i, name] of known.entries()) {
+    if (icons.includes(name)) continue;
+    const next = icons.findIndex((other) => known.indexOf(other) > i);
+    icons.splice(next < 0 ? icons.length : next, 0, name);
+  }
+  return icons;
 };
 
 /** The Zoom's range and step, in percent. */

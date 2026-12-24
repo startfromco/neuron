@@ -196,21 +196,21 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (the Drawing board's "shapes" icon, section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, and New Drawing with its "shapes" icon, section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
 
 **Launchbar order** ([#189](https://github.com/startfromco/neuron/issues/189)).
 
-- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Drawing.
+- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Note, New Drawing.
 - Dragging an icon starts once the pointer moves a few pixels with the button down; a press that does not move is a click. The other icons take their new places at once as the pointer passes each one's middle, the dragged icon in ink, with no ghost and no motion. Release saves the order shown; Escape puts it back and does not also Put away.
 - An icon's Shortcut, Shortcut hint, tooltip and lit bar move with it.
 - The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar order puts the default back.
-- The Notebook's Settings hold the order as two lists of Command names (`viewIcons`, `actionIcons`). A name Neuron does not know, or a repeat, is skipped; an icon a list leaves out joins the end of its kind; a value that is not a list shows the default and is reported. A change to the file from sync or by hand applies at once; during a drag, the drop wins.
+- The Notebook's Settings hold the order as two lists of Command names (`viewIcons`, `actionIcons`). A name Neuron does not know, or a repeat, is skipped; an icon a list leaves out, as one newer than the file is, takes its default place: before the first icon that comes after it by default, else last; a value that is not a list shows the default and is reported. A change to the file from sync or by hand applies at once; during a drag, the drop wins.
 
 **Views.** Each Pane shows one View at a time in one centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Archive or the Trash. The Drawing board is a View too, but fills the window below the Launchbar instead of a Pane (section 26).
 
 - The Explorer is the base and the default. Bookmarks takes its place when chosen.
 - The Editor opens on top of it. Search opens on top of either.
-- With a Note showing, no Launchbar icon is lit; the active Tab shows where you are.
+- With a Note showing, New Note is lit, as New Drawing is with a Drawing; the active Tab shows which.
 
 **Left sidebar.** A panel at the window's left edge. Every opened Note or Drawing becomes a Tab in its vertical Tab list; Attachments, Archive and Trash sit below.
 
@@ -458,13 +458,14 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **New Note.**
 
-- In the Explorer it lands in the selected Folder, or beside the selected Note. From the Editor it lands in the Folder of the Note showing. Otherwise at the Notebook root.
+- The Launchbar icon, Command+N and the palette make it at the Notebook root, whatever is selected or showing: quick capture, filed later with Move.
+- The New Note icon above the Explorer's list makes it in the selected Folder, or beside the selected Note, and its tooltip then says "New Note in" and the Folder's name, without the Shortcut.
 - It opens at once in the Editor with "Untitled" selected. Typing replaces it and Enter moves to the body. The body starts empty.
 - The file is written only once a Title or any body text is typed. A new Note left without typing vanishes.
 
-**New Drawing.** The save panel first, in the Folder where a New Note would land, then the Drawing board (section 26).
+**New Drawing.** The save panel first, at the Notebook root, then the Drawing board (section 26).
 
-**New Note and New Drawing from the Row menu.** A row appears first in that Folder in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. No save panel, and the Note is written at once.
+**New Note and New Drawing from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. No save panel, and the Note is written at once.
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
@@ -777,7 +778,7 @@ The later ticket wins in each case; the sections above already say the later thi
 These began as the agent's own readings, recorded in the tickets as unconfirmed. The user read them in this spec and confirmed them, changing one: Esc returns to the View a Note was opened from (section 7), not always to the Explorer.
 
 - Bookmarks is a View that takes the Explorer's place at the base.
-- With a Note showing, no Launchbar icon is lit. In a split, the lit icon follows the focused Pane.
+- In a split, the lit icon follows the focused Pane.
 - A Note with no `tags` gets a block list when its first Tag is added.
 - `trashed` uses the same date form as `created`.
 - The Trash is reviewed at launch only, so a Mac left running for weeks empties late.

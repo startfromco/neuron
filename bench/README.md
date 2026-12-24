@@ -145,6 +145,7 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Two windows**: two Notebooks in two windows, and switching Notebook.
 - **Command palette**: its footer inside the smallest window with the last row still reached, and Command+Enter on a Note opening it in place of a Drawing.
 - **Tooltips**: each icon's name and Shortcut as rebound, a disabled icon's too, no macOS hover label left, one Esc putting a Note away under a tooltip, and none during a drag.
+- **Quick capture**: New Note from the Launchbar, its Shortcut and the palette at the root whatever is selected or showing, and from above the list in the selected Folder; the lit icon; a Launchbar order saved before New Note was in it.
 - **Explorer header**: New Note over the first row's icon with scrollbars that take room and ones that do not, and the one icon that expands or collapses all.
 - **Left sidebar**: hidden from its icon, the palette and the settings file, each with the pointer over it, its left border included; two quick clicks on the icon; its Shortcut in the Explorer, in a Note and on the Drawing board; the ⌘ hold showing hints and never the Left sidebar; and the left edge calling it up.
 - **Notices, Tags and images**: two notices at once kept apart on the window's colour, a long one wrapped in a narrow window with clicks beside a notice let through, an image's right edge inside the column, a Tag removed from the keyboard, and its cross a 24px target.

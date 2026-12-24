@@ -1213,14 +1213,14 @@ const settingsScenario: Scenario = {
       // Before the checks below change the Zoom.
       await t.check('dragging a View icon reorders the Launchbar and is saved', async () => {
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
           'the default Launchbar order',
         );
         const search = await at('Search');
         const explorerIcon = await at('Explorer');
         await drag(page, search.x, search.y, explorerIcon.x - 10, search.y);
         await page.until(
-          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
           'Search moved first',
         );
         await eventually(
@@ -1248,12 +1248,12 @@ const settingsScenario: Scenario = {
           const explorerIcon = await at('Explorer');
           await press(page, search.x, search.y, explorerIcon.x + 10, search.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
             'Search moving while dragged',
           );
           await page.key('Escape');
           await page.until(
-            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
             'the order from before the drag',
           );
           // Let go over Search itself: the release still belongs to the drag, and opens nothing.
@@ -1263,7 +1263,7 @@ const settingsScenario: Scenario = {
           equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
           equal(
             await page.evaluate<string>(LAUNCHBAR),
-            'Search,Explorer,Bookmarks,New Drawing',
+            'Search,Explorer,Bookmarks,New Note,New Drawing',
             'the order after the release',
           );
           equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the release');
@@ -1277,7 +1277,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT('Search')}; s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
         );
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
           'Search moved last',
         );
         await eventually(
@@ -1292,7 +1292,7 @@ const settingsScenario: Scenario = {
           const [second, third] = await Promise.all(['Bookmarks', 'Search'].map(at));
           await press(page, third.x, third.y, second.x - 10, third.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
             'Search moving while dragged',
           );
           // Another device puts Search first while the drag is held.
@@ -1304,12 +1304,12 @@ const settingsScenario: Scenario = {
           // The icon under the pointer still shows where the pointer is, and the drag still moves.
           await mouse(page, 'mouseMoved', second.x - 12, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
             'Search kept under the pointer',
           );
           await mouse(page, 'mouseMoved', third.x + 10, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
             'Search following the pointer after the change',
           );
           await mouse(page, 'mouseReleased', third.x + 10, third.y, 0);
@@ -1327,7 +1327,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
         await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
         await page.until(
-          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing'`,
           'both places in the Launchbar',
         );
         await eventually(
@@ -2318,6 +2318,85 @@ const boardColours: Scenario = {
   },
 };
 
+const quickCapture: Scenario = {
+  name: 'Quick capture',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Work/Idea.md': 'idea\n',
+      'Plan.md': 'plan\n',
+      // Saved before New Note was a Launchbar icon.
+      '.neuron/settings.json': JSON.stringify({ actionIcons: ['New Drawing'] }),
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const ICON = (name: string) =>
+      `document.querySelector('[data-icon][aria-label=${JSON.stringify(name)}]')`;
+    const LIT = `[...document.querySelectorAll('[data-icon][aria-pressed=true]')].map((b) => b.getAttribute('aria-label')).join()`;
+    const HEADER = `document.querySelector('[role=toolbar][aria-label=Explorer] button')`;
+    const select = async (path: string) => {
+      await explorer(page);
+      await page.click(`${TREE('Explorer')} [data-path=${JSON.stringify(path)}]`);
+    };
+    const showing = (path: string | null) =>
+      page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path ?? 'the Explorer'} showing`);
+    try {
+      await t.check('a saved Launchbar order gets New Note just before New Drawing', async () => {
+        equal(
+          await page.evaluate(LAUNCHBAR),
+          'Explorer,Bookmarks,Search,New Note,New Drawing',
+          'the Launchbar',
+        );
+        equal(await page.evaluate(LIT), 'Explorer', 'the lit icon');
+      });
+      await t.check(
+        'New Note opens at the root with a Folder selected, and vanishes untyped',
+        async () => {
+          for (const start of [
+            () => page.evaluate(`${ICON('New Note')}.click()`),
+            () => page.key('n', { meta: true }),
+            () => paletteRun(page, 'New Note'),
+          ]) {
+            await select('Work');
+            await start();
+            await showing('Untitled.md');
+            equal(await page.evaluate(LIT), 'New Note', 'the lit icon');
+            await page.key('Escape');
+            await showing(null);
+          }
+          equal(filesIn(notebook), ['Plan.md', 'Work/Idea.md'], 'the files');
+        },
+      );
+      await t.check('New Note opens at the root with a Note in a Folder showing', async () => {
+        await openByPalette(page, 'Idea', 'Work/Idea.md');
+        equal(await page.evaluate(LIT), 'New Note', 'the lit icon');
+        await page.key('n', { meta: true });
+        await showing('Untitled.md');
+        await page.key('Escape');
+        await showing(null);
+      });
+      await t.check(
+        'the icon above the list lands in the selected Folder and says so',
+        async () => {
+          await select('Plan.md');
+          equal(await tooltip(page, HEADER), 'New Note⌘N', 'its tooltip at the root');
+          await select('Work');
+          equal(await tooltip(page, HEADER), 'New Note in Work', 'its tooltip');
+          await page.evaluate(`${HEADER}.click()`);
+          await showing('Work/Untitled.md');
+          await cursor(page);
+          await page.type('typed words');
+          await eventually(
+            () => filesIn(notebook).includes('Work/Untitled.md'),
+            'the Note in Work',
+          );
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const explorerHeader: Scenario = {
   name: 'Explorer header',
   async run(t) {
@@ -2325,8 +2404,8 @@ const explorerHeader: Scenario = {
     // Enough rows to scroll.
     for (let i = 0; i < 60; i++) files[`Note ${i}.md`] = 'text\n';
     const labels = `[...document.querySelectorAll('[role=toolbar][aria-label=Explorer] button')].map((b) => b.getAttribute('aria-label'))`;
-    const closed = ['New Note', 'New Folder', 'Expand all Folders'];
-    const open = ['New Note', 'New Folder', 'Collapse all Folders'];
+    const closed = ['New Note in A', 'New Folder', 'Expand all Folders'];
+    const open = ['New Note in A', 'New Folder', 'Collapse all Folders'];
     // A mouse's scrollbars take room beside the list; a trackpad's lie over it.
     for (const bars of ['Always', 'WhenScrolling']) {
       const { notebook, support } = await notebookOf(files);
@@ -2338,7 +2417,7 @@ const explorerHeader: Scenario = {
             `(() => {
               const middle = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
               const tree = document.querySelector('${TREE('Explorer')}');
-              return [tree.offsetWidth - tree.clientWidth, middle(document.querySelector('[aria-label="New Note"] svg')), middle(tree.querySelector('[role=treeitem] svg'))];
+              return [tree.offsetWidth - tree.clientWidth, middle(document.querySelector('[role=toolbar][aria-label=Explorer] svg')), middle(tree.querySelector('[role=treeitem] svg'))];
             })()`,
           );
           equal(bar! > 0, bars === 'Always', 'a scrollbar that takes room');
@@ -4172,6 +4251,7 @@ const tooltips: Scenario = {
 const scenarios = [
   tooltips,
   explorerHeader,
+  quickCapture,
   save,
   pasteScenario,
   boardColours,
