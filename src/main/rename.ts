@@ -324,9 +324,9 @@ export async function bookmarkAll(
   const list = [...notes];
   const texts = await Promise.all(list.map((p) => readText(notebook, p)));
   // A Todo that fails its check is skipped, so it has no say in which way the rest go.
-  const skipped = list.filter((path, i) => isTodo(path) && readTodo(texts[i]!).fault);
-  if (list.length && skipped.length === list.length) throw new Unchangeable();
-  const on = !texts.every((text, i) => skipped.includes(list[i]!) || bookmarkedIn(list[i]!, text));
+  const skipped = new Set(list.filter((path, i) => isTodo(path) && readTodo(texts[i]!).fault));
+  if (list.length && skipped.size === list.length) throw new Unchangeable();
+  const on = !texts.every((text, i) => skipped.has(list[i]!) || bookmarkedIn(list[i]!, text));
   /** Writes `next` of each Note or Todo whose text it changes; a failure writes back those done before it throws. */
   const write = async (
     at: string[],
@@ -358,7 +358,7 @@ export async function bookmarkAll(
   const moved = await write(list, texts, (path, text) => withBookmark(path, text, on));
   return {
     moved,
-    ...(skipped.length ? { skipped } : {}),
+    ...(skipped.size ? { skipped: [...skipped] } : {}),
     async undo() {
       const at = moved.map((m) => m.from);
       const now = await Promise.all(at.map((p) => readText(notebook, p)));

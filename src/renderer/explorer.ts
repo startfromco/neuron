@@ -302,6 +302,19 @@ export function placeOf(tree: Folder, selected: string | null, showing: string |
   return item.kind === 'folder' ? item.path : parentOf(item.path);
 }
 
+/** What `folder` holds; nothing when it is not in the tree. */
+function inside(tree: Folder, folder: string): readonly Item[] {
+  const found = folder ? find(tree, folder) : tree;
+  return found?.kind === 'folder' ? found.children : [];
+}
+/** `name` with the first number after it, none before 2, that makes a path in `folder` `free` lets through. */
+function numbered(folder: string, name: string, ext: string, free: (path: string) => boolean) {
+  for (let n = 1; ; n++) {
+    const path = `${folder ? `${folder}/` : ''}${name}${n === 1 ? '' : ` ${n}`}${ext}`;
+    if (free(path)) return path;
+  }
+}
+
 /** The path for a New Note, or with a Drawing's or Todo's `ext` a New Drawing or New Todo, in `folder`: "Untitled", then "Untitled 2", and so on, past the names of `open`, which may not be written yet. */
 export function untitled(
   tree: Folder,
@@ -309,14 +322,9 @@ export function untitled(
   open: readonly string[] = [],
   ext: string = EXTENSIONS.note,
 ): string {
-  const inside = folder ? find(tree, folder) : tree;
-  const taken = new Set(
-    (inside?.kind === 'folder' ? inside.children : []).map((item) => item.name.toLowerCase()),
-  );
+  const taken = new Set(inside(tree, folder).map((item) => item.name.toLowerCase()));
   for (const path of open) if (parentOf(path) === folder) taken.add(titleOf(path).toLowerCase());
-  let n = 1;
-  while (taken.has(n === 1 ? 'untitled' : `untitled ${n}`)) n++;
-  return `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}${ext}`;
+  return numbered(folder, 'Untitled', ext, (to) => !taken.has(titleOf(to).toLowerCase()));
 }
 
 /**
@@ -325,14 +333,10 @@ export function untitled(
  */
 export function titled(tree: Folder, path: string, title: string, open: readonly string[] = []) {
   const folder = parentOf(path);
-  const inside = folder ? find(tree, folder) : tree;
-  const beside = inside?.kind === 'folder' ? inside.children.map((item) => item.path) : [];
+  const beside = inside(tree, folder).map((item) => item.path);
   const taken = new Set([...beside, ...open].map((p) => p.toLowerCase()));
-  for (let n = 1; ; n++) {
-    const to = `${folder ? `${folder}/` : ''}${title}${n === 1 ? '' : ` ${n}`}${EXTENSIONS.todo}`;
-    // Its own name is not in its way, in another case or with the number it already has.
-    if (!taken.has(to.toLowerCase()) || to.toLowerCase() === path.toLowerCase()) return to;
-  }
+  taken.delete(path.toLowerCase()); // its own name is not in its way, in another case or with the number it has
+  return numbered(folder, title, EXTENSIONS.todo, (to) => !taken.has(to.toLowerCase()));
 }
 
 /**
