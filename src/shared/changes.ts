@@ -1,6 +1,6 @@
 import { movedPath } from './links';
 import { nameKey } from './resolver';
-import { byName, isIn, type Files, type Folder, type Item } from './notebook';
+import { byName, isIn, parentOf, type Files, type Folder, type Item } from './notebook';
 
 /**
  * What changed in a Notebook's listing, as main sends it to the window after load (spec section
@@ -49,10 +49,17 @@ const hidden = (path: string) => path.split('/').some((part) => part.startsWith(
  * they are where they were.
  */
 export function moveFiles(was: Files, moves: readonly { from: string; to: string }[]): Files {
-  // A Note holds no other files, and a batch may move a thousand.
-  const real = moves.filter((m) => !m.from.endsWith('.md') && !hidden(m.from) && !hidden(m.to));
-  if (!real.length) return was;
-  const files = was.files.map((path) => real.reduce((p, m) => movedPath(p, m.from, m.to), path));
+  const real = moves.filter((m) => !hidden(m.from) && !hidden(m.to));
+  // A batch may move a thousand Notes: each file looks up only the moves of itself and the Folders above it.
+  const starts = Map.groupBy(real.keys(), (i) => real[i]!.from);
+  const moved = (path: string, last = -1): string => {
+    let next = real.length;
+    for (let at = path; at; at = parentOf(at))
+      next = Math.min(next, starts.get(at)?.find((i) => i > last) ?? next);
+    const move = real[next];
+    return move ? moved(movedPath(path, move.from, move.to), next) : path;
+  };
+  const files = was.files.map((path) => moved(path));
   return files.every((path, i) => path === was.files[i]) ? was : { ...was, files };
 }
 

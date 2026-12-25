@@ -203,6 +203,29 @@ describe('Attachments added or deleted', () => {
     expect(moveFiles(files, [{ from: '.trash/Trip', to: 'Trip' }])).toBe(files);
   });
 
+  it('go along with a Folder named as a Note is', () => {
+    const files = { root: '/nb', files: ['Trip.md/photo.png'] };
+    expect(moveFiles(files, [{ from: 'Trip.md', to: 'Old/Trip.md' }]).files).toEqual([
+      'Old/Trip.md/photo.png',
+    ]);
+  });
+
+  it('go along with moves in order, one starting where an earlier one ended', () => {
+    const files = { root: '/nb', files: ['Trip.md/photo.png', 'b/a.png'] };
+    const moves = [
+      { from: 'Old', to: 'Older' }, // before anything is there
+      { from: 'Trip.md', to: 'Old/Trip.md' },
+      { from: 'b', to: 'Trip.md' },
+      { from: 'Old', to: 'Done' },
+    ];
+    expect(moveFiles(files, moves).files).toEqual(['Done/Trip.md/photo.png', 'Trip.md/a.png']);
+    const back = [
+      { from: 'b', to: 'c' },
+      { from: 'c', to: 'b' },
+    ];
+    expect(moveFiles(files, back)).toBe(files);
+  });
+
   it('show in the attachment folder, one used elsewhere left out', () => {
     const tree = applyAttachments(null, changes);
     expect(tree).toMatchObject({ name: '.attachment', path: '.attachment', children: [photo] });
