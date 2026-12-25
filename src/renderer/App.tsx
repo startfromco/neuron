@@ -2418,7 +2418,7 @@ export function App({ saved }: { saved: Opened }) {
               open too, so the first Tab does not move the list. */}
           <h2
             id="tab-list-heading"
-            className="mt-1 mx-0 mb-1.5 px-1 text-pencil text-label font-semibold"
+            className="shrink-0 mt-1 mx-0 mb-1.5 px-1 truncate text-pencil text-label font-semibold"
           >
             Tabs
           </h2>
@@ -2496,7 +2496,7 @@ export function App({ saved }: { saved: Opened }) {
               })}
             </ol>
           ) : (
-            <p className="flex-1 min-h-0 m-0 px-1 py-[3px] text-graphite">Nothing open</p>
+            <p className="flex-1 min-h-0 m-0 px-1 py-[3px] truncate text-graphite">Nothing open</p>
           )}
           <Separator className="my-2" />
           {PLACES.map(([view, name, Icon]) => (
