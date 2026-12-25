@@ -1241,7 +1241,9 @@ const rendering = [
     '.md-todo-task': { display: 'flex', alignItems: 'baseline', gap: '10px', padding: '2px 0' },
     '.md-todo-box': {
       flex: 'none',
-      alignSelf: 'center',
+      // Beside the first line of a title that wraps, as in the Task list.
+      alignSelf: 'flex-start',
+      marginTop: 'calc((1lh - .85em) / 2)',
       boxSizing: 'border-box',
       width: '.85em',
       height: '.85em',
@@ -1251,7 +1253,9 @@ const rendering = [
     '.md-todo-title': { minWidth: '0', overflowWrap: 'anywhere' },
     '.md-todo-chip': {
       flex: 'none',
-      alignSelf: 'center',
+      // Mid-line by the Note's own size and line height, the chip's being its own.
+      alignSelf: 'flex-start',
+      marginTop: 'calc((1.65 * var(--text-size) - 22px) / 2)',
       display: 'inline-flex',
       alignItems: 'center',
       gap: '4px',
@@ -1266,7 +1270,7 @@ const rendering = [
       fontSize: '12px',
       lineHeight: '1',
     },
-    '.md-todo-overdue': { color: 'var(--error)' },
+    '.md-todo-overdue': { color: 'var(--error)', fontWeight: '600' },
   }),
 ];
 

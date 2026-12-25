@@ -34,6 +34,8 @@ export type Schedule = { due?: string; repeat?: Repeat };
 const CHIP = 'h-[22px] gap-1 rounded-row px-2 tabular-nums';
 /** A Due date's chip, on a lighter grey while its Task is dragged on the highlight. */
 const SET = 'bg-highlight group-data-dragging/task:bg-found';
+/** Heavier as well as darker: "Today 09:00" reads the same before its time has passed and after. Over the font a Button takes whole from around it. */
+const OVERDUE = 'font-semibold! text-error-ink';
 const CHIPS = 'mt-1.5 flex items-center gap-1.5 font-ui text-label leading-none';
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -64,7 +66,7 @@ function ChipWords({ due, repeat, now }: Schedule & { due: string; now: Date }) 
 
 /**
  * The due chip of a Task that cannot change, a Completed one included: the same words, and the full
- * date under the pointer. `overdue` draws it in error ink; a Completed task is never Overdue.
+ * date under the pointer. `overdue` draws it semibold in error ink; a Completed task is never Overdue.
  */
 export function DueChip({
   due,
@@ -76,12 +78,7 @@ export function DueChip({
     <div className={CHIPS}>
       <Tip label={fullDateOf(due, repeat)} side="bottom">
         <span
-          className={cn(
-            CHIP,
-            SET,
-            'inline-flex items-center',
-            overdue ? 'text-error-ink' : 'text-pencil',
-          )}
+          className={cn(CHIP, SET, 'inline-flex items-center', overdue ? OVERDUE : 'text-pencil')}
           // The tooltip is the chip's to show from the keyboard too.
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
@@ -125,7 +122,7 @@ export function DueRow({
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  className={cn(CHIP, SET, isOverdue(due, now) ? 'text-error-ink' : 'text-pencil')}
+                  className={cn(CHIP, SET, isOverdue(due, now) ? OVERDUE : 'text-pencil')}
                 >
                   <ChipWords due={due} repeat={repeat} now={now} />
                 </Button>
@@ -315,7 +312,7 @@ function Picker({ due, repeat, now, onChange }: Props) {
                   return (
                     <Toggle
                       key={weekday}
-                      className="size-7 rounded-row text-label text-graphite hover:bg-code-paper"
+                      className="size-7 rounded-row text-label text-graphite hover:bg-highlight"
                       aria-label={DAY_NAMES[i]}
                       pressed={pressed}
                       onPressedChange={() => {
@@ -339,7 +336,7 @@ function Picker({ due, repeat, now, onChange }: Props) {
             type="button"
             variant="bordered"
             size="action"
-            className="mt-1 w-full"
+            className="mt-1 w-full enabled:hover:bg-highlight"
             onClick={() => onChange({})}
           >
             Clear

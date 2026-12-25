@@ -2951,6 +2951,30 @@ const todos: Scenario = {
         await away();
       });
       await t.check(
+        'a title that wraps in an Embed has its box and chip by its first line',
+        async () => {
+          const long = task('l', 'Ask the neighbours '.repeat(12).trim(), { due: '2026-01-05' });
+          writeFileSync(
+            file('Long.todo'),
+            JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [long] }),
+          );
+          writeFileSync(file('Long list.md'), 'before\n\n![[Long.todo]]\n');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Long list.md')`, 'its row');
+          await openInExplorer(page, 'Long list.md');
+          const [lines, box, chip, weight] = await page.until<number[]>(
+            `(() => { const row = document.querySelector('.editor .md-todo-embed .md-todo-task'); if (!row) return null; const words = document.createRange(); words.selectNodeContents(row.querySelector('.md-todo-title')); const rects = [...words.getClientRects()]; const mid = (r) => (r.top + r.bottom) / 2; const off = (css) => Math.abs(mid(row.querySelector(css).getBoundingClientRect()) - mid(rects[0])); return [rects.length, off('.md-todo-box'), off('.md-todo-chip'), +getComputedStyle(row.querySelector('.md-todo-chip')).fontWeight]; })()`,
+            'the Embed',
+          );
+          equal(lines! > 1, true, 'wrapped');
+          equal([box! < 1, chip! < 1], [true, true], 'the box and the chip mid-line');
+          equal(weight, 600, 'the weight of its Overdue chip');
+          await away();
+          for (const name of ['Long.todo', 'Long list.md']) rmSync(file(name));
+          await page.until(`!${ROWS('Explorer')}.includes('Long list.md')`, 'it gone');
+        },
+      );
+      await t.check(
         'one changed outside reloads in place, and with unsaved changes keeps both',
         async () => {
           await openInExplorer(page, chores);
@@ -3282,6 +3306,22 @@ const todos: Scenario = {
             `document.activeElement?.closest('[data-slot=popover-content]')`,
             'the keyboard in the picker',
           );
+          const PICK = `document.querySelector('[data-slot=popover-content]')`;
+          for (const [name, element] of [
+            ['a day', `${PICK}.querySelector('[role=gridcell]:not([data-today]) button')`],
+            ['a chevron', `${PICK}.querySelector('nav button')`],
+          ] as const) {
+            const [x, y] = await page.evaluate<[number, number]>(
+              `(() => { const r = ${element}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+            );
+            await mouse(page, 'mouseMoved', x, y, 0);
+            // The highlight, as today's: code paper does not show on the picker in every Theme.
+            await page.until(
+              `getComputedStyle(${element}).backgroundColor === getComputedStyle(${PICK}.querySelector('[data-today] button')).backgroundColor`,
+              `${name} under the pointer on the highlight`,
+            );
+          }
+          await mouse(page, 'mouseMoved', 1, 1, 0);
           await page.press('Enter', 13);
           const now = new Date();
           const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -3294,6 +3334,14 @@ const todos: Scenario = {
             ['Change due date', ...all.slice(1)],
             'the entries once it has one',
           );
+          const WEIGHT = (title: string, words: string) =>
+            `getComputedStyle([...${BLOCK(title)}.querySelectorAll('button')].find((b) => b.textContent.includes('${words}'))).fontWeight`;
+          equal(
+            await page.evaluate(WEIGHT('Water', ' ago')),
+            '600',
+            'the weight of an Overdue chip',
+          );
+          equal(await page.evaluate(WEIGHT('Passport', 'Today')), '400', 'of one that is not');
           await page.press('Escape', 27);
           await page.click('.task-list button', { text: 'Completed1' });
           await page.until(BLOCK('Desk'), 'the Completed task');
