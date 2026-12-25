@@ -18,6 +18,8 @@ Node runs these files directly, so every module they reach, in `src` too, must l
 
 The renderer calls `window.neuron.usable()` two frames after it has painted the Explorer. When `NEURON_BENCH=1` is set, main then prints `neuron:usable <ms since process start>` to stdout, and `launch()` in `budget.ts` reads it.
 
+The app runs with `--disable-backgrounding-occluded-windows`, as in the regression net: a window something covers would otherwise stop drawing, and a check waiting for a frame would end the run with "the app did not answer within 30 s".
+
 The run first prints the power source (`pmset -g batt`); the budgets are for battery power. It then prints the app's size on disk, recorded and never judged.
 
 A true cold start needs the disk cache purged with `sudo purge`. The harness tries `sudo -n purge` and otherwise records the first launch, noting that it was not a true cold start.
