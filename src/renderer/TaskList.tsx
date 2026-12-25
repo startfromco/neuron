@@ -179,13 +179,16 @@ export function TaskList({
   // here is among them already, and nothing is read for it.
   const attached = todo.tasks.flatMap((task) => task.attachments ?? []);
   const missing = attached.filter((name) => findFile(name) === null).join('/');
+  const sought = useRef(new Set<string>()); // the missing ones a read has looked for
   const opening = shown?.opening;
   const read = useEffectEvent(() => {
-    if (attached.length) void readFiles();
+    if (!attached.length) return;
+    sought.current = new Set(missing.split('/'));
+    void readFiles();
   });
   useEffect(() => read(), [opening, path]); // a Folder renamed may hold the files as well
   useEffect(() => {
-    if (missing) read();
+    if (missing && missing.split('/').some((name) => !sought.current.has(name))) read();
   }, [missing]);
   useEffect(() => {
     const onFocus = () => read();

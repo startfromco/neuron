@@ -5419,6 +5419,8 @@ const pasteScenario: Scenario = {
     const before = 'see the site here';
     const address = 'https://neuron.app/net';
     const { notebook, support } = await notebookOf({ 'Inbox.md': before });
+    mkdirSync(join(notebook, 'Trip'));
+    writeFileSync(join(notebook, 'Trip/map.png'), PNG);
     const app = await launch({ notebook, support });
     const { page } = app;
     try {
@@ -5458,6 +5460,25 @@ const pasteScenario: Scenario = {
         equal(text.includes(address), false, 'the address written');
       });
       await t.check(
+        'a dropped file shows though one of its name was deleted in Finder, and a Note dropped with it is named',
+        async () => {
+          rmSync(join(notebook, 'Trip/map.png')); // its path is the one an Embed would pick
+          await page.evaluate(
+            `(() => { const v = ${VIEW}; const data = new DataTransfer();
+              const png = Uint8Array.from(atob('${PNG.toString('base64')}'), (c) => c.charCodeAt(0));
+              data.items.add(new File(['words'], 'Other.md'));
+              data.items.add(new File([png], 'map.png', { type: 'image/png' }));
+              const { left: clientX, top: clientY } = v.contentDOM.getBoundingClientRect();
+              v.contentDOM.dispatchEvent(new DragEvent('drop', { dataTransfer: data, clientX, clientY, bubbles: true, cancelable: true })); })()`,
+          );
+          await page.until(
+            `[...document.querySelectorAll('.editor img.md-image')].some((i) => i.src.endsWith('/.attachment/map.png') && i.naturalWidth === 1)`,
+            'the image',
+          );
+          await page.until(`${NOTICE}.includes('Couldn’t attach “Other.md”')`, 'the Note named');
+        },
+      );
+      await t.check(
         'files dropped into a Note show there and in Attachments, and one refused is named',
         async () => {
           await page.evaluate(
@@ -5478,8 +5499,10 @@ const pasteScenario: Scenario = {
           const listed = `[...document.querySelectorAll('[role=tree][aria-label=Attachments] [data-path]')].map((r) => r.dataset.path)`;
           await page.until(`${listed}.length`, 'the Attachments');
           equal(
-            await page.evaluate(listed),
-            filesIn(notebook).filter((p) => p.startsWith('.attachment/')),
+            (await page.evaluate<string[]>(listed)).toSorted(),
+            filesIn(notebook)
+              .filter((p) => p.startsWith('.attachment/'))
+              .toSorted(),
             'the Attachments listed',
           );
         },

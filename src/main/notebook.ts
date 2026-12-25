@@ -551,7 +551,7 @@ async function newAttachment(
  * Makes the files at the absolute paths `chosen` Attachments a Task of the Todo at `from` can name.
  * One already in the Notebook stays where it is, as long as its name finds it from there and it is
  * not put away in the Archive or the Trash; any other is copied into the attachment folder. Gives the
- * names, where each is, the names of the files that could not be (a Folder, a Note, a Drawing, a
+ * names, where each is, the other files that share a name with one (`alike`), the names of the files that could not be (a Folder, a Note, a Drawing, a
  * Todo, or one that cannot be read), and the copies made, for `discardCopies` when no Task takes them.
  */
 export async function attachFiles(
@@ -559,11 +559,18 @@ export async function attachFiles(
   from: string,
   chosen: readonly string[],
   { attachmentFolder: setting, archiveFolder, trashFolder }: Partial<Specials> = {},
-): Promise<{ names: string[]; paths: string[]; failed: string[]; copies: Copy[] }> {
+): Promise<{
+  names: string[];
+  paths: string[];
+  alike: string[];
+  failed: string[];
+  copies: Copy[];
+}> {
   const paths: string[] = [];
   const failed: string[] = [];
   const copies: Copy[] = [];
-  const { file } = resolverOf([], { files: await readFiles(notebook, setting) });
+  const files = await readFiles(notebook, setting);
+  const { file } = resolverOf([], { files });
   /** The file in the Notebook the name `name` finds, when that is the file `real` and it is not put away. */
   const inPlace = async (name: string, real: string) => {
     const found = file(name, from);
@@ -592,7 +599,9 @@ export async function attachFiles(
     }
   }
   // As on disk, whose case and accents may be spelled another way.
-  return { names: paths.map((path) => basename(path)), paths, failed, copies };
+  const taken = new Set(paths.map(nameKey));
+  const alike = files.filter((path) => taken.has(nameKey(path)) && !paths.includes(path));
+  return { names: paths.map((path) => basename(path)), paths, alike, failed, copies };
 }
 
 /** Which file is at an absolute path and when it was last written: another for a file replaced or changed. */
@@ -616,10 +625,14 @@ export async function discardCopies(notebook: string, copies: readonly Copy[]): 
   return gone;
 }
 
-/** What Attachments added at `added`, or gone from `removed`, changed among the Notebook's files, for the window's listing. */
+/** What Attachments added at `added` (`alike` being the other files of their names), or gone from `removed`, changed among the Notebook's files, for the window's listing. */
 export async function fileChanges(
   notebook: string,
-  { added = [], removed = [] }: { added?: readonly string[]; removed?: string[] },
+  {
+    added = [],
+    removed = [],
+    alike,
+  }: { added?: readonly string[]; removed?: string[]; alike?: string[] },
   setting?: string,
 ): Promise<FileChanges> {
   const rows = added.map(async (path) => {
@@ -629,6 +642,7 @@ export async function fileChanges(
   return {
     folder: await attachmentFolder(notebook, '', setting),
     removed,
+    alike,
     put: (await Promise.all(rows)).filter((row) => row !== null),
   };
 }

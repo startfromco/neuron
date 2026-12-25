@@ -483,6 +483,7 @@ describe('files chosen as Attachments', () => {
     expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
       names: ['photo.png', 'diagram.png'],
       paths: ['.attachment/photo.png', 'Work/diagram.png'],
+      alike: [],
       failed: [],
       copies: [],
     });
@@ -546,8 +547,8 @@ describe('files chosen as Attachments', () => {
     expect(await readFile(join(notebook, '.attachment/plan 1.png'), 'utf8')).toBe('work');
     // Beside the Todo it is the one its name finds.
     expect(
-      (await attachFiles(notebook, 'Work/Moving.todo', [join(notebook, 'Work/plan.png')])).names,
-    ).toEqual(['plan.png']);
+      await attachFiles(notebook, 'Work/Moving.todo', [join(notebook, 'Work/plan.png')]),
+    ).toMatchObject({ names: ['plan.png'], paths: ['Work/plan.png'], alike: ['plan.png'] });
   });
 
   test('in the Archive or the Trash, where no name finds them, are copied out', async () => {
@@ -578,6 +579,7 @@ describe('files chosen as Attachments', () => {
     expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
       names: ['photo.png', 'photo.png'],
       paths: ['.attachment/photo.png', '.attachment/photo.png'],
+      alike: [],
       failed: [],
       copies: [],
     });

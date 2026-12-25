@@ -15,6 +15,7 @@ import {
   applyChanges,
   applyFiles,
   applySpecial,
+  moveFiles,
   type FileChanges,
   type ListingChanges,
   type Listings,
@@ -68,7 +69,7 @@ export type ListingAction =
   | { type: 'bookmarked'; paths: readonly string[]; on: boolean }
   /**
    * What one of Neuron's own actions changed in the Notebook, the Archive and the Trash, as main
-   * answered it; Bookmarks follow its `moves` (each `from` to its `to`, in order).
+   * answered it; Bookmarks and other files follow its `moves` (each `from` to its `to`, in order).
    */
   | { type: 'listings'; listings: Listings; moves: readonly { from: string; to: string }[] }
   /** Neuron saved the Note or Drawing at `path`, which changed on disk at `modified`. */
@@ -141,6 +142,7 @@ export function reduceListing(listing: Listing, action: ListingAction): Listing 
         tree,
         archive: special(listing.archive, archive),
         trash: special(listing.trash, trash),
+        files: listing.files && moveFiles(listing.files, moves),
         bookmarked: sameSet(listing.bookmarked, bookmarked) ? listing.bookmarked : bookmarked,
       };
       const same = (Object.keys(next) as (keyof Sources)[]).every((k) => next[k] === listing[k]);

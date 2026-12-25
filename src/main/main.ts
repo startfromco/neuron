@@ -606,9 +606,9 @@ ipcMain.handle('attachment:choose', async (event, from: unknown) => {
     () => chooseFiles(BrowserWindow.fromWebContents(event.sender)!),
     async (files) => {
       const specials = await indexOf(notebook).specials();
-      const { paths, ...made } = await attachFiles(notebook, from, files, specials);
+      const { paths, alike, ...made } = await attachFiles(notebook, from, files, specials);
       setting = specials.attachmentFolder;
-      return { ...made, files: await fileChanges(notebook, { added: paths }, setting) };
+      return { ...made, files: await fileChanges(notebook, { added: paths, alike }, setting) };
     },
     async (copies) =>
       fileChanges(notebook, { removed: await discardCopies(notebook, copies) }, setting),

@@ -480,7 +480,7 @@ export function notebookIndex({
   }
 
   /**
-   * Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. Answers
+   * Neuron wrote `text` to the new Note, Drawing or Todo at `path`: created, or a Conflicted copy. Answers
    * with what that changed in the listings.
    */
   async function wroteNew(path: string, text: string): Promise<Listings> {
@@ -490,7 +490,7 @@ export function notebookIndex({
       const listings = listingsAt([], [path]);
       if (isDrawing(path)) {
         drawings.set(path, contentHash(text));
-        links.saved(path, ''); // Links resolve to a Drawing or a Todo; it holds none
+        links.saved(path, ''); // Links resolve to a Drawing; it holds none
       } else {
         links.saved(path, linkedText(path, text));
         await reindex([path], new Map([[path, text]]));

@@ -1,3 +1,5 @@
+import { movedPath } from './links';
+import { nameKey } from './resolver';
 import { byName, isIn, type Files, type Folder, type Item } from './notebook';
 
 /**
@@ -23,17 +25,35 @@ export type Listings = { notebook: ListingChanges; archive: SpecialChanges; tras
 /**
  * What adding or deleting Attachments changed among the Notebook's files that are not Notes, as main
  * answers it: `folder` is the attachment folder, and each Attachment a Note-shaped row, as its listing
- * has them. One used where it is may be outside that folder.
+ * has them. One used where it is may be outside that folder. `alike` are the other files there of the
+ * same name as one of them; any more the window lists are gone.
  */
-export type FileChanges = SpecialChanges;
+export type FileChanges = SpecialChanges & { alike?: string[] };
 
 /** The Notebook's other files after `changes`; the same object when they change nothing. */
-export function applyFiles(was: Files, { removed, put }: FileChanges): Files {
-  const files = new Set(was.files);
+export function applyFiles(was: Files, { removed, put, alike = [] }: FileChanges): Files {
+  // Files moved or deleted in Finder are not heard of, and an Embed must not find one that is gone.
+  const names = new Set(put.map(({ path }) => nameKey(path)));
+  const there = new Set([...put.map(({ path }) => path), ...alike]);
+  const files = new Set(was.files.filter((path) => there.has(path) || !names.has(nameKey(path))));
   for (const path of removed) files.delete(path);
   for (const { path } of put) files.add(path);
   const same = files.size === was.files.length && was.files.every((path) => files.has(path));
   return same ? was : { ...was, files: [...files] };
+}
+
+const hidden = (path: string) => path.split('/').some((part) => part.startsWith('.'));
+/**
+ * The Notebook's other files after Neuron's own `moves`; the same object when they move none. One into
+ * a hidden Folder, as the Trash may be, changes nothing: no Embed finds the files there, and undone
+ * they are where they were.
+ */
+export function moveFiles(was: Files, moves: readonly { from: string; to: string }[]): Files {
+  // A Note holds no other files, and a batch may move a thousand.
+  const real = moves.filter((m) => !m.from.endsWith('.md') && !hidden(m.from) && !hidden(m.to));
+  if (!real.length) return was;
+  const files = was.files.map((path) => real.reduce((p, m) => movedPath(p, m.from, m.to), path));
+  return files.every((path, i) => path === was.files[i]) ? was : { ...was, files };
 }
 
 /** The attachment folder's listing after `changes`, as `applySpecial` gives it; null when there is none. */

@@ -26,6 +26,7 @@ import {
   applyAttachments,
   applyChanges,
   applyFiles,
+  moveFiles,
   applySpecial,
   type FileChanges,
   type ListingChanges,
@@ -46,6 +47,7 @@ import {
   titleOf,
   type Done,
   type Downloading,
+  type Files,
   type Folder,
   type Made,
   type Opened,
@@ -236,7 +238,7 @@ const trashRead = wholeReads(() => window.neuron.trashTree(), applySpecial);
 const attachmentsRead = wholeReads(() => window.neuron.attachmentsTree(), applyAttachments);
 const filesRead = wholeReads(
   () => window.neuron.files(),
-  (files, changes: FileChanges) => files && applyFiles(files, changes),
+  (files, change: (files: Files) => Files) => files && change(files),
 );
 /** Changes to the Notebook, the Archive and the Trash the window applied: reads out now walked before them. */
 const heard = ({ notebook, archive, trash }: Listings) => {
@@ -461,7 +463,7 @@ export function App({ saved }: { saved: Opened }) {
   /** Shows the Attachments Neuron added or deleted, as main answered them, before it returns: the change that names one follows. */
   const onAttached = useCallback(
     (changes: FileChanges) => {
-      filesRead.heard(changes);
+      filesRead.heard((files) => applyFiles(files, changes));
       attachmentsRead.heard(changes);
       flushSync(() => changeListing({ type: 'attached', changes }));
     },
@@ -564,11 +566,13 @@ export function App({ saved }: { saved: Opened }) {
       moved,
       reread,
     }: Pick<Done, 'listings' | 'reread'> & { moved?: Done['moved'] }) => {
-      if (reread) return void refresh();
+      if (reread) return void Promise.all([refresh(), loadFiles()]);
       heard(listings);
-      changeListing({ type: 'listings', listings, moves: moved ?? [] });
+      const moves = moved ?? [];
+      filesRead.heard((files) => moveFiles(files, moves));
+      changeListing({ type: 'listings', listings, moves });
     },
-    [changeListing, refresh],
+    [changeListing, refresh, loadFiles],
   );
 
   /** The Settings last applied, to tell a renamed Special folder from any other change. */
