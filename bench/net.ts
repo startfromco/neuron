@@ -3687,6 +3687,48 @@ const todos: Scenario = {
         },
       );
       await t.check(
+        'files chosen for a page that reloads first leave no copy behind, and those a Task took stay',
+        async () => {
+          const photo = JSON.stringify([join(support, 'outside/photo.png')]);
+          const copy = file('.attachment/photo 1.png');
+          const reload = async () => {
+            await page.evaluate(`window.before = true; location.reload()`);
+            await page.until(
+              `!window.before && ${ROWS('Explorer')}.includes('${move}')`,
+              'its row again',
+            );
+            await openInExplorer(page, move);
+            await open(['Passport', 'Boxes', 'Water']);
+          };
+          execFileSync('mkfifo', [choose]);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          await reload();
+          writeFileSync(choose, photo, { flag: 'r+' });
+          await sleep(700); // time enough for a copy to be made
+          equal(existsSync(copy), false, 'the copy');
+          rmSync(choose);
+          writeFileSync(choose, photo);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await chips('Boxes', ['photo 1.png']);
+          await eventually(
+            () => equalTo(onDisk('Boxes').attachments, ['photo 1.png']),
+            'its name on disk',
+          );
+          await reload();
+          await chips('Boxes', ['photo 1.png']);
+          equal(existsSync(copy), true, 'the file a Task took');
+          await page.evaluate(`${BLOCK('Boxes')}.querySelector('[data-attachment]').focus()`);
+          await paletteRun(page, 'Remove Attachment');
+          await chips('Boxes', []);
+          await eventually(() => onDisk('Boxes').attachments === undefined, 'none on disk');
+          rmSync(copy);
+          rmSync(choose);
+        },
+      );
+      await t.check(
         'completing a Task leaves its Subtasks as they are, where nothing can change them',
         async () => {
           await page.evaluate(`document.querySelector('[aria-label="Complete Boxes"]').click()`);

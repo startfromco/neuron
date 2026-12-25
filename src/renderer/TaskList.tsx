@@ -645,13 +645,13 @@ export function TaskList({
     if (chosen.names.length) await readFiles();
     // The Todo may have been renamed or moved meanwhile, or closed; its Task completed or deleted.
     const at = opening === undefined ? undefined : todos.pathOf(opening);
-    const task = at === undefined ? undefined : taskIn(todos.get(at)!.todo, id);
+    const now = at === undefined ? undefined : todos.get(at);
+    const task = now && !now.fault ? taskIn(now.todo, id) : undefined;
     const takes = at !== undefined && task !== undefined && task.completed === undefined;
     if (takes) todos.change(at, (todo) => addAttachments(todo, id, chosen.names));
-    else if (chosen.names.length) {
-      await window.neuron.discardAttachments();
-      await readFiles();
-    }
+    // Said in the same step as the change, so a window closed next leaves both or neither.
+    await window.neuron.settleAttachments(chosen.id, takes);
+    if (!takes && chosen.names.length) await readFiles();
     const refused = takes ? chosen.failed : [...chosen.names, ...chosen.failed];
     if (refused.length) onRefused(refused);
   };

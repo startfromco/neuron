@@ -33,6 +33,7 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
+import { chosenFiles } from './chosen';
 import { copyMoves, copyStore, keeper } from './keep';
 import type { Listings } from '../shared/changes';
 import {
@@ -51,7 +52,6 @@ import {
   noteFile,
   attachFiles,
   discardCopies,
-  type Copy,
   readAttachments,
   readFiles,
   readNote,
@@ -591,30 +591,24 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   const { attachmentFolder } = await indexOf(notebook).specials();
   return saveAttachment(notebook, from, name, bytes, attachmentFolder);
 });
-/** The copies made of the files each window last chose for a Task, until it says no Task took them. */
-const copied = new WeakMap<WebContents, { notebook: string; copies: Copy[] }>();
+/** The files chosen for a Task that no Task is known to have taken yet, by the page that asked. */
+const chosen = chosenFiles<WebContents>();
 /** Asks for files for a Task of the Todo at `from`, and makes them Attachments; null when cancelled. */
 ipcMain.handle('attachment:choose', async (event, from: unknown) => {
   const notebook = openNotebook(event);
   if (typeof from !== 'string') throw badArguments();
   todoFile(notebook, from); // refuses a path that is not a Todo in this Notebook
-  const chosen = await chooseFiles(BrowserWindow.fromWebContents(event.sender)!);
-  // A window closed or on another Notebook by now has no Task to take them.
-  if (!chosen || event.sender.isDestroyed() || notebookOf(event) !== notebook) return null;
-  const { copies, ...answer } = await attachFiles(
-    notebook,
-    from,
-    chosen,
-    await indexOf(notebook).specials(),
+  return chosen.choose(
+    event.sender,
+    () => chooseFiles(BrowserWindow.fromWebContents(event.sender)!),
+    async (files) => attachFiles(notebook, from, files, await indexOf(notebook).specials()),
+    (copies) => discardCopies(notebook, copies),
   );
-  copied.set(event.sender, { notebook, copies });
-  return answer;
 });
-/** No Task took the files the window last chose: the copies made of them go. */
-ipcMain.handle('attachment:discard', async (event) => {
-  const last = copied.get(event.sender);
-  copied.delete(event.sender);
-  if (last) await discardCopies(last.notebook, last.copies);
+/** Whether a Task took the files of a choice; when none did, the copies made of them go. */
+ipcMain.handle('attachment:settle', async (event, id: unknown, taken: unknown) => {
+  if (typeof id !== 'number' || typeof taken !== 'boolean') throw badArguments();
+  await chosen.settle(event.sender, id, taken);
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */
@@ -919,6 +913,12 @@ async function createWindow(notebook: string | null) {
   shown.set(window, notebook);
   watchShown();
   void saveOpen();
+  // A page that reloads or crashes says no more of the files it chose.
+  const contents = window.webContents;
+  contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) void chosen.gone(contents);
+  });
+  contents.on('render-process-gone', () => void chosen.gone(contents));
   // Closing waits for the page to save everything (spec section 16), asks once if a save failed, then saves the window's bounds.
   let closing = false;
   window.on('close', (event) => {
@@ -928,6 +928,7 @@ async function createWindow(notebook: string | null) {
     void saved(window, ['Quitting', 'Quit Anyway']).then(async (close) => {
       closing = false;
       if (!close) return void (quitting = false);
+      await chosen.gone(contents); // before the quit, which would not wait for it
       await saveBounds(window).catch(() => {});
       window.destroy();
       // The prevented close cancelled the quit; carry on with it.
@@ -935,6 +936,7 @@ async function createWindow(notebook: string | null) {
     });
   });
   window.on('closed', () => {
+    void chosen.gone(contents);
     shown.delete(window);
     surveyed.delete(window);
     watchShown();
@@ -981,6 +983,7 @@ async function show(
   leaving: readonly [string, string] = ['Switching', 'Switch Anyway'],
 ) {
   if (!(await saved(window, leaving))) return false;
+  await chosen.gone(window.webContents);
   await saveBounds(window).catch(() => {}); // the page takes no more changes, so there is no staying now
   shown.set(window, notebook);
   watchShown();
