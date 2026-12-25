@@ -35,7 +35,7 @@ import {
 import { explorerState, stateDir } from './explorer-state';
 import { chosenFiles, onPageGone } from './chosen';
 import { copyMoves, copyStore, keeper } from './keep';
-import type { Listings } from '../shared/changes';
+import type { FileChanges, Listings } from '../shared/changes';
 import {
   blankOf,
   createBlank,
@@ -52,6 +52,7 @@ import {
   noteFile,
   attachFiles,
   discardCopies,
+  fileChanges,
   readAttachments,
   readFiles,
   readNote,
@@ -589,26 +590,34 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   if (typeof from !== 'string' || typeof name !== 'string' || !(bytes instanceof Uint8Array))
     throw badArguments();
   const { attachmentFolder } = await indexOf(notebook).specials();
-  return saveAttachment(notebook, from, name, bytes, attachmentFolder);
+  const path = await saveAttachment(notebook, from, name, bytes, attachmentFolder);
+  return { path, files: await fileChanges(notebook, { added: [path] }, attachmentFolder) };
 });
 /** The files chosen for a Task that no Task is known to have taken yet, by the page that asked. */
-const chosen = chosenFiles<WebContents>();
+const chosen = chosenFiles<WebContents, FileChanges>();
 /** Asks for files for a Task of the Todo at `from`, and makes them Attachments; null when cancelled. */
 ipcMain.handle('attachment:choose', async (event, from: unknown) => {
   const notebook = openNotebook(event);
   if (typeof from !== 'string') throw badArguments();
   todoFile(notebook, from); // refuses a path that is not a Todo in this Notebook
+  let setting: string | undefined; // the attachment folder the copies went into
   return chosen.choose(
     event.sender,
     () => chooseFiles(BrowserWindow.fromWebContents(event.sender)!),
-    async (files) => attachFiles(notebook, from, files, await indexOf(notebook).specials()),
-    (copies) => discardCopies(notebook, copies),
+    async (files) => {
+      const specials = await indexOf(notebook).specials();
+      const { paths, ...made } = await attachFiles(notebook, from, files, specials);
+      setting = specials.attachmentFolder;
+      return { ...made, files: await fileChanges(notebook, { added: paths }, setting) };
+    },
+    async (copies) =>
+      fileChanges(notebook, { removed: await discardCopies(notebook, copies) }, setting),
   );
 });
 /** Whether a Task took the files of a choice; when none did, the copies made of them go. */
-ipcMain.handle('attachment:settle', async (event, id: unknown, taken: unknown) => {
+ipcMain.handle('attachment:settle', (event, id: unknown, taken: unknown) => {
   if (typeof id !== 'number' || typeof taken !== 'boolean') throw badArguments();
-  await chosen.settle(event.sender, id, taken);
+  return chosen.settle(event.sender, id, taken);
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */

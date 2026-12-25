@@ -20,8 +20,17 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { brokenPath, movedPath } from '../shared/links';
-import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
+import {
+  applyAttachments,
+  applyChanges,
+  applyFiles,
+  applySpecial,
+  type FileChanges,
+  type ListingChanges,
+  type Listings,
+} from '../shared/changes';
 import {
   BLANK_DRAWING,
   conflicted as isConflicted,
@@ -214,8 +223,8 @@ const PLACES = [
 type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
-// A whole read of the Notebook, the Archive or the Trash that a change overtook brings that change
-// along, so the old tree never comes back to the Explorer, the Archive View or the Trash View.
+// A whole read of the Notebook, the Archive, the Trash, the Attachments or the other files that a
+// change overtook brings that change along, so the old listing never comes back.
 const wholeRead = wholeReads(
   () => window.neuron.rescan(),
   (tree, changes: ListingChanges) => tree && applyChanges(tree, changes),
@@ -223,6 +232,11 @@ const wholeRead = wholeReads(
 const rescan = () => wholeRead.read();
 const archiveRead = wholeReads(() => window.neuron.archiveTree(), applySpecial);
 const trashRead = wholeReads(() => window.neuron.trashTree(), applySpecial);
+const attachmentsRead = wholeReads(() => window.neuron.attachmentsTree(), applyAttachments);
+const filesRead = wholeReads(
+  () => window.neuron.files(),
+  (files, changes: FileChanges) => files && applyFiles(files, changes),
+);
 /** Changes to the Notebook, the Archive and the Trash the window applied: reads out now walked before them. */
 const heard = ({ notebook, archive, trash }: Listings) => {
   wholeRead.heard(notebook);
@@ -437,9 +451,23 @@ export function App({ saved }: { saved: Opened }) {
   /** Search's selected result, shown in the Peek in the other Pane. */
   const [peeked, setPeeked] = useState<string | null>(null);
   const loadFiles = useCallback(
-    () => window.neuron.files().then((files) => changeListing({ type: 'files', files })),
+    () =>
+      filesRead
+        .read()
+        .then((files) => files !== undefined && changeListing({ type: 'files', files })),
     [changeListing],
   );
+  /** Shows the Attachments Neuron added or deleted, as main answered them, before it returns: the change that names one follows. */
+  const onAttached = useCallback(
+    (changes: FileChanges) => {
+      filesRead.heard(changes);
+      attachmentsRead.heard(changes);
+      flushSync(() => changeListing({ type: 'attached', changes }));
+    },
+    [changeListing],
+  );
+  const onRefused = (names: string[]) =>
+    setQuiet({ text: `Couldn’t attach ${names.map((name) => `“${name}”`).join(', ')}` });
   useEffect(() => {
     latestResolver.current = resolver;
   });
@@ -517,12 +545,12 @@ export function App({ saved }: { saved: Opened }) {
       rescan(),
       archiveRead.read(),
       trashRead.read(),
-      window.neuron.attachmentsTree(),
+      attachmentsRead.read(),
     ]);
     if (next) changeListing({ type: 'notebook', tree: next });
     if (archived !== undefined) changeListing({ type: 'archive', tree: archived });
     if (inTrash !== undefined) changeListing({ type: 'trash', tree: inTrash });
-    changeListing({ type: 'attachments', tree: files });
+    if (files !== undefined) changeListing({ type: 'attachments', tree: files });
   }, [changeListing]);
   /**
    * Shows what one of Neuron's own actions changed, as main answered it (spec section 3): the
@@ -663,9 +691,9 @@ export function App({ saved }: { saved: Opened }) {
     void trashRead
       .read()
       .then((tree) => tree !== undefined && changeListing({ type: 'trash', tree }));
-    void window.neuron
-      .attachmentsTree()
-      .then((tree) => changeListing({ type: 'attachments', tree }));
+    void attachmentsRead
+      .read()
+      .then((tree) => tree !== undefined && changeListing({ type: 'attachments', tree }));
     void loadFiles();
   }, [saved, loadFiles, changeListing]);
 
@@ -2138,11 +2166,8 @@ export function App({ saved }: { saved: Opened }) {
                       menu={{ held, onOpenChange: onMenuOpenChange }}
                       findFile={fileFor(shows)}
                       readFiles={loadFiles}
-                      onRefused={(names) =>
-                        setQuiet({
-                          text: `Couldn’t attach ${names.map((name) => `“${name}”`).join(', ')}`,
-                        })
-                      }
+                      onAttached={onAttached}
+                      onRefused={onRefused}
                     />
                   )}
                   {shows !== null && !p.search && !p.settings && !isJson(shows) && (
@@ -2159,7 +2184,8 @@ export function App({ saved }: { saved: Opened }) {
                       unwritten={unwritten.has(shows)}
                       onTitle={onTitle}
                       links={links}
-                      onAttached={loadFiles}
+                      onAttached={onAttached}
+                      onRefused={onRefused}
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
                       onCommand={(name, code) =>

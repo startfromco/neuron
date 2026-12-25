@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import {
   constants,
   copyFile,
@@ -14,6 +15,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import type { FileChanges } from '../shared/changes';
 import { textHash } from '../shared/hash';
 import {
   BLANK_DRAWING,
@@ -549,16 +551,16 @@ async function newAttachment(
  * Makes the files at the absolute paths `chosen` Attachments a Task of the Todo at `from` can name.
  * One already in the Notebook stays where it is, as long as its name finds it from there and it is
  * not put away in the Archive or the Trash; any other is copied into the attachment folder. Gives the
- * names, those of the files that could not be (a Folder, a Note, a Drawing, a Todo, or one that
- * cannot be read), and the copies made, for `discardCopies` when no Task takes them.
+ * names, where each is, the names of the files that could not be (a Folder, a Note, a Drawing, a
+ * Todo, or one that cannot be read), and the copies made, for `discardCopies` when no Task takes them.
  */
 export async function attachFiles(
   notebook: string,
   from: string,
   chosen: readonly string[],
   { attachmentFolder: setting, archiveFolder, trashFolder }: Partial<Specials> = {},
-): Promise<{ names: string[]; failed: string[]; copies: Copy[] }> {
-  const names: string[] = [];
+): Promise<{ names: string[]; paths: string[]; failed: string[]; copies: Copy[] }> {
+  const paths: string[] = [];
   const failed: string[] = [];
   const copies: Copy[] = [];
   const { file } = resolverOf([], { files: await readFiles(notebook, setting) });
@@ -584,12 +586,13 @@ export async function attachFiles(
         );
         copies.push({ path: at, made: await madeOf(join(notebook, at)) });
       }
-      names.push(basename(at)); // as on disk, whose case and accents may be spelled another way
+      paths.push(at);
     } catch {
       failed.push(name);
     }
   }
-  return { names, failed, copies };
+  // As on disk, whose case and accents may be spelled another way.
+  return { names: paths.map((path) => basename(path)), paths, failed, copies };
 }
 
 /** Which file is at an absolute path and when it was last written: another for a file replaced or changed. */
@@ -601,13 +604,33 @@ async function madeOf(file: string) {
 /** A file `attachFiles` copied into the attachment folder, and which file that was. */
 export type Copy = { path: string; made: string };
 
-/** Deletes `copies`, which no Task took; one changed or replaced since it was made stays. The originals are not touched. */
-export async function discardCopies(notebook: string, copies: readonly Copy[]) {
+/** Deletes `copies`, which no Task took; one changed or replaced since it was made stays. The originals are not touched. Gives the paths no file is at any more. */
+export async function discardCopies(notebook: string, copies: readonly Copy[]): Promise<string[]> {
+  const gone: string[] = [];
   for (const { path, made } of copies) {
     const file = join(notebook, path);
     // shortcut: one that cannot be looked at or deleted stays, as every copy did before.
     if ((await madeOf(file).catch(() => null)) === made) await unlink(file).catch(() => {});
+    if (!existsSync(file)) gone.push(path);
   }
+  return gone;
+}
+
+/** What Attachments added at `added`, or gone from `removed`, changed among the Notebook's files, for the window's listing. */
+export async function fileChanges(
+  notebook: string,
+  { added = [], removed = [] }: { added?: readonly string[]; removed?: string[] },
+  setting?: string,
+): Promise<FileChanges> {
+  const rows = added.map(async (path) => {
+    const file = await stat(join(notebook, path)).catch(() => null); // gone again already
+    return file && { kind: 'note' as const, name: basename(path), path, modified: file.mtimeMs };
+  });
+  return {
+    folder: await attachmentFolder(notebook, '', setting),
+    removed,
+    put: (await Promise.all(rows)).filter((row) => row !== null),
+  };
 }
 
 /** Every file in the Notebook that is not a Note: in its Folders and its attachment folder, by path. */

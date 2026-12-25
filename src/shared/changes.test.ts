@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChanges, applySpecial } from './changes';
+import { applyAttachments, applyChanges, applyFiles, applySpecial } from './changes';
 import type { Folder, Item } from './notebook';
 
 const note = (path: string, modified = 1): Item => ({
@@ -158,5 +158,38 @@ describe('applySpecial', () => {
     const whole = folder('.trash', note('.trash/A.md'));
     expect(applySpecial(trash, { folder: '.trash', removed: [], put: [whole] })).toEqual(whole);
     expect(applySpecial(null, { folder: '.trash', removed: [], put: [whole] })).toEqual(whole);
+  });
+});
+
+describe('Attachments added or deleted', () => {
+  const photo = note('.attachment/photo.png');
+  const lease = note('Papers/lease.pdf');
+  const changes = { folder: '.attachment', removed: ['.attachment/old.png'], put: [photo, lease] };
+
+  it('join the files and leave them, each once', () => {
+    const files = { root: '/nb', files: ['.attachment/old.png', 'Papers/lease.pdf'] };
+    expect(applyFiles(files, changes)).toEqual({
+      root: '/nb',
+      files: ['Papers/lease.pdf', '.attachment/photo.png'],
+    });
+  });
+
+  it('that the files have already, or never had, leave them as they are', () => {
+    const files = { root: '/nb', files: ['Papers/lease.pdf', '.attachment/photo.png'] };
+    expect(applyFiles(files, changes)).toBe(files);
+  });
+
+  it('show in the attachment folder, one used elsewhere left out', () => {
+    const tree = applyAttachments(null, changes);
+    expect(tree).toMatchObject({ name: '.attachment', path: '.attachment', children: [photo] });
+    expect(applyAttachments(null, { ...changes, put: [lease] })).toBeNull();
+    expect(applyAttachments(tree, { ...changes, removed: [photo.path], put: [] })).toMatchObject({
+      children: [],
+    });
+  });
+
+  it('show at the top when the attachment folder is the Notebook itself', () => {
+    const tree = applyAttachments(null, { folder: '', removed: [], put: [note('photo.png')] });
+    expect(tree?.children.map((item) => item.path)).toEqual(['photo.png']);
   });
 });

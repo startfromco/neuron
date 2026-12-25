@@ -3,6 +3,7 @@ import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -39,6 +40,7 @@ import {
   type Todo,
   EMPTY_TODO,
 } from '../shared/todo';
+import type { FileChanges } from '../shared/changes';
 import { isOverdue, nextTurn } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import { AttachmentChips, type FindFile } from './AttachmentChips';
@@ -84,6 +86,8 @@ type Props = {
   findFile: FindFile;
   /** Reads which files the Notebook has: `findFile` goes by them once it resolves. */
   readFiles: () => Promise<unknown>;
+  /** Neuron added or deleted Attachments: `findFile` goes by `files` once it returns. */
+  onAttached: (files: FileChanges) => void;
   /** The files that could not be made Attachments, by name. */
   onRefused: (names: string[]) => void;
 };
@@ -323,6 +327,7 @@ export function TaskList({
   menu,
   findFile,
   readFiles,
+  onAttached,
   onRefused,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -376,14 +381,23 @@ export function TaskList({
 
   // A file put in the Notebook or taken out of it in Finder is noticed as the Todo opens and as the
   // window comes back to the front: main watches Notes, Drawings and Todos, not every other file.
-  const attached = todo.tasks.some((task) => task.attachments);
+  // So is one a Task names that is not among them, as when another Mac attached it. One attached
+  // here is among them already, and nothing is read for it.
+  const attached = todo.tasks.flatMap((task) => task.attachments ?? []);
+  const missing = attached.filter((name) => findFile(name) === null).join('/');
+  const opening = shown?.opening;
+  const read = useEffectEvent(() => {
+    if (attached.length) void readFiles();
+  });
+  useEffect(() => read(), [opening, path]); // a Folder renamed may hold the files as well
   useEffect(() => {
-    if (!attached) return;
-    const read = () => void readFiles();
-    read();
-    window.addEventListener('focus', read);
-    return () => window.removeEventListener('focus', read);
-  }, [attached, path, readFiles]);
+    if (missing) read();
+  }, [missing]);
+  useEffect(() => {
+    const onFocus = () => read();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
 
   // A press moves the focus at once, and what that adds or takes away must wait for its release: a
   // checkbox pushed out from under the pointer before then would never be clicked.
@@ -456,7 +470,6 @@ export function TaskList({
   const keeperRef = useRef<((letGo?: boolean) => void) | null>(null);
   /** The Completed section, folded each time a Todo is opened. */
   const [unfolded, setUnfolded] = useState(false);
-  const opening = shown?.opening;
   const [was, setWas] = useState(opening);
   if (was !== opening) {
     // Another Todo's Tab was shown in this Pane: back on this one, it starts afresh.
@@ -643,7 +656,7 @@ export function TaskList({
     const chosen = await window.neuron.chooseAttachments(path);
     if (!chosen) return;
     // Found before they show, so no chip starts out as one whose file is missing.
-    if (chosen.names.length) await readFiles();
+    onAttached(chosen.files);
     // The Todo may have been renamed or moved meanwhile, or closed; its Task completed or deleted.
     const at = opening === undefined ? undefined : todos.pathOf(opening);
     const now = at === undefined ? undefined : todos.get(at);
@@ -651,8 +664,8 @@ export function TaskList({
     const takes = at !== undefined && task !== undefined && task.completed === undefined;
     if (takes) todos.change(at, (todo) => addAttachments(todo, id, chosen.names));
     // Said in the same step as the change, so a window closed next leaves both or neither.
-    await window.neuron.settleAttachments(chosen.id, takes);
-    if (!takes && chosen.names.length) await readFiles();
+    const gone = await window.neuron.settleAttachments(chosen.id, takes);
+    if (gone) onAttached(gone);
     const refused = takes ? chosen.failed : [...chosen.names, ...chosen.failed];
     if (refused.length) onRefused(refused);
   };

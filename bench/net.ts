@@ -3786,6 +3786,8 @@ const todos: Scenario = {
           equal(existsSync(copy), false, 'the copy');
           rmSync(choose);
           writeFileSync(choose, photo);
+          // A reloaded page no one has clicked in hears no field take the focus while another app is in front.
+          await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
           await focusTask('Boxes');
           await paletteRun(page, 'Add Attachment');
           await chips('Boxes', ['photo 1.png']);
@@ -3799,6 +3801,7 @@ const todos: Scenario = {
           await page.evaluate(`${BLOCK('Boxes')}.querySelector('[data-attachment]').focus()`);
           await paletteRun(page, 'Remove Attachment');
           await chips('Boxes', []);
+          await page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
           await eventually(() => onDisk('Boxes').attachments === undefined, 'none on disk');
           rmSync(copy);
           rmSync(choose);
@@ -5454,6 +5457,33 @@ const pasteScenario: Scenario = {
         );
         equal(text.includes(address), false, 'the address written');
       });
+      await t.check(
+        'files dropped into a Note show there and in Attachments, and one refused is named',
+        async () => {
+          await page.evaluate(
+            `(() => { const v = ${VIEW}; const data = new DataTransfer();
+              const png = Uint8Array.from(atob('${PNG.toString('base64')}'), (c) => c.charCodeAt(0));
+              data.items.add(new File([png], '.hidden'));
+              data.items.add(new File([png], 'pic.png', { type: 'image/png' }));
+              const { left: clientX, top: clientY } = v.contentDOM.getBoundingClientRect();
+              v.contentDOM.dispatchEvent(new DragEvent('drop', { dataTransfer: data, clientX, clientY, bubbles: true, cancelable: true })); })()`,
+          );
+          await page.until(
+            `[...document.querySelectorAll('.editor img.md-image')].some((i) => i.src.endsWith('/pic.png') && i.naturalWidth === 1)`,
+            'the image',
+          );
+          await page.until(`${NOTICE}.includes('Couldn’t attach “.hidden”')`, 'the refusal');
+          equal(filesIn(notebook).filter((p) => p.endsWith('hidden')).length, 0, 'the one refused');
+          await paletteRun(page, 'Show Attachments');
+          const listed = `[...document.querySelectorAll('[role=tree][aria-label=Attachments] [data-path]')].map((r) => r.dataset.path)`;
+          await page.until(`${listed}.length`, 'the Attachments');
+          equal(
+            await page.evaluate(listed),
+            filesIn(notebook).filter((p) => p.startsWith('.attachment/')),
+            'the Attachments listed',
+          );
+        },
+      );
     } finally {
       await app.quit();
     }

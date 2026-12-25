@@ -1,4 +1,6 @@
 import { EditorView } from '@codemirror/view';
+import type { FileChanges } from '../shared/changes';
+import { nameOf } from '../shared/notebook';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -14,19 +16,31 @@ export const pastedImages = (e: ClipboardEvent) =>
 
 /**
  * Pasting an image or dropping files into the Note at `path` saves each as an Attachment and writes `![[filename]]`.
- * `saved` runs once they are on disk, so the Embeds resolve when written.
+ * `saved` hears of each once it is on disk, so the Embeds resolve when written, and `refused` the
+ * names of those that could not be saved, such as a Folder.
  */
-export const attachments = (path: string, saved: () => Promise<unknown>) => {
+export const attachments = (
+  path: string,
+  saved: (files: FileChanges) => void,
+  refused: (names: string[]) => void,
+) => {
   const attach = (view: EditorView, files: { file: File; name: string }[], at: number) => {
     if (view.state.readOnly || files.length === 0) return false;
     void (async () => {
       const names: string[] = [];
+      const failed: string[] = [];
       for (const { file, name } of files) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const written = await window.neuron.saveAttachment(path, name, bytes);
-        names.push(written.slice(written.lastIndexOf('/') + 1));
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const written = await window.neuron.saveAttachment(path, name, bytes);
+          saved(written.files);
+          names.push(nameOf(written.path));
+        } catch {
+          failed.push(name);
+        }
       }
-      await saved();
+      if (failed.length) refused(failed);
+      if (!names.length) return;
       // shortcut: lands at the old position if the Note was edited while saving; map it through if that bites.
       const from = Math.min(at, view.state.doc.length);
       const line = view.state.doc.lineAt(from);

@@ -188,7 +188,7 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 **Attachments.**
 
 - An Embed's file is found by filename anywhere in the Notebook. Standard image links with a relative path are read as written. No existing file is moved.
-- A pasted image is saved flat into the attachment folder as `Pasted image 20261206143015.png` and written as `![[filename.png]]`. A dropped file keeps its name, with a number added on a clash. No subfolders per Note.
+- A pasted image is saved flat into the attachment folder as `Pasted image 20261206143015.png` and written as `![[filename.png]]`. A dropped file keeps its name, with a number added on a clash; one that cannot be saved, such as a Folder, is named in a notice, and the others still go in. No subfolders per Note.
 - The attachment folder is read from Obsidian's setting when present.
 - Attachments stay where they are when their Note is archived or trashed. Unused Attachments are not cleaned up.
 

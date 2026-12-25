@@ -55,7 +55,7 @@ test('a page gone while the copies are made waits for them, and they go', async 
   const answer = files.choose(
     'one',
     async () => ['/photo.png'],
-    () => new Promise((done) => (finish = done)),
+    () => new Promise<typeof photo>((done) => (finish = done)),
     discard,
   );
   await Promise.resolve();

@@ -1,4 +1,4 @@
-import { byName, type Folder, type Item } from './notebook';
+import { byName, isIn, type Files, type Folder, type Item } from './notebook';
 
 /**
  * What changed in a Notebook's listing, as main sends it to the window after load (spec section
@@ -19,6 +19,34 @@ export type SpecialChanges = ListingChanges & { folder: string };
  * answers each with these, so the window never reads a listing again after one.
  */
 export type Listings = { notebook: ListingChanges; archive: SpecialChanges; trash: SpecialChanges };
+
+/**
+ * What adding or deleting Attachments changed among the Notebook's files that are not Notes, as main
+ * answers it: `folder` is the attachment folder, and each Attachment a Note-shaped row, as its listing
+ * has them. One used where it is may be outside that folder.
+ */
+export type FileChanges = SpecialChanges;
+
+/** The Notebook's other files after `changes`; the same object when they change nothing. */
+export function applyFiles(was: Files, { removed, put }: FileChanges): Files {
+  const files = new Set(was.files);
+  for (const path of removed) files.delete(path);
+  for (const { path } of put) files.add(path);
+  const same = files.size === was.files.length && was.files.every((path) => files.has(path));
+  return same ? was : { ...was, files: [...files] };
+}
+
+/** The attachment folder's listing after `changes`, as `applySpecial` gives it; null when there is none. */
+export function applyAttachments(tree: Folder | null, changes: FileChanges): Folder | null {
+  const { folder, removed, put } = changes;
+  // '' is the Notebook itself, which Obsidian's setting may name.
+  const inside = (path: string) => !folder || isIn(folder, path);
+  return applySpecial(tree, {
+    folder,
+    removed: removed.filter(inside),
+    put: put.filter(({ path }) => inside(path)),
+  });
+}
 
 /**
  * A Special folder's listing after `changes`: null when the folder is gone, made when the first item

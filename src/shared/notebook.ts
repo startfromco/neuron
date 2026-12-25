@@ -1,4 +1,4 @@
-import type { ListingChanges, Listings } from './changes';
+import type { FileChanges, ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
 import type { ThemeEdit } from './themeFile';
 import type { Scheduled } from './todo';
@@ -357,14 +357,18 @@ export type NeuronApi = {
   notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
   files: () => Promise<Files | null>;
-  /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`; returns its path. */
-  saveAttachment: (from: string, name: string, bytes: Uint8Array) => Promise<string>;
-  /** Asks for files and makes them Attachments for a Task of the Todo at `from`: their names, and those of the files that could not be. Null when cancelled. `settleAttachments` is told what became of choice `id`. */
+  /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`: its path, and what that changed among the files. */
+  saveAttachment: (
+    from: string,
+    name: string,
+    bytes: Uint8Array,
+  ) => Promise<{ path: string; files: FileChanges }>;
+  /** Asks for files and makes them Attachments for a Task of the Todo at `from`: their names, those of the files that could not be, and what that changed among the files. Null when cancelled. `settleAttachments` is told what became of choice `id`. */
   chooseAttachments: (
     from: string,
-  ) => Promise<{ id: number; names: string[]; failed: string[] } | null>;
-  /** Says whether a Task took the files of choice `id`. When none did, or the page goes before it says, the copies made of them are deleted; the originals stay. */
-  settleAttachments: (id: number, taken: boolean) => Promise<void>;
+  ) => Promise<{ id: number; names: string[]; failed: string[]; files: FileChanges } | null>;
+  /** Says whether a Task took the files of choice `id`. When none did, or the page goes before it says, the copies made of them are deleted; the originals stay. Resolves to what that changed among the files, if anything. */
+  settleAttachments: (id: number, taken: boolean) => Promise<FileChanges | undefined>;
   /** Opens a PDF in Preview, by its path inside the Notebook. */
   openAttachment: (path: string) => Promise<void>;
   /** Shows a file or Folder in Finder, selected; a path outside the Notebook is refused. */

@@ -3,6 +3,7 @@ import { Annotation, Compartment, EditorState, Transaction, type Text } from '@c
 import { EditorView, keymap } from '@codemirror/view';
 import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import { createElement, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type { FileChanges } from '../shared/changes';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
 import { attachments, pastedImages } from './attachments';
 import {
@@ -156,8 +157,10 @@ type Props = {
   find?: { path: string; query: string };
   /** What Links and Embeds resolve against, and where image addresses start: the same object until the Notebook changes. */
   links: Links;
-  /** Reads the Notebook's files again, after a paste or drop saved one. */
-  onAttached: () => Promise<unknown>;
+  /** A paste or drop saved an Attachment: what that changed among the Notebook's files, which Embeds go by once it returns. */
+  onAttached: (files: FileChanges) => void;
+  /** The files that could not be made Attachments, by name. */
+  onRefused: (names: string[]) => void;
   /** Where the last followed Link lands. */
   jump: Jump | null;
   onFollow: (link: Followed, from: string) => void;
@@ -224,6 +227,7 @@ export function Editor({
   find,
   links,
   onAttached,
+  onRefused,
   jump,
   onFollow,
   onCommand,
@@ -232,10 +236,10 @@ export function Editor({
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const title = useRef<HTMLTextAreaElement>(null);
-  const latest = useRef({ links, onAttached, jump, onFollow, focused });
+  const latest = useRef({ links, onAttached, onRefused, jump, onFollow, focused });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
-    latest.current = { links, onAttached, jump, onFollow, focused };
+    latest.current = { links, onAttached, onRefused, jump, onFollow, focused };
   });
 
   /** Moves to the followed Link's heading, or the top of the body, once per follow. */
@@ -333,7 +337,11 @@ export function Editor({
           openAttachment.of((file) => void window.neuron.openAttachment(file)),
           openWebAddress.of((url) => void window.neuron.openWebAddress(url)),
           onPointedCode.of(setPointed),
-          attachments(path, () => latest.current.onAttached()),
+          attachments(
+            path,
+            (files) => latest.current.onAttached(files),
+            (names) => latest.current.onRefused(names),
+          ),
           EditorView.updateListener.of((u) => {
             readEmbeds(embedsIn(u.state, true));
             if (!u.docChanged) return;
