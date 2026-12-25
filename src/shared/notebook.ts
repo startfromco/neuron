@@ -108,10 +108,10 @@ export function itemAt(tree: Folder, path: string): Item | undefined {
 export const notesAndDrawingsIn = (folder: Folder): Leaf[] =>
   folder.children.flatMap((item) => (item.kind === 'folder' ? notesAndDrawingsIn(item) : [item]));
 
-/** A Drawing's or Todo's text as its JSON object, or null when it is not one. */
+/** A Drawing's or Todo's text as its JSON object, or null when it is not one. A byte order mark, which some apps put first and JSON.parse refuses, is passed over. */
 export const objectOf = (text: string): Record<string, unknown> | null => {
   try {
-    const json: unknown = JSON.parse(text);
+    const json: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
     return json && typeof json === 'object' && !Array.isArray(json)
       ? (json as Record<string, unknown>)
       : null;

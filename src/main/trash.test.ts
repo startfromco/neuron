@@ -400,3 +400,15 @@ test('a trashed Folder goes only once its Notes and Drawings have all expired', 
   await review(notebook, '.trash', 3, day(5), remove);
   expect(removed.sort()).toEqual(['.trash/Sketches', '.trash/Work/A.md']);
 });
+
+test('a Todo another app saved with a byte order mark is dated, restored and expires as any other', async () => {
+  const text = `\uFEFF${JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [] })}`;
+  await notebookOf({ 'Plan.todo': text });
+  await trashAll(notebook, ['Plan.todo'], '.trash', day(1));
+  expect(await read('.trash/Plan.todo')).toContain(`"trashed":`);
+  await restoreAll(notebook, ['.trash/Plan.todo'], '.trash');
+  expect(JSON.parse((await read('Plan.todo')).slice(1))).toEqual(JSON.parse(text.slice(1)));
+  await trashAll(notebook, ['Plan.todo'], '.trash', day(1));
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed).toEqual(['.trash/Plan.todo']);
+});
