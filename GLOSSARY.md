@@ -130,7 +130,7 @@ _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Themes screen, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
+What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Themes screen, the Task list, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
 _Avoid_: Screen (except in the name Themes screen), page, layer
 
 **Explorer**:
@@ -160,6 +160,10 @@ _Avoid_: Preview, reader, canvas
 **Drawing board**:
 The View that shows an Open drawing and the tools to draw on it. Unlike other Views it fills the whole window below the Launchbar, beside the Left sidebar when it is shown, not a Pane.
 _Avoid_: Canvas, whiteboard, drawing tool
+
+**Task list**:
+The View that shows an Open todo: its **Open tasks**, then its **Completed tasks** folded away under a count. It shows in a Pane, as the Editor does.
+_Avoid_: Todo view, todo editor, checklist
 
 **Search**:
 The View that finds Notes and Todos by their contents, a Todo by the text of its **Tasks**. It does not look inside Drawings. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
@@ -212,28 +216,27 @@ _Avoid_: Buffer, document
 **Open drawing**:
 A Drawing that has been opened in the window and not yet closed. It stays open while another View is showing.
 
+**Open todo**:
+A Todo that has been opened in the window and not yet closed. It stays open while another View is showing.
+
 **Tab**:
-An Open note's or Open drawing's entry in the Tab list. Tabs are listed and numbered from the newest opened, Tab 1 at the top, to the oldest at the bottom.
+An Open note's, Open drawing's or Open todo's entry in the Tab list. Tabs are listed and numbered from the newest opened, Tab 1 at the top, to the oldest at the bottom.
 _Avoid_: Buffer, item
 
 **Tab list**:
 The vertical list of Tabs in the Left sidebar.
 _Avoid_: Tab bar, strip, rail (and "Tab list" for the whole Left sidebar)
 
-**Right sidebar**:
-The panel at the right edge of the window that lists the Notebook's **Scheduled tasks**, from every Todo outside the Archive and the Trash, grouped by how soon they are due. Like the Left sidebar, shown it stays and takes its own column beside the Panes, and hidden it floats over the right edge while the pointer is there. The verbs are show and hide.
-_Avoid_: Inspector, drawer, widget, agenda
-
 **Left sidebar**:
 The panel at the left edge of the window that holds the Tab list and, below it, Attachments, Archive and Trash. Shown, it stays and takes its own column beside the Panes. Hidden, it floats over the left edge while the pointer is there. The verbs are show and hide.
 _Avoid_: Tab list (for the panel), drawer, rail, pin and unpin
 
 **Put away**:
-To leave an Open note or Open drawing for the View it was opened from without closing it; it stays in the Tab list and is selected and focused in that View.
+To leave an Open note, Open drawing or Open todo for the View it was opened from without closing it; it stays in the Tab list and is selected and focused in that View.
 _Avoid_: Dismiss, hide, minimise
 
 **Close**:
-To remove an Open note or Open drawing from the Tab list.
+To remove an Open note, Open drawing or Open todo from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Launchbar**:
@@ -245,7 +248,7 @@ A Launchbar icon that switches to a View: the Explorer, Bookmarks or Search. The
 _Avoid_: Tab, nav icon, launcher
 
 **Action icon**:
-A Launchbar icon that runs a Command: New Note or New Drawing. The Action icons sit right of the Launchbar's divider.
+A Launchbar icon that runs a Command: New Note, New Drawing or New Todo. The Action icons sit right of the Launchbar's divider.
 _Avoid_: Button, shortcut, launcher, Toolbar icon
 
 **Launchbar order**:
