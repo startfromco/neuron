@@ -344,6 +344,8 @@ export async function review(
   const undated: string[] = [];
   const undatedDrawings: string[] = [];
   const expired = new Set<string>();
+  /** Drawings and Todos that could not be read, which stay until Empty Trash. */
+  const unread = new Set<string>();
   const check = (path: string, date: unknown, none: string[]) => {
     const at = typeof date === 'string' ? Date.parse(date) : NaN;
     if (Number.isNaN(at)) none.push(path);
@@ -358,9 +360,11 @@ export async function review(
   for (const path of drawings) {
     if (online.has(path)) continue;
     const read = await sceneOf(notebook, path);
-    if (read) check(path, read.scene.trashed, undatedDrawings); // unreadable JSON stays until Empty Trash
+    if (read) check(path, read.scene.trashed, undatedDrawings);
+    else unread.add(path);
   }
-  for (const path of [...notes, ...drawings]) if (expired.has(originalOf(path))) expired.add(path);
+  for (const path of [...notes, ...drawings])
+    if (expired.has(originalOf(path)) && !unread.has(path)) expired.add(path);
   await mark(
     notebook,
     undated.filter((p) => !expired.has(p)),

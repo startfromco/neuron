@@ -225,6 +225,24 @@ test('the retention review deletes only Notes trashed longer ago than the retent
   expect(removed).toEqual(['.trash/Recent.md']);
 });
 
+test('the retention review keeps a Conflicted copy it cannot read, though its original goes', async () => {
+  const todo = (more: object) =>
+    JSON.stringify({ type: 'neuron-todo', version: 1, ...more, tasks: [] });
+  await notebookOf({
+    '.trash/Old.todo': todo({ trashed: stamp(1) }),
+    '.trash/Old (conflicted copy 2026-12-11).todo': todo({ trashed: stamp(1) }),
+    '.trash/Old (conflicted copy 2026-12-12).todo': todo({ trashed: stamp(1), version: 2 }),
+    '.trash/Plan.excalidraw': drawing({ trashed: stamp(1) }),
+    '.trash/Plan (conflicted copy 2026-12-11).excalidraw': 'not JSON',
+  });
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed.sort()).toEqual([
+    '.trash/Old (conflicted copy 2026-12-11).todo',
+    '.trash/Old.todo',
+    '.trash/Plan.excalidraw',
+  ]);
+});
+
 test('the retention review never reads an online-only Note', async () => {
   await notebookOf({ '.trash/Online.md': 'Bare.' });
   vi.mocked(dataless).mockResolvedValueOnce(new Set(['.trash/Online.md']));
