@@ -12,6 +12,8 @@ type Props = {
   bookmarked: boolean;
   /** An archived or trashed Note: it stays in Read mode. */
   readOnly?: boolean;
+  /** A Todo shows (spec section 27): the Bookmark icon alone. */
+  todo?: boolean;
   /** Runs the Command `name` on the Note. */
   onCommand: (name: string) => void;
   /** The Shortcut of the Command `name`, when it has one that works. */
@@ -24,7 +26,7 @@ export const HOVER =
   'text-graphite enabled:hover:bg-code-paper enabled:hover:text-ink disabled:pointer-events-auto';
 
 /** The Toolbar: a column of icons at the Pane's top right, clear of the text, each running a Command. */
-export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: Props) {
+export function Toolbar({ read, bookmarked, readOnly, todo, onCommand, shortcutOf }: Props) {
   const button = (
     command: string,
     label: string,
@@ -62,15 +64,16 @@ export function Toolbar({ read, bookmarked, readOnly, onCommand, shortcutOf }: P
       // Just past the column's right edge, or 8px in from the Pane's when the column fills it.
       style={{ right: 'max(8px, (100% - var(--editor-width)) / 2 - 28px)' }}
       role="toolbar"
-      aria-label="Note"
+      aria-label={todo ? 'Todo' : 'Note'}
       aria-orientation="vertical"
     >
-      {button(
-        'Switch Read mode and Edit mode',
-        readOnly ? 'Read mode only' : read ? 'Switch to Edit mode' : 'Switch to Read mode',
-        createElement(read ? iconOf('Switch Read mode and Edit mode') : Pencil, ICON),
-        { disabled: readOnly },
-      )}
+      {!todo &&
+        button(
+          'Switch Read mode and Edit mode',
+          readOnly ? 'Read mode only' : read ? 'Switch to Edit mode' : 'Switch to Read mode',
+          createElement(read ? iconOf('Switch Read mode and Edit mode') : Pencil, ICON),
+          { disabled: readOnly },
+        )}
       {button(
         'Toggle Bookmark',
         bookmarked ? 'Remove Bookmark' : 'Bookmark',

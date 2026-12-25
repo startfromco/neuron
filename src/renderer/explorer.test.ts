@@ -454,7 +454,7 @@ test('the Notes a Selection holds: selected Notes, and every Note under a select
 const table = (nav: Navigation) => (name: string) => {
   const c = commands.find((c) => c.name === name)!;
   const notes = nav.paths.filter((p) => p.endsWith('.md'));
-  return !c.when || c.when(nav, { note: null, split: false, putAway: false, notes });
+  return !c.when || c.when(nav, { note: null, tasks: null, split: false, putAway: false, notes });
 };
 const inView = (base: Navigation['base'], selected: string, paths: string[] = []): Navigation => ({
   ...restore([], selected),
@@ -492,6 +492,7 @@ test('the Row menu of a Note, a Drawing and a Folder in the Explorer', () => {
   expect(labels(folder('F'), 'explorer', table(inView('explorer', 'F')))).toEqual([
     'New Note',
     'New Drawing',
+    'New Todo',
     'New Folder',
     'Rename',
     'Move',
@@ -505,6 +506,7 @@ test('the Row menu of the empty space below the rows holds the list-wide Command
   expect(labels(null, 'explorer', table(inView('explorer', 'A.md')))).toEqual([
     'New Note',
     'New Drawing',
+    'New Todo',
     'New Folder',
     'Expand all Folders',
     'Collapse all Folders',
@@ -556,6 +558,7 @@ test('with several rows selected the Row menu keeps the batch Commands and leave
   ).toEqual([
     'New Note',
     'New Drawing',
+    'New Todo',
     'New Folder',
     'Move',
     'Archive',

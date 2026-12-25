@@ -72,7 +72,7 @@ export const DEFAULTS: Settings = {
   maxTabs: 20,
   shortcuts: {},
   viewIcons: ['Explorer', 'Bookmarks', 'Search'],
-  actionIcons: ['New Note', 'New Drawing'],
+  actionIcons: ['New Note', 'New Drawing', 'New Todo'],
 };
 
 /**

@@ -1213,14 +1213,14 @@ const settingsScenario: Scenario = {
       // Before the checks below change the Zoom.
       await t.check('dragging a View icon reorders the Launchbar and is saved', async () => {
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
           'the default Launchbar order',
         );
         const search = await at('Search');
         const explorerIcon = await at('Explorer');
         await drag(page, search.x, search.y, explorerIcon.x - 10, search.y);
         await page.until(
-          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing,New Todo'`,
           'Search moved first',
         );
         await eventually(
@@ -1248,12 +1248,12 @@ const settingsScenario: Scenario = {
           const explorerIcon = await at('Explorer');
           await press(page, search.x, search.y, explorerIcon.x + 10, search.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing,New Todo'`,
             'Search moving while dragged',
           );
           await page.key('Escape');
           await page.until(
-            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing,New Todo'`,
             'the order from before the drag',
           );
           // Let go over Search itself: the release still belongs to the drag, and opens nothing.
@@ -1263,7 +1263,7 @@ const settingsScenario: Scenario = {
           equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
           equal(
             await page.evaluate<string>(LAUNCHBAR),
-            'Search,Explorer,Bookmarks,New Note,New Drawing',
+            'Search,Explorer,Bookmarks,New Note,New Drawing,New Todo',
             'the order after the release',
           );
           equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the release');
@@ -1277,7 +1277,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT('Search')}; s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
         );
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
           'Search moved last',
         );
         await eventually(
@@ -1292,7 +1292,7 @@ const settingsScenario: Scenario = {
           const [second, third] = await Promise.all(['Bookmarks', 'Search'].map(at));
           await press(page, third.x, third.y, second.x - 10, third.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing,New Todo'`,
             'Search moving while dragged',
           );
           // Another device puts Search first while the drag is held.
@@ -1304,12 +1304,12 @@ const settingsScenario: Scenario = {
           // The icon under the pointer still shows where the pointer is, and the drag still moves.
           await mouse(page, 'mouseMoved', second.x - 12, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing,New Todo'`,
             'Search kept under the pointer',
           );
           await mouse(page, 'mouseMoved', third.x + 10, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
             'Search following the pointer after the change',
           );
           await mouse(page, 'mouseReleased', third.x + 10, third.y, 0);
@@ -1327,7 +1327,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
         await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
         await page.until(
-          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing,New Todo'`,
           'both places in the Launchbar',
         );
         await eventually(
@@ -2343,7 +2343,7 @@ const quickCapture: Scenario = {
       await t.check('a saved Launchbar order gets New Note just before New Drawing', async () => {
         equal(
           await page.evaluate(LAUNCHBAR),
-          'Explorer,Bookmarks,Search,New Note,New Drawing',
+          'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo',
           'the Launchbar',
         );
         equal(await page.evaluate(LIT), 'Explorer', 'the lit icon');

@@ -31,7 +31,7 @@ const defaults = {
   maxTabs: 20,
   shortcuts: {},
   viewIcons: ['Explorer', 'Bookmarks', 'Search'],
-  actionIcons: ['New Note', 'New Drawing'],
+  actionIcons: ['New Note', 'New Drawing', 'New Todo'],
 };
 
 test('a Notebook with no file runs on the defaults', () => {
@@ -205,14 +205,19 @@ test('the Launchbar order is read from the file, one list per kind of icon', () 
   });
   expect(readSettings(text).settings).toMatchObject({
     viewIcons: ['Search', 'Explorer', 'Bookmarks'],
-    actionIcons: ['New Drawing', 'New Note'],
+    // New Todo is newer than this file: it takes its default place, last.
+    actionIcons: ['New Drawing', 'New Note', 'New Todo'],
   });
 });
 
 test('an icon a saved order leaves out takes its default place among its kind', () => {
   const read = (saved: object) => readSettings(JSON.stringify(saved)).settings;
   // Saved before New Note was a Launchbar icon.
-  expect(read({ actionIcons: ['New Drawing'] }).actionIcons).toEqual(['New Note', 'New Drawing']);
+  expect(read({ actionIcons: ['New Drawing'] }).actionIcons).toEqual([
+    'New Note',
+    'New Drawing',
+    'New Todo',
+  ]);
   expect(read({ viewIcons: ['Search', 'Bookmarks'] }).viewIcons).toEqual([
     'Explorer',
     'Search',
@@ -235,7 +240,7 @@ test('a Launchbar order never hides an icon or shows one twice', () => {
   expect(readSettings(text)).toMatchObject({
     settings: {
       viewIcons: ['Explorer', 'Bookmarks', 'Search'],
-      actionIcons: ['New Note', 'New Drawing'],
+      actionIcons: ['New Note', 'New Drawing', 'New Todo'],
     },
     ignored: [],
   });
@@ -246,7 +251,7 @@ test('a Launchbar order that is not a list shows the default and is reported as 
   expect(readSettings(text)).toMatchObject({
     settings: {
       viewIcons: ['Explorer', 'Bookmarks', 'Search'],
-      actionIcons: ['New Note', 'New Drawing'],
+      actionIcons: ['New Note', 'New Drawing', 'New Todo'],
     },
     ignored: ['viewIcons', 'actionIcons'],
   });

@@ -29,6 +29,8 @@ import {
   EXTENSIONS,
   isDrawing,
   isIn,
+  isJson,
+  isTodo,
   itemAt,
   kindOf,
   parentOf,
@@ -53,9 +55,13 @@ import {
   type Command,
   type Copied,
   type Context,
+  type OpenTaskList,
   type OpenNote,
 } from './commands';
 import { Editor, warm, type Jump } from './Editor';
+import { TaskList } from './TaskList';
+import { fileOf, openTodos } from './todos';
+import { BLANK_TODO, readTodo, setBookmark, writeTodo } from '../shared/todo';
 import { itemCount, placeOf, rowMenu, selectionNotes, untitled, type Draft } from './explorer';
 import type { Menu } from './RowMenu';
 import { fileIcon } from './rowIcon';
@@ -105,7 +111,7 @@ import {
 } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
-import { diskChanged, leftDrawingChanged, updatedNotice } from './outside';
+import { diskChanged, drawingDiskChanged, leftDrawingChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf } from './palette';
 import { modifiedOf, useListing, wholeReads } from './listing';
@@ -221,6 +227,12 @@ function trackDrag(
   );
 }
 
+/** The Commands that, run from the Explorer's Row menu, first show a row to name, and what that row makes. */
+const DRAFTED: Record<string, Draft['kind']> = {
+  'New Note': 'note',
+  'New Drawing': 'drawing',
+  'New Todo': 'todo',
+};
 /** The two kinds of Launchbar icon, as the Settings that hold their order. */
 type IconKind = 'viewIcons' | 'actionIcons';
 /** The divider's flex `order`: the View icons take the places before it, the Action icons those after. */
@@ -286,6 +298,8 @@ export function App({ saved }: { saved: Opened }) {
   }, []);
   const showing = showingIn(nav);
   const drawing = drawingOf(split);
+  /** A Todo shows in the focused Pane. */
+  const onTodo = isTodo(showing);
   const [failed, setFailed] = useState(false);
   /** Takes a Note whose file changed on disk to the conflict path; set by the outside-changes effect. */
   const [changedOnDisk] = useState(() => new Set<(path: string) => void>());
@@ -296,14 +310,16 @@ export function App({ saved }: { saved: Opened }) {
   const [writing] = useState(() => new Map<string, Promise<void>>());
   /** Where a new Drawing was written, when its name was taken by then. */
   const [landed] = useState(() => new Map<string, string>());
-  /** Writes a new Drawing's file for the first time and gives its path. */
+  /** Writes a new Drawing's or Todo's file for the first time and gives its path. */
   const writeNew = useRef<(from: string, text: string) => Promise<string>>(undefined);
   // oxlint-disable-next-line react/refs -- a save runs from an event or a timer, never while rendering
   const [saver] = useState(() =>
     autosave(
       async (path, text, expected) => {
+        // A Drawing and a Todo are both JSON Neuron writes whole, and are made by their first write.
+        const writeJson = isTodo(path) ? window.neuron.writeTodo : window.neuron.writeDrawing;
         // Here, in the saver's own turn: no other write of the Drawing can come before its file is made.
-        if (isDrawing(path) && unwritten.has(path)) return writeNew.current!(path, text);
+        if (isJson(path) && unwritten.has(path)) return writeNew.current!(path, text);
         // Drawn before the board heard its file landed at another name: that change belongs there too.
         const at = expected === undefined && isDrawing(path) ? landed.get(path) : undefined;
         if (at !== undefined) {
@@ -314,8 +330,8 @@ export function App({ saved }: { saved: Opened }) {
         const start = performance.now();
         // The text is sent once: main checks the file against the hash of what was last read or written.
         const hash = expected === undefined ? undefined : await textHash(expected);
-        const written = isDrawing(path)
-          ? window.neuron.writeDrawing(path, text, hash)
+        const written = isJson(path)
+          ? writeJson(path, text, hash)
           : window.neuron.writeNote(path, text, hash);
         // The bench times a save to main's answer by this measure (bench/README.md).
         const modified = await written.finally(() => performance.measure('neuron:save', { start }));
@@ -327,6 +343,13 @@ export function App({ saved }: { saved: Opened }) {
       (path) => changedOnDisk.forEach((check) => check(path)),
     ),
   );
+  /** A change to an Open todo, as the file to write; set below, where the first change of a New Todo is seen to. */
+  const editedTodo = useRef<(path: string, text: string) => void>(undefined);
+  /** The Open todos (spec section 27): what each Task list shows, and its undo. */
+  // oxlint-disable-next-line react/refs -- a change comes from an event, never while rendering
+  const [todos] = useState(() => openTodos((path, text) => editedTodo.current?.(path, text)));
+  /** Each Pane's Task list while it shows one, for the Task Commands. */
+  const [taskLists] = useState((): RefObject<OpenTaskList | null>[] => [createRef(), createRef()]);
   /** Each Pane's Note and its view; the same Note may show in both. */
   const [lives] = useState((): RefObject<Live | null>[] => [createRef(), createRef()]);
   const liveOf = useCallback(
@@ -679,6 +702,13 @@ export function App({ saved }: { saved: Opened }) {
       for (const [now, text] of list.flatMap((m) => Object.entries(m.written))) {
         if (isDrawing(now)) continue; // its open Tab reads it again from disk
         const path = back(now);
+        if (isTodo(now)) {
+          // An Open todo shows what main wrote, its Bookmark; one not open reads it when shown.
+          if (!todos.get(path)) continue;
+          todos.loaded(path, text);
+          saver.opened(path, fileOf(text));
+          continue;
+        }
         saver.opened(path, Text.of(text.split('\n')));
         const kept = states.get(path);
         // The Note that shows has its text in the live view, not in `states`; the other view follows it.
@@ -701,13 +731,14 @@ export function App({ saved }: { saved: Opened }) {
           unwritten.add(now);
         }
         saver.moved(m.from, m.to);
+        todos.moved(m.from, m.to);
         dispatch({ type: 'moved', from: m.from, to: m.to });
         setRecent((recent) => recent.map((path) => movedPath(path, m.from, m.to)));
       }
       acted(done);
       setMoved(list.map(({ from, to }) => ({ from, to })));
     },
-    [states, unwritten, saver, liveOf, acted],
+    [states, unwritten, saver, todos, liveOf, acted],
   );
 
   /**
@@ -748,9 +779,9 @@ export function App({ saved }: { saved: Opened }) {
     [saver, followMove],
   );
   const rename = useCallback(
-    // A Drawing's row shows its Title; main keeps only `.md` on its own.
+    // A Drawing's or a Todo's row shows its Title; main keeps only `.md` on its own.
     (path: string, name: string) =>
-      relocate([path], 'rename', '', isDrawing(path) ? `${name}.excalidraw` : name),
+      relocate([path], 'rename', '', isJson(path) ? name + EXTENSIONS[kindOf(path)!] : name),
     [relocate],
   );
 
@@ -818,6 +849,24 @@ export function App({ saved }: { saved: Opened }) {
       unwritten.has(path) ? write(path, title) : void rename(path, title),
     [unwritten, write, rename],
   );
+  /** A Title typed over a New Todo's: it takes that name, and its file is written at once (spec section 27). */
+  const onTodoTitle = useCallback(
+    (path: string, title: string) => {
+      if (!unwritten.has(path)) return void rename(path, title);
+      const folder = parentOf(path);
+      const to = `${folder ? `${folder}/` : ''}${title}${EXTENSIONS.todo}`;
+      unwritten.delete(path);
+      unwritten.add(to);
+      landed.delete(to);
+      saver.moved(path, to);
+      todos.moved(path, to);
+      dispatch({ type: 'moved', from: path, to });
+      dispatch({ type: 'keep', path: to });
+      saver.edited(to, fileOf(todos.text(to)));
+      void saver.save();
+    },
+    [unwritten, landed, saver, todos, rename],
+  );
   const onRename = useCallback(
     (name: string | null) => {
       setRenaming(null);
@@ -859,9 +908,30 @@ export function App({ saved }: { saved: Opened }) {
     dispatch({ type: 'new', path });
   }, [unwritten, landed, newName]);
 
+  /** New Todo (spec section 27): an empty one at the Notebook root, in the Task list at once. */
+  const newTodo = useCallback(() => {
+    const path = newName('', EXTENSIONS.todo);
+    if (path === null) return;
+    landed.delete(path);
+    unwritten.add(path);
+    dispatch({ type: 'new', path });
+  }, [unwritten, landed, newName]);
+
+  useEffect(() => {
+    // The first real change to a New Todo keeps it and writes its file at once; the rest autosave.
+    editedTodo.current = (path, text) => {
+      saver.edited(path, fileOf(text));
+      if (!unwritten.has(path) || latest.current.nav.fresh !== path) return;
+      dispatch({ type: 'keep', path });
+      void saver.save();
+    };
+  }, [saver, unwritten]);
+
   useEffect(() => {
     writeNew.current = async (from, text) => {
-      const making = window.neuron.createDrawing(from, text);
+      const making = isTodo(from)
+        ? window.neuron.createTodo(from, text)
+        : window.neuron.createDrawing(from, text);
       const settled = making.then(
         () => {},
         () => {},
@@ -870,24 +940,26 @@ export function App({ saved }: { saved: Opened }) {
       const made = await making.finally(() => writing.delete(from));
       unwritten.delete(from);
       if (made.path !== from) landed.set(from, made.path);
+      todos.moved(from, made.path);
       dispatch({ type: 'created', from, to: made.path });
       acted(made);
       return made.path;
     };
-  }, [unwritten, writing, landed, acted]);
+  }, [unwritten, writing, landed, todos, acted]);
 
-  /** A file made outside takes the name of a new Drawing still without one: the Drawing takes the next name, so each opens as itself. */
+  /** A file made outside takes the name of a new Drawing or Todo still without one: that takes the next name, so each opens as itself. */
   useEffect(() => {
     if (!tree) return;
     for (const from of [...unwritten]) {
-      if (!isDrawing(from) || writing.has(from) || !itemAt(tree, from)) continue;
-      const to = newName('', EXTENSIONS.drawing)!;
+      if (!isJson(from) || writing.has(from) || !itemAt(tree, from)) continue;
+      const to = newName(parentOf(from), EXTENSIONS[kindOf(from)!])!;
       unwritten.delete(from);
       unwritten.add(to);
       saver.moved(from, to);
+      todos.moved(from, to);
       dispatch({ type: 'moved', from, to });
     }
-  }, [tree, unwritten, writing, newName, saver]);
+  }, [tree, unwritten, writing, newName, saver, todos]);
 
   /** The first real change to a new Drawing keeps it and writes its file at once; the rest autosave. */
   const onDrawn = useCallback(
@@ -899,14 +971,15 @@ export function App({ saved }: { saved: Opened }) {
     [unwritten, saver],
   );
 
-  /** Runs `then` with the path of a file: a new Drawing still without one is written first, blank or not. */
+  /** Runs `then` with the path of a file: a new Drawing or Todo still without one is written first, blank or not. */
   const withFile = (path: string, then: (path: string) => void) => {
-    if (!isDrawing(path) || !unwritten.has(path)) return then(path);
+    if (!isJson(path) || !unwritten.has(path)) return then(path);
+    const blank = isTodo(path) ? BLANK_TODO : BLANK_DRAWING;
     void saver
       .exclusive(async () => {
         // Changes just saved made the file; ones that could not be are still pending, and said so.
         if (unwritten.has(path) && !saver.pending(path))
-          saver.moved(path, await writeNew.current!(path, BLANK_DRAWING));
+          saver.moved(path, await writeNew.current!(path, blank));
       })
       .then(
         () => unwritten.has(path) || then(landed.get(path) ?? path),
@@ -952,8 +1025,13 @@ export function App({ saved }: { saved: Opened }) {
         made =
           kind === 'note'
             ? await window.neuron.createNote(parent, name, created(new Date()))
-            : await window.neuron.createDrawing(
-                `${parent ? `${parent}/` : ''}${name.replace(/\.excalidraw$/i, '')}.excalidraw`,
+            : await (kind === 'todo' ? window.neuron.createTodo : window.neuron.createDrawing)(
+                // The name as typed, with or without its extension.
+                `${parent ? `${parent}/` : ''}${
+                  name.toLowerCase().endsWith(EXTENSIONS[kind])
+                    ? name.slice(0, -EXTENSIONS[kind].length)
+                    : name
+                }${EXTENSIONS[kind]}`,
               );
       } catch (e) {
         // The row stays with the name typed, to change it or Esc.
@@ -985,8 +1063,8 @@ export function App({ saved }: { saved: Opened }) {
       await saver.save(); // a new Drawing's first write gives it a Tab to restore
       const written = tabs.filter((t) => !unwritten.has(t)).map((t) => landed.get(t) ?? t);
       await window.neuron.saveTabs({ tabs: written, selected });
-      // A typed new Note that could not be written counts as a failed save; a Drawing is the saver's to tell.
-      const lost = tabs.some((t) => !isDrawing(t) && unwritten.has(t) && !fresh.includes(t));
+      // A typed new Note that could not be written counts as a failed save; a Drawing or a Todo is the saver's to tell.
+      const lost = tabs.some((t) => !isJson(t) && unwritten.has(t) && !fresh.includes(t));
       const notes = await saver.save();
       // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
       const leave = () => (field = leaveField() ?? field);
@@ -1016,6 +1094,30 @@ export function App({ saved }: { saved: Opened }) {
     let checking = Promise.resolve();
     const check = (path: string) => (checking = checking.then(() => checkOne(path)));
     const checkOne = async (path: string) => {
+      if (isTodo(path)) {
+        if (unwritten.has(path)) return; // the file is not this Todo's, which takes another name
+        const { readTodo: read, writeConflictedCopy: keep } = window.neuron;
+        // One whose Tab was closed with a save still refused keeps its changes as a Drawing left does.
+        if (!todos.get(path)) {
+          const copy = await leftDrawingChanged(saver, path, read, keep);
+          if (copy !== null) setConflicted(copy);
+          return;
+        }
+        const disk = await read(path).catch(() => null);
+        if (disk === null) return;
+        const outcome = drawingDiskChanged(saver, path, disk, false);
+        if (outcome === null) return;
+        if (outcome === 'conflict') {
+          // The disk version keeps the name; what was not saved goes beside it (spec section 27).
+          const copy = await keep(path, saver.unsaved(path)!).catch(() => null);
+          if (copy === null) return; // keep the changes in the Tab rather than lose them
+          setConflicted(copy);
+        }
+        // In place: the rows are the Tasks by id, so the cursor stays in the Task it was in.
+        todos.loaded(path, disk);
+        saver.opened(path, fileOf(disk));
+        return;
+      }
       if (isDrawing(path)) {
         if (unwritten.has(path)) return; // the file is not this Drawing's, which takes another name
         // The Drawing on screen sees to its own; one left with unsaved changes is seen to here.
@@ -1053,7 +1155,7 @@ export function App({ saved }: { saved: Opened }) {
         const said = updated.filter((path) => {
           const state = stateOf(path);
           const saved = saver.saved(path);
-          return !(isDrawing(path) ? saver.pending(path) : state && saved && !state.doc.eq(saved));
+          return !(isJson(path) ? saver.pending(path) : state && saved && !state.doc.eq(saved));
         });
         // A line that offers Undo stays.
         if (said.length) setQuiet((was) => (was?.undo ? was : { text: updatedNotice(said) }));
@@ -1081,13 +1183,14 @@ export function App({ saved }: { saved: Opened }) {
           const state = stateOf(from);
           if (state) states.set(to, state);
           saver.moved(from, to);
+          todos.moved(from, to);
           dispatch({ type: 'moved', from, to });
         }
         for (const path of removed) {
           const state = stateOf(path);
           const saved = saver.saved(path);
-          // Unsaved typing, or an unsaved Drawing, keeps the Tab; its next save puts the file back.
-          const unsaved = isDrawing(path)
+          // Unsaved typing, or an unsaved Drawing or Todo, keeps the Tab; its next save puts the file back.
+          const unsaved = isJson(path)
             ? saver.pending(path)
             : state && saved && !state.doc.eq(saved);
           if (!unsaved) dispatch({ type: 'closeTab', path });
@@ -1099,7 +1202,7 @@ export function App({ saved }: { saved: Opened }) {
       stop();
       changedOnDisk.delete(refused);
     };
-  }, [saver, states, lives, liveOf, changedOnDisk, changeListing, refresh, unwritten]);
+  }, [saver, states, todos, lives, liveOf, changedOnDisk, changeListing, refresh, unwritten]);
 
   useEffect(() => {
     if (!conflicted) return;
@@ -1144,7 +1247,8 @@ export function App({ saved }: { saved: Opened }) {
           text: `Couldn’t change the Bookmarks on ${itemCount(paths.length)}: ${error}`,
         });
       if (!moved.length) return;
-      const on = isBookmarked(Object.values(moved[0]!.written)[0]!);
+      const [first, text] = Object.entries(moved[0]!.written)[0]!;
+      const on = isTodo(first) ? !!readTodo(text).todo?.bookmark : isBookmarked(text);
       changeListing({ type: 'bookmarked', paths: moved.map((d) => d.from), on });
       const noun = moved.length === 1 ? titleOf(moved[0]!.from) : itemCount(moved.length);
       setQuiet({ text: on ? `Bookmarked ${noun}` : `Removed Bookmark from ${noun}`, undo: true });
@@ -1153,10 +1257,38 @@ export function App({ saved }: { saved: Opened }) {
     }
   };
 
+  /** Toggle Bookmark on a Todo (spec section 27): its file's `bookmark`, through the Open todo when it is one. */
+  const bookmarkTodo = async (path: string) => {
+    if (unwritten.has(path) || putAway(path)) return; // a New Todo has no file yet to list
+    let on: boolean;
+    const open = todos.get(path);
+    if (open) {
+      if (!todos.change(path, (todo) => setBookmark(todo, !todo.bookmark)))
+        return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
+      on = !open.todo.bookmark;
+    } else {
+      try {
+        const text = await window.neuron.readTodo(path);
+        const read = readTodo(text);
+        // A file that failed its check is never written to.
+        if (read.fault) throw new Error('not a Todo Neuron can change');
+        on = !read.todo.bookmark;
+        const written = writeTodo(setBookmark(read.todo, on));
+        const modified = await window.neuron.writeTodo(path, written, await textHash(text));
+        if (modified === false) throw new Error('changed on disk');
+        changeListing({ type: 'saved', path, modified });
+      } catch {
+        return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
+      }
+    }
+    changeListing({ type: 'bookmarked', paths: [path], on });
+  };
+
   /** Command+D (spec section 13): the Note that shows, else the selected Note in the base View. The list follows at once. */
   const bookmark = async () => {
     if (several) return bookmarkAll(nav.paths);
     const path = showing ?? picked;
+    if (path && isTodo(path)) return bookmarkTodo(path);
     if (!path?.endsWith('.md') || unwritten.has(path)) return; // a new Note gets Frontmatter once written
     const shown = liveOf(path);
     const kept = shown ? shown.view.state : states.get(path);
@@ -1197,6 +1329,7 @@ export function App({ saved }: { saved: Opened }) {
     save: () => void saver.save(),
     newNote: () => newNote(),
     newDrawing,
+    newTodo,
     newFolder,
     open: () => {
       if (!picked) return;
@@ -1287,11 +1420,15 @@ export function App({ saved }: { saved: Opened }) {
     get note() {
       return lives[split.focus]!.current;
     },
+    get tasks() {
+      return taskLists[split.focus]!.current;
+    },
   };
   const applies = (c: Command) =>
     !c.when ||
     c.when(nav, {
       note: lives[split.focus]!.current,
+      tasks: taskLists[split.focus]!.current,
       split: split.panes.length > 1,
       putAway: putAway(showing),
       notes,
@@ -1339,12 +1476,10 @@ export function App({ saved }: { saved: Opened }) {
         label,
         hotkey: keyOf(command),
         run: () =>
-          // From the Row menu, New Note and New Drawing first show their row to name in the Explorer.
-          view === 'explorer' && command === 'New Note'
-            ? startDraft('note')
-            : view === 'explorer' && command === 'New Drawing'
-              ? startDraft('drawing')
-              : run(commands.find((c) => c.name === command)!),
+          // From the Row menu, New Note, New Drawing and New Todo first show their row to name in the Explorer.
+          view === 'explorer' && command in DRAFTED
+            ? startDraft(DRAFTED[command]!)
+            : run(commands.find((c) => c.name === command)!),
       })),
   });
   /** While ⌘ is held: a key-cap badge under a Launchbar button with the Shortcut of the Command `name`. */
@@ -1416,8 +1551,13 @@ export function App({ saved }: { saved: Opened }) {
                 // On the Drawing board only Neuron's own keys stay Neuron's, for the palette over it;
                 // DrawingBoard runs them, and Esc, from the board itself.
                 // An open Row menu takes the keys: it runs its own entries' Shortcuts.
-                enabled: () => works(c) && !menuOpen && (drawing === null || c.board === 'neuron'),
-                ignoreInputs: c.leaveFields,
+                // One that acts on the Task being typed in is not the palette's field's to run.
+                enabled: () =>
+                  works(c) &&
+                  !menuOpen &&
+                  (drawing === null || c.board === 'neuron') &&
+                  !(c.inFields && palette),
+                ignoreInputs: c.leaveFields ? true : c.inFields ? false : undefined,
               },
             },
           ]
@@ -1440,11 +1580,13 @@ export function App({ saved }: { saved: Opened }) {
 
   useEffect(() => {
     for (const path of states.keys()) if (!nav.tabs.includes(path)) states.delete(path);
+    // A closed Todo forgets its undo (spec section 27); changes still to save are the saver's by now.
+    for (const path of todos.paths()) if (!nav.tabs.includes(path)) todos.closed(path);
     // A new Note or Drawing that vanished; one being written settles itself.
     for (const path of unwritten)
       if (!nav.tabs.includes(path) && !writing.has(path) && !saver.pending(path))
         unwritten.delete(path);
-  }, [nav.tabs, states, unwritten, writing, saver]);
+  }, [nav.tabs, states, todos, unwritten, writing, saver]);
 
   // Past the most Tabs kept open, the oldest opened close as by hand; a showing or unwritten Note stays.
   // The Split kept under Search comes back when Search closes, so its Notes count as showing.
@@ -1528,13 +1670,18 @@ export function App({ saved }: { saved: Opened }) {
     },
     'New Note': {
       glyph: createElement(iconOf('New Note'), ICON),
-      pressed: showing !== null && drawing === null && !nav.search && !nav.settings,
+      pressed: showing !== null && drawing === null && !onTodo && !nav.search && !nav.settings,
       run: () => newNote(),
     },
     'New Drawing': {
       glyph: createElement(iconOf('New Drawing'), ICON),
       pressed: drawing !== null,
       run: newDrawing,
+    },
+    'New Todo': {
+      glyph: createElement(iconOf('New Todo'), ICON),
+      pressed: onTodo && !nav.search && !nav.settings,
+      run: newTodo,
     },
   };
 
@@ -1895,7 +2042,23 @@ export function App({ saved }: { saved: Opened }) {
                     />
                   )}
                   {/* Under Search or Settings the Editor unmounts (saving its Note); its state is kept in `states` and it takes focus again on return. */}
-                  {shows !== null && !p.search && !p.settings && !isDrawing(shows) && (
+                  {shows !== null && !p.search && !p.settings && isTodo(shows) && (
+                    <TaskList
+                      path={shows}
+                      focused={focused}
+                      todos={todos}
+                      saver={saver}
+                      unwritten={unwritten.has(shows)}
+                      readOnly={putAway(shows)}
+                      onUnreadable={onUnreadable}
+                      onTitle={onTodoTitle}
+                      listRef={taskLists[i]!}
+                      onCommand={(name) => run(commands.find((c) => c.name === name)!)}
+                      shortcutOf={keyOf}
+                      menu={{ held, onOpenChange: onMenuOpenChange }}
+                    />
+                  )}
+                  {shows !== null && !p.search && !p.settings && !isJson(shows) && (
                     <Editor
                       path={shows}
                       focused={focused}
@@ -2061,8 +2224,9 @@ export function App({ saved }: { saved: Opened }) {
           )}
           {conflicted && (
             <span className={NOTICE}>
-              Changed elsewhere: your {isDrawing(conflicted) ? 'drawing' : 'typing'} is kept in “
-              {titleOf(conflicted)}”.
+              Changed elsewhere: your{' '}
+              {isDrawing(conflicted) ? 'drawing' : isTodo(conflicted) ? 'changes are' : 'typing'}{' '}
+              {isTodo(conflicted) ? '' : 'is '}kept in “{titleOf(conflicted)}”.
             </span>
           )}
         </output>

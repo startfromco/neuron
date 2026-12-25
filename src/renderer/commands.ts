@@ -18,9 +18,11 @@ import {
   AppWindow,
   Archive,
   ArchiveRestore,
+  ArrowDown,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
   Bold,
   BookMarked,
   BookMinus,
@@ -58,6 +60,7 @@ import {
   ListOrdered,
   ListRestart,
   ListTodo,
+  SquareCheck,
   Minimize2,
   Minus,
   Palette,
@@ -95,7 +98,7 @@ import * as format from './formatting';
 import { insertLink } from './links';
 import { bodyStart, readMode, toggleReadMode } from './livePreview';
 import { drawingOf, panesOf, type Navigation, type PaneAction, type View } from './navigation';
-import { isDrawing, kindOf } from '../shared/notebook';
+import { isDrawing, isSearched, isTodo, kindOf } from '../shared/notebook';
 
 /** The Note showing in the Editor. */
 export type OpenNote = {
@@ -104,6 +107,20 @@ export type OpenNote = {
   find: () => void;
   /** An archived Note: Read mode only. */
   readOnly?: boolean;
+};
+
+/** The Task list showing in a Pane (spec section 27). */
+export type OpenTaskList = {
+  /** The current Task: the one last focused, Open or Completed; null when none is. */
+  task: () => { id: string; open: boolean } | null;
+  /** An archived or trashed Todo, or one whose file failed its check: nothing in it can change. */
+  readOnly: boolean;
+  /** Completes the current Task. */
+  complete: () => void;
+  /** Deletes the current Task for good. */
+  remove: () => void;
+  /** Moves the current Task one place up (`-1`) or down (`1`) among the Open tasks. */
+  move: (by: -1 | 1) => void;
 };
 
 /** What a copy Command puts on the clipboard, as the quiet line names it. */
@@ -122,6 +139,8 @@ export type Context = {
   newNote: () => void;
   /** A new Drawing at the Notebook root, on the Drawing board at once. */
   newDrawing: () => void;
+  /** A new Todo at the Notebook root, in the Task list at once. */
+  newTodo: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;
   /** Opens the selected row as Enter does: a Note or Drawing in the Pane, an Attachment in the Mac's own app. */
@@ -164,12 +183,16 @@ export type Context = {
   checkForUpdates: () => void;
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
+  /** The Task list showing in the focused Pane; null while none shows. */
+  tasks: OpenTaskList | null;
 };
 
 /** What a Command's `when` can read of the Notebook besides the navigation model. */
 export type Notebook = {
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
+  /** The Task list showing in the focused Pane; null while none shows. */
+  tasks: OpenTaskList | null;
   /** The window is split into two Panes. */
   split: boolean;
   /** What shows sits in the Archive or the Trash. */
@@ -194,6 +217,8 @@ export type Command = {
   keyWhen?: (nav: Navigation) => boolean;
   /** The Shortcut stays with text fields when one has focus, even with Command held. */
   leaveFields?: true;
+  /** The Shortcut works with a text field focused though it holds no Command key: the field is where the Command acts. */
+  inFields?: true;
   /** On the Drawing board (spec section 26) the Shortcut stays Neuron's, or does nothing; left out, Excalidraw has the key. */
   board?: 'neuron' | 'dead';
   /** Picked in the palette, it runs with the palette still open: it turns the palette into a choice list. */
@@ -221,6 +246,11 @@ const canPutAway = (nav: Navigation, { putAway }: Notebook) => !onBoard(nav) || 
 /** The code block the cursor is in, in either mode: an archived or trashed Note has code to copy too. */
 const codeAtCursor = (note: OpenNote | null) =>
   note && codeBlockAt(note.view.state, note.view.state.selection.main.head);
+/** A Todo shows in the Task list (spec section 27). */
+const onTodo = (nav: Navigation) => showing(nav) && isTodo(nav.tabs[nav.active!]);
+/** The current Task of a Task list that can change, when it has one. */
+const currentTask = ({ tasks }: Notebook) => (tasks && !tasks.readOnly ? tasks.task() : null);
+const onOpenTask = (_: Navigation, notebook: Notebook) => !!currentTask(notebook)?.open;
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
 
@@ -320,6 +350,15 @@ export const commands: Command[] = [
     run: (c) => c.newDrawing(),
   },
   {
+    name: 'New Todo',
+    icon: ListTodo,
+    board: 'neuron',
+    // ⌃⌘N; the type knows Mod with Control only the other way round.
+    shortcut: 'Mod+Control+N' as RegisterableHotkeyChord,
+    menu: { explorer: ['folder', 'space'] },
+    run: (c) => c.newTodo(),
+  },
+  {
     name: 'New Folder',
     icon: FolderPlus,
     board: 'neuron',
@@ -365,7 +404,7 @@ export const commands: Command[] = [
     icon: PanelRight,
     menu: { explorer: ['file'], bookmarks: ['file'] },
     shortcut: 'Mod+Enter',
-    when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md') && !several(nav),
+    when: (nav) => onExplorer(nav) && isSearched(rowOf(nav)) && !several(nav),
     run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
   },
   {
@@ -547,7 +586,7 @@ export const commands: Command[] = [
     // ⌥⌘C, Finder's Copy as Pathname. On the Drawing board it takes the key from Excalidraw's Copy styles.
     board: 'neuron',
     shortcut: 'Mod+Alt+C',
-    when: (nav, notebook) => inEditor(nav, notebook) || onBoard(nav),
+    when: (nav, notebook) => inEditor(nav, notebook) || onBoard(nav) || onTodo(nav),
     run: (c) => c.copyPath(),
   },
   {
@@ -570,6 +609,37 @@ export const commands: Command[] = [
     run: ({ note, copy }, code = codeAtCursor(note)?.code) => {
       if (code !== undefined) copy(code, 'code');
     },
+  },
+  {
+    // Command+Enter in the Task list is the list's own key, as in Search and the palette.
+    name: 'Complete Task',
+    icon: SquareCheck,
+    when: onOpenTask,
+    run: (c) => c.tasks!.complete(),
+  },
+  {
+    // With Shift: Command+Backspace deletes to the start of the line in a Task, as in the Editor.
+    name: 'Delete Task',
+    icon: Trash2,
+    shortcut: 'Mod+Shift+Backspace',
+    when: (_, notebook) => currentTask(notebook) !== null,
+    run: (c) => c.tasks!.remove(),
+  },
+  {
+    name: 'Move Task up',
+    icon: ArrowUp,
+    shortcut: 'Alt+ArrowUp',
+    inFields: true,
+    when: onOpenTask,
+    run: (c) => c.tasks!.move(-1),
+  },
+  {
+    name: 'Move Task down',
+    icon: ArrowDown,
+    shortcut: 'Alt+ArrowDown',
+    inFields: true,
+    when: onOpenTask,
+    run: (c) => c.tasks!.move(1),
   },
   edit('Format: Bold', Bold, format.bold, 'Mod+B'),
   edit('Format: Italic', Italic, format.italic, 'Mod+I'),
