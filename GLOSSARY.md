@@ -239,6 +239,10 @@ _Avoid_: Tab bar, strip, rail (and "Tab list" for the whole Left sidebar)
 The panel at the left edge of the window that holds the Tab list and, below it, Attachments, Archive and Trash. Shown, it stays and takes its own column beside the Panes. Hidden, it floats over the left edge while the pointer is there. The verbs are show and hide.
 _Avoid_: Tab list (for the panel), drawer, rail, pin and unpin
 
+**Right sidebar**:
+The panel at the right edge of the window that holds the Notebook showing and the two Registered Notebooks shown last before it, a calendar that marks the days with a **Scheduled task**, the Notebook's Scheduled tasks, and Settings. Shown, it stays and takes its own column beside the Panes. Hidden, it floats over the right edge while the pointer is there. The verbs are show and hide.
+_Avoid_: Notebook switcher, agenda, drawer, rail, pin and unpin
+
 **Put away**:
 To leave an Open note, Open drawing or Open todo for the View it was opened from without closing it; it stays in the Tab list and is selected and focused in that View.
 _Avoid_: Dismiss, hide, minimise
