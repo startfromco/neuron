@@ -90,6 +90,7 @@ const api: NeuronApi = {
   notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
   files: () => ipcRenderer.invoke('notebook:files'),
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
+  chooseAttachments: (from) => ipcRenderer.invoke('attachment:choose', from),
   openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
   reveal: (path) => ipcRenderer.invoke('item:reveal', path),
   openWebAddress: (url) => ipcRenderer.invoke('web:open', url),

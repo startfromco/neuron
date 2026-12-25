@@ -49,6 +49,7 @@ import {
   newJson,
   itemFile,
   noteFile,
+  attachFiles,
   readAttachments,
   readFiles,
   readNote,
@@ -588,6 +589,16 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   const { attachmentFolder } = await indexOf(notebook).specials();
   return saveAttachment(notebook, from, name, bytes, attachmentFolder);
 });
+/** Asks for files for a Task of the Todo at `from`, and makes them Attachments; null when cancelled. */
+ipcMain.handle('attachment:choose', async (event, from: unknown) => {
+  const notebook = openNotebook(event);
+  if (typeof from !== 'string') throw badArguments();
+  itemFile(notebook, from); // refuses a path outside the Notebook
+  const chosen = await chooseFiles(BrowserWindow.fromWebContents(event.sender)!);
+  if (!chosen) return null;
+  const { attachmentFolder } = await indexOf(notebook).specials();
+  return attachFiles(notebook, from, chosen, attachmentFolder);
+});
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */
 const OPENABLE =
@@ -1007,6 +1018,21 @@ async function chooseFolder(from: BrowserWindow | undefined, buttonLabel: string
     ? dialog.showOpenDialog(from, options)
     : dialog.showOpenDialog(options));
   return canceled ? undefined : filePaths[0];
+}
+
+/**
+ * The files picked in the Mac's Open dialog; undefined when cancelled. With NEURON_BENCH, the paths
+ * listed in the file NEURON_BENCH_CHOOSE names stand in for the dialog, which no script can answer
+ * reliably (bench/README.md).
+ */
+async function chooseFiles(from: BrowserWindow): Promise<string[] | undefined> {
+  if (process.env.NEURON_BENCH && process.env.NEURON_BENCH_CHOOSE)
+    return JSON.parse(await readFile(process.env.NEURON_BENCH_CHOOSE, 'utf8')) as string[];
+  const { canceled, filePaths } = await dialog.showOpenDialog(from, {
+    buttonLabel: 'Attach',
+    properties: ['openFile', 'multiSelections'],
+  });
+  return canceled ? undefined : filePaths;
 }
 
 /** The folder each window's Onboarding surveyed; only that folder can be added from it. */

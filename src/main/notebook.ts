@@ -1,10 +1,13 @@
 import { execFile, spawn } from 'node:child_process';
 import {
+  constants,
+  copyFile,
   link,
   lstat,
   mkdir,
   readdir,
   readFile,
+  realpath,
   rename,
   stat,
   unlink,
@@ -24,8 +27,9 @@ import {
   type Folder,
   type Item,
 } from '../shared/notebook';
+import { resolverOf } from '../shared/resolver';
 import { DEFAULTS, sameFolder, type Settings } from '../shared/settings';
-import { BLANK_TODO } from '../shared/todo';
+import { BLANK_TODO, isAttachmentName } from '../shared/todo';
 import { replaceFile } from './replace-file';
 
 /**
@@ -495,12 +499,25 @@ export async function attachmentFolder(
  * Writes an Attachment flat into the attachment folder and returns its path. `name` comes from the renderer:
  * anything but a plain filename that is not a Note is refused. On a clash a number is added: `photo 1.png`.
  */
-export async function saveAttachment(
+export function saveAttachment(
   notebook: string,
   from: string,
   name: string,
   bytes: Uint8Array,
   setting?: string,
+): Promise<string> {
+  return newAttachment(notebook, from, name, setting, (file) =>
+    writeFile(file, bytes, { flag: 'wx' }),
+  );
+}
+
+/** Makes a new Attachment as `saveAttachment` says; `write` puts it at a path, failing on one that is taken. */
+async function newAttachment(
+  notebook: string,
+  from: string,
+  name: string,
+  setting: string | undefined,
+  write: (file: string) => Promise<void>,
 ): Promise<string> {
   if (!name || name.startsWith('.') || /[/\\]/.test(name) || name.endsWith('.md'))
     throw new Error(`Not an Attachment name: ${name}`);
@@ -517,12 +534,51 @@ export async function saveAttachment(
     const path = join(folder, n ? `${stem} ${n}${ext}` : name);
     if (taken.has(basename(path).toLowerCase())) continue;
     try {
-      await writeFile(join(notebook, path), bytes, { flag: 'wx' });
+      await write(join(notebook, path));
       return path;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
   }
+}
+
+/**
+ * Makes the files at the absolute paths `chosen` Attachments a Task of the Todo at `from` can name.
+ * One already in the Notebook stays where it is, as long as its name finds it from there; any other
+ * is copied into the attachment folder. Gives the names, and those of the files that could not be:
+ * a Folder, a Note, a Drawing, a Todo, or one that cannot be read.
+ */
+export async function attachFiles(
+  notebook: string,
+  from: string,
+  chosen: readonly string[],
+  setting?: string,
+): Promise<{ names: string[]; failed: string[] }> {
+  const names: string[] = [];
+  const failed: string[] = [];
+  const root = await realpath(notebook);
+  const { file } = resolverOf([], { files: await readFiles(notebook, setting) });
+  // One at a time: two chosen from different Folders may share a name.
+  for (const path of chosen) {
+    const name = basename(path);
+    try {
+      if (!isAttachmentName(name)) throw new Error(`Not an Attachment name: ${name}`);
+      const real = await realpath(path);
+      if (!(await stat(real)).isFile()) throw new Error(`Not a file: ${name}`);
+      if (inNotebook(root, real) && file(name, from) === relative(root, real)) names.push(name);
+      else
+        names.push(
+          basename(
+            await newAttachment(notebook, from, name, setting, (to) =>
+              copyFile(real, to, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE),
+            ),
+          ),
+        );
+    } catch {
+      failed.push(name);
+    }
+  }
+  return { names, failed };
 }
 
 /** Every file in the Notebook that is not a Note: in its Folders and its attachment folder, by path. */

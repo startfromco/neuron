@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { textHash } from '../shared/hash';
 import type { Folder, Item } from '../shared/notebook';
 
@@ -12,6 +12,7 @@ vi.mock('node:child_process', async (actual) => {
   return { ...real, execFile: vi.fn<typeof real.execFile>(real.execFile) };
 });
 import {
+  attachFiles,
   attachmentFolder,
   createFolder,
   createBlank,
@@ -434,6 +435,78 @@ test('an Attachment is saved flat into the attachment folder, numbered on a clas
     await expect(saveAttachment(notebook, 'Plan.md', name, bytes)).rejects.toThrow(
       'Not an Attachment name',
     );
+});
+
+describe('files chosen as Attachments', () => {
+  let outside: string;
+  beforeEach(async () => {
+    outside = await mkdtemp(join(tmpdir(), 'neuron-outside-'));
+  });
+  afterEach(() => rm(outside, { recursive: true, force: true }));
+  const chosen = async (path: string, text = path) => {
+    await writeFile(join(outside, path), text);
+    return join(outside, path);
+  };
+
+  test('from outside are copied into the attachment folder, numbered on a clash', async () => {
+    await put('.attachment/photo.png');
+    const files = [await chosen('photo.png', 'new'), await chosen('quote.pdf')];
+    expect(await attachFiles(notebook, 'Home/Moving.todo', files)).toEqual({
+      names: ['photo 1.png', 'quote.pdf'],
+      failed: [],
+    });
+    expect(await readFile(join(notebook, '.attachment/photo 1.png'), 'utf8')).toBe('new');
+    expect(await readFile(join(outside, 'photo.png'), 'utf8')).toBe('new'); // left where it was
+  });
+
+  test('already in the Notebook are used where they are', async () => {
+    await put('.attachment/photo.png');
+    await put('Work/diagram.png');
+    const before = (await readFiles(notebook)).toSorted();
+    const files = ['.attachment/photo.png', 'Work/diagram.png'].map((p) => join(notebook, p));
+    expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
+      names: ['photo.png', 'diagram.png'],
+      failed: [],
+    });
+    expect((await readFiles(notebook)).toSorted()).toEqual(before);
+  });
+
+  test('in the Notebook under a name that finds another file get a copy with a name of their own', async () => {
+    await writeFile(join(notebook, 'plan.png'), 'root');
+    await mkdir(join(notebook, 'Work'), { recursive: true });
+    await writeFile(join(notebook, 'Work/plan.png'), 'work');
+    const { names } = await attachFiles(notebook, 'Moving.todo', [join(notebook, 'Work/plan.png')]);
+    expect(names).toEqual(['plan 1.png']);
+    expect(await readFile(join(notebook, '.attachment/plan 1.png'), 'utf8')).toBe('work');
+    // Beside the Todo it is the one its name finds.
+    expect(
+      (await attachFiles(notebook, 'Work/Moving.todo', [join(notebook, 'Work/plan.png')])).names,
+    ).toEqual(['plan.png']);
+  });
+
+  test('in the Archive or the Trash, where no name finds them, are copied out', async () => {
+    await put('.trash/old.png');
+    expect(
+      (await attachFiles(notebook, 'Moving.todo', [join(notebook, '.trash/old.png')])).names,
+    ).toEqual(['old.png']);
+    expect(await readFiles(notebook)).toEqual(['.attachment/old.png']);
+  });
+
+  test('a Note, a Drawing, a Todo or a Folder is refused, and the others still go in', async () => {
+    await put('Plan.md');
+    await mkdir(join(outside, 'Folder'));
+    const files = [
+      join(notebook, 'Plan.md'),
+      await chosen('Board.excalidraw'),
+      await chosen('List.todo'),
+      join(outside, 'Folder'),
+      join(outside, 'gone.png'),
+      await chosen('ok.png'),
+    ];
+    const { names, failed } = await attachFiles(notebook, 'Moving.todo', files);
+    expect(names).toEqual(['ok.png']);
+    expect(failed).toEqual(['Plan.md', 'Board.excalidraw', 'List.todo', 'Folder', 'gone.png']);
+  });
 });
 
 test('the Notebook files are every non-Note file, in the attachment folder too, not in other dot folders', async () => {
