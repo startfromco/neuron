@@ -100,9 +100,14 @@ export async function corner(page: Page, zoom: number) {
       'green light',
     );
     // The icon, in the lights' own row past the red light: the Left sidebar's border scales with the Zoom.
+    // The Launchbar's first icon comes within the photograph in a narrow window, never this near the lights.
     const pin = box(
       grey.filter(
-        ([x, y]) => x / s > red.left && y / s >= lights.top - 4 && y / s <= lights.bottom + 4,
+        ([x, y]) =>
+          x / s > red.left &&
+          x / s < green.right + 45 &&
+          y / s >= lights.top - 4 &&
+          y / s <= lights.bottom + 4,
       ),
       'Left sidebar icon',
     );

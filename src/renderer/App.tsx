@@ -172,6 +172,20 @@ const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
  * of the 28px button) starts 9 points past the green light, the lights' own gap, and its middle is level with theirs.
  */
 const pinPlace = (lights: Lights) => ({ left: lights.right + 9 - 7.5, top: lights.middle - 14 });
+/**
+ * The Launchbar's room, in the page's pixels: its icons stay centred, 16px apart, and close up in a
+ * window too narrow for that, so they never run under the Left sidebar icon or the Avatar. The
+ * Notebook's name takes what is left beside them, and goes when that is under 40px.
+ */
+const launchbarRoom = (icons: number, lights: Lights, zoom: number) => {
+  const side = ((pinPlace(lights).left + 28) * 100) / zoom;
+  const group = icons * 40 + 1; // 40px buttons and the divider, without the gaps between them
+  const name = `(100vw - ${group}px - ${icons} * var(--launchbar-gap)) / 2 - 52px`; // the Avatar, its margin and 8px each side
+  return {
+    '--launchbar-gap': `clamp(0px, (100vw - ${2 * side + group}px) / ${icons}, 16px)`,
+    '--launchbar-name': `clamp(0px, (${name} - 40px) * 999, min(160px, ${name}))`,
+  } as CSSProperties;
+};
 /** The Left sidebar's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
 const tabsTop = (lights: Lights, zoom: number) =>
   // Less the panel's 4px inset and 1px border.
@@ -1846,7 +1860,12 @@ export function App({ saved }: { saved: Opened }) {
       {/* Under the palette the window is out of reach, so VoiceOver stays in it. */}
       {/* Above the page, so the Shortcut hints can hang below it. */}
       <header
-        className="relative z-20 flex justify-center items-center gap-4 [-webkit-app-region:drag]"
+        className="relative z-20 flex justify-center items-center gap-(--launchbar-gap) [-webkit-app-region:drag]"
+        style={launchbarRoom(
+          settings.viewIcons.length + settings.actionIcons.length,
+          lights,
+          settings.zoom,
+        )}
         inert={!!palette}
       >
         {(['viewIcons', 'actionIcons'] as const).map((kind) => {
@@ -1896,7 +1915,7 @@ export function App({ saved }: { saved: Opened }) {
         })}
         {/* Out of the row's flow, so the icons stay centred in the window. */}
         <div className="absolute right-3 flex items-center gap-2">
-          <span className="max-w-[160px] truncate text-small text-pencil" aria-hidden>
+          <span className="max-w-(--launchbar-name) truncate text-small text-pencil" aria-hidden>
             {saved.name}
           </span>
           <Tip label={saved.name}>

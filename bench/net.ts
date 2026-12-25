@@ -3886,6 +3886,32 @@ const sidebarScenario: Scenario = {
           await page.until(HIDDEN, 'the Left sidebar hidden once the pointer left');
         },
       );
+      await t.check(
+        'nothing in the Launchbar runs under its neighbours, at any Zoom in the narrowest window',
+        async () => {
+          const [width, height] = await page.evaluate<number[]>('[outerWidth, outerHeight]');
+          const base = await page.evaluate<number>('devicePixelRatio');
+          await page.evaluate(`window.resizeTo(720, ${height})`);
+          const wrong: string[] = [];
+          for (let zoom = 50; zoom <= 200; zoom += 10) {
+            await zoomTo(page, zoom, base);
+            wrong.push(
+              ...(await page.evaluate<string[]>(
+                `(() => {
+                  const boxes = [${PIN}, ...document.querySelectorAll('header button, header span[aria-hidden]')]
+                    .map((el) => ({ name: el.ariaLabel ?? 'the Notebook’s name', r: el.getBoundingClientRect() }))
+                    .filter(({ r }) => r.width > 0)
+                    .sort((a, b) => a.r.left - b.r.left);
+                  return boxes.slice(1).flatMap(({ name, r }, i) => boxes[i].r.right > r.left + 1 ? [\`Zoom ${zoom}: \${boxes[i].name} over \${name}\`] : []);
+                })()`,
+              )),
+            );
+          }
+          await zoomTo(page, 100, base);
+          await page.evaluate(`window.resizeTo(${width}, ${height})`);
+          equal(wrong, [], 'what overlaps');
+        },
+      );
     } finally {
       await app.quit();
     }
