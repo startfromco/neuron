@@ -63,7 +63,15 @@ import { Editor, warm, type Jump } from './Editor';
 import { TaskList, TaskPeek } from './TaskList';
 import { fileOf, openTodos } from './todos';
 import { BLANK_TODO, readTodo, setBookmark, writeTodo } from '../shared/todo';
-import { itemCount, placeOf, rowMenu, selectionNotes, untitled, type Draft } from './explorer';
+import {
+  itemCount,
+  placeOf,
+  rowMenu,
+  selectionNotes,
+  titled,
+  untitled,
+  type Draft,
+} from './explorer';
 import type { Menu } from './RowMenu';
 import { fileIcon } from './rowIcon';
 import { Item, ItemDescription } from '@/components/ui/item';
@@ -878,8 +886,9 @@ export function App({ saved }: { saved: Opened }) {
   const onTodoTitle = useCallback(
     (path: string, title: string) => {
       if (!unwritten.has(path)) return void rename(path, title);
-      const folder = parentOf(path);
-      const to = `${folder ? `${folder}/` : ''}${title}${EXTENSIONS.todo}`;
+      const { tree, nav } = latest.current;
+      if (!tree) return; // still loading: it keeps the Title it has
+      const to = titled(tree, path, title, [...nav.tabs, ...unwritten]);
       unwritten.delete(path);
       unwritten.add(to);
       landed.delete(to);

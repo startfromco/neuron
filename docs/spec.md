@@ -1009,7 +1009,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 **Starting a Todo.** Quick capture, as for a new Note (section 13).
 
 - An Action icon after New Drawing (Lucide "list-todo", lit while a Todo shows), Control+Command+N and the palette open an empty Todo in the Task list at once, named "Untitled" ("Untitled 2" if taken) at the Notebook root, with the Title selected.
-- Its file is written once a Title or a Task is typed. One left without typing vanishes, as a new Note does.
+- Its file is written once a Title or a Task is typed. A Title another Todo beside it has gets the next number, "Packing 2". One left without typing vanishes, as a new Note does.
 - New Todo is in the Row menu too, and works there as New Note does. A Broken link to a Todo creates it at that name and opens it.
 
 **The Task list in the window.**
@@ -1040,7 +1040,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 
 **Attachments on a Task.**
 
-- "Add attachment" opens the Mac's Open dialog, where several files may be picked. A file from outside the Notebook is saved into the attachment folder as a file dropped into a Note is. One already in the Notebook is used where it is; if its name would find another file, or it is in the Archive or the Trash, a copy with a name of its own is saved instead. A Folder, a Note, a Drawing or a Todo is not attached, and a notice says which were not. A Todo renamed or moved while the dialog is open still gets them; when it was closed, or the Task is no longer Open, the notice names them all.
+- "Add attachment" opens the Mac's Open dialog, where several files may be picked. A file from outside the Notebook is saved into the attachment folder as a file dropped into a Note is. One already in the Notebook is used where it is; if its name would find another file, or it is in the Archive or the Trash, a copy with a name of its own is saved instead. A Folder cannot be picked. A Note, a Drawing, a Todo or an app is not attached, and a notice says which were not. A Todo renamed or moved while the dialog is open still gets them; when it was closed, or the Task is no longer Open, the notice names them all.
 - Each shows as a chip under the due chip: the icon of its kind and its name, cut past 200px, with the whole name in its tooltip. A click opens the file as the Attachments View does (section 7), in an archived, trashed or Completed one too.
 - "Remove attachment" in the chip's right-click menu, or Backspace on a focused chip, runs the Command Remove Attachment, which takes the file off an Open task. The palette lists it while a chip is the last thing focused. The file itself stays.
 - A chip whose file is not in the Notebook is dashed, says `No file called "..."` in its tooltip, and opens nothing. Files put in or taken out in Finder are noticed as the Todo opens and as the window comes to the front.
@@ -1090,7 +1090,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 
 **Keys in the Task list.** Up and Down move between Tasks and Subtasks when the cursor is on the first or last line of one; Command+Enter completes; Option+Up and Option+Down reorder; Shift+Command+Backspace deletes; Backspace on a chip takes the Attachment off; Esc ends an edit or closes the picker, and otherwise puts the Todo away. Command+Enter is a key of the list and not Complete Task's Shortcut, since Open in other Pane has it elsewhere and no two Commands share one; Complete Task is in the palette. Reorder and delete work with the cursor in a Task, where other Shortcuts with Option give way to typing. Command+Backspace deletes to the start of the line, as in the Editor.
 
-**Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane and the Tab Commands. Open in other Pane works on a Todo's row in the Explorer and Bookmarks as on a Note's. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Set Due date, Add Subtask, Add Attachment, Delete Task, Move Task up and Move Task down.
+**Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane and the Tab Commands. Open in other Pane works on a Todo's row in the Explorer and Bookmarks as on a Note's. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Set Due date, Add Subtask, Add Attachment, Remove Attachment, Delete Task, Move Task up and Move Task down.
 
 **Ready for what follows.** The Notebook index keeps, for every Todo outside the Archive and the Trash, its Scheduled tasks: the Todo's path and each Task's `id`, Task title, `due` and `repeat`, kept up to date by the same saves and outside changes that feed Search. A Right sidebar listing them, and reminders, can then be built without changing the file and without reading a file when they show.
 

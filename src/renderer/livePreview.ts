@@ -344,11 +344,6 @@ class NoteEmbed extends WidgetType {
   }
 }
 
-/**
- * A Todo shown in place (spec section 27): its Title above as a Link, then its Open tasks, each
- * with its checkbox, Task title and chip, read-only; or a "No Todo called" line. A click anywhere
- * on it opens the Todo.
- */
 /** The small repeat icon of a repeating Task's chip (Lucide "repeat"), as the Task list draws it. */
 function repeatIcon() {
   const NS = 'http://www.w3.org/2000/svg';
@@ -376,6 +371,11 @@ function repeatIcon() {
   return icon;
 }
 
+/**
+ * A Todo shown in place (spec section 27): its Title above as a Link, then its Open tasks, each
+ * with its checkbox, Task title and chip, read-only; or a "No Todo called" line. A click anywhere
+ * on it opens the Todo.
+ */
 class TodoEmbed extends WidgetType {
   /** The Open tasks; undefined until the file is read, and none when it cannot be. */
   readonly tasks: readonly Task[] | undefined;

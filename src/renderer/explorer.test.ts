@@ -21,6 +21,7 @@ import {
   rightClick,
   rowMenu,
   selectionNotes,
+  titled,
   untitled,
   visibleRows,
   withDraft,
@@ -212,6 +213,23 @@ test('new Notes are named Untitled, then Untitled 2, inside their Folder', () =>
   expect(untitled(t, '', ['Untitled 3.md', 'P/Untitled 4.md'])).toBe('Untitled 4.md');
   expect(untitled(t, 'P', ['P/Untitled.excalidraw'])).toBe('P/Untitled 2.md');
   expect(untitled(t, '', [], '.excalidraw')).toBe('Untitled 3.excalidraw');
+});
+
+test('a Title typed for a new Todo gives way to a Todo that has it, never to a Note', () => {
+  const t = folder('', note('Plan'), {
+    kind: 'todo',
+    name: 'Packing',
+    path: 'Packing.todo',
+    modified: 0,
+  });
+  expect(titled(t, 'Untitled.todo', 'Plan')).toBe('Plan.todo');
+  expect(titled(t, 'Untitled.todo', 'packing')).toBe('packing 2.todo');
+  // One open and not yet written keeps its name.
+  expect(titled(t, 'Untitled.todo', 'Packing', ['Packing 2.todo'])).toBe('Packing 3.todo');
+  expect(titled(t, 'P/Untitled.todo', 'Packing')).toBe('P/Packing.todo');
+  // Its own name in another case is not in its way; the number it has now is never given again.
+  expect(titled(t, 'Packing 2.todo', 'Packing', ['Packing 2.todo'])).toBe('Packing 3.todo');
+  expect(titled(t, 'Untitled.todo', 'untitled', ['Untitled.todo'])).toBe('untitled.todo');
 });
 
 test('a new Folder row shows first in its Folder, one level in', () => {

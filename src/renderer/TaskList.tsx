@@ -917,8 +917,10 @@ export function TaskList({
   const commitTitle = (input: HTMLTextAreaElement) => {
     const typed = input.value.trim();
     if (!typed || typed === titleOf(path)) return void (input.value = titleOf(path));
-    if (titled.current === `${path}\n${typed}`) return;
-    titled.current = `${path}\n${typed}`;
+    // By the opening too: the next New Todo starts at the same path, and may be given the same Title.
+    const key = `${opening}\n${path}\n${typed}`;
+    if (titled.current === key) return;
+    titled.current = key;
     onTitle(path, typed);
   };
 

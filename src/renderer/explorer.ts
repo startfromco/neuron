@@ -320,6 +320,23 @@ export function untitled(
 }
 
 /**
+ * The path the unwritten Todo at `path` takes when `title` is typed over its own: the next number when
+ * a Todo beside it has that Title, on disk or in `open`, whose Tab and undo it would otherwise take.
+ */
+export function titled(tree: Folder, path: string, title: string, open: readonly string[] = []) {
+  const folder = parentOf(path);
+  const inside = folder ? find(tree, folder) : tree;
+  const beside = inside?.kind === 'folder' ? inside.children.map((item) => item.path) : [];
+  const taken = new Set([...beside, ...open].map((p) => p.toLowerCase()));
+  for (let n = 1; ; n++) {
+    const to = `${folder ? `${folder}/` : ''}${title}${n === 1 ? '' : ` ${n}`}${EXTENSIONS.todo}`;
+    // Its own name typed in another case is not in its way.
+    if (!taken.has(to.toLowerCase()) || (n === 1 && to.toLowerCase() === path.toLowerCase()))
+      return to;
+  }
+}
+
+/**
  * A new row with its name ready to type: New Folder's, or New Note's, New Drawing's or New Todo's
  * from the Row menu. `parent` is the Folder it shows first in; `name` fills its field.
  */

@@ -2748,6 +2748,35 @@ const todos: Scenario = {
         files([...kept, 'Packing.todo'].sort(), 'the files');
         await away();
       });
+      await t.check(
+        'a Title keeps the number at its end, and one an Open todo has takes the next',
+        async () => {
+          await start();
+          await page.type('Chapter 1');
+          await page.key('Enter');
+          await eventually(() => existsSync(file('Chapter 1.todo')), 'Chapter 1.todo');
+          await showing('Chapter 1.todo');
+          await add('Read');
+          await start();
+          await page.type('Chapter 1');
+          await page.key('Enter');
+          await eventually(() => existsSync(file('Chapter 1 2.todo')), 'the second');
+          await showing('Chapter 1 2.todo');
+          await open([]);
+          equal(
+            await page.evaluate(`${TABS}.filter((title) => title.startsWith('Chapter')).sort()`),
+            ['Chapter 1', 'Chapter 1 2'],
+            'a Tab each',
+          );
+          await eventually(
+            () => equalTo(written('Chapter 1.todo'), ['Read']),
+            'the first as it was',
+          );
+          for (const name of ['Chapter 1.todo', 'Chapter 1 2.todo']) rmSync(file(name));
+          await page.until(`!${TABS}.some((title) => title.startsWith('Chapter'))`, 'both gone');
+          await showing(null);
+        },
+      );
       await t.check('the first Task typed writes an unnamed one at once', async () => {
         await start();
         await add('Milk');

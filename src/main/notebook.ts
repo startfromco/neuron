@@ -405,9 +405,11 @@ export const createNote = (notebook: string, folder: string, title: string, text
 /** The first write of a New Drawing or New Todo, `text` what it holds: at `path`, or when that is taken by now the next number, "Untitled 3" after "Untitled 2". */
 export async function newJson(notebook: string, path: string, text: string) {
   jsonFile(notebook, path); // refuses what is not a Drawing or Todo in this Notebook
-  const [, title, n] = /^(.*?)(?: (\d+))?$/.exec(titleOf(path))!;
+  // Only the number Neuron gave is counted on from: one typed in a Title is part of it.
+  const n = /^Untitled (\d+)$/.exec(titleOf(path))?.[1];
+  const title = n ? 'Untitled' : titleOf(path);
   const ext = EXTENSIONS[jsonKind(path)];
-  return createWhole(notebook, parentOf(path), title!, ext, text, Number(n ?? 1));
+  return createWhole(notebook, parentOf(path), title, ext, text, Number(n ?? 1));
 }
 
 /** Makes a new Folder and returns its path. */
