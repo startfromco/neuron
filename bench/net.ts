@@ -4042,30 +4042,40 @@ const tabListHeading: Scenario = {
         );
         equal(await page.evaluate(`${UNDER}.textContent`), 'Nothing open', 'the line under it');
       });
-      await t.check('in the narrowest Left sidebar both keep to one line inside it', async () => {
-        const [width, height, base] = await page.evaluate<[number, number, number]>(
-          '[outerWidth, outerHeight, devicePixelRatio]',
-        );
-        resize(app.pid, 720, 400);
-        const wrong: string[] = [];
-        for (const zoom of [170, 200]) {
-          await zoomTo(page, zoom, base);
-          wrong.push(
-            ...(await page.evaluate<string[]>(`[${HEADING}, ${UNDER}].flatMap((el) => {
+      await t.check(
+        'in the smallest window both keep to one whole line inside the Left sidebar',
+        async () => {
+          const [width, height, base] = await page.evaluate<[number, number, number]>(
+            '[outerWidth, outerHeight, devicePixelRatio]',
+          );
+          resize(app.pid, 720, 400);
+          const wrong: string[] = [];
+          for (const zoom of [170, 200]) {
+            await zoomTo(page, zoom, base);
+            wrong.push(
+              ...(await page.evaluate<string[]>(`[${HEADING}, ${UNDER}].flatMap((el) => {
               const text = document.createRange();
               text.selectNodeContents(el);
               const { height, right } = text.getBoundingClientRect();
               const edge = el.closest('nav').getBoundingClientRect().right;
               const spills = right > edge && getComputedStyle(el).overflowX === 'visible';
               const wraps = height > 1.5 * parseFloat(getComputedStyle(el).lineHeight);
-              return spills || wraps ? ['Zoom ${zoom}: ' + el.textContent + (wraps ? ' wraps' : ' spills')] : [];
+              const cut = el.scrollHeight > el.clientHeight;
+              const how = [wraps && 'wraps', spills && 'spills', cut && 'is cut short'].filter(Boolean);
+              return how.length ? ['Zoom ${zoom}: ' + el.textContent + ' ' + how.join(', ')] : [];
             })`)),
-          );
-        }
-        await zoomTo(page, 100, base);
-        resize(app.pid, width, height);
-        equal(wrong, [], 'out of place');
-      });
+              ...(await page.evaluate<string[]>(`(() => {
+              const nav = ${HEADING}.closest('nav');
+              const trash = [...nav.querySelectorAll('button')].at(-1).getBoundingClientRect().bottom;
+              return trash > nav.getBoundingClientRect().bottom ? ['Zoom ${zoom}: Trash spills'] : [];
+            })()`)),
+            );
+          }
+          await zoomTo(page, 100, base);
+          resize(app.pid, width, height);
+          equal(wrong, [], 'out of place');
+        },
+      );
       await t.check('it stays above the Tabs while they scroll', async () => {
         const before = await top();
         for (const title of titles) await openByPalette(page, title, `${title}.md`);

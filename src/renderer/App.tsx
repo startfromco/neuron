@@ -2496,7 +2496,7 @@ export function App({ saved }: { saved: Opened }) {
               })}
             </ol>
           ) : (
-            <p className="flex-1 min-h-0 m-0 px-1 py-[3px] truncate text-graphite">Nothing open</p>
+            <p className="grow shrink-0 m-0 px-1 py-[3px] truncate text-graphite">Nothing open</p>
           )}
           <Separator className="my-2" />
           {PLACES.map(([view, name, Icon]) => (
