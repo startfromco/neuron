@@ -3177,6 +3177,14 @@ const todos: Scenario = {
         await clickAt(page, x, y);
       };
       const FOCUSED = `document.activeElement?.value`;
+      /** The Tasks whose three dots show, with the pointer away from the list. */
+      const dotsOn = async (titles: string[], when: string) => {
+        await mouse(page, 'mouseMoved', 1, 1, 0);
+        await page.until(
+          `JSON.stringify([...document.querySelectorAll('[aria-label^="More for "]')].filter((b) => getComputedStyle(b).opacity === '1').map((b) => b.getAttribute('aria-label').slice(9))) === ${JSON.stringify(JSON.stringify(titles))}`,
+          `the three dots on ${titles.join(', ')} alone, ${when}`,
+        );
+      };
       const undo = () => page.press('z', 90, { meta: true });
       await t.check(
         'the three dots and a right-click open one menu, which gives a Task a Due date',
@@ -3254,6 +3262,7 @@ const todos: Scenario = {
               `document.activeElement?.matches('[data-draft]') && !${FOCUSED}`,
               'an empty Subtask with the cursor',
             );
+            await dotsOn(['Boxes'], 'adding a Subtask');
             await page.type(title);
             await page.press('Enter', 13);
           }
@@ -3262,6 +3271,7 @@ const todos: Scenario = {
           await subtasks('Boxes', ['Large', 'Small', 'Tape']);
           await saved('Boxes', ['Large', 'Small', 'Tape']);
           await page.evaluate(`${SUBTASK('Tape')}.focus()`);
+          await dotsOn(['Boxes'], 'the cursor in a Subtask');
           await page.press('Enter', 13, { meta: true });
           await subtasks('Boxes', ['Large', 'Small', 'Tape ✓']);
           await page.press('ArrowUp', 38, { alt: true });

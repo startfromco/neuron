@@ -1247,7 +1247,8 @@ export function TaskList({
                               'text-graphite opacity-0 hover:bg-code-paper hover:text-ink aria-expanded:bg-code-paper aria-expanded:text-ink aria-expanded:opacity-100',
                               !drag &&
                                 'group-hover/row:opacity-100 group-data-[state=open]/row:opacity-100',
-                              lit && 'opacity-100',
+                              // The cursor in one of its Subtasks is in the Task too.
+                              (lit || current?.task === task.id) && 'opacity-100',
                             )}
                           />
                         </div>
