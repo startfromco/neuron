@@ -8,8 +8,8 @@ const NAV =
 
 // One month to pick a day from: the month's name in pencil with its two arrows at the right, the
 // weekdays as single letters, weeks from Monday and always six of them, so the float under it never
-// changes height. Days are 28px squares with 6px corners: today on code paper in bold, the chosen
-// day on the accent in paper text, the days of the months either side in graphite. No motion.
+// changes height. Days are 28px squares with 6px corners: today on the highlight in bold, the
+// chosen day on the accent in paper text, the days of the months either side in faded graphite. No motion.
 function Calendar({
   className,
   classNames,
@@ -22,29 +22,30 @@ function Calendar({
       showOutsideDays
       fixedWeeks
       weekStartsOn={1}
-      className={cn('w-fit text-small select-none', className)}
+      className={cn('w-fit text-label select-none', className)}
       formatters={{
         formatWeekdayName: (date) => date.toLocaleDateString('en-GB', { weekday: 'narrow' }),
         ...formatters,
       }}
       classNames={{
         months: 'relative',
-        month: 'flex flex-col gap-1',
+        month: 'flex flex-col',
         nav: 'absolute top-0.5 right-0 flex items-center gap-1',
         button_previous: NAV,
         button_next: NAV,
-        month_caption: 'flex h-7 items-center px-1.5 font-medium text-pencil',
+        month_caption: 'flex h-7 items-center pl-1 font-semibold text-pencil',
         month_grid: 'border-collapse',
         weekdays: 'flex',
-        weekday: 'flex h-6 w-[34px] items-center justify-center text-label font-normal text-pencil',
+        // A header cell has a pixel of its own padding, which would set the letters off their days.
+        weekday: 'flex h-[26px] w-[34px] items-center justify-center p-0 font-normal text-graphite',
         week: 'flex',
         day: 'flex h-[30px] w-[34px] items-center justify-center p-0',
         day_button:
           'inline-flex size-7 items-center justify-center rounded-row border-none bg-transparent p-0 text-inherit tabular-nums [font:inherit] hover:bg-code-paper',
-        today: '[&>button]:bg-code-paper [&>button]:font-semibold',
+        today: '[&>button]:bg-highlight [&>button]:font-semibold',
         selected:
           '[&>button]:bg-lit [&>button]:font-semibold [&>button]:text-paper [&>button]:hover:bg-lit',
-        outside: 'text-graphite',
+        outside: 'text-graphite [&>button]:opacity-60',
         disabled: 'opacity-50',
         hidden: 'invisible',
         ...classNames,
@@ -52,9 +53,9 @@ function Calendar({
       components={{
         Chevron: ({ orientation, className }) =>
           orientation === 'left' ? (
-            <ChevronLeftIcon className={cn('size-4', className)} strokeWidth={1.5} aria-hidden />
+            <ChevronLeftIcon className={cn('size-3.5', className)} strokeWidth={1.3} aria-hidden />
           ) : (
-            <ChevronRightIcon className={cn('size-4', className)} strokeWidth={1.5} aria-hidden />
+            <ChevronRightIcon className={cn('size-3.5', className)} strokeWidth={1.3} aria-hidden />
           ),
         ...components,
       }}

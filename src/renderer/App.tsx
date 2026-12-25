@@ -2336,8 +2336,19 @@ export function App({ saved }: { saved: Opened }) {
                     ) : (
                       <span className="w-6 shrink-0 text-graphite tabular-nums">{n}</span>
                     )}
+                    {createElement(fileIcon(path), {
+                      size: 14,
+                      strokeWidth: 2,
+                      'aria-hidden': true,
+                      className: visible.includes(path) ? 'text-pencil' : 'text-graphite',
+                    })}
                     <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
-                    {detailOf(path) && <ItemDescription>{detailOf(path)}</ItemDescription>}
+                    {/* The icon says "drawing" to the eye; only "conflicted copy" stays as a word. */}
+                    {detailOf(path) && (
+                      <ItemDescription className={isConflicted(path) ? undefined : 'sr-only'}>
+                        {detailOf(path)}
+                      </ItemDescription>
+                    )}
                   </Button>
                   <Button
                     // Hidden by opacity, not visibility, so VoiceOver can still reach it.

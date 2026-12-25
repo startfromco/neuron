@@ -30,9 +30,11 @@ import { cn } from '@/lib/utils';
 /** A Task's Due date and Repeat, as its file holds them. */
 export type Schedule = { due?: string; repeat?: Repeat };
 
-/** A chip (DESIGN.md "Task list"): 12px words on code paper, 4px corners. Its row sets the size: a button takes its font whole from around it. */
-const CHIP = 'h-[22px] gap-1 rounded-field px-2';
-const CHIPS = 'mt-1 flex items-center gap-1.5 font-ui text-label leading-none';
+/** A chip (DESIGN.md "Task list"): 12px words on the highlight, 6px corners. Its row sets the size: a button takes its font whole from around it. */
+const CHIP = 'h-[22px] gap-1 rounded-row px-2 tabular-nums';
+/** A Due date's chip, on a lighter grey while its Task is dragged on the highlight. */
+const SET = 'bg-highlight group-data-dragging/task:bg-found';
+const CHIPS = 'mt-1.5 flex items-center gap-1.5 font-ui text-label leading-none';
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const CHOICES = [
@@ -55,7 +57,7 @@ function ChipWords({ due, repeat, now }: Schedule & { due: string; now: Date }) 
   return (
     <>
       {chipOf(due, now)}
-      {repeat && <RepeatIcon size={12} strokeWidth={1.5} aria-label="repeats" />}
+      {repeat && <RepeatIcon size={12} strokeWidth={2} aria-label="repeats" />}
     </>
   );
 }
@@ -76,7 +78,8 @@ export function DueChip({
         <span
           className={cn(
             CHIP,
-            'inline-flex items-center bg-code-paper',
+            SET,
+            'inline-flex items-center',
             overdue ? 'text-error-ink' : 'text-pencil',
           )}
           // The tooltip is the chip's to show from the keyboard too.
@@ -115,11 +118,7 @@ export function DueRow({ due, repeat, now, onChange }: Props) {
               <PopoverTrigger asChild>
                 <Button
                   type="button"
-                  className={cn(
-                    CHIP,
-                    'bg-code-paper',
-                    isOverdue(due, now) ? 'text-error-ink' : 'text-pencil',
-                  )}
+                  className={cn(CHIP, SET, isOverdue(due, now) ? 'text-error-ink' : 'text-pencil')}
                 >
                   <ChipWords due={due} repeat={repeat} now={now} />
                 </Button>
@@ -144,10 +143,11 @@ export function DueRow({ due, repeat, now, onChange }: Props) {
                 <PopoverTrigger asChild>
                   <Button
                     type="button"
-                    className="size-[22px] rounded-field text-graphite hover:bg-code-paper hover:text-ink"
+                    size="corner"
+                    className="text-graphite hover:bg-code-paper hover:text-ink"
                     aria-label="Pick a Due date"
                   >
-                    <Clock size={14} strokeWidth={1.5} aria-hidden />
+                    <Clock size={14} strokeWidth={1.3} aria-hidden />
                   </Button>
                 </PopoverTrigger>
               </Tip>
@@ -159,7 +159,7 @@ export function DueRow({ due, repeat, now, onChange }: Props) {
         align="start"
         collisionPadding={8}
         // In a short window it scrolls rather than run off the edge.
-        className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto p-2 text-small"
+        className="box-border max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto p-2"
       >
         <Picker
           due={due}
@@ -195,7 +195,8 @@ function Picker({ due, repeat, now, onChange }: Props) {
     if (read !== undefined && read !== time) onChange({ due: dueAt(day, read), repeat });
   };
   const setRepeat = (next: Repeat | undefined) => due && onChange({ due, repeat: next });
-  const row = 'flex h-9 items-center justify-between gap-3 px-1.5';
+  const row = 'flex items-center gap-2 px-1';
+  const field = 'w-[120px] shrink-0';
   return (
     <div className="flex flex-col">
       <Calendar
@@ -209,12 +210,14 @@ function Picker({ due, repeat, now, onChange }: Props) {
         // A click on the chosen day keeps it: Clear is how a Due date goes.
         onSelect={(date) => date && onChange({ due: dueAt(dayOf(date), time), repeat })}
       />
-      <div className="mt-1 border-t border-rule pt-1">
+      <div className="mt-2 flex flex-col gap-2 border-t border-rule pt-2">
         <div className={row}>
-          <Label htmlFor={`${ids}time`}>Time</Label>
+          <Label className="grow" htmlFor={`${ids}time`}>
+            Time
+          </Label>
           <Input
             id={`${ids}time`}
-            className={cn('w-[120px]', refused && 'border-error-ink focus:border-error-ink')}
+            className={cn(field, refused && 'border-error-ink focus:border-error-ink')}
             placeholder="No time"
             disabled={day === null}
             aria-invalid={refused}
@@ -229,10 +232,12 @@ function Picker({ due, repeat, now, onChange }: Props) {
           />
         </div>
         <div className={row}>
-          <Label htmlFor={`${ids}repeat`}>Repeat</Label>
+          <Label className="grow" htmlFor={`${ids}repeat`}>
+            Repeat
+          </Label>
           <NativeSelect
             id={`${ids}repeat`}
-            className="w-[120px]"
+            className={field}
             disabled={day === null}
             value={shown}
             onChange={(e) => {
@@ -254,46 +259,46 @@ function Picker({ due, repeat, now, onChange }: Props) {
         {shown === 'custom' && repeat && due && (
           <>
             <div className={row}>
-              <Label htmlFor={`${ids}every`}>Every</Label>
-              <div className="flex gap-2">
-                <Input
-                  id={`${ids}every`}
-                  className="w-10 text-center tabular-nums"
-                  inputMode="numeric"
-                  // Kept by the number it shows, so one put right by hand shows as it was kept.
-                  key={repeat.every}
-                  defaultValue={repeat.every}
-                  onBlur={(e) => {
-                    const every = Math.floor(Number(e.currentTarget.value));
-                    if (every >= 1 && every <= MAX_EVERY && every !== repeat.every)
-                      setRepeat({ ...repeat, every });
-                    else e.currentTarget.value = String(repeat.every);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter') return;
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                  }}
-                />
-                <NativeSelect
-                  className="w-[72px]"
-                  aria-label="Unit"
-                  value={repeat.unit}
-                  onChange={(e) =>
-                    setRepeat({ every: repeat.every, unit: e.currentTarget.value as Unit })
-                  }
-                >
-                  {UNITS.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit}s
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
+              <Label className="grow" htmlFor={`${ids}every`}>
+                Every
+              </Label>
+              <Input
+                id={`${ids}every`}
+                className="w-10 shrink-0 tabular-nums"
+                inputMode="numeric"
+                // Kept by the number it shows, so one put right by hand shows as it was kept.
+                key={repeat.every}
+                defaultValue={repeat.every}
+                onBlur={(e) => {
+                  const every = Math.floor(Number(e.currentTarget.value));
+                  if (every >= 1 && every <= MAX_EVERY && every !== repeat.every)
+                    setRepeat({ ...repeat, every });
+                  else e.currentTarget.value = String(repeat.every);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }}
+              />
+              <NativeSelect
+                className={field}
+                aria-label="Unit"
+                value={repeat.unit}
+                onChange={(e) =>
+                  setRepeat({ every: repeat.every, unit: e.currentTarget.value as Unit })
+                }
+              >
+                {UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}s
+                  </option>
+                ))}
+              </NativeSelect>
             </div>
             {repeat.unit === 'week' && (
               <fieldset
-                className="m-0 flex h-9 min-w-0 items-center justify-between border-0 px-0.5 py-0"
+                className="m-0 flex min-w-0 items-center justify-between border-0 px-1 py-0"
                 aria-label="On"
               >
                 {WEEKDAYS.map((weekday, i) => {
@@ -303,7 +308,7 @@ function Picker({ due, repeat, now, onChange }: Props) {
                   return (
                     <Toggle
                       key={weekday}
-                      className="size-7 rounded-row text-label text-pencil hover:bg-code-paper"
+                      className="size-7 rounded-row text-label text-graphite hover:bg-code-paper"
                       aria-label={DAY_NAMES[i]}
                       pressed={pressed}
                       onPressedChange={() => {
@@ -322,16 +327,17 @@ function Picker({ due, repeat, now, onChange }: Props) {
             )}
           </>
         )}
-        <Button
-          type="button"
-          variant="bordered"
-          size="action"
-          className="mt-1 w-full"
-          disabled={day === null}
-          onClick={() => onChange({})}
-        >
-          Clear
-        </Button>
+        {day !== null && (
+          <Button
+            type="button"
+            variant="bordered"
+            size="action"
+            className="mt-1 w-full"
+            onClick={() => onChange({})}
+          >
+            Clear
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -82,13 +82,19 @@ type Props = {
 };
 
 const EMPTY: Todo = { tags: [], bookmark: false, tasks: [] };
-/** A Task's text as it is typed: the page's own, with nothing of a field's about it. */
 /** A row of the list: its box reaches past the column into the gutter, where the handle sits. */
-const ROW = 'group/task relative -mr-2 -ml-8 flex items-start gap-2.5 rounded-row py-1.5 pr-2 pl-8';
+const ROW = 'group/task relative -mr-2 -ml-7 flex items-start gap-2.5 rounded-row py-1.5 pr-2 pl-7';
 /** Holds a 16px box or icon at the middle of the first line of the text beside it. */
 const LEAD = 'flex h-[1lh] shrink-0 items-center';
 const BOX = 'size-4';
-const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
+/** The Completed section's row: 30px, its words at 13px, which a button would take from around it. */
+const FOLD = cn(ROW, 'mt-4 h-[30px] items-center py-0');
+const CHEVRON = {
+  size: 14,
+  strokeWidth: 2,
+  'aria-hidden': true,
+  className: 'mx-px text-pencil',
+} as const;
 
 type FieldProps = {
   /** As the Todo has it. */
@@ -531,6 +537,7 @@ export function TaskList({
           className={cn(ROW, more)}
           data-task={task.id}
           data-open-task={task.completed === undefined ? '' : undefined}
+          data-dragging={drag?.id === task.id || undefined}
           onFocus={() => mark(task.id)}
           onContextMenu={() => mark(task.id)}
         >
@@ -639,7 +646,7 @@ export function TaskList({
               {can && (
                 <div className={ROW}>
                   <span className={LEAD}>
-                    <Plus {...ICON} className="text-graphite" />
+                    <Plus size={16} strokeWidth={1.5} className="text-graphite" aria-hidden />
                   </span>
                   <Input
                     ref={adder}
@@ -676,20 +683,21 @@ export function TaskList({
                         <Button
                           type="button"
                           className={cn(
-                            'absolute top-1.5 left-1.5 h-[1lh] w-5 cursor-grab text-graphite opacity-0 group-hover/task:opacity-100',
+                            'absolute top-1.5 left-0.5 h-[1lh] w-5 cursor-grab text-graphite opacity-0 group-hover/task:opacity-100',
                             (lit || drag?.id === task.id) && 'opacity-100',
-                            drag?.id === task.id && 'cursor-grabbing',
+                            drag?.id === task.id && 'cursor-grabbing text-ink',
                           )}
                           aria-label={`Move ${task.title}`}
                           tabIndex={-1} // Move Task up and down serve the keyboard
                           onPointerDown={(e) => dragTask(e, task.id)}
                         >
-                          <GripVertical size={14} strokeWidth={1.5} aria-hidden />
+                          <GripVertical size={14} strokeWidth={2} aria-hidden />
                         </Button>
                       )}
                       <span className={LEAD}>
                         <Checkbox
-                          className={cn(BOX, 'disabled:opacity-100')}
+                          className={BOX}
+                          tick={false}
                           checked={false}
                           disabled={!can}
                           aria-label={`Complete ${task.title}`}
@@ -707,7 +715,7 @@ export function TaskList({
                         />
                         {(task.details !== undefined || lit) && (
                           // The size is the wrapper's: the field takes its font whole from around it.
-                          <div className="text-small text-pencil">
+                          <div className="text-small leading-normal text-pencil">
                             <Field
                               value={task.details ?? ''}
                               lines
@@ -741,16 +749,9 @@ export function TaskList({
                   <CollapsibleTrigger asChild>
                     <Button
                       type="button"
-                      className={cn(
-                        ROW,
-                        'mt-3 w-[calc(100%+2.5rem)] justify-start text-small text-pencil',
-                      )}
+                      className={cn(FOLD, 'w-[calc(100%+2.25rem)] justify-start')}
                     >
-                      <span className={cn(LEAD, 'text-graphite')}>
-                        {unfolded === path ? <ChevronDown {...ICON} /> : <ChevronRight {...ICON} />}
-                      </span>
-                      <span>Completed</span>
-                      <span className="text-graphite tabular-nums">{completed.length}</span>
+                      <FoldWords unfolded={unfolded === path} count={completed.length} />
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -760,7 +761,8 @@ export function TaskList({
                           task,
                           <span className={LEAD}>
                             <Checkbox
-                              className={cn(BOX, 'disabled:opacity-100')}
+                              className={BOX}
+                              tick={false}
                               checked
                               disabled={!can}
                               aria-label={`Reopen ${task.title}`}
@@ -775,7 +777,7 @@ export function TaskList({
                 </Collapsible>
               )}
               {fault === 'locked' && (
-                <p className="mt-10 text-center text-label text-pencil">
+                <p className="mt-12 mb-0 text-center text-label text-error-ink">
                   This Todo can’t be changed here
                 </p>
               )}
@@ -825,7 +827,8 @@ export function TaskPeek({ path, modified }: { path: string; modified: number | 
       <div key={task.id} className={ROW}>
         <span className={LEAD}>
           <Checkbox
-            className={cn(BOX, 'disabled:opacity-100')}
+            className={BOX}
+            tick={false}
             checked={task.completed !== undefined}
             disabled
             tabIndex={-1}
@@ -855,12 +858,8 @@ export function TaskPeek({ path, modified }: { path: string; modified: number | 
             {rows(openTasks(shown.todo))}
             {completed.length > 0 && (
               <>
-                <div className={cn(ROW, 'mt-3 text-small text-pencil')}>
-                  <span className={cn(LEAD, 'text-graphite')}>
-                    <ChevronDown {...ICON} />
-                  </span>
-                  <span>Completed</span>
-                  <span className="text-graphite tabular-nums">{completed.length}</span>
+                <div className={FOLD}>
+                  <FoldWords unfolded count={completed.length} />
                 </div>
                 {rows(completed)}
               </>
@@ -869,6 +868,17 @@ export function TaskPeek({ path, modified }: { path: string; modified: number | 
         )
       )}
     </div>
+  );
+}
+
+/** The Completed section's row: its chevron, its name and how many Tasks it holds. */
+function FoldWords({ unfolded, count }: { unfolded: boolean; count: number }) {
+  return (
+    <>
+      {unfolded ? <ChevronDown {...CHEVRON} /> : <ChevronRight {...CHEVRON} />}
+      <span className="font-ui text-small text-pencil">Completed</span>
+      <span className="font-ui text-small text-graphite tabular-nums">{count}</span>
+    </>
   );
 }
 
@@ -885,7 +895,9 @@ function Words({ task, now }: { task: Task; now: Date }) {
         {task.title}
       </div>
       {task.details !== undefined && (
-        <div className="text-small break-words whitespace-pre-wrap text-pencil">{task.details}</div>
+        <div className="text-small leading-normal break-words whitespace-pre-wrap text-pencil">
+          {task.details}
+        </div>
       )}
       {task.due !== undefined && (
         <DueChip

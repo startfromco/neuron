@@ -914,7 +914,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
 - An Action icon after the divider: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
-- A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. The Command palette shows the same icon before its Title. In the Tab list, which has no icons, a quiet "drawing" label goes where "conflicted copy" goes.
+- A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. The Command palette shows the same icon before its Title. In the Tab list the icon of its kind goes before every Title, between it and the number: one for a Note, one for a Drawing, one for a Todo.
 - Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Bookmark for a Drawing.
 - Search does not look inside Drawings and lists none.
 - Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.
@@ -940,7 +940,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 - Changed means the contents differ. With nothing unsaved it reloads in place, keeping zoom and scroll, undo starting afresh.
 - With unsaved changes (a stroke in progress counts), the disk version keeps the name and the unsaved drawing is saved beside it as `Plan (conflicted copy 2026-12-11).excalidraw`, with the quiet notice. Nothing is merged.
-- A Conflicted copy of a Drawing is labelled "conflicted copy" in place of "drawing", is never a Link target, is listed by the Conflicted copy Command, and expires in the Trash with its original.
+- A Conflicted copy of a Drawing is labelled "conflicted copy", is never a Link target, is listed by the Conflicted copy Command, and expires in the Trash with its original.
 - A Drawing that cannot be read shows "This Drawing can't be read" in place of the canvas. Neuron never writes to it; a good version arriving later loads by the reload rule.
 - The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing opens from Neuron's copy, as a Note does (section 16).
 
@@ -1030,7 +1030,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 **Scheduling.**
 
 - The scheduling row of a focused Task holds "Today" and "Tomorrow" as outlined chips, which set the Due date to that day with no time in one click, and a clock icon. A Task with a Due date shows its chip there instead, and a click on the chip opens the same picker.
-- **The picker** is a Popover under the chip or the clock: a month calendar with weeks starting on Monday and today marked, a time field under it that may stay empty ("No time"), a Repeat choice, and "Clear". Each choice takes effect at once; Esc closes it. Time and Repeat wait for a day to be chosen. Repeat offers None, Daily, Weekly, Monthly, Yearly and Custom; Custom is "every" a number of days, weeks, months or years, 1 to 999, with weekdays to pick for weeks. A Repeat has no end.
+- **The picker** is a Popover under the chip or the clock: a month calendar with weeks starting on Monday and today marked, a time field under it that may stay empty ("No time"), a Repeat choice, and "Clear". Each choice takes effect at once; Esc closes it. Time and Repeat wait for a day to be chosen, and "Clear" shows once one is. Repeat offers None, Daily, Weekly, Monthly, Yearly and Custom; Custom is "every" a number of days, weeks, months or years, 1 to 999, with weekdays to pick for weeks. A Repeat has no end.
 - **The chip** uses relative words: "Today", "Tomorrow" and "Yesterday"; then "in 3 days" or "3 days ago" within a week; then weeks, months and years, rounded down ("10 weeks ago"). A time shows only on the day itself: "Today 09:00". A repeating Task's chip carries a small repeat icon. The chip's tooltip is the full date, and the Repeat in words.
 - **Overdue.** A Task with a day alone is Overdue once that day has ended; one with a time, once the time has passed. An Overdue chip is drawn in error ink, the others in muted text. No hue (the No Hue Rule).
 - Chips change by themselves as time passes: at midnight, and when a due time arrives.
@@ -1044,7 +1044,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 - A weekly Repeat with weekdays moves to the next of those days in a week that is `every` weeks on from the week of the old Due date; weeks start on Monday.
 - Reopening the Completed copy gives a plain Task with no Repeat.
 
-**Lists, Launchbar and palette.** As for a Drawing (section 26): the Todo icon, the Title and the modified date in the Explorer, Bookmarks, the Archive and the Trash; a quiet "todo" label in the Tab list; sorted among Notes by name and ranked among them by Title in the Command palette. Rename run from the Task list puts the cursor in the Title, as in the Editor.
+**Lists, Launchbar and palette.** As for a Drawing (section 26): the Todo icon, the Title and the modified date in the Explorer, Bookmarks, the Archive and the Trash; the same icon in the Tab list; sorted among Notes by name and ranked among them by Title in the Command palette. Rename run from the Task list puts the cursor in the Title, as in the Editor.
 
 **Tags and Bookmark.**
 
