@@ -137,3 +137,10 @@ test('a target ending .todo resolves only among Todos, and a Note or Drawing may
   expect(todos.link('Errands', 'Inbox.md')).toBeNull();
   expect(todos.link('Work/Errands.todo', 'Inbox.md')).toBe('Work/Errands.todo');
 });
+
+test('a name is found however its accents are spelled, as the Mac takes both for one name', () => {
+  const composed = 'Caf\u00e9';
+  const files = resolverOf([`${composed}.md`], { files: [`${composed}.png`.normalize('NFD')] });
+  expect(files.file(`${composed}.png`, 'Inbox.md')).toBe(`${composed}.png`.normalize('NFD'));
+  expect(files.link(composed.normalize('NFD'), 'Inbox.md')).toBe(`${composed}.md`);
+});

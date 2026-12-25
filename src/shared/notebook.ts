@@ -124,7 +124,7 @@ export const objectOf = (text: string): Record<string, unknown> | null => {
 export const conflicted = (path: string) =>
   /\([^()]*conflicted copy[^()]*\)\.(md|excalidraw|todo)$/i.test(path);
 
-/** The word shown after a Title in the Tab list: whether it is a Conflicted copy, a Drawing or a Todo. */
+/** The word that says what a row is beside its Title: a Conflicted copy, or what its icon says to the eye, a Drawing or a Todo. */
 export const detailOf = (path: string) =>
   conflicted(path) ? 'conflicted copy' : isDrawing(path) ? 'drawing' : isTodo(path) ? 'todo' : null;
 

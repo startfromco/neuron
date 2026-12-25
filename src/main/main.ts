@@ -593,11 +593,10 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
 ipcMain.handle('attachment:choose', async (event, from: unknown) => {
   const notebook = openNotebook(event);
   if (typeof from !== 'string') throw badArguments();
-  itemFile(notebook, from); // refuses a path outside the Notebook
+  todoFile(notebook, from); // refuses a path that is not a Todo in this Notebook
   const chosen = await chooseFiles(BrowserWindow.fromWebContents(event.sender)!);
   if (!chosen) return null;
-  const { attachmentFolder } = await indexOf(notebook).specials();
-  return attachFiles(notebook, from, chosen, attachmentFolder);
+  return attachFiles(notebook, from, chosen, await indexOf(notebook).specials());
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */

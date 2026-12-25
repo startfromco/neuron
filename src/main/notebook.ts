@@ -19,6 +19,7 @@ import {
   BLANK_DRAWING,
   byName,
   EXTENSIONS,
+  isIn,
   isJson,
   isTodo,
   kindOf,
@@ -27,8 +28,8 @@ import {
   type Folder,
   type Item,
 } from '../shared/notebook';
-import { resolverOf } from '../shared/resolver';
-import { DEFAULTS, sameFolder, type Settings } from '../shared/settings';
+import { nameKey, resolverOf } from '../shared/resolver';
+import { DEFAULTS, sameFolder, type Settings, type Specials } from '../shared/settings';
 import { BLANK_TODO, isAttachmentName } from '../shared/todo';
 import { replaceFile } from './replace-file';
 
@@ -529,10 +530,10 @@ async function newAttachment(
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
   // An Embed finds its file by name anywhere, so a name taken in any Folder is a clash.
   // shortcut: walks the whole Notebook per save; keep a name index if saving many files at once is slow.
-  const taken = new Set((await readFiles(notebook, setting)).map((p) => basename(p).toLowerCase()));
+  const taken = new Set((await readFiles(notebook, setting)).map((p) => nameKey(p)));
   for (let n = 0; ; n++) {
     const path = join(folder, n ? `${stem} ${n}${ext}` : name);
-    if (taken.has(basename(path).toLowerCase())) continue;
+    if (taken.has(nameKey(path))) continue;
     try {
       await write(join(notebook, path));
       return path;
@@ -544,20 +545,27 @@ async function newAttachment(
 
 /**
  * Makes the files at the absolute paths `chosen` Attachments a Task of the Todo at `from` can name.
- * One already in the Notebook stays where it is, as long as its name finds it from there; any other
- * is copied into the attachment folder. Gives the names, and those of the files that could not be:
+ * One already in the Notebook stays where it is, as long as its name finds it from there and it is
+ * not put away in the Archive or the Trash; any other is copied into the attachment folder. Gives the names, and those of the files that could not be:
  * a Folder, a Note, a Drawing, a Todo, or one that cannot be read.
  */
 export async function attachFiles(
   notebook: string,
   from: string,
   chosen: readonly string[],
-  setting?: string,
+  { attachmentFolder: setting, archiveFolder, trashFolder }: Partial<Specials> = {},
 ): Promise<{ names: string[]; failed: string[] }> {
   const names: string[] = [];
   const failed: string[] = [];
-  const root = await realpath(notebook);
   const { file } = resolverOf([], { files: await readFiles(notebook, setting) });
+  /** The file in the Notebook the name `name` finds, when that is the file `real` and it is not put away. */
+  const inPlace = async (name: string, real: string) => {
+    const found = file(name, from);
+    if (found === null) return null;
+    if ([archiveFolder, trashFolder].some((folder) => folder && isIn(folder, found))) return null;
+    // By where each really is: the attachment folder may be a link to one kept elsewhere.
+    return (await realpath(join(notebook, found)).catch(() => null)) === real ? found : null;
+  };
   // One at a time: two chosen from different Folders may share a name.
   for (const path of chosen) {
     const name = basename(path);
@@ -565,15 +573,12 @@ export async function attachFiles(
       if (!isAttachmentName(name)) throw new Error(`Not an Attachment name: ${name}`);
       const real = await realpath(path);
       if (!(await stat(real)).isFile()) throw new Error(`Not a file: ${name}`);
-      if (inNotebook(root, real) && file(name, from) === relative(root, real)) names.push(name);
-      else
-        names.push(
-          basename(
-            await newAttachment(notebook, from, name, setting, (to) =>
-              copyFile(real, to, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE),
-            ),
-          ),
-        );
+      const at =
+        (await inPlace(name, real)) ??
+        (await newAttachment(notebook, from, name, setting, (to) =>
+          copyFile(real, to, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE),
+        ));
+      names.push(basename(at)); // as on disk, whose case and accents may be spelled another way
     } catch {
       failed.push(name);
     }

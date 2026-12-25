@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -490,6 +500,40 @@ describe('files chosen as Attachments', () => {
       (await attachFiles(notebook, 'Moving.todo', [join(notebook, '.trash/old.png')])).names,
     ).toEqual(['old.png']);
     expect(await readFiles(notebook)).toEqual(['.attachment/old.png']);
+  });
+
+  test('in an Archive or a Trash that is a Folder like any other are copied out too', async () => {
+    await put('Old/plan.png', 'archived');
+    await put('Bin/list.pdf', 'trashed');
+    const files = ['Old/plan.png', 'Bin/list.pdf'].map((p) => join(notebook, p));
+    const { names } = await attachFiles(notebook, 'Moving.todo', files, {
+      attachmentFolder: '.attachment',
+      archiveFolder: 'Old',
+      trashFolder: 'Bin',
+    });
+    expect(names).toEqual(['plan 1.png', 'list 1.pdf']);
+    expect(await readFile(join(notebook, '.attachment/plan 1.png'), 'utf8')).toBe('archived');
+  });
+
+  test('in an attachment folder that is a link to one elsewhere are used where they are', async () => {
+    await chosen('photo.png');
+    await symlink(outside, join(notebook, '.attachment'));
+    const files = [join(notebook, '.attachment/photo.png'), join(outside, 'photo.png')];
+    expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
+      names: ['photo.png', 'photo.png'],
+      failed: [],
+    });
+    expect(await readdir(outside)).toEqual(['photo.png']);
+  });
+
+  test('already in the Notebook are known however the Mac spells their accents, and named as on disk', async () => {
+    const onDisk = 'caf\u00e9.png';
+    await put(onDisk);
+    const { names } = await attachFiles(notebook, 'Moving.todo', [
+      join(notebook, onDisk.normalize('NFD')),
+    ]);
+    expect(names).toEqual([onDisk]);
+    expect(await readFiles(notebook)).toEqual([onDisk]);
   });
 
   test('a Note, a Drawing, a Todo or a Folder is refused, and the others still go in', async () => {

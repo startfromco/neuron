@@ -10,7 +10,7 @@ export type Resolver = {
   readonly paths: readonly string[];
   /**
    * The Note or Drawing `target` opens from the Note at `from`: one in the Notebook, else one in
-   * the Archive; null for a Broken link. Case is ignored. A target ending `.excalidraw` opens only
+   * the Archive; null for a Broken link. Case is ignored, and how accents are spelled. A target ending `.excalidraw` opens only
    * a Drawing, one ending `.todo` only a Todo, any other only a Note (ADR 0003). A Conflicted copy is never one. A shared Title
    * goes to the one in `from`'s Folder, then the shortest path.
    */
@@ -56,9 +56,12 @@ const fileName = (target: string) =>
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const depth = (path: string) => path.split('/').length;
-const nameKey = (path: string) => path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+/** `name` as names are compared: case ignored, and an accent one letter however it is spelled. */
+const fold = (name: string) => name.normalize('NFC').toLowerCase();
+/** What two file names the Mac takes for one share. */
+export const nameKey = (path: string) => fold(path.slice(path.lastIndexOf('/') + 1));
 
-/** Paths by lower-cased file name, built on the first `find`. */
+/** Paths by the `nameKey` of their file name, built on the first `find`. */
 function lookup(given: readonly string[]) {
   const paths = Object.freeze([...given]);
   let names: Map<string, string[]> | undefined;
@@ -74,11 +77,11 @@ function lookup(given: readonly string[]) {
           else names.set(key, [path]);
         }
       }
-      const t = name.toLowerCase();
-      const here = folderOf(from).toLowerCase();
+      const t = fold(name);
+      const here = fold(folderOf(from));
       let best: string | null = null;
       for (const path of names.get(nameKey(t)) ?? []) {
-        const p = path.toLowerCase();
+        const p = fold(path);
         // A name matches the last part of a path; `Folder/name` matches its last parts.
         if (conflicted(path) || (p !== t && !p.endsWith(`/${t}`))) continue;
         if (!best || better(path, best, here)) best = path;
@@ -89,8 +92,8 @@ function lookup(given: readonly string[]) {
 }
 
 function better(a: string, b: string, here: string) {
-  const ah = folderOf(a).toLowerCase() === here;
-  const bh = folderOf(b).toLowerCase() === here;
+  const ah = fold(folderOf(a)) === here;
+  const bh = fold(folderOf(b)) === here;
   if (ah !== bh) return ah;
   return (depth(a) - depth(b) || a.length - b.length || a.localeCompare(b)) < 0;
 }
