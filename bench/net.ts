@@ -4026,11 +4026,12 @@ const tabListHeading: Scenario = {
     const app = await launch({ notebook, support });
     const { page } = app;
     const LIST = `document.querySelector('nav[aria-label="Left sidebar"] ol')`;
-    /** The heading the list is named by. */
-    const HEADING = `document.getElementById(${LIST}.getAttribute('aria-labelledby'))`;
+    const HEADING = `document.querySelector('nav[aria-label="Left sidebar"] > h2')`;
+    /** What stands right under the heading. */
+    const UNDER = `${HEADING}.nextElementSibling`;
     const top = () => page.evaluate<number>(`${HEADING}.getBoundingClientRect().top`);
     try {
-      await t.check('"Tabs" heads the list with no Tab open', async () => {
+      await t.check('with no Tab open, "Nothing open" stands under "Tabs"', async () => {
         await page.press('ArrowLeft', 37, { meta: true, alt: true });
         await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
         equal(await page.evaluate(TABS), [], 'the Tabs');
@@ -4039,10 +4040,18 @@ const tabListHeading: Scenario = {
           ['H2', 'Tabs'],
           'the heading',
         );
+        equal(await page.evaluate(`${UNDER}.textContent`), 'Nothing open', 'the line under it');
       });
       await t.check('it stays above the Tabs while they scroll', async () => {
         const before = await top();
         for (const title of titles) await openByPalette(page, title, `${title}.md`);
+        equal(
+          await page.evaluate<boolean>(
+            `${UNDER} === ${LIST} && document.getElementById(${LIST}.getAttribute('aria-labelledby')) === ${HEADING}`,
+          ),
+          true,
+          'the list in place of the line, named by the heading',
+        );
         await page.evaluate(`${LIST}.scrollTop = ${LIST}.scrollHeight`);
         equal(await page.evaluate<boolean>(`${LIST}.scrollTop > 0`), true, 'the Tabs scrolled');
         equal(await top(), before, 'the heading’s top');
@@ -4062,6 +4071,14 @@ const tabListHeading: Scenario = {
         );
         await clickAt(page, at.x, at.y);
         equal(await page.evaluate<boolean>(`${VIEW}.hasFocus`), true, 'the Editor still focused');
+      });
+      await t.check('the last Tab closed, "Nothing open" is back', async () => {
+        const CLOSE = `document.querySelector('nav[aria-label="Left sidebar"] li button[aria-label^="Close "]')`;
+        for (let left = titles.length; left > 0; left--) {
+          await page.evaluate(`${CLOSE}.click()`);
+          await page.until(`${TABS}.length === ${left - 1}`, `${left - 1} Tabs`);
+        }
+        await page.until(`${UNDER}.textContent === 'Nothing open'`, 'the line under the heading');
       });
     } finally {
       await app.quit();
