@@ -324,6 +324,33 @@ test('finds a Todo by its Title and by the text of its Tasks, Open and Completed
   expect(hit!.excerpt).toContain(`${MATCH_START}drawer${MATCH_END}`);
 });
 
+test("finds a Todo by a Subtask's title and by the name of a Task's Attachment, each its own excerpt", async () => {
+  await put(
+    'Moving house.todo',
+    todoText([
+      {
+        title: 'Collect boxes',
+        subtasks: [
+          { id: 'a', title: 'Ten large' },
+          { id: 'b', title: 'Two rolls of tape', completed: '2026-12-26T09:00' },
+        ],
+      },
+      { title: 'Give notice', attachments: ['tenancy-agreement.pdf'] },
+    ]),
+  );
+  await indexed();
+  expect(paths('subtasks')).toEqual([]);
+  expect(paths('attachments')).toEqual([]);
+  expect(index.search('tape', 0).hits[0]!.excerpt).toBe(
+    `Two rolls of ${MATCH_START}tape${MATCH_END}`,
+  );
+  expect(index.search('tenancy', 0).hits[0]!.excerpt).toMatch(
+    new RegExp(`^${MATCH_START}tenancy${MATCH_END}-agreement`),
+  );
+  // What a person sees on the chip, typed as it stands.
+  expect(paths('tenancy-agreement.pdf')).toEqual(['Moving house.todo']);
+});
+
 test("a Todo's excerpt is the matching Task alone, its title or its Details", async () => {
   await put(
     'Moving house.todo',

@@ -4,10 +4,21 @@
  * or makes an id: both are handed in.
  */
 import { isDue, isStamp, nextDue, stampOf, UNITS, WEEKDAYS, type Repeat } from './due';
+import { kindOf } from './notebook';
 
 /** The newest shape of the file this Neuron reads and the one it writes. */
 export const TODO_VERSION = 1;
 const TYPE = 'neuron-todo';
+
+/** One step of a Task (GLOSSARY.md, Subtask): a title and whether it is done. */
+export type Subtask = {
+  /** Unique in its Task, made once and never changed. */
+  id: string;
+  /** One line, never empty. */
+  title: string;
+  /** When it was ticked; none while it is not. */
+  completed?: string;
+};
 
 /** One thing to do (GLOSSARY.md, Task). An Open task has no `completed`. */
 export type Task = {
@@ -18,6 +29,10 @@ export type Task = {
   details?: string;
   due?: string;
   repeat?: Repeat;
+  /** Its Subtasks in the person's order, done ones in their places; never an empty list. */
+  subtasks?: readonly Subtask[];
+  /** The file names of its Attachments, each found by its name as an Embed's is; never an empty list. */
+  attachments?: readonly string[];
   created: string;
   completed?: string;
 };
@@ -69,20 +84,57 @@ function isRepeat(value: unknown): value is Repeat {
   return true;
 }
 
+/** Whether every one of `values` differs from the others. */
+const distinct = (values: readonly unknown[]) => new Set(values).size === values.length;
+const isId = (value: unknown): value is string => isText(value) && value !== '';
+const isTitle = (value: unknown): value is string =>
+  isText(value) && value.trim() !== '' && !/[\r\n]/.test(value);
+
+function isSubtask(value: unknown): value is Subtask {
+  if (!isObject(value) || !only(value, ['id', 'title', 'completed'])) return false;
+  const { id, title, completed } = value;
+  return (
+    isId(id) &&
+    isTitle(title) &&
+    (completed === undefined || (isText(completed) && isStamp(completed)))
+  );
+}
+
+/** Whether `value` can name an Attachment: a file's name alone, and no Note, Drawing or Todo's. */
+export const isAttachmentName = (value: unknown): value is string =>
+  isText(value) && value.trim() !== '' && !/[/\\\r\n]/.test(value) && kindOf(value) === null;
+
 function isTask(value: unknown): value is Task {
   if (!isObject(value)) return false;
-  if (!only(value, ['id', 'title', 'details', 'due', 'repeat', 'created', 'completed']))
+  if (
+    !only(value, [
+      'id',
+      'title',
+      'details',
+      'due',
+      'repeat',
+      'subtasks',
+      'attachments',
+      'created',
+      'completed',
+    ])
+  )
     return false;
-  const { id, title, details, due, repeat, created, completed } = value;
+  const { id, title, details, due, repeat, subtasks, attachments, created, completed } = value;
   return (
-    isText(id) &&
-    id !== '' &&
-    isText(title) &&
-    title.trim() !== '' &&
-    !/[\r\n]/.test(title) &&
+    isId(id) &&
+    isTitle(title) &&
     (details === undefined || isText(details)) &&
     (due === undefined || (isText(due) && isDue(due))) &&
     (repeat === undefined || (due !== undefined && isRepeat(repeat))) &&
+    (subtasks === undefined ||
+      (Array.isArray(subtasks) &&
+        subtasks.every(isSubtask) &&
+        distinct(subtasks.map((subtask) => subtask.id)))) &&
+    (attachments === undefined ||
+      (Array.isArray(attachments) &&
+        attachments.every(isAttachmentName) &&
+        distinct(attachments))) &&
     isText(created) &&
     isStamp(created) &&
     (completed === undefined || (isText(completed) && isStamp(completed)))
@@ -100,7 +152,7 @@ function passes(json: Json): boolean {
   if (trashed !== undefined && !(isText(trashed) && !Number.isNaN(Date.parse(trashed))))
     return false;
   if (!Array.isArray(tasks) || !tasks.every(isTask)) return false;
-  return new Set(tasks.map((task) => task.id)).size === tasks.length;
+  return distinct(tasks.map((task) => task.id));
 }
 
 /** The Open tasks as listed, then the Completed tasks, the latest completed first. */
@@ -115,27 +167,61 @@ function ordered(tasks: readonly Task[]): Task[] {
   ];
 }
 
+/** The text on one line: its line breaks, and the space around them, become one space. */
+const unbroken = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
+
+/** Gives each entry of a list read the id its file has, or one made up for it, no two the same. */
+function freshIds(kind: string) {
+  const seen = new Set<string>();
+  return (given: unknown, i: number): string => {
+    let id = isId(given) ? given : `${kind}-${i}`;
+    while (seen.has(id)) id = `${id}-${i}`;
+    seen.add(id);
+    return id;
+  };
+}
+
+/** What can be made out of the Subtasks of a Task that failed the check. */
+function salvagedSubtasks(value: unknown): Subtask[] {
+  const idOf = freshIds('subtask');
+  return (Array.isArray(value) ? value : []).flatMap((entry, i): Subtask[] =>
+    isObject(entry) && isText(entry.title) && entry.title.trim()
+      ? [
+          {
+            id: idOf(entry.id, i),
+            title: unbroken(entry.title),
+            ...(isText(entry.completed) ? { completed: entry.completed } : {}),
+          },
+        ]
+      : [],
+  );
+}
+
 /** What can be made out of a file that failed the check, to show it: each Task with a title, and whatever of the rest is as it should be. */
 function salvaged(json: Json): Todo {
   const tasks = Array.isArray(json.tasks) ? json.tasks : [];
-  const seen = new Set<string>();
+  const idOf = freshIds('task');
   return {
     tags: Array.isArray(json.tags) ? json.tags.filter(isText) : [],
     bookmark: json.bookmark === true,
     tasks: ordered(
       tasks.flatMap((value, i): Task[] => {
         if (!isObject(value) || !isText(value.title) || !value.title.trim()) return [];
-        let id = isText(value.id) && value.id ? value.id : `task-${i}`;
-        while (seen.has(id)) id = `${id}-${i}`;
-        seen.add(id);
+        const id = idOf(value.id, i);
+        const subtasks = salvagedSubtasks(value.subtasks);
+        const attachments = Array.isArray(value.attachments)
+          ? [...new Set(value.attachments.filter(isAttachmentName))]
+          : [];
         const due = isText(value.due) && isDue(value.due) ? value.due : undefined;
         return [
           {
             id,
-            title: value.title.replace(/\s*[\r\n]+\s*/g, ' '),
+            title: unbroken(value.title),
             ...(isText(value.details) && value.details ? { details: value.details } : {}),
             ...(due ? { due } : {}),
             ...(due && isRepeat(value.repeat) ? { repeat: value.repeat } : {}),
+            ...(subtasks.length ? { subtasks } : {}),
+            ...(attachments.length ? { attachments } : {}),
             created: isText(value.created) ? value.created : '',
             ...(isText(value.completed) ? { completed: value.completed } : {}),
           },
@@ -167,7 +253,17 @@ export function readTodo(text: string): TodoRead {
 }
 
 /** A Task as the file lists it: its entries in one order, the unset ones left out. */
-const taskJson = ({ id, title, details, due, repeat, created, completed }: Task) => ({
+const taskJson = ({
+  id,
+  title,
+  details,
+  due,
+  repeat,
+  subtasks,
+  attachments,
+  created,
+  completed,
+}: Task) => ({
   id,
   title,
   ...(details ? { details } : {}),
@@ -182,6 +278,16 @@ const taskJson = ({ id, title, details, due, repeat, created, completed }: Task)
         },
       }
     : {}),
+  ...(subtasks?.length
+    ? {
+        subtasks: subtasks.map((subtask) => ({
+          id: subtask.id,
+          title: subtask.title,
+          ...(subtask.completed ? { completed: subtask.completed } : {}),
+        })),
+      }
+    : {}),
+  ...(attachments?.length ? { attachments } : {}),
   created,
   ...(completed ? { completed } : {}),
 });
@@ -213,7 +319,7 @@ export const completedTasks = (todo: Todo) =>
 export const taskIn = (todo: Todo, id: string) => todo.tasks.find((task) => task.id === id);
 
 /** A Task title as kept: one line, without space at its ends. */
-const oneLine = (title: string) => title.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+const oneLine = (title: string) => unbroken(title).trim();
 
 const withTasks = (todo: Todo, tasks: readonly Task[]): Todo => ({
   ...todo,
@@ -227,9 +333,9 @@ const withTask = (todo: Todo, id: string, change: (task: Task) => Task): Todo =>
         todo.tasks.map((task) => (task.id === id ? change(task) : task)),
       )
     : todo;
-/** `task` without the entries named. */
-function without<K extends keyof Task>(task: Task, ...keys: K[]): Task {
-  const next = { ...task };
+/** `entry`, a Task or a Subtask, without the entries of it named. */
+function without<T extends object, K extends keyof T>(entry: T, ...keys: K[]): T {
+  const next = { ...entry };
   for (const key of keys) delete next[key];
   return next;
 }
@@ -275,7 +381,12 @@ export function completeTask(todo: Todo, id: string, now: Date, copyId: string):
       { ...task, completed },
       ...completedTasks(todo),
     ]);
-  const moved = { ...task, due: nextDue(task.due, task.repeat, now) };
+  const moved = {
+    ...task,
+    due: nextDue(task.due, task.repeat, now),
+    // Its Subtasks are to do again; the copy keeps them as they were.
+    ...(task.subtasks ? { subtasks: task.subtasks.map((s) => without(s, 'completed')) } : {}),
+  };
   return withTasks(todo, [
     ...openTasks(todo).map((t) => (t.id === id ? moved : t)),
     { ...without(task, 'repeat'), id: copyId, completed },
@@ -338,6 +449,96 @@ export const schedule = (
     return { ...plain, due, repeat: repeatFor(repeat, due, aimed) };
   });
 
+/** The Todo with the Subtasks of the Task `id` changed by `change`; the same Todo when that changes none. */
+function withSubtasks(
+  todo: Todo,
+  id: string,
+  change: (subtasks: readonly Subtask[]) => readonly Subtask[],
+): Todo {
+  const before = taskIn(todo, id)?.subtasks ?? [];
+  const subtasks = change(before);
+  if (subtasks.length === before.length && subtasks.every((s, i) => s === before[i])) return todo;
+  return withTask(todo, id, (task) =>
+    subtasks.length ? { ...task, subtasks } : without(task, 'subtasks'),
+  );
+}
+
+/**
+ * A new Subtask of the Task `id`, titled `title`, with the id `subtaskId`: under its Subtask `after`,
+ * or last when that is left out or gone. Nothing typed adds nothing.
+ */
+export function addSubtask(
+  todo: Todo,
+  id: string,
+  title: string,
+  subtaskId: string,
+  after?: string,
+): Todo {
+  const typed = oneLine(title);
+  if (!typed) return todo;
+  return withSubtasks(todo, id, (subtasks) => {
+    const at = subtasks.findIndex((s) => s.id === after);
+    return subtasks.toSpliced(at < 0 ? subtasks.length : at + 1, 0, {
+      id: subtaskId,
+      title: typed,
+    });
+  });
+}
+
+/** The Subtask is removed for good. */
+export const deleteSubtask = (todo: Todo, id: string, subtaskId: string): Todo =>
+  withSubtasks(todo, id, (subtasks) => subtasks.filter((s) => s.id !== subtaskId));
+
+/** The Subtask's title becomes `title`; emptied, the Subtask is deleted. */
+export function retitleSubtask(todo: Todo, id: string, subtaskId: string, title: string): Todo {
+  const typed = oneLine(title);
+  if (!typed) return deleteSubtask(todo, id, subtaskId);
+  return withSubtasks(todo, id, (subtasks) =>
+    subtasks.map((s) => (s.id === subtaskId ? { ...s, title: typed } : s)),
+  );
+}
+
+/** Ticks the Subtask, done at `now`, or unticks a done one. It stays in its place. */
+export const tickSubtask = (todo: Todo, id: string, subtaskId: string, now: Date): Todo =>
+  withSubtasks(todo, id, (subtasks) =>
+    subtasks.map((s) =>
+      s.id !== subtaskId
+        ? s
+        : s.completed === undefined
+          ? { ...s, completed: stampOf(now) }
+          : without(s, 'completed'),
+    ),
+  );
+
+/** Moves the Subtask to place `to` among its Task's, 0 the top; past either end it stops there. */
+export const moveSubtask = (todo: Todo, id: string, subtaskId: string, to: number): Todo =>
+  withSubtasks(todo, id, (subtasks) => {
+    const from = subtasks.findIndex((s) => s.id === subtaskId);
+    const at = Math.max(0, Math.min(subtasks.length - 1, to));
+    if (from === -1 || at === from) return subtasks;
+    return subtasks.toSpliced(from, 1).toSpliced(at, 0, subtasks[from]!);
+  });
+
+/** The files named are Attachments of the Task too, each once whatever its case, as names are looked up. */
+export function addAttachments(todo: Todo, id: string, names: readonly string[]): Todo {
+  const attachments = [...(taskIn(todo, id)?.attachments ?? [])];
+  const before = attachments.length;
+  for (const name of names)
+    if (!attachments.some((a) => a.toLowerCase() === name.toLowerCase())) attachments.push(name);
+  return attachments.length === before
+    ? todo
+    : withTask(todo, id, (task) => ({ ...task, attachments }));
+}
+
+/** The file `name` is no longer an Attachment of the Task. The file itself is left alone. */
+export function removeAttachment(todo: Todo, id: string, name: string): Todo {
+  if (!taskIn(todo, id)?.attachments?.includes(name)) return todo;
+  return withTask(todo, id, (task) => {
+    const attachments = task.attachments!.filter((a) => a !== name);
+    return attachments.length ? { ...task, attachments } : without(task, 'attachments');
+  });
+}
+
 /** The Todo's Tags become `tags`, once each. */
 export const setTags = (todo: Todo, tags: readonly string[]): Todo => ({
   ...todo,
@@ -355,8 +556,13 @@ export const scheduledIn = (todo: Todo): Scheduled[] =>
     due ? [{ id, title, due, ...(repeat ? { repeat } : {}) }] : [],
   );
 
-/** What Search reads of a Todo: every Task title and its Details, one Task after another. */
+/** What Search reads of a Todo: every Task title, its Details, its Subtasks and its Attachments' names, one Task after another. */
 export const searchTextOf = (todo: Todo): string =>
   todo.tasks
-    .flatMap((task) => (task.details ? [task.title, task.details] : [task.title]))
+    .flatMap((task) => [
+      task.title,
+      ...(task.details ? [task.details] : []),
+      ...(task.subtasks ?? []).map((subtask) => subtask.title),
+      ...(task.attachments ?? []),
+    ])
     .join('\n');
