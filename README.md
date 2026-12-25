@@ -35,7 +35,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Explorer.** The whole Notebook in one list: multi-select, drag and drop, right-click menu, file icons, one Undo for any batch.
 - **Quick capture.** New Note (⌘N), New Drawing (⌥⌘N) and New Todo (⌃⌘N) sit in the Launchbar and open at the Notebook root at once, with nothing to name or place first. The file is written when you start; one left blank vanishes.
 - **Drawings.** Excalidraw boards that live next to your Notes and link like them.
-- **Todos.** Task lists of their own, beside your Notes: reorder by drag or ⌥↑ and ⌥↓, due dates with a time and a repeat, and a Completed section that folds away. Found by Search, tagged, bookmarked, linked and embedded like a Note.
+- **Todos.** Task lists of their own, beside your Notes: reorder by drag or ⌥↑ and ⌥↓, subtasks, attached files, due dates with a time and a repeat, and a Completed section that folds away. Found by Search, tagged, bookmarked, linked and embedded like a Note.
 - **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard. Show the Left sidebar (⌥⌘←) to keep your Tabs beside your Notes.
 - **Themes.** Carbon, Pencil, Sapphire, Neon and Paper built in; your own is thirteen colours in a JSON file, and up to seven more to light the edges of fields and colour code. Change its colours in the file, or with a colour picker on the Themes screen, which also shows the built-in ones' colours and saves one as a sample file to start from.
 

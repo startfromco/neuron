@@ -31,7 +31,7 @@ A Note's, Drawing's or Todo's name, which is its filename without the extension.
 _Avoid_: Name, heading
 
 **Attachment**:
-A file that is not a Note, a Drawing or a Todo, such as an image or PDF, kept in a Notebook so Notes can show it.
+A file that is not a Note, a Drawing or a Todo, such as an image or PDF, kept in a Notebook so a Note can show it or a **Task** can hold it.
 _Avoid_: Asset, media, upload
 
 **Attachments**:
@@ -68,13 +68,13 @@ A Link whose Note, Drawing or Todo does not exist. Following it creates that Not
 _Avoid_: Dead link, unresolved link, dangling link
 
 **Embed**:
-Another Note, a Todo or an Attachment shown inline inside a Note, written `![[...]]`. An embedded Todo shows its **Open tasks**, which cannot be changed there.
+Another Note, a Todo or an Attachment shown inline inside a Note, written `![[...]]`. An embedded Todo shows its **Open tasks**, which cannot be changed there. An Attachment held by a **Task** is not an Embed.
 _Avoid_: Transclusion, include
 
 ### Inside a todo
 
 **Task**:
-One thing to do, kept in a **Todo**. It has a **Task title**, and may have **Details**, a **Due date** and a **Repeat**.
+One thing to do, kept in a **Todo**. It has a **Task title**, and may have **Details**, a **Due date**, a **Repeat**, **Subtasks** and Attachments.
 _Avoid_: Item, todo (for one entry), entry, to-do
 
 **Task title**:
@@ -84,6 +84,10 @@ _Avoid_: Title (alone), name, summary
 **Details**:
 Free text under a **Task title** that says more about the **Task**.
 _Avoid_: Notes, description, body
+
+**Subtask**:
+One step of a **Task**, listed under it: a line of text, done or not. It has no Details, no Due date and no Subtasks of its own, and a done one stays in its place.
+_Avoid_: Child task, checklist item
 
 **Open task**:
 A **Task** not yet done. Open tasks keep the order the person gave them.
