@@ -1,5 +1,7 @@
 import { createElement } from 'react';
-import { RightClickMenu, type MenuState } from './TaskMenu';
+import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
+import type { MenuState } from './RowMenu';
+import { RightClickMenu } from './TaskMenu';
 import { fileIcon } from './rowIcon';
 import { Tip } from './Tip';
 import { Button } from '@/components/ui/button';
@@ -11,8 +13,12 @@ export type FindFile = (name: string) => string | null | undefined;
 type Props = {
   names: readonly string[];
   findFile: FindFile;
-  /** Takes an Attachment off its Task; left out where nothing can change. */
-  onRemove?: (name: string) => void;
+  /** The Command that takes an Attachment off its Task, once `aim` has made it the current one; left out where nothing can change. */
+  removal?: {
+    aim: (name: string) => void;
+    hotkey: RegisterableHotkeyChord | undefined;
+    run: () => void;
+  };
   /** Left out in the Peek, which takes no keys. */
   menu?: MenuState;
 };
@@ -22,7 +28,7 @@ type Props = {
  * A click opens the file as the Attachments View does. One whose file is not in the Notebook is
  * dashed, and opens nothing.
  */
-export function AttachmentChips({ names, findFile, onRemove, menu }: Props) {
+export function AttachmentChips({ names, findFile, removal, menu }: Props) {
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-ui text-label leading-normal">
       {names.map((name) => {
@@ -39,14 +45,15 @@ export function AttachmentChips({ names, findFile, onRemove, menu }: Props) {
             )}
             data-attachment={name}
             aria-disabled={missing || undefined}
-            aria-keyshortcuts={onRemove && 'Backspace'}
+            aria-keyshortcuts={removal && 'Backspace'}
             tabIndex={menu ? undefined : -1}
             onClick={() => path && void window.neuron.openAttachment(path)}
             onKeyDown={(e) => {
-              if ((e.key !== 'Backspace' && e.key !== 'Delete') || !onRemove) return;
+              if ((e.key !== 'Backspace' && e.key !== 'Delete') || !removal) return;
               if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
               e.preventDefault();
-              onRemove(name);
+              removal.aim(name);
+              removal.run();
             }}
           >
             {createElement(fileIcon(name), { size: 12, strokeWidth: 2, 'aria-hidden': true })}
@@ -58,7 +65,7 @@ export function AttachmentChips({ names, findFile, onRemove, menu }: Props) {
             {chip}
           </Tip>
         );
-        if (!onRemove || !menu)
+        if (!removal || !menu)
           return (
             <span key={name} className="contents">
               {tip}
@@ -68,7 +75,10 @@ export function AttachmentChips({ names, findFile, onRemove, menu }: Props) {
           <RightClickMenu
             key={name}
             menu={menu}
-            entries={() => [{ label: 'Remove attachment', run: () => onRemove(name) }]}
+            onOpen={() => removal.aim(name)}
+            entries={() => [
+              { label: 'Remove attachment', hotkey: removal.hotkey, run: removal.run },
+            ]}
           >
             {/* The menu's own box: a tooltip's trigger and a menu's cannot share the button. */}
             <span className="flex max-w-full min-w-0">{tip}</span>

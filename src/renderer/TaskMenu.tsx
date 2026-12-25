@@ -1,6 +1,6 @@
 import { Ellipsis } from 'lucide-react';
-import { useEffect, useRef, type ReactElement } from 'react';
-import { Entries, pickByKey, type MenuEntry } from './RowMenu';
+import type { ReactElement } from 'react';
+import { Entries, pickByKey, useMenu, type MenuEntry, type MenuState } from './RowMenu';
 import { Tip } from './Tip';
 import { Button } from '@/components/ui/button';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
@@ -10,39 +10,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-
-/** What a menu in the Task list tells the window, and is told: whether ⌘ is held, and word of it opening and closing. */
-export type MenuState = { held: boolean; onOpenChange: (open: boolean) => void };
-
-/** What both ways into a menu share: the picked entry's turn, and word of the menu closing. */
-function useMenu({ onOpenChange }: MenuState, onOpen?: () => void) {
-  const open = useRef(false);
-  // A Task deleted from its own menu, or gone in a reload, takes the menu with it before it can say
-  // it closed; said here instead, or the window's Shortcuts would stay off for good.
-  useEffect(
-    () => () => {
-      if (open.current) onOpenChange(false);
-    },
-    [onOpenChange],
-  );
-  /** Runs once the menu has closed: until then its focus trap would pull the focus back. */
-  const picked = useRef<(() => void) | null>(null);
-  return {
-    pick: (run: () => void) => void (picked.current = run),
-    onOpenChange: (next: boolean) => {
-      if (next) onOpen?.();
-      open.current = next;
-      onOpenChange(next);
-    },
-    onCloseAutoFocus: (e: Event) => {
-      const run = picked.current;
-      if (!run) return; // put away: the focus goes back to where it was
-      picked.current = null;
-      e.preventDefault();
-      run();
-    },
-  };
-}
 
 type Props = {
   /** Read while the menu is open. */

@@ -56,6 +56,8 @@ export function openTodos(edited: (path: string, text: string) => void) {
 
   return {
     get: (path: string): OpenTodo | undefined => open.get(path),
+    /** Where the Todo of this opening is by now; undefined once it was closed. */
+    pathOf: (opening: number) => [...open].find(([, todo]) => todo.opening === opening)?.[0],
     /** The paths of the Open todos held. */
     paths: () => [...open.keys()],
     /** Calls `listener` whenever the Todo at `path` shows differently. Returns a function that stops it. */

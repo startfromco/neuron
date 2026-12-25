@@ -113,10 +113,12 @@ test('an opening of a Todo stays the same through changes, renames and a file re
   todos.loaded('Moving.todo', BLANK_TODO);
   todos.moved('Moving.todo', 'House.todo');
   expect(todos.get('House.todo')!.opening).toBe(opening);
+  expect(todos.pathOf(opening)).toBe('House.todo');
 
   todos.closed('House.todo');
   todos.loaded('House.todo', BLANK_TODO);
   expect(todos.get('House.todo')!.opening).not.toBe(opening);
+  expect(todos.pathOf(opening)).toBeUndefined();
 });
 
 test('a new Subtask gets an id no Subtask of its Task has, though another Task may', () => {

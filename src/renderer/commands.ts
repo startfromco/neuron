@@ -90,6 +90,7 @@ import {
   Trash,
   Trash2,
   Undo2,
+  Unlink,
   X,
   ZoomIn,
   ZoomOut,
@@ -116,10 +117,18 @@ export type OpenTaskList = {
   /**
    * The current Task: the one last focused, Open or Completed; null when none is. `subtask` when it
    * is a Subtask of it that was: the Commands that complete, delete and move act on that instead.
+   * `attachment` when it is one of its Attachments that was, by name.
    */
-  task: () => { id: string; open: boolean; subtask?: { open: boolean } } | null;
+  task: () => {
+    id: string;
+    open: boolean;
+    subtask?: { open: boolean };
+    attachment?: string;
+  } | null;
   /** An archived or trashed Todo, or one whose file failed its check: nothing in it can change. */
   readOnly: boolean;
+  /** What is being typed joins the Todo, with the cursor staying where it is. */
+  keep: () => void;
   /** Completes the current Task. */
   complete: () => void;
   /** Deletes the current Task for good. */
@@ -132,6 +141,8 @@ export type OpenTaskList = {
   addSubtask: () => void;
   /** Asks for files and makes them Attachments of the current Task. */
   addAttachment: () => void;
+  /** Takes the current Attachment off its Task; its file stays. */
+  removeAttachment: () => void;
 };
 
 /** What a copy Command puts on the clipboard, as the quiet line names it. */
@@ -658,6 +669,13 @@ export const commands: Command[] = [
     icon: Paperclip,
     when: onOpenTask,
     run: (c) => c.tasks!.addAttachment(),
+  },
+  {
+    // On a chip in the Task list Backspace runs it: a key of the chip's own, as Command+Enter is the list's.
+    name: 'Remove Attachment',
+    icon: Unlink,
+    when: (_, notebook) => currentTask(notebook)?.attachment !== undefined,
+    run: (c) => c.tasks!.removeAttachment(),
   },
   {
     // With Shift: Command+Backspace deletes to the start of the line in a Task, as in the Editor.

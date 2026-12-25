@@ -3240,6 +3240,90 @@ const todos: Scenario = {
         },
       );
       await t.check(
+        'a Subtask being typed is saved as it rests, by Save now and into the Archive, never lost or left behind',
+        async () => {
+          const keep = 'Keep.todo';
+          const steps = (path: string) =>
+            (disk(path).tasks[0]?.subtasks ?? []).map((subtask) => subtask.title);
+          const DRAFT = `document.activeElement?.matches('[data-draft]')`;
+          writeFileSync(
+            file(keep),
+            `${JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [task('a', 'Pack')] }, null, 2)}\n`,
+          );
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('${keep}')`, 'its row');
+          await openInExplorer(page, keep);
+          await open(['Pack']);
+          await focusTask('Pack');
+          await paletteRun(page, 'Add Subtask');
+          await page.until(DRAFT, 'an empty Subtask');
+          await page.type('Bo');
+          // Kept a second after the last key, with the cursor still in it.
+          await eventually(() => equalTo(steps(keep), ['Bo']), 'it on disk as it rests');
+          await page.until(`${FOCUSED} === 'Bo'`, 'the cursor still in it');
+          await page.type('xes');
+          await page.press('Enter', 13);
+          await page.until(DRAFT, 'the next Subtask');
+          await subtasks('Pack', ['Boxes', '']);
+          await page.type('Bubble ');
+          await page.key('s', { meta: true });
+          await eventually(() => equalTo(steps(keep), ['Boxes', 'Bubble']), 'it saved by Save now');
+          await page.type('wrap'); // the space typed before the save is still there
+          await eventually(() => equalTo(steps(keep), ['Boxes', 'Bubble wrap']), 'the rest of it');
+          // Undone, the cursor goes from the Subtask that went to its Task.
+          for (let i = 0; i < 2; i++) await undo();
+          await subtasks('Pack', ['Boxes']);
+          await page.until(`${FOCUSED} === 'Pack'`, 'the cursor in its Task');
+          await eventually(() => equalTo(steps(keep), ['Boxes']), 'the undo saved');
+          await paletteRun(page, 'Add Subtask');
+          await page.until(DRAFT, 'an empty Subtask again');
+          await page.type('Tape');
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Archived Keep')`, 'the Archived line');
+          await sleep(1300); // past any save still due
+          equal(existsSync(file(keep)), false, 'a file where it was');
+          equal(steps(`.archive/${keep}`), ['Boxes', 'Tape'], 'the Subtasks in the Archive');
+          rmSync(file(`.archive/${keep}`));
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
+          await page.click('.task-list button', { text: 'Completed1' });
+        },
+      );
+      await t.check(
+        'a right-click on a Task that is not current keeps the rows still until its menu closes',
+        async () => {
+          await clickOn(`${BLOCK('Boxes')}.querySelector('textarea')`);
+          await page.until(
+            `${BLOCK('Boxes')}.querySelector('[data-field=details]')`,
+            'the empty lines of the current Task',
+          );
+          const TOPS = `[...${LIST}.querySelectorAll('[data-task]')].map((b) => Math.round(b.getBoundingClientRect().top))`;
+          const before = await page.evaluate<number[]>(TOPS);
+          const [x, y] = await page.evaluate<number[]>(
+            `(() => { const r = ${BLOCK('Water')}.querySelector('textarea').getBoundingClientRect(); return [r.left + 20, r.top + 8]; })()`,
+          );
+          const right = (type: string, buttons: number) =>
+            page.send('Input.dispatchMouseEvent', {
+              type,
+              x,
+              y,
+              button: 'right',
+              buttons,
+              clickCount: 1,
+            });
+          await right('mousePressed', 2);
+          await page.until(`${ENTRIES}.length`, 'the menu');
+          await right('mouseReleased', 0);
+          await sleep(200);
+          equal(await page.evaluate(TOPS), before, 'where the rows are under the open menu');
+          await page.press('Escape', 27);
+          await page.until(
+            `${BLOCK('Water')}.querySelector('[data-field=details]') && !${BLOCK('Boxes')}.querySelector('[data-field=details]')`,
+            'the empty lines moved to the Task right-clicked',
+          );
+        },
+      );
+      await t.check(
         'a click on a checkbox under the current Task ticks it, though the rows above it move',
         async () => {
           await clickOn(`${BLOCK('Boxes')}.querySelector('textarea')`);
@@ -3324,6 +3408,85 @@ const todos: Scenario = {
           await chips('Passport', ['photo.png']);
           await undo();
           await chips('Passport', ['photo.png', 'lease.pdf']);
+        },
+      );
+      await t.check(
+        'files chosen while the Todo is moved go to it, and the palette adds and removes an Attachment',
+        async () => {
+          // The dialog open until its answer is written, by a pipe in its place.
+          rmSync(choose);
+          execFileSync('mkfifo', [choose]);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          renameSync(file(move), file(`Home/${move}`));
+          await showing(`Home/${move}`);
+          writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]), {
+            flag: 'r+',
+          });
+          await chips('Boxes', ['photo 1.png']);
+          await eventually(
+            () =>
+              equalTo(
+                disk(`Home/${move}`).tasks.find((one) => one.title === 'Boxes')!.attachments,
+                ['photo 1.png'],
+              ),
+            'its name on disk',
+          );
+          rmSync(choose);
+          renameSync(file(`Home/${move}`), file(move));
+          await showing(move);
+          await page.evaluate(`${BLOCK('Boxes')}.querySelector('[data-attachment]').focus()`);
+          await paletteRun(page, 'Remove Attachment');
+          await chips('Boxes', []);
+          await page.until(`${FOCUSED} === 'Boxes'`, 'the cursor in its Task');
+          await eventually(() => onDisk('Boxes').attachments === undefined, 'none on disk');
+          equal(existsSync(file('.attachment/photo 1.png')), true, 'its file');
+          rmSync(file('.attachment/photo 1.png'));
+        },
+      );
+      await t.check(
+        'completing a Task leaves its Subtasks as they are, where nothing can change them',
+        async () => {
+          await page.evaluate(`document.querySelector('[aria-label="Complete Boxes"]').click()`);
+          await open(['Passport', 'Water']);
+          await eventually(() => onDisk('Boxes').completed !== undefined, 'it completed on disk');
+          await saved('Boxes', ['Large', 'Kept ✓']);
+          if (!(await page.evaluate(`!!${BLOCK('Boxes')}`)))
+            await page.evaluate(
+              `[...${LIST}.querySelectorAll('button')].find((b) => b.textContent.startsWith('Completed')).click()`,
+            );
+          await subtasks('Boxes', ['Large', 'Kept ✓']);
+          equal(
+            await page.evaluate(
+              `[...${BLOCK('Boxes')}.querySelectorAll('[data-subtask] [role=checkbox]')].every((b) => b.disabled)`,
+            ),
+            true,
+            'its Subtasks’ checkboxes off',
+          );
+          await undo();
+          await open(['Passport', 'Boxes', 'Water']);
+          // An Embed shows the Tasks alone.
+          await saved('Boxes', ['Large', 'Kept ✓']);
+          writeFileSync(file('Moves.md'), 'The move\n\n![[Move.todo]]\n');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Moves.md')`, 'the row of a Note');
+          await openInExplorer(page, 'Moves.md');
+          await page.until(
+            `document.querySelector('.editor .md-todo-embed')?.textContent.includes('Boxes')`,
+            'the Embed',
+          );
+          equal(
+            await page.evaluate(
+              `['Large', 'Kept', 'photo.png'].some((w) => document.querySelector('.editor .md-todo-embed').textContent.includes(w))`,
+            ),
+            false,
+            'a Subtask or an Attachment in the Embed',
+          );
+          await away();
+          rmSync(file('Moves.md'));
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
         },
       );
       await t.check(

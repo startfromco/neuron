@@ -746,12 +746,14 @@ const taskList = (task: ReturnType<OpenTaskList['task']>, readOnly = false) => {
   const tasks: OpenTaskList = {
     task: () => task,
     readOnly,
+    keep: () => void did.push('keep'),
     complete: () => void did.push('complete'),
     remove: () => void did.push('delete'),
     move: (by) => void did.push(`move ${by}`),
     setDue: () => void did.push('due'),
     addSubtask: () => void did.push('subtask'),
     addAttachment: () => void did.push('attachment'),
+    removeAttachment: () => void did.push('no attachment'),
   };
   return { tasks, did };
 };
@@ -825,6 +827,17 @@ test('the Task Commands act on the current Task of the Task list that shows', ()
       null,
     ]);
   }
+});
+
+test('Remove Attachment is offered on an Attachment, and nowhere else', () => {
+  const name = 'Remove Attachment';
+  const on = taskList({ id: 'a', open: true, attachment: 'lease.pdf' });
+  expect(perform(name, onTodo, null, false, undefined, on.tasks)).not.toBeNull();
+  expect(on.did).toEqual(['no attachment']);
+  const off = taskList({ id: 'a', open: true });
+  expect(perform(name, onTodo, null, false, undefined, off.tasks)).toBeNull();
+  const locked = taskList({ id: 'a', open: true, attachment: 'lease.pdf' }, true);
+  expect(perform(name, onTodo, null, false, undefined, locked.tasks)).toBeNull();
 });
 
 test('a Completed task can be deleted, but not changed, completed again or moved', () => {

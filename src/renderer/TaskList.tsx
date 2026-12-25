@@ -45,9 +45,9 @@ import type { autosave } from './autosave';
 import type { OpenTaskList } from './commands';
 import { typeName } from './explorer';
 import { DueChip, DueRow } from './DuePicker';
-import type { MenuEntry } from './RowMenu';
+import type { MenuEntry, MenuState } from './RowMenu';
 import { TagRow } from './TagRow';
-import { DotsMenu, RightClickMenu, type MenuState } from './TaskMenu';
+import { DotsMenu, RightClickMenu } from './TaskMenu';
 import { fileOf, subtaskId, taskId, type OpenTodos } from './todos';
 import { Toolbar } from './Toolbar';
 import { Button } from '@/components/ui/button';
@@ -110,10 +110,16 @@ const CHEVRON = {
 /** The milliseconds from this moment until a chip worded at `now` reads differently. */
 const untilTurn = (dues: string[], now: Date) => nextTurn(dues, now).getTime() - Date.now();
 
-/** A Task, or a Subtask of it; `DRAFT` is the one being added, which has no id yet. */
-type Place = { task: string; sub?: string };
+/**
+ * A Task, or a Subtask of it; `DRAFT` is the one being added, which has no id yet. `attachment` when
+ * it is one of the Task's chips that has the focus.
+ */
+type Place = { task: string; sub?: string; attachment?: string };
 const DRAFT = '';
 const same = (a: Place | null, b: Place) => a?.task === b.task && a.sub === b.sub;
+
+/** How long typing rests before it is kept, as a Note's is. */
+const REST = 1000;
 
 type FieldProps = {
   /** As the Todo has it. */
@@ -126,6 +132,10 @@ type FieldProps = {
   onEnter?: () => void;
   /** An emptied field is kept as typed while the window is away, where leaving it is no decision. */
   required?: boolean;
+  /** What is typed in it already, as it first shows. */
+  carried?: string;
+  /** Set, while it holds typing, to what hands that on with the cursor staying where it is. */
+  keeperRef: RefObject<(() => void) | null>;
   label: string;
   placeholder?: string;
   className?: string;
@@ -143,12 +153,22 @@ function Field({
   field,
   onEnter,
   required,
+  carried,
+  keeperRef,
   label,
   placeholder,
   className,
 }: FieldProps) {
   const lines = field === 'details';
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string | null>(carried ?? null);
+  /** `text` as the Todo would have it: a title without the space being typed at its end. */
+  const worded = (text: string) => (lines ? text : text.trim());
+  // Typing already handed on follows the Todo again, as when an undo takes it back.
+  const [was, setWas] = useState(value);
+  if (was !== value) {
+    setWas(value);
+    if (draft !== null && worded(draft) === was) setDraft(null);
+  }
   const latest = useRef({ draft, value, onCommit });
   useEffect(() => {
     latest.current = { draft, value, onCommit };
@@ -158,13 +178,22 @@ function Field({
     window.clearTimeout(idle.current);
     const { draft, value, onCommit } = latest.current;
     if (draft === null) return;
+    keeperRef.current = null;
     latest.current.draft = null;
     setDraft(null);
-    if (draft !== value) onCommit(draft);
+    if (worded(draft) !== value) onCommit(draft);
+  };
+  const keep = () => {
+    const { draft, value, onCommit } = latest.current;
+    // An emptied title is still being typed: emptying it deletes only once the edit ends.
+    if (draft === null || (!lines && !draft.trim())) return;
+    if (worded(draft) === draft) return commit();
+    // A space at the end is mid-word: what is before it is kept, and the space stays as typed.
+    if (worded(draft) !== value) onCommit(draft);
   };
   // A Tab switched or the Todo put away mid-edit: what was typed is kept as if the field were left.
   useEffect(() => () => commit(), []); // oxlint-disable-line react-hooks/exhaustive-deps -- reads the latest through a ref
-  const dirty = draft !== null && draft !== value;
+  const dirty = draft !== null && worded(draft) !== value;
   return (
     <Textarea
       className={className}
@@ -180,13 +209,11 @@ function Field({
         const typed = lines ? e.currentTarget.value : e.currentTarget.value.replace(/\r?\n/g, ' ');
         latest.current.draft = typed;
         setDraft(typed);
+        keeperRef.current = keep;
         // Saved a second after the last key, as typing in a Note is (spec section 16), so a change
-        // from outside meets it as unsaved. A title emptied or ending in a space is mid-word: it waits.
+        // from outside meets it as unsaved.
         window.clearTimeout(idle.current);
-        idle.current = window.setTimeout(() => {
-          const { draft } = latest.current;
-          if (draft !== null && (lines || (draft !== '' && draft === draft.trim()))) commit();
-        }, 1000);
+        idle.current = window.setTimeout(keep, REST);
       }}
       onBlur={() => {
         // Another app came to the front: an emptied Task title is still being typed.
@@ -209,25 +236,37 @@ function Field({
 
 /**
  * The Subtask being added: a field that takes the cursor, and is no part of the Todo until it ends
- * with something typed. What is typed is in `textRef`, for the Commands that act on it. `onEnd` is told
- * that Enter ended it, that the cursor left it, or that it went with the list it was in.
+ * with something typed. What is typed is in `textRef`, for the Commands that act on it. `onRest` is
+ * called a second after the last key. `onEnd` is told that Enter ended it, that the cursor left it, or
+ * that it went with the list it was in.
  */
 function DraftField({
   textRef,
+  onRest,
   onEnd,
 }: {
   textRef: RefObject<string>;
+  onRest: () => void;
   onEnd: (how: 'enter' | 'left' | 'gone') => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [typed, setTyped] = useState('');
-  const end = useRef(onEnd);
+  const told = useRef({ onRest, onEnd });
   useEffect(() => {
-    end.current = onEnd;
+    told.current = { onRest, onEnd };
   });
+  const idle = useRef<number | undefined>(undefined);
+  /** Starts the wait for the typing to rest anew. */
+  const rest = () => {
+    window.clearTimeout(idle.current);
+    idle.current = window.setTimeout(() => told.current.onRest(), REST);
+  };
   useEffect(() => {
     field.current!.focus();
-    return () => end.current('gone');
+    return () => {
+      window.clearTimeout(idle.current);
+      told.current.onEnd('gone');
+    };
   }, []);
   return (
     <Textarea
@@ -243,7 +282,11 @@ function DraftField({
       onChange={(e) => {
         textRef.current = e.currentTarget.value.replace(/\r?\n/g, ' ');
         setTyped(textRef.current);
+        // A letter being composed is not typed yet, and the field must stay for it.
+        if (!(e.nativeEvent as InputEvent).isComposing) rest();
       }}
+      onCompositionStart={() => window.clearTimeout(idle.current)}
+      onCompositionEnd={rest}
       onBlur={() => onEnd('left')}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || (e.key !== 'Escape' && e.key !== 'Enter')) return;
@@ -337,18 +380,25 @@ export function TaskList({
 
   // A press moves the focus at once, and what that adds or takes away must wait for its release: a
   // checkbox pushed out from under the pointer before then would never be clicked.
+  // A menu open on a row keeps the rows still too, until it closes.
   const pressed = useRef(false);
+  const menuOpen = useRef(false);
   const waiting = useRef<(() => void)[]>([]);
   const settle = (change: () => void) => {
-    if (pressed.current) waiting.current.push(change);
+    if (pressed.current || menuOpen.current) waiting.current.push(change);
     else change();
   };
+  /** Makes the changes that waited, once nothing holds the rows still. */
+  const [settled] = useState(() => () => {
+    if (pressed.current || menuOpen.current) return;
+    for (const change of waiting.current.splice(0)) change();
+  });
   useEffect(() => {
     const release = (e: Event) => {
       if (e.type === 'blur' && e.target !== window) return; // a field left, not the window
       setTimeout(() => {
         pressed.current = false;
-        for (const change of waiting.current.splice(0)) change();
+        settled();
       });
     };
     const ends = ['pointerup', 'pointercancel', 'blur'] as const;
@@ -356,7 +406,7 @@ export function TaskList({
     return () => {
       for (const type of ends) window.removeEventListener(type, release, true);
     };
-  }, []);
+  }, [settled]);
 
   /**
    * The current Task, or the current Subtask of it: the one last focused, which the Task Commands
@@ -377,10 +427,14 @@ export function TaskList({
     held: menu.held,
     onOpenChange: useCallback(
       (open: boolean) => {
-        if (!open) setCurrent(currentRef.current);
+        menuOpen.current = open;
+        if (!open) {
+          waiting.current.push(() => setCurrent(currentRef.current));
+          settled();
+        }
         onMenuOpenChange(open);
       },
-      [onMenuOpenChange],
+      [onMenuOpenChange, settled],
     ),
   };
   /** The Task whose picker is open. */
@@ -389,6 +443,10 @@ export function TaskList({
   const [adding, setAdding] = useState<{ task: string; after?: string } | null>(null);
   /** What is typed in it. */
   const typed = useRef('');
+  /** What a Subtask just kept mid-typing was typed as: its row goes on with that, a space at the end too. */
+  const [carried, setCarried] = useState<{ sub: string; text: string } | null>(null);
+  /** Hands on what the field being typed in holds; null when none holds anything. */
+  const keeperRef = useRef<(() => void) | null>(null);
   /** The Completed section, folded each time a Todo is opened. */
   const [unfolded, setUnfolded] = useState(false);
   const opening = shown?.opening;
@@ -411,7 +469,7 @@ export function TaskList({
   if (adding && !open.some((task) => task.id === adding.task)) setAdding(null);
 
   /** The row that takes the focus once the list shows its change; null for "Add a task". */
-  const wanted = useRef<{ at: Place | null } | null>(null);
+  const wanted = useRef<{ at: Place | null; cursor?: [number, number] } | null>(null);
   const want = (at: Place | null) => {
     wanted.current = { at };
   };
@@ -420,22 +478,23 @@ export function TaskList({
     root.current?.querySelector<HTMLElement>(
       `[data-task="${CSS.escape(task)}"] ${sub === undefined ? '[data-row]' : `[data-subtask="${CSS.escape(sub)}"]`}`,
     ) ?? null;
-  /** Puts the cursor at the end of the row's title, or on a Completed task's checkbox. */
-  const focusRow = (at: Place | null) => {
+  /** Puts the cursor at `cursor` in the row's title, or at its end, or on a Completed task's checkbox. */
+  const focusRow = (at: Place | null, cursor?: [number, number]) => {
     const row = at && rowOf(at);
     if (!row) return adder.current?.focus();
     const field = row.querySelector<HTMLTextAreaElement>('textarea');
     if (!field) return row.querySelector<HTMLElement>('[role="checkbox"]')?.focus();
     field.focus();
-    field.setSelectionRange(field.value.length, field.value.length);
+    const end = field.value.length;
+    field.setSelectionRange(...(cursor ?? [end, end]));
   };
   useLayoutEffect(() => {
-    const { at } = wanted.current ?? {};
+    const { at, cursor } = wanted.current ?? {};
     if (at === undefined) return;
     wanted.current = null;
     // A row that kept the focus through the change keeps its cursor too.
     if (at && rowOf(at)?.contains(document.activeElement)) return;
-    focusRow(at);
+    focusRow(at, cursor);
   });
 
   const change = (edit: (todo: Todo) => Todo) => todos.change(path, edit);
@@ -481,15 +540,50 @@ export function TaskList({
     else settle(() => setAdding((now) => (now === adding ? null : now)));
     return added;
   };
-  /** What a Task Command acts on: the current Task or Subtask, a draft first kept. Null when there is none, or it has nothing typed. */
-  const acting = (): Place | null => {
+  /** The Subtask being added joins the Todo as typed so far, and the typing goes on in it. */
+  const keepDraft = () => {
+    const text = typed.current;
+    if (!adding || !text.trim()) return;
+    const { task } = adding;
+    const field = rowOf({ task, sub: DRAFT })?.querySelector('textarea');
+    const cursor: [number, number] = [
+      field?.selectionStart ?? text.length,
+      field?.selectionEnd ?? text.length,
+    ];
+    // In one go, so no key falls between the two fields.
+    flushSync(() => {
+      const sub = endDraft('left');
+      if (sub === undefined) return;
+      setCarried({ sub, text });
+      wanted.current = { at: { task, sub }, cursor };
+    });
+  };
+  const subtasksOf = (task: string) => taskIn(todos.get(path)?.todo ?? EMPTY, task)?.subtasks ?? [];
+  /**
+   * The current Task or Subtask while it is there to act on: an undo, the other Pane or another Mac
+   * may have taken it, or completed its Task, under which no Subtask changes. A Command meant for a
+   * Subtask never falls to its Task.
+   */
+  const present = (): Place | null => {
     const at = currentRef.current;
+    const task = at && taskIn(todos.get(path)?.todo ?? EMPTY, at.task);
+    if (!task) return null;
+    if (at.sub === undefined) {
+      const { attachment } = at;
+      const removable = task.completed === undefined && task.attachments?.includes(attachment!);
+      return removable ? at : { task: at.task };
+    }
+    if (task.completed !== undefined) return null;
+    return at.sub === DRAFT || subtasksOf(at.task).some((s) => s.id === at.sub) ? at : null;
+  };
+  /** What a Task Command acts on: as `present`, a draft first kept. Null when it has nothing typed. */
+  const acting = (): Place | null => {
+    const at = present();
     if (at?.sub !== DRAFT) return at;
     if (!typed.current.trim()) return null; // still being typed
     const sub = endDraft('left');
     return sub === undefined ? null : { task: at.task, sub };
   };
-  const subtasksOf = (task: string) => taskIn(todos.get(path)?.todo ?? EMPTY, task)?.subtasks ?? [];
 
   const complete = (at: Place) => {
     const { task: id, sub } = at;
@@ -542,21 +636,33 @@ export function TaskList({
     if (!chosen) return;
     // Found before they show, so no chip starts out as one whose file is missing.
     if (chosen.names.length) await readFiles();
-    change((todo) => addAttachments(todo, id, chosen.names));
-    if (chosen.failed.length) onRefused(chosen.failed);
+    // The Todo may have been renamed or moved meanwhile, or closed; its Task completed or deleted.
+    const at = opening === undefined ? undefined : todos.pathOf(opening);
+    const task = at === undefined ? undefined : taskIn(todos.get(at)!.todo, id);
+    const takes = at !== undefined && task !== undefined && task.completed === undefined;
+    if (takes) todos.change(at, (todo) => addAttachments(todo, id, chosen.names));
+    const refused = takes ? chosen.failed : [...chosen.names, ...chosen.failed];
+    if (refused.length) onRefused(refused);
   };
-  const detach = (id: string, name: string) => {
-    if (change((todo) => removeAttachment(todo, id, name))) go({ task: id });
+  /** Undo and redo; the cursor goes to the Task when they take the Subtask it was in. */
+  const goBack = (by: 'undo' | 'redo') => {
+    todos[by](path);
+    const at = currentRef.current;
+    if (!at?.sub || present()) return;
+    if (taskIn(todos.get(path)?.todo ?? EMPTY, at.task)?.completed === undefined)
+      go({ task: at.task });
   };
 
   // The Task Commands, run from the palette or by their Shortcuts, act on the current Task.
   const actions = {
+    present,
+    keep: () => (adding ? keepDraft() : keeperRef.current?.()),
     complete: () => {
       const at = acting();
       if (at) complete(at);
     },
     remove: () => {
-      const at = currentRef.current;
+      const at = present();
       if (at?.sub !== DRAFT) return at ? remove(at) : undefined;
       // The one being added goes, whatever is typed in it, never its Task.
       typed.current = '';
@@ -568,13 +674,26 @@ export function TaskList({
       if (at) move(at, by);
     },
     setDue: () => {
-      const at = currentRef.current;
+      const at = present();
       if (!at) return;
       mark({ task: at.task });
       setPicking(at.task);
     },
-    addSubtask: () => currentRef.current && startSubtask(currentRef.current.task),
-    addAttachment: () => currentRef.current && void attach(currentRef.current.task),
+    addSubtask: () => {
+      const at = present();
+      if (!at) return;
+      acting(); // the one being typed is kept first
+      startSubtask(at.task, subtasksOf(at.task).at(-1)?.id);
+    },
+    addAttachment: () => {
+      const at = present();
+      if (at) void attach(at.task);
+    },
+    removeAttachment: () => {
+      const { task, attachment } = present() ?? {};
+      if (task === undefined || attachment === undefined) return;
+      if (change((todo) => removeAttachment(todo, task, attachment))) go({ task });
+    },
   };
   const latest = useRef(actions);
   useEffect(() => {
@@ -583,7 +702,7 @@ export function TaskList({
   useEffect(() => {
     const list: OpenTaskList = {
       task: () => {
-        const at = currentRef.current;
+        const at = latest.current.present();
         const task = at && taskIn(todos.get(path)?.todo ?? EMPTY, at.task);
         if (!task) return null;
         // One being added counts once something is typed: until then it is not there to act on.
@@ -595,15 +714,18 @@ export function TaskList({
           id: task.id,
           open: task.completed === undefined,
           ...(sub && { subtask: { open: sub.completed === undefined } }),
+          ...(at.attachment !== undefined && { attachment: at.attachment }),
         };
       },
       readOnly: !can,
+      keep: () => latest.current.keep(),
       complete: () => latest.current.complete(),
       remove: () => latest.current.remove(),
       move: (by) => latest.current.move(by),
       setDue: () => latest.current.setDue(),
       addSubtask: () => latest.current.addSubtask(),
       addAttachment: () => latest.current.addAttachment(),
+      removeAttachment: () => latest.current.removeAttachment(),
     };
     listRef.current = list;
     return () => {
@@ -652,12 +774,10 @@ export function TaskList({
         const own = target.closest('[data-own-undo]') && (target as HTMLInputElement).value;
         if (inside && (target.dataset.dirty || own)) return;
         e.preventDefault();
-        if (e.shiftKey) todos.redo(path);
-        else todos.undo(path);
-        return;
+        return goBack(e.shiftKey ? 'redo' : 'undo');
       }
       if (mod && !e.shiftKey && e.key === 'Enter') {
-        const at = currentRef.current;
+        const at = present();
         if (!can || !at || taskIn(todo, at.task)?.completed !== undefined) return;
         e.preventDefault();
         // What is being typed in it is kept first.
@@ -862,6 +982,12 @@ export function TaskList({
               field="subtask"
               className={done ? 'text-pencil line-through' : undefined}
               value={subtask.title}
+              carried={
+                carried?.sub === subtask.id && carried.text.trim() === subtask.title
+                  ? carried.text
+                  : undefined
+              }
+              keeperRef={keeperRef}
               required
               label="Subtask"
               onCommit={(text) => retitle(at, text)}
@@ -892,7 +1018,7 @@ export function TaskList({
           <Checkbox className={BOX} tick={false} checked={false} tabIndex={-1} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <DraftField textRef={typed} onEnd={endDraft} />
+          <DraftField textRef={typed} onRest={keepDraft} onEnd={endDraft} />
         </div>
       </div>,
     );
@@ -1036,7 +1162,9 @@ export function TaskList({
                           data-row
                           onFocus={(e) => {
                             // React hands on the focus of an open menu, which leaves the row as it is.
-                            if (!e.target.closest('[role="menu"]')) mark(at);
+                            if (e.target.closest('[role="menu"]')) return;
+                            const chip = e.target.closest<HTMLElement>('[data-attachment]');
+                            mark({ ...at, attachment: chip?.dataset.attachment });
                           }}
                         >
                           {handle(at, task.title, 'top-1.5 left-0.5')}
@@ -1053,6 +1181,7 @@ export function TaskList({
                             <Field
                               field="title"
                               value={task.title}
+                              keeperRef={keeperRef}
                               required
                               label="Task title"
                               onCommit={(text) => retitle(at, text)}
@@ -1063,6 +1192,7 @@ export function TaskList({
                                 <Field
                                   field="details"
                                   value={task.details ?? ''}
+                                  keeperRef={keeperRef}
                                   label="Details"
                                   placeholder="Details"
                                   onCommit={(text) =>
@@ -1085,7 +1215,11 @@ export function TaskList({
                               <AttachmentChips
                                 names={task.attachments}
                                 findFile={findFile}
-                                onRemove={(name) => detach(task.id, name)}
+                                removal={{
+                                  aim: (name) => aim({ ...at, attachment: name }),
+                                  hotkey: shortcutOf('Remove Attachment'),
+                                  run: () => onCommand('Remove Attachment'),
+                                }}
                                 menu={rowMenu}
                               />
                             )}

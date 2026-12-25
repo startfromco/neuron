@@ -816,9 +816,13 @@ export function App({ saved }: { saved: Opened }) {
     async (paths: string[], op: 'archive' | 'unarchive' | 'trash' | 'restore') => {
       if (moving.current) return;
       moving.current = true;
+      // Their Tabs are about to close: what is typed there is saved first, or it would be written after
+      // them, as a new file where they were. Typing done while main moves them goes with them.
+      const field = leaveField();
       try {
         const done = await saver.exclusive(async () => {
           const done = await window.neuron[op](paths);
+          leaveField();
           // What stayed moved too, when it stopped part-way.
           for (const d of done.moved) {
             dispatch({ type: 'gone', path: d.from });
@@ -829,7 +833,10 @@ export function App({ saved }: { saved: Opened }) {
         });
         const what = paths.length === 1 ? titleOf(paths[0]!) : itemCount(paths.length);
         const { moved, error } = done;
-        if (error) return setQuiet({ text: `Couldn’t ${op} ${what}: ${error}` });
+        if (error) {
+          field?.focus();
+          return setQuiet({ text: `Couldn’t ${op} ${what}: ${error}` });
+        }
         const folder = parentOf(moved[0]!.to) || 'Notebook root';
         const said =
           moved.length > 1
@@ -1334,7 +1341,10 @@ export function App({ saved }: { saved: Opened }) {
     nav,
     dispatch,
     togglePalette: () => (palette ? closePalette() : setPalette(true)),
-    save: () => void saver.save(),
+    save: () => {
+      for (const list of taskLists) list.current?.keep();
+      void saver.save();
+    },
     newNote: () => newNote(),
     newDrawing,
     newTodo,
