@@ -299,11 +299,11 @@ test('a Folder merging into its mirror tells each Drawing by its path before and
   await notebookOf({ ...files, '.archive/Work/Board.excalidraw': '{}' });
   await writeFile(join(notebook, 'Work/Board.excalidraw'), '{"elements":[]}');
   const done = await mirror(notebook, 'Work', '', '.archive');
-  expect(done.drawings).toEqual(['.archive/Work/Board 2.excalidraw']);
-  expect(done.drawingsBefore).toEqual(['Work/Board.excalidraw']);
+  expect(done.jsons).toEqual(['.archive/Work/Board 2.excalidraw']);
+  expect(done.jsonsBefore).toEqual(['Work/Board.excalidraw']);
   const undone = await done.undo();
-  expect(undone.drawings).toEqual(['Work/Board.excalidraw']);
-  expect(undone.drawingsBefore).toEqual(['.archive/Work/Board 2.excalidraw']);
+  expect(undone.jsons).toEqual(['Work/Board.excalidraw']);
+  expect(undone.jsonsBefore).toEqual(['.archive/Work/Board 2.excalidraw']);
 });
 
 test('a Drawing rename rewrites every Link to it, keeping the extension, and undo puts it all back', async () => {

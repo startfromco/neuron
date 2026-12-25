@@ -72,12 +72,12 @@ export function drawingDiskChanged(
 }
 
 /**
- * A Drawing no longer on screen whose save was refused, or whose file changed, with changes still
+ * A Drawing or Todo no longer on screen whose save was refused, or whose file changed, with changes still
  * unsaved (spec section 26): they are kept as a Conflicted copy through `keep`, as the board would,
  * and the file stays as it is on disk. Returns the copy's path, or null when nothing was kept; a
  * copy that fails leaves the changes unsaved rather than lose them.
  */
-export async function leftDrawingChanged(
+export async function leftJsonChanged(
   saver: ReturnType<typeof autosave>,
   path: string,
   read: (path: string) => Promise<string>,

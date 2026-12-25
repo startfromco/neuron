@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChanges, applySpecial } from './changes';
+import { applyAttachments, applyChanges, applyFiles, applySpecial, moveFiles } from './changes';
 import type { Folder, Item } from './notebook';
 
 const note = (path: string, modified = 1): Item => ({
@@ -158,5 +158,85 @@ describe('applySpecial', () => {
     const whole = folder('.trash', note('.trash/A.md'));
     expect(applySpecial(trash, { folder: '.trash', removed: [], put: [whole] })).toEqual(whole);
     expect(applySpecial(null, { folder: '.trash', removed: [], put: [whole] })).toEqual(whole);
+  });
+});
+
+describe('Attachments added or deleted', () => {
+  const photo = note('.attachment/photo.png');
+  const lease = note('Papers/lease.pdf');
+  const changes = { folder: '.attachment', removed: ['.attachment/old.png'], put: [photo, lease] };
+
+  it('join the files and leave them, each once', () => {
+    const files = { root: '/nb', files: ['.attachment/old.png', 'Papers/lease.pdf'] };
+    expect(applyFiles(files, changes)).toEqual({
+      root: '/nb',
+      files: ['Papers/lease.pdf', '.attachment/photo.png'],
+    });
+  });
+
+  it('that the files have already, or never had, leave them as they are', () => {
+    const files = { root: '/nb', files: ['Papers/lease.pdf', '.attachment/photo.png'] };
+    expect(applyFiles(files, changes)).toBe(files);
+  });
+
+  it('take the place of listed files of the same name that are gone, and keep those that are not', () => {
+    const files = { root: '/nb', files: ['Trip/Photo.png', 'Papers/lease.pdf', 'b/other.png'] };
+    expect(applyFiles(files, { ...changes, removed: [], put: [photo] }).files).toEqual([
+      'Papers/lease.pdf',
+      'b/other.png',
+      '.attachment/photo.png',
+    ]);
+    const kept = { ...changes, removed: [], put: [photo], alike: ['Trip/Photo.png'] };
+    expect(applyFiles(files, kept).files).toContain('Trip/Photo.png');
+  });
+
+  it('go along with a Folder Neuron moved', () => {
+    const files = { root: '/nb', files: ['Trip/photo.png', 'Trip 2/a.png'] };
+    expect(moveFiles(files, [{ from: 'Trip', to: 'Old/Trip' }]).files).toEqual([
+      'Old/Trip/photo.png',
+      'Trip 2/a.png',
+    ]);
+    expect(moveFiles(files, [{ from: 'Ideas.md', to: 'Trash/Ideas.md' }])).toBe(files);
+    expect(moveFiles(files, [{ from: 'Elsewhere', to: 'Old/Elsewhere' }])).toBe(files);
+    // In a hidden Trash no Embed finds them; undone, they are where they were.
+    expect(moveFiles(files, [{ from: 'Trip', to: '.trash/Trip' }])).toBe(files);
+    expect(moveFiles(files, [{ from: '.trash/Trip', to: 'Trip' }])).toBe(files);
+  });
+
+  it('go along with a Folder named as a Note is', () => {
+    const files = { root: '/nb', files: ['Trip.md/photo.png'] };
+    expect(moveFiles(files, [{ from: 'Trip.md', to: 'Old/Trip.md' }]).files).toEqual([
+      'Old/Trip.md/photo.png',
+    ]);
+  });
+
+  it('go along with moves in order, one starting where an earlier one ended', () => {
+    const files = { root: '/nb', files: ['Trip.md/photo.png', 'b/a.png'] };
+    const moves = [
+      { from: 'Old', to: 'Older' }, // before anything is there
+      { from: 'Trip.md', to: 'Old/Trip.md' },
+      { from: 'b', to: 'Trip.md' },
+      { from: 'Old', to: 'Done' },
+    ];
+    expect(moveFiles(files, moves).files).toEqual(['Done/Trip.md/photo.png', 'Trip.md/a.png']);
+    const back = [
+      { from: 'b', to: 'c' },
+      { from: 'c', to: 'b' },
+    ];
+    expect(moveFiles(files, back)).toBe(files);
+  });
+
+  it('show in the attachment folder, one used elsewhere left out', () => {
+    const tree = applyAttachments(null, changes);
+    expect(tree).toMatchObject({ name: '.attachment', path: '.attachment', children: [photo] });
+    expect(applyAttachments(null, { ...changes, put: [lease] })).toBeNull();
+    expect(applyAttachments(tree, { ...changes, removed: [photo.path], put: [] })).toMatchObject({
+      children: [],
+    });
+  });
+
+  it('show at the top when the attachment folder is the Notebook itself', () => {
+    const tree = applyAttachments(null, { folder: '', removed: [], put: [note('photo.png')] });
+    expect(tree?.children.map((item) => item.path)).toEqual(['photo.png']);
   });
 });

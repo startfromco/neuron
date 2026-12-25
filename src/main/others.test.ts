@@ -26,7 +26,7 @@ test('a Note trashed in one window is gone from the others, never followed into 
       notes: ['Plan.md'],
       written: { '.trash/Plan.md': '---\ntrashed: 2026-12-19\n---\n' },
       after: ['.trash/Plan.md'],
-      drawings: [],
+      jsons: [],
     },
   ]);
   expect(told.moved).toEqual([]);
@@ -43,8 +43,8 @@ test('a Folder archived in one window takes each of its Notes and Drawings from 
       written: {},
       after: ['.archive/Work/a.md', '.archive/Work/Deep/b.md'],
       // A clash in the Folder it merged into renamed the Drawing.
-      drawings: ['.archive/Work/Board 2.excalidraw'],
-      drawingsBefore: ['Work/Board.excalidraw'],
+      jsons: ['.archive/Work/Board 2.excalidraw'],
+      jsonsBefore: ['Work/Board.excalidraw'],
     },
   ]);
   expect(told.moved).toEqual([]);
@@ -59,8 +59,8 @@ test('a Drawing trashed alone is gone from the others', () => {
       notes: [],
       written: {},
       after: [],
-      drawings: ['.trash/Board.excalidraw'],
-      drawingsBefore: ['Board.excalidraw'],
+      jsons: ['.trash/Board.excalidraw'],
+      jsonsBefore: ['Board.excalidraw'],
     },
   ]);
   expect(told.removed).toEqual(['Board.excalidraw']);
@@ -74,8 +74,8 @@ test('a Folder restored in one window shows its Notes and Drawings to the others
       notes: ['.trash/Work/a.md'],
       written: { 'Work/a.md': 'a' },
       after: ['Work/a.md'],
-      drawings: ['Work/Board.excalidraw'],
-      drawingsBefore: ['.trash/Work/Board.excalidraw'],
+      jsons: ['Work/Board.excalidraw'],
+      jsonsBefore: ['.trash/Work/Board.excalidraw'],
     },
   ]);
   expect(told.moved).toEqual([]);
@@ -122,7 +122,7 @@ test('an action main could not follow has the others read again, closing what mo
       to: '.trash/Work',
       notes: ['Work/Ideas.md'],
       written: {},
-      drawingsBefore: ['Work/Board.excalidraw'],
+      jsonsBefore: ['Work/Board.excalidraw'],
     },
     { from: 'Todo.md', to: 'Todo.md', notes: ['Todo.md'], written: { 'Todo.md': '#bookmark' } },
   ]);

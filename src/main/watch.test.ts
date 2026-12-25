@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { autosave, drawingChanges } from '../renderer/autosave';
 import { textHash } from '../shared/hash';
-import { drawingDiskChanged, leftDrawingChanged } from '../renderer/outside';
+import { drawingDiskChanged, leftJsonChanged } from '../renderer/outside';
 import { readJson, writeConflictedCopy, writeJson } from './notebook';
 import { changeDetector, contentHash, ONLINE_ONLY, type Changes } from './watch';
 
@@ -395,13 +395,13 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     const keep = (path: string, text: string) =>
       writeConflictedCopy(notebook, path, text, new Date(2026, 11, 11));
     const read = (path: string) => readJson(notebook, path);
-    const copy = await leftDrawingChanged(saver, plan, read, keep);
+    const copy = await leftJsonChanged(saver, plan, read, keep);
     expect(copy).toBe('Plan (conflicted copy 2026-12-11).excalidraw');
     expect(await readJson(notebook, copy!)).toBe('{"elements":["mine"]}');
     expect(await readJson(notebook, plan)).toBe('{"elements":["theirs"]}');
     // Nothing unsaved is left, nor anything of it in memory.
     expect(saver.unsaved(plan)).toBeUndefined();
     expect(saver.text(plan)).toBeUndefined();
-    expect(await leftDrawingChanged(saver, plan, read, keep)).toBeNull();
+    expect(await leftJsonChanged(saver, plan, read, keep)).toBeNull();
   });
 });

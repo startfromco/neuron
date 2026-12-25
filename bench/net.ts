@@ -3786,6 +3786,8 @@ const todos: Scenario = {
           equal(existsSync(copy), false, 'the copy');
           rmSync(choose);
           writeFileSync(choose, photo);
+          // A reloaded page no one has clicked in hears no field take the focus while another app is in front.
+          await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
           await focusTask('Boxes');
           await paletteRun(page, 'Add Attachment');
           await chips('Boxes', ['photo 1.png']);
@@ -3799,9 +3801,41 @@ const todos: Scenario = {
           await page.evaluate(`${BLOCK('Boxes')}.querySelector('[data-attachment]').focus()`);
           await paletteRun(page, 'Remove Attachment');
           await chips('Boxes', []);
+          await page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
           await eventually(() => onDisk('Boxes').attachments === undefined, 'none on disk');
           rmSync(copy);
           rmSync(choose);
+        },
+      );
+      await t.check(
+        'a file a Task took as the page was already reloading stays, and one no Task took goes',
+        async () => {
+          const copy = file('.attachment/photo 1.png');
+          writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]));
+          /** Reloads with a copy just made; `last` is what the page does as it goes, the reload under way by then. */
+          const reload = async (last: string) => {
+            await page.evaluate(
+              `window.neuron.chooseAttachments('${move}').then(({ id }) => {
+                window.before = true;
+                addEventListener('pagehide', () => { ${last} });
+              })`,
+            );
+            equal(existsSync(copy), true, 'the copy made');
+            await page.evaluate('location.reload()');
+            await page.until(
+              `!window.before && ${ROWS('Explorer')}.includes('${move}')`,
+              'its row again',
+            );
+          };
+          await reload('void window.neuron.settleAttachments(id, true)');
+          await sleep(300); // time enough for it to be deleted
+          equal(existsSync(copy), true, 'the file a Task took');
+          rmSync(copy);
+          await reload('');
+          await eventually(() => !existsSync(copy), 'the copy no Task took gone');
+          rmSync(choose);
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
         },
       );
       await t.check(
@@ -3906,6 +3940,14 @@ const todos: Scenario = {
         );
         await page.key('1', { meta: true });
         await page.until(`${TABS}.length && ${SHOWING}?.endsWith('.todo')`, 'a Todo showing');
+      });
+      await t.check('a file no Task took when Neuron quits leaves no copy behind', async () => {
+        writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]));
+        await page.evaluate(`window.neuron.chooseAttachments('${chores}').then(() => {})`);
+        equal(existsSync(file('.attachment/photo 1.png')), true, 'the copy made');
+        await app.quit();
+        equal(existsSync(file('.attachment/photo 1.png')), false, 'the copy');
+        equal(read(notebook, '.attachment/photo.png'), 'a photo', 'the one a Task has');
       });
     } finally {
       await app.quit();
@@ -5377,6 +5419,8 @@ const pasteScenario: Scenario = {
     const before = 'see the site here';
     const address = 'https://neuron.app/net';
     const { notebook, support } = await notebookOf({ 'Inbox.md': before });
+    mkdirSync(join(notebook, 'Trip'));
+    writeFileSync(join(notebook, 'Trip/map.png'), PNG);
     const app = await launch({ notebook, support });
     const { page } = app;
     try {
@@ -5415,6 +5459,54 @@ const pasteScenario: Scenario = {
         );
         equal(text.includes(address), false, 'the address written');
       });
+      await t.check(
+        'a dropped file shows though one of its name was deleted in Finder, and a Note dropped with it is named',
+        async () => {
+          rmSync(join(notebook, 'Trip/map.png')); // its path is the one an Embed would pick
+          await page.evaluate(
+            `(() => { const v = ${VIEW}; const data = new DataTransfer();
+              const png = Uint8Array.from(atob('${PNG.toString('base64')}'), (c) => c.charCodeAt(0));
+              data.items.add(new File(['words'], 'Other.md'));
+              data.items.add(new File([png], 'map.png', { type: 'image/png' }));
+              const { left: clientX, top: clientY } = v.contentDOM.getBoundingClientRect();
+              v.contentDOM.dispatchEvent(new DragEvent('drop', { dataTransfer: data, clientX, clientY, bubbles: true, cancelable: true })); })()`,
+          );
+          await page.until(
+            `[...document.querySelectorAll('.editor img.md-image')].some((i) => i.src.endsWith('/.attachment/map.png') && i.naturalWidth === 1)`,
+            'the image',
+          );
+          await page.until(`${NOTICE}.includes('Couldn’t attach “Other.md”')`, 'the Note named');
+        },
+      );
+      await t.check(
+        'files dropped into a Note show there and in Attachments, and one refused is named',
+        async () => {
+          await page.evaluate(
+            `(() => { const v = ${VIEW}; const data = new DataTransfer();
+              const png = Uint8Array.from(atob('${PNG.toString('base64')}'), (c) => c.charCodeAt(0));
+              data.items.add(new File([png], '.hidden'));
+              data.items.add(new File([png], 'pic.png', { type: 'image/png' }));
+              const { left: clientX, top: clientY } = v.contentDOM.getBoundingClientRect();
+              v.contentDOM.dispatchEvent(new DragEvent('drop', { dataTransfer: data, clientX, clientY, bubbles: true, cancelable: true })); })()`,
+          );
+          await page.until(
+            `[...document.querySelectorAll('.editor img.md-image')].some((i) => i.src.endsWith('/pic.png') && i.naturalWidth === 1)`,
+            'the image',
+          );
+          await page.until(`${NOTICE}.includes('Couldn’t attach “.hidden”')`, 'the refusal');
+          equal(filesIn(notebook).filter((p) => p.endsWith('hidden')).length, 0, 'the one refused');
+          await paletteRun(page, 'Show Attachments');
+          const listed = `[...document.querySelectorAll('[role=tree][aria-label=Attachments] [data-path]')].map((r) => r.dataset.path)`;
+          await page.until(`${listed}.length`, 'the Attachments');
+          equal(
+            (await page.evaluate<string[]>(listed)).toSorted(),
+            filesIn(notebook)
+              .filter((p) => p.startsWith('.attachment/'))
+              .toSorted(),
+            'the Attachments listed',
+          );
+        },
+      );
     } finally {
       await app.quit();
     }

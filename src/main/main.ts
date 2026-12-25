@@ -23,7 +23,7 @@ import {
   isJson,
   isIn,
   kindOf,
-  notesAndDrawingsIn,
+  leavesIn,
   type Choice,
   type Folder,
   type Made,
@@ -33,9 +33,9 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import { chosenFiles } from './chosen';
+import { chosenFiles, onPageGone } from './chosen';
 import { copyMoves, copyStore, keeper } from './keep';
-import type { Listings } from '../shared/changes';
+import type { FileChanges, Listings } from '../shared/changes';
 import {
   blankOf,
   createBlank,
@@ -52,6 +52,7 @@ import {
   noteFile,
   attachFiles,
   discardCopies,
+  fileChanges,
   readAttachments,
   readFiles,
   readNote,
@@ -260,7 +261,7 @@ async function keepAll(notebook: string, tree: Folder) {
   ]);
   if (!indexes.has(notebook)) return; // removed or located meanwhile
   await keeperOf(notebook).keep(
-    [tree, archive, trashed].flatMap((folder) => (folder ? notesAndDrawingsIn(folder) : [])),
+    [tree, archive, trashed].flatMap((folder) => (folder ? leavesIn(folder) : [])),
     online,
     index.settled(),
   );
@@ -589,26 +590,34 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   if (typeof from !== 'string' || typeof name !== 'string' || !(bytes instanceof Uint8Array))
     throw badArguments();
   const { attachmentFolder } = await indexOf(notebook).specials();
-  return saveAttachment(notebook, from, name, bytes, attachmentFolder);
+  const path = await saveAttachment(notebook, from, name, bytes, attachmentFolder);
+  return { path, files: await fileChanges(notebook, { added: [path] }, attachmentFolder) };
 });
 /** The files chosen for a Task that no Task is known to have taken yet, by the page that asked. */
-const chosen = chosenFiles<WebContents>();
+const chosen = chosenFiles<WebContents, FileChanges>();
 /** Asks for files for a Task of the Todo at `from`, and makes them Attachments; null when cancelled. */
 ipcMain.handle('attachment:choose', async (event, from: unknown) => {
   const notebook = openNotebook(event);
   if (typeof from !== 'string') throw badArguments();
   todoFile(notebook, from); // refuses a path that is not a Todo in this Notebook
+  let setting: string | undefined; // the attachment folder the copies went into
   return chosen.choose(
     event.sender,
     () => chooseFiles(BrowserWindow.fromWebContents(event.sender)!),
-    async (files) => attachFiles(notebook, from, files, await indexOf(notebook).specials()),
-    (copies) => discardCopies(notebook, copies),
+    async (files) => {
+      const specials = await indexOf(notebook).specials();
+      const { paths, alike, ...made } = await attachFiles(notebook, from, files, specials);
+      setting = specials.attachmentFolder;
+      return { ...made, files: await fileChanges(notebook, { added: paths, alike }, setting) };
+    },
+    async (copies) =>
+      fileChanges(notebook, { removed: await discardCopies(notebook, copies) }, setting),
   );
 });
 /** Whether a Task took the files of a choice; when none did, the copies made of them go. */
-ipcMain.handle('attachment:settle', async (event, id: unknown, taken: unknown) => {
+ipcMain.handle('attachment:settle', (event, id: unknown, taken: unknown) => {
   if (typeof id !== 'number' || typeof taken !== 'boolean') throw badArguments();
-  await chosen.settle(event.sender, id, taken);
+  return chosen.settle(event.sender, id, taken);
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */
@@ -913,12 +922,8 @@ async function createWindow(notebook: string | null) {
   shown.set(window, notebook);
   watchShown();
   void saveOpen();
-  // A page that reloads or crashes says no more of the files it chose.
   const contents = window.webContents;
-  contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) void chosen.gone(contents);
-  });
-  contents.on('render-process-gone', () => void chosen.gone(contents));
+  onPageGone(contents, () => void chosen.gone(contents));
   // Closing waits for the page to save everything (spec section 16), asks once if a save failed, then saves the window's bounds.
   let closing = false;
   window.on('close', (event) => {

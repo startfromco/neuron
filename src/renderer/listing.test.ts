@@ -185,6 +185,31 @@ test("a new Attachment changes the resolver; the Notebook's root alone changes t
   expect(moved.links.root).toBe('/elsewhere');
 });
 
+test('an Attachment Neuron added or deleted shows at once, and resolves', () => {
+  const before = loaded();
+  const scan: Item = { kind: 'note', name: 'scan.pdf', path: 'Attachments/scan.pdf', modified: 3 };
+  const added = reduceListing(before, {
+    type: 'attached',
+    changes: { folder: 'Attachments', removed: [], put: [scan] },
+  });
+  expect(added.links.resolver.file('scan.pdf', 'Inbox.md')).toBe('Attachments/scan.pdf');
+  expect(added.attachments!.children).toEqual([scan]);
+  expect(added.tree).toBe(before.tree);
+  const again = { folder: 'Attachments', removed: [], put: [{ ...scan }] };
+  expect(reduceListing(added, { type: 'attached', changes: again })).toBe(added);
+  const gone = reduceListing(added, {
+    type: 'attached',
+    changes: { folder: 'Attachments', removed: [scan.path], put: [] },
+  });
+  expect(gone.links.resolver.file('scan.pdf', 'Inbox.md')).toBeNull();
+  expect(gone.attachments!.children).toEqual([]);
+});
+
+test('an Attachment added before the files were read leaves them unread', () => {
+  const changes = { folder: 'Attachments', removed: [], put: [note('Attachments/x')] };
+  expect(reduceListing(listingOf(null), { type: 'attached', changes }).files).toBeNull();
+});
+
 test("Neuron's own action shows at once from what it changed, Bookmarks following its moves", () => {
   const before = loaded();
   const after = reduceListing(before, {

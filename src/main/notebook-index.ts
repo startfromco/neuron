@@ -10,7 +10,7 @@ import {
   kindOf,
   parentOf,
   titleOf,
-  notesAndDrawingsIn,
+  leavesIn,
   onlineIn,
   type Folder,
   type Item,
@@ -381,7 +381,7 @@ export function notebookIndex({
   /** What a pass is compared by: two passes over the same files do the same work. */
   const signature = ({ tree, archive }: Pass) =>
     [tree, archive]
-      .flatMap((folder) => (folder ? notesAndDrawingsIn(folder) : []))
+      .flatMap((folder) => (folder ? leavesIn(folder) : []))
       .map((item) => `${item.path}\0${item.modified}\0${item.online ? 1 : 0}`)
       .join('\n');
 
@@ -399,7 +399,7 @@ export function notebookIndex({
   async function walkArchive(specials: Specials): Promise<Folder | null> {
     const archive = await walk([], specials.archiveFolder).catch(() => null);
     if (!archive) return null;
-    const paths = notesAndDrawingsIn(archive).map((item) => item.path);
+    const paths = leavesIn(archive).map((item) => item.path);
     return withOnline(archive, await online(paths).catch(() => new Set(paths)));
   }
 
@@ -480,7 +480,7 @@ export function notebookIndex({
   }
 
   /**
-   * Neuron wrote `text` to the new Note or Drawing at `path`: created, or a Conflicted copy. Answers
+   * Neuron wrote `text` to the new Note, Drawing or Todo at `path`: created, or a Conflicted copy. Answers
    * with what that changed in the listings.
    */
   async function wroteNew(path: string, text: string): Promise<Listings> {
@@ -706,7 +706,7 @@ export function notebookIndex({
           done.notes.forEach((note, i) =>
             back.push([note, done.after?.[i] ?? movedPath(note, done.from, done.to)]),
           );
-          for (const path of done.drawings ?? []) links.saved(path, ''); // Links resolve to a Drawing; it holds none
+          for (const path of done.jsons ?? []) links.saved(path, ''); // Links resolve to a Drawing or a Todo; it holds none
         }
       }
       links.gone(...gone);
@@ -768,7 +768,7 @@ export function notebookIndex({
             (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
           ),
           // An archive or trash names its Todos with its Drawings.
-          ...(done.drawings ?? []).map((now, i) => [done.drawingsBefore?.[i] ?? now, now] as const),
+          ...(done.jsons ?? []).map((now, i) => [done.jsonsBefore?.[i] ?? now, now] as const),
         ])
         .filter(([from]) => isSearched(from)); // Drawings stay out of Search
       const trashed = (path: string) => isIn(trashFolder, path);

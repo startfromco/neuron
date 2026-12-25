@@ -1,6 +1,6 @@
 /** Links (spec section 6): reading and writing them; `resolver.ts` decides what they open. Pure; Notes are paths inside the Notebook. */
 import { jsonTarget, resolverOf, type Resolver } from './resolver';
-import { isJson, notesAndDrawingsIn, parentOf, titleOf, type Folder } from './notebook';
+import { isJson, leavesIn, parentOf, titleOf, type Folder } from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -224,14 +224,13 @@ export function undoRewrites(text: string, edits: readonly Edit[]) {
 }
 
 /** Every Note's, Drawing's and Todo's path in a Folder, at any depth: what Links resolve against. */
-export const linkablesIn = (folder: Folder): string[] =>
-  notesAndDrawingsIn(folder).map((item) => item.path);
+export const linkablesIn = (folder: Folder): string[] => leavesIn(folder).map((item) => item.path);
 /** Every Note's path in a Folder, at any depth. */
 export const notesIn = (folder: Folder): string[] =>
-  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'note' ? [item.path] : []));
+  leavesIn(folder).flatMap((item) => (item.kind === 'note' ? [item.path] : []));
 /** Every Drawing's and Todo's path in a Folder, at any depth: the files kept as JSON. */
 export const jsonsIn = (folder: Folder): string[] =>
-  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'note' ? [] : [item.path]));
+  leavesIn(folder).flatMap((item) => (item.kind === 'note' ? [] : [item.path]));
 /** Every Note's and Todo's path in a Folder, at any depth: what Search reads, and what can be a Bookmark. */
 export const searchedIn = (folder: Folder): string[] =>
-  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'drawing' ? [] : [item.path]));
+  leavesIn(folder).flatMap((item) => (item.kind === 'drawing' ? [] : [item.path]));

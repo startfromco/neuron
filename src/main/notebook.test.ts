@@ -29,6 +29,7 @@ import {
   createNote,
   dataless,
   discardCopies,
+  fileChanges,
   datalessIn,
   download,
   downloadLimit,
@@ -481,6 +482,8 @@ describe('files chosen as Attachments', () => {
     const files = ['.attachment/photo.png', 'Work/diagram.png'].map((p) => join(notebook, p));
     expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
       names: ['photo.png', 'diagram.png'],
+      paths: ['.attachment/photo.png', 'Work/diagram.png'],
+      alike: [],
       failed: [],
       copies: [],
     });
@@ -499,7 +502,10 @@ describe('files chosen as Attachments', () => {
     // One changed since it was made is somebody's now, and one already gone is no failure.
     await put('.attachment/quote.pdf', 'signed since');
     await rm(join(notebook, '.attachment/notes.txt'));
-    await discardCopies(notebook, copies);
+    expect(await discardCopies(notebook, copies)).toEqual([
+      '.attachment/photo 1.png',
+      '.attachment/notes.txt',
+    ]);
     expect((await readFiles(notebook)).toSorted()).toEqual([
       '.attachment/photo.png',
       '.attachment/quote.pdf',
@@ -507,6 +513,29 @@ describe('files chosen as Attachments', () => {
     ]);
     expect(await readFile(join(notebook, '.attachment/photo.png'), 'utf8')).toBe('mine');
     expect((await readdir(outside)).toSorted()).toEqual(['notes.txt', 'photo.png', 'quote.pdf']);
+  });
+
+  test('answer with what they changed among the files, for the window’s listing', async () => {
+    await put('.attachment/photo.png');
+    await put('Work/diagram.png');
+    const row = (path: string) => ({
+      kind: 'note',
+      name: path.slice(path.lastIndexOf('/') + 1),
+      path,
+      modified: expect.any(Number),
+    });
+    // One used where it is counts as added: the window may not have heard of it yet.
+    const added = ['.attachment/photo.png', 'Work/diagram.png', '.attachment/gone already.png'];
+    expect(await fileChanges(notebook, { added })).toEqual({
+      folder: '.attachment',
+      removed: [],
+      put: [row('.attachment/photo.png'), row('Work/diagram.png')],
+    });
+    expect(await fileChanges(notebook, { removed: ['Files/a.png'] }, 'Files')).toEqual({
+      folder: 'Files',
+      removed: ['Files/a.png'],
+      put: [],
+    });
   });
 
   test('in the Notebook under a name that finds another file get a copy with a name of their own', async () => {
@@ -518,8 +547,8 @@ describe('files chosen as Attachments', () => {
     expect(await readFile(join(notebook, '.attachment/plan 1.png'), 'utf8')).toBe('work');
     // Beside the Todo it is the one its name finds.
     expect(
-      (await attachFiles(notebook, 'Work/Moving.todo', [join(notebook, 'Work/plan.png')])).names,
-    ).toEqual(['plan.png']);
+      await attachFiles(notebook, 'Work/Moving.todo', [join(notebook, 'Work/plan.png')]),
+    ).toMatchObject({ names: ['plan.png'], paths: ['Work/plan.png'], alike: ['plan.png'] });
   });
 
   test('in the Archive or the Trash, where no name finds them, are copied out', async () => {
@@ -549,6 +578,8 @@ describe('files chosen as Attachments', () => {
     const files = [join(notebook, '.attachment/photo.png'), join(outside, 'photo.png')];
     expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
       names: ['photo.png', 'photo.png'],
+      paths: ['.attachment/photo.png', '.attachment/photo.png'],
+      alike: [],
       failed: [],
       copies: [],
     });

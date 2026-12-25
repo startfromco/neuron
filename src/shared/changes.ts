@@ -1,4 +1,6 @@
-import { byName, type Folder, type Item } from './notebook';
+import { movedPath } from './links';
+import { nameKey } from './resolver';
+import { byName, isIn, parentOf, type Files, type Folder, type Item } from './notebook';
 
 /**
  * What changed in a Notebook's listing, as main sends it to the window after load (spec section
@@ -19,6 +21,59 @@ export type SpecialChanges = ListingChanges & { folder: string };
  * answers each with these, so the window never reads a listing again after one.
  */
 export type Listings = { notebook: ListingChanges; archive: SpecialChanges; trash: SpecialChanges };
+
+/**
+ * What adding or deleting Attachments changed among the Notebook's files that are not Notes, as main
+ * answers it: `folder` is the attachment folder, and each Attachment a Note-shaped row, as its listing
+ * has them. One used where it is may be outside that folder. `alike` are the other files there of the
+ * same name as one of them; any more the window lists are gone.
+ */
+export type FileChanges = SpecialChanges & { alike?: string[] };
+
+/** The Notebook's other files after `changes`; the same object when they change nothing. */
+export function applyFiles(was: Files, { removed, put, alike = [] }: FileChanges): Files {
+  // Files moved or deleted in Finder are not heard of, and an Embed must not find one that is gone.
+  const names = new Set(put.map(({ path }) => nameKey(path)));
+  const there = new Set([...put.map(({ path }) => path), ...alike]);
+  const files = new Set(was.files.filter((path) => there.has(path) || !names.has(nameKey(path))));
+  for (const path of removed) files.delete(path);
+  for (const { path } of put) files.add(path);
+  const same = files.size === was.files.length && was.files.every((path) => files.has(path));
+  return same ? was : { ...was, files: [...files] };
+}
+
+const hidden = (path: string) => path.split('/').some((part) => part.startsWith('.'));
+/**
+ * The Notebook's other files after Neuron's own `moves`; the same object when they move none. One into
+ * a hidden Folder, as the Trash may be, changes nothing: no Embed finds the files there, and undone
+ * they are where they were.
+ */
+export function moveFiles(was: Files, moves: readonly { from: string; to: string }[]): Files {
+  const real = moves.filter((m) => !hidden(m.from) && !hidden(m.to));
+  // A batch may move a thousand Notes: each file looks up only the moves of itself and the Folders above it.
+  const starts = Map.groupBy(real.keys(), (i) => real[i]!.from);
+  const moved = (path: string, last = -1): string => {
+    let next = real.length;
+    for (let at = path; at; at = parentOf(at))
+      next = Math.min(next, starts.get(at)?.find((i) => i > last) ?? next);
+    const move = real[next];
+    return move ? moved(movedPath(path, move.from, move.to), next) : path;
+  };
+  const files = was.files.map((path) => moved(path));
+  return files.every((path, i) => path === was.files[i]) ? was : { ...was, files };
+}
+
+/** The attachment folder's listing after `changes`, as `applySpecial` gives it; null when there is none. */
+export function applyAttachments(tree: Folder | null, changes: FileChanges): Folder | null {
+  const { folder, removed, put } = changes;
+  // '' is the Notebook itself, which Obsidian's setting may name.
+  const inside = (path: string) => !folder || isIn(folder, path);
+  return applySpecial(tree, {
+    folder,
+    removed: removed.filter(inside),
+    put: put.filter(({ path }) => inside(path)),
+  });
+}
 
 /**
  * A Special folder's listing after `changes`: null when the folder is gone, made when the first item

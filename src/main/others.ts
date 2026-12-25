@@ -23,12 +23,12 @@ export function toOthers(listings: Listings, moved: readonly Moved[]): OutsideCh
       else
         for (const path of [
           ...m.notes.map((note, i) => m.after?.[i] ?? movedPath(note, m.from, m.to)),
-          ...(m.drawings ?? []),
+          ...(m.jsons ?? []),
         ])
           changed.add(path);
       continue;
     }
-    for (const path of [...m.notes, ...(m.drawingsBefore ?? [])]) removed.add(path);
+    for (const path of [...m.notes, ...(m.jsonsBefore ?? [])]) removed.add(path);
     if (kindOf(m.from)) removed.add(m.from);
   }
   return {
@@ -50,7 +50,7 @@ export function toOthersUnfollowed(moved: readonly Moved[]): OutsideChanges {
   const removed = new Set<string>();
   for (const m of moved) {
     if (m.from === m.to) continue;
-    for (const path of [...m.notes, ...(m.drawingsBefore ?? [])]) removed.add(path);
+    for (const path of [...m.notes, ...(m.jsonsBefore ?? [])]) removed.add(path);
     if (kindOf(m.from)) removed.add(m.from);
   }
   return {

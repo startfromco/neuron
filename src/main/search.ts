@@ -6,7 +6,7 @@ import {
   MATCH_END,
   MATCH_START,
   isTodo,
-  notesAndDrawingsIn,
+  leavesIn,
   titleOf,
   type Folder,
   type Note,
@@ -92,10 +92,8 @@ export function excerptOf(body: string, phrases: string[]): string {
 }
 
 /** Every Note and Todo in a Folder, at any depth: what Search reads. */
-function notesIn(folder: Folder): (Note | TodoItem)[] {
-  return notesAndDrawingsIn(folder).filter(
-    (item): item is Note | TodoItem => item.kind !== 'drawing',
-  );
+function searchedItemsIn(folder: Folder): (Note | TodoItem)[] {
+  return leavesIn(folder).filter((item): item is Note | TodoItem => item.kind !== 'drawing');
 }
 
 /** What Search keeps of a file's text: its body, its Tags as written, whether it is a Bookmark, its Link targets, and a Todo's Scheduled tasks. */
@@ -351,7 +349,7 @@ export function searchIndex(
       const newer = (path: string) => (writtenAt.get(path) ?? 0) > since;
       // An online-only Note is never read, which would wait on the cloud: it stays as indexed until
       // its download arrives (spec section 16).
-      const notes = notesIn(tree);
+      const notes = searchedItemsIn(tree);
       const known = new Map(
         (
           db.prepare('SELECT path, modified FROM files').all() as {

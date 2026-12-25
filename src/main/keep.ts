@@ -129,8 +129,8 @@ export function copyMoves(moved: readonly Moved[]): (readonly [string, string])[
       ...done.notes.map(
         (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
       ),
-      ...(done.drawings
-        ? done.drawings.map((now, i) => [done.drawingsBefore?.[i] ?? now, now] as const)
+      ...(done.jsons
+        ? done.jsons.map((now, i) => [done.jsonsBefore?.[i] ?? now, now] as const)
         : [[done.from, done.to] as const]),
     ])
     .filter(([from, to]) => from !== to);

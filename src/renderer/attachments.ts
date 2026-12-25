@@ -1,4 +1,6 @@
 import { EditorView } from '@codemirror/view';
+import type { FileChanges } from '../shared/changes';
+import { nameOf } from '../shared/notebook';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -14,19 +16,43 @@ export const pastedImages = (e: ClipboardEvent) =>
 
 /**
  * Pasting an image or dropping files into the Note at `path` saves each as an Attachment and writes `![[filename]]`.
- * `saved` runs once they are on disk, so the Embeds resolve when written.
+ * `saved` hears of them all once they are on disk, so the Embeds resolve when written, and `refused` the
+ * names of those that could not be saved, such as a Folder, and those `skipped`.
  */
-export const attachments = (path: string, saved: () => Promise<unknown>) => {
-  const attach = (view: EditorView, files: { file: File; name: string }[], at: number) => {
+export const attachments = (
+  path: string,
+  saved: (files: FileChanges) => void,
+  refused: (names: string[]) => void,
+) => {
+  const attach = (
+    view: EditorView,
+    files: { file: File; name: string }[],
+    at: number,
+    skipped: string[] = [],
+  ) => {
     if (view.state.readOnly || files.length === 0) return false;
     void (async () => {
       const names: string[] = [];
+      const failed = [...skipped];
+      const changes: FileChanges[] = [];
       for (const { file, name } of files) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const written = await window.neuron.saveAttachment(path, name, bytes);
-        names.push(written.slice(written.lastIndexOf('/') + 1));
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const written = await window.neuron.saveAttachment(path, name, bytes);
+          changes.push(written.files);
+          names.push(nameOf(written.path));
+        } catch {
+          failed.push(name);
+        }
       }
-      await saved();
+      if (changes.length)
+        saved({
+          folder: changes[0]!.folder,
+          removed: changes.flatMap((change) => change.removed),
+          put: changes.flatMap((change) => change.put),
+        });
+      if (failed.length) refused(failed);
+      if (!names.length) return;
       // shortcut: lands at the old position if the Note was edited while saving; map it through if that bites.
       const from = Math.min(at, view.state.doc.length);
       const line = view.state.doc.lineAt(from);
@@ -50,12 +76,15 @@ export const attachments = (path: string, saved: () => Promise<unknown>) => {
       return handled;
     },
     drop(e, view) {
-      const dropped = [...(e.dataTransfer?.files ?? [])].filter((f) => !f.name.endsWith('.md'));
+      const all = [...(e.dataTransfer?.files ?? [])];
+      const isNote = (file: File) => file.name.endsWith('.md'); // never an Attachment
+      const dropped = all.filter((file) => !isNote(file));
       const at = view.posAtCoords(e, false);
       const handled = attach(
         view,
         dropped.map((file) => ({ file, name: file.name })),
         at,
+        all.filter(isNote).map((file) => file.name),
       );
       if (handled) e.preventDefault(); // else Electron opens the dropped file in the window
       return handled;

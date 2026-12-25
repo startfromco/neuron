@@ -10,7 +10,16 @@
  */
 import { useReducer } from 'react';
 import { movedPath } from '../shared/links';
-import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
+import {
+  applyAttachments,
+  applyChanges,
+  applyFiles,
+  applySpecial,
+  moveFiles,
+  type FileChanges,
+  type ListingChanges,
+  type Listings,
+} from '../shared/changes';
 import { resolverOf } from '../shared/resolver';
 import { itemAt, type Files, type Folder, type Item, type Leaf } from '../shared/notebook';
 import { bookmarkRows, type Row } from './explorer';
@@ -52,13 +61,15 @@ export type ListingAction =
   | { type: 'archive' | 'trash' | 'attachments'; tree: Folder | null }
   /** The Notebook's root and other files; null when main could not list them. */
   | { type: 'files'; files: Files | null }
+  /** Neuron itself added or deleted Attachments, as main answered it. */
+  | { type: 'attached'; changes: FileChanges }
   /** Every bookmarked Note, as the Search index has them. */
   | { type: 'bookmarks'; paths: Iterable<string> }
   /** Neuron itself bookmarked `paths`, or removed their Bookmarks. */
   | { type: 'bookmarked'; paths: readonly string[]; on: boolean }
   /**
    * What one of Neuron's own actions changed in the Notebook, the Archive and the Trash, as main
-   * answered it; Bookmarks follow its `moves` (each `from` to its `to`, in order).
+   * answered it; Bookmarks and other files follow its `moves` (each `from` to its `to`, in order).
    */
   | { type: 'listings'; listings: Listings; moves: readonly { from: string; to: string }[] }
   /** Neuron saved the Note or Drawing at `path`, which changed on disk at `modified`. */
@@ -97,6 +108,13 @@ export function reduceListing(listing: Listing, action: ListingAction): Listing 
         was === now || (!!was && !!now && was.root === now.root && equal(was.files, now.files));
       return same ? listing : with_(listing, 'files', action.files);
     }
+    case 'attached': {
+      const files = listing.files && applyFiles(listing.files, action.changes);
+      const tree = applyAttachments(listing.attachments, action.changes);
+      const attachments = tree && shared(listing.attachments, tree);
+      if (files === listing.files && attachments === listing.attachments) return listing;
+      return derive(listing, { ...sources(listing), files, attachments });
+    }
     case 'bookmarks': {
       const next = new Set(action.paths);
       return sameSet(listing.bookmarked, next) ? listing : with_(listing, 'bookmarked', next);
@@ -124,6 +142,7 @@ export function reduceListing(listing: Listing, action: ListingAction): Listing 
         tree,
         archive: special(listing.archive, archive),
         trash: special(listing.trash, trash),
+        files: listing.files && moveFiles(listing.files, moves),
         bookmarked: sameSet(listing.bookmarked, bookmarked) ? listing.bookmarked : bookmarked,
       };
       const same = (Object.keys(next) as (keyof Sources)[]).every((k) => next[k] === listing[k]);
@@ -304,14 +323,14 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>) {
 }
 
 /**
- * Whole reads of one listing (the Notebook, the Archive or the Trash) that changes heard while one
- * is out still apply to, by `apply`: a read walked before a change would put the old listing back.
+ * Whole reads of one listing (the Notebook, the Archive, the Trash, the Attachments or the other files)
+ * that changes heard while one is out still apply to, by `apply`: a read walked before a change would put the old listing back.
  * A read overtaken by a later one brings undefined; one that found nothing brings null, the
  * changes applied to it. Changes are applied again harmlessly if the read already saw them.
  */
-export function wholeReads<Changes>(
-  read: () => Promise<Folder | null>,
-  apply: (tree: Folder | null, changes: Changes) => Folder | null,
+export function wholeReads<Changes, Whole = Folder>(
+  read: () => Promise<Whole | null>,
+  apply: (whole: Whole | null, changes: Changes) => Whole | null,
 ) {
   let latest = 0;
   let out = 0;
@@ -321,14 +340,14 @@ export function wholeReads<Changes>(
     heard(changes: Changes) {
       if (out) heard.push(changes);
     },
-    async read(): Promise<Folder | null | undefined> {
+    async read(): Promise<Whole | null | undefined> {
       const mine = ++latest;
       const from = heard.length;
       out++;
       try {
-        const tree = await read();
+        const whole = await read();
         if (mine !== latest) return undefined;
-        return heard.slice(from).reduce(apply, tree);
+        return heard.slice(from).reduce(apply, whole);
       } finally {
         if (--out === 0) heard = [];
       }

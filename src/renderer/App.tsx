@@ -20,8 +20,18 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { brokenPath, movedPath } from '../shared/links';
-import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
+import {
+  applyAttachments,
+  applyChanges,
+  applyFiles,
+  moveFiles,
+  applySpecial,
+  type FileChanges,
+  type ListingChanges,
+  type Listings,
+} from '../shared/changes';
 import {
   BLANK_DRAWING,
   conflicted as isConflicted,
@@ -37,6 +47,7 @@ import {
   titleOf,
   type Done,
   type Downloading,
+  type Files,
   type Folder,
   type Made,
   type Opened,
@@ -60,7 +71,8 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, warm, type Jump } from './Editor';
-import { TaskList, TaskPeek } from './TaskList';
+import { TaskList } from './TaskList';
+import { TaskPeek } from './TaskPeek';
 import { fileOf, openTodos } from './todos';
 import { BLANK_TODO, readTodo, setBookmark, writeTodo } from '../shared/todo';
 import {
@@ -120,7 +132,7 @@ import {
 } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
-import { diskChanged, leftDrawingChanged, updatedNotice } from './outside';
+import { diskChanged, leftJsonChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf } from './palette';
 import { modifiedOf, useListing, wholeReads } from './listing';
@@ -214,8 +226,8 @@ const PLACES = [
 type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
-// A whole read of the Notebook, the Archive or the Trash that a change overtook brings that change
-// along, so the old tree never comes back to the Explorer, the Archive View or the Trash View.
+// A whole read of the Notebook, the Archive, the Trash, the Attachments or the other files that a
+// change overtook brings that change along, so the old listing never comes back.
 const wholeRead = wholeReads(
   () => window.neuron.rescan(),
   (tree, changes: ListingChanges) => tree && applyChanges(tree, changes),
@@ -223,6 +235,11 @@ const wholeRead = wholeReads(
 const rescan = () => wholeRead.read();
 const archiveRead = wholeReads(() => window.neuron.archiveTree(), applySpecial);
 const trashRead = wholeReads(() => window.neuron.trashTree(), applySpecial);
+const attachmentsRead = wholeReads(() => window.neuron.attachmentsTree(), applyAttachments);
+const filesRead = wholeReads(
+  () => window.neuron.files(),
+  (files, change: (files: Files) => Files) => files && change(files),
+);
 /** Changes to the Notebook, the Archive and the Trash the window applied: reads out now walked before them. */
 const heard = ({ notebook, archive, trash }: Listings) => {
   wholeRead.heard(notebook);
@@ -437,9 +454,23 @@ export function App({ saved }: { saved: Opened }) {
   /** Search's selected result, shown in the Peek in the other Pane. */
   const [peeked, setPeeked] = useState<string | null>(null);
   const loadFiles = useCallback(
-    () => window.neuron.files().then((files) => changeListing({ type: 'files', files })),
+    () =>
+      filesRead
+        .read()
+        .then((files) => files !== undefined && changeListing({ type: 'files', files })),
     [changeListing],
   );
+  /** Shows the Attachments Neuron added or deleted, as main answered them, before it returns: the change that names one follows. */
+  const onAttached = useCallback(
+    (changes: FileChanges) => {
+      filesRead.heard((files) => applyFiles(files, changes));
+      attachmentsRead.heard(changes);
+      flushSync(() => changeListing({ type: 'attached', changes }));
+    },
+    [changeListing],
+  );
+  const onRefused = (names: string[]) =>
+    setQuiet({ text: `Couldn’t attach ${names.map((name) => `“${name}”`).join(', ')}` });
   useEffect(() => {
     latestResolver.current = resolver;
   });
@@ -517,12 +548,12 @@ export function App({ saved }: { saved: Opened }) {
       rescan(),
       archiveRead.read(),
       trashRead.read(),
-      window.neuron.attachmentsTree(),
+      attachmentsRead.read(),
     ]);
     if (next) changeListing({ type: 'notebook', tree: next });
     if (archived !== undefined) changeListing({ type: 'archive', tree: archived });
     if (inTrash !== undefined) changeListing({ type: 'trash', tree: inTrash });
-    changeListing({ type: 'attachments', tree: files });
+    if (files !== undefined) changeListing({ type: 'attachments', tree: files });
   }, [changeListing]);
   /**
    * Shows what one of Neuron's own actions changed, as main answered it (spec section 3): the
@@ -535,11 +566,13 @@ export function App({ saved }: { saved: Opened }) {
       moved,
       reread,
     }: Pick<Done, 'listings' | 'reread'> & { moved?: Done['moved'] }) => {
-      if (reread) return void refresh();
+      if (reread) return void Promise.all([refresh(), loadFiles()]);
       heard(listings);
-      changeListing({ type: 'listings', listings, moves: moved ?? [] });
+      const moves = moved ?? [];
+      filesRead.heard((files) => moveFiles(files, moves));
+      changeListing({ type: 'listings', listings, moves });
     },
-    [changeListing, refresh],
+    [changeListing, refresh, loadFiles],
   );
 
   /** The Settings last applied, to tell a renamed Special folder from any other change. */
@@ -663,9 +696,9 @@ export function App({ saved }: { saved: Opened }) {
     void trashRead
       .read()
       .then((tree) => tree !== undefined && changeListing({ type: 'trash', tree }));
-    void window.neuron
-      .attachmentsTree()
-      .then((tree) => changeListing({ type: 'attachments', tree }));
+    void attachmentsRead
+      .read()
+      .then((tree) => tree !== undefined && changeListing({ type: 'attachments', tree }));
     void loadFiles();
   }, [saved, loadFiles, changeListing]);
 
@@ -1142,7 +1175,7 @@ export function App({ saved }: { saved: Opened }) {
         const { readTodo: read, writeConflictedCopy: keep } = window.neuron;
         // One whose Tab was closed with a save still refused keeps its changes as a Drawing left does.
         if (!todos.get(path)) {
-          const copy = await leftDrawingChanged(saver, path, read, keep);
+          const copy = await leftJsonChanged(saver, path, read, keep);
           if (copy !== null) setConflicted(copy);
           return;
         }
@@ -1172,7 +1205,7 @@ export function App({ saved }: { saved: Opened }) {
         if (unwritten.has(path)) return; // the file is not this Drawing's, which takes another name
         // The Drawing on screen sees to its own; one left with unsaved changes is seen to here.
         if (path === drawingOf(latest.current.split)) return;
-        const copy = await leftDrawingChanged(
+        const copy = await leftJsonChanged(
           saver,
           path,
           window.neuron.readDrawing,
@@ -2138,11 +2171,8 @@ export function App({ saved }: { saved: Opened }) {
                       menu={{ held, onOpenChange: onMenuOpenChange }}
                       findFile={fileFor(shows)}
                       readFiles={loadFiles}
-                      onRefused={(names) =>
-                        setQuiet({
-                          text: `Couldn’t attach ${names.map((name) => `“${name}”`).join(', ')}`,
-                        })
-                      }
+                      onAttached={onAttached}
+                      onRefused={onRefused}
                     />
                   )}
                   {shows !== null && !p.search && !p.settings && !isJson(shows) && (
@@ -2159,7 +2189,8 @@ export function App({ saved }: { saved: Opened }) {
                       unwritten={unwritten.has(shows)}
                       onTitle={onTitle}
                       links={links}
-                      onAttached={loadFiles}
+                      onAttached={onAttached}
+                      onRefused={onRefused}
                       jump={focused ? jump : null}
                       onFollow={(link, from) => void onFollow(i, link, from)}
                       onCommand={(name, code) =>
