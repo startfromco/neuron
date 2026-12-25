@@ -368,6 +368,21 @@ export function TaskList({
     currentRef.current = at;
     settle(() => setCurrent(currentRef.current));
   };
+  /** Makes a Task or Subtask current for the menu opening on it; its row changes only once that closes. */
+  const aim = (at: Place) => {
+    currentRef.current = at;
+  };
+  const onMenuOpenChange = menu.onOpenChange;
+  const rowMenu: MenuState = {
+    held: menu.held,
+    onOpenChange: useCallback(
+      (open: boolean) => {
+        if (!open) setCurrent(currentRef.current);
+        onMenuOpenChange(open);
+      },
+      [onMenuOpenChange],
+    ),
+  };
   /** The Task whose picker is open. */
   const [picking, setPicking] = useState<string | null>(null);
   /** Where the Subtask being added sits: under the Subtask `after` of `task`, or last. */
@@ -511,9 +526,9 @@ export function TaskList({
   const moved = (todo: Todo, { task, sub }: Place, to: number) =>
     sub === undefined ? moveTask(todo, task, to) : moveSubtask(todo, task, sub, to);
   const retitle = (at: Place, text: string) => {
-    // Emptied, it goes; left by a click elsewhere, the focus is already where the click put it.
-    if (!text.trim() && same(currentRef.current, at))
-      mark(at.sub === undefined ? null : { task: at.task });
+    // Emptied, it goes; left by a click elsewhere, the focus is already where the click put it. No
+    // Command meant for an emptied Subtask is left to act on its Task.
+    if (!text.trim() && same(currentRef.current, at)) mark(null);
     change((todo) =>
       at.sub === undefined
         ? retitleTask(todo, at.task, text)
@@ -797,8 +812,10 @@ export function TaskList({
       className={cn(
         'absolute h-[1lh] w-5 cursor-grab text-graphite opacity-0',
         place,
-        !drag && 'group-hover/row:opacity-100', // no other row's shows as one is dragged over it
-        same(current, at) && 'opacity-100',
+        // No other row's shows as one is dragged over it; a row keeps its own while its menu is open.
+        !drag &&
+          'group-hover/row:opacity-100 group-has-aria-expanded/row:opacity-100 group-data-[state=open]/row:opacity-100',
+        !drag && same(current, at) && 'opacity-100',
         drag && same(drag.at, at) && 'cursor-grabbing text-ink opacity-100',
       )}
       aria-label={`Move ${name}`}
@@ -814,8 +831,8 @@ export function TaskList({
     return (
       <RightClickMenu
         key={subtask.id}
-        menu={menu}
-        onOpen={() => mark(at)}
+        menu={rowMenu}
+        onOpen={() => aim(at)}
         entries={() => [
           {
             label: 'Delete subtask',
@@ -996,7 +1013,7 @@ export function TaskList({
                         task={task}
                         now={now}
                         findFile={findFile}
-                        menu={menu}
+                        menu={rowMenu}
                       />
                     );
                   const lit = same(current, at) || picking === task.id;
@@ -1010,11 +1027,18 @@ export function TaskList({
                       data-dragging={dragged || undefined}
                     >
                       <RightClickMenu
-                        menu={menu}
+                        menu={rowMenu}
                         entries={() => entriesOf(task)}
-                        onOpen={() => mark(at)}
+                        onOpen={() => aim(at)}
                       >
-                        <div className={ROW} data-row onFocus={() => mark(at)}>
+                        <div
+                          className={ROW}
+                          data-row
+                          onFocus={(e) => {
+                            // React hands on the focus of an open menu, which leaves the row as it is.
+                            if (!e.target.closest('[role="menu"]')) mark(at);
+                          }}
+                        >
                           {handle(at, task.title, 'top-1.5 left-0.5')}
                           <span className={LEAD}>
                             <Checkbox
@@ -1062,19 +1086,20 @@ export function TaskList({
                                 names={task.attachments}
                                 findFile={findFile}
                                 onRemove={(name) => detach(task.id, name)}
-                                menu={menu}
+                                menu={rowMenu}
                               />
                             )}
                           </div>
                           <DotsMenu
-                            menu={menu}
+                            menu={rowMenu}
                             entries={() => entriesOf(task)}
-                            onOpen={() => mark(at)}
+                            onOpen={() => aim(at)}
                             label={`More for ${task.title}`}
                             // Its room is kept while it is out of sight, so the title never wraps anew.
                             className={cn(
                               'text-graphite opacity-0 hover:bg-code-paper hover:text-ink aria-expanded:bg-code-paper aria-expanded:text-ink aria-expanded:opacity-100',
-                              !drag && 'group-hover/row:opacity-100',
+                              !drag &&
+                                'group-hover/row:opacity-100 group-data-[state=open]/row:opacity-100',
                               lit && 'opacity-100',
                             )}
                           />
@@ -1100,16 +1125,16 @@ export function TaskList({
                       {completed.map((task) => (
                         <RightClickMenu
                           key={task.id}
-                          menu={menu}
+                          menu={rowMenu}
                           disabled={!can}
                           entries={() => entriesOf(task)}
-                          onOpen={() => mark({ task: task.id })}
+                          onOpen={() => aim({ task: task.id })}
                         >
                           <TaskWords
                             task={task}
                             now={now}
                             findFile={findFile}
-                            menu={menu}
+                            menu={rowMenu}
                             onFocus={() => mark({ task: task.id })}
                             onReopen={can ? () => reopen(task.id) : undefined}
                           />

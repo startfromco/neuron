@@ -3212,8 +3212,9 @@ const todos: Scenario = {
             `(() => { const f = ${SUBTASK('Small')}; f.focus(); f.select(); })()`,
           );
           await page.press('Backspace', 8);
-          await page.press('Enter', 13);
+          await page.press('Enter', 13, { meta: true }); // ticks nothing, and not its Task
           await subtasks('Boxes', ['Large']);
+          await open(['Passport', 'Boxes', 'Water']);
           await saved('Boxes', ['Large']);
         },
       );
