@@ -2648,8 +2648,8 @@ const todos: Scenario = {
     };
     const kept = Object.keys(before).sort();
     const { notebook, support } = await notebookOf(before);
-    const app = await launch({ notebook, support });
-    const { page } = app;
+    let app = await launch({ notebook, support });
+    let { page } = app;
     const BLANK = 'Untitled.todo';
     const chores = 'Home/Chores.todo';
     const file = (path: string) => join(notebook, path);
@@ -2685,7 +2685,7 @@ const todos: Scenario = {
     };
     const focusTask = (title: string) =>
       page.evaluate(
-        `[...document.querySelectorAll('.task-list [data-open-task] textarea[data-field=title]')].find((f) => f.value === ${JSON.stringify(title)}).focus()`,
+        `(() => { const f = [...document.querySelectorAll('.task-list [data-open-task] textarea[data-field=title]')].find((f) => f.value === ${JSON.stringify(title)}); f.focus(); f.setSelectionRange(f.value.length, f.value.length); })()`,
       );
     /** Opens the menu of what `element` finds and picks the item named `item`. */
     const menu = async (element: string, item: string) => {
@@ -2770,6 +2770,14 @@ const todos: Scenario = {
         async () => {
           await openInExplorer(page, chores);
           await open(['Sweep', 'Mop', 'Dust']);
+          // By its handle, to the top; then back by undo.
+          const [x, y, top] = await page.evaluate<number[]>(
+            `(() => { const rows = [...document.querySelectorAll('.task-list [data-open-task]')]; const h = rows[2].querySelector('button[aria-label="Move Dust"]').getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, rows[0].getBoundingClientRect().top + 4]; })()`,
+          );
+          await drag(page, x, y, x, top);
+          await open(['Dust', 'Sweep', 'Mop']);
+          await page.press('z', 90, { meta: true });
+          await open(['Sweep', 'Mop', 'Dust']);
           await focusTask('Sweep');
           await page.press('ArrowDown', 40, { alt: true });
           await open(['Mop', 'Sweep', 'Dust']);
@@ -2811,6 +2819,39 @@ const todos: Scenario = {
           await open(['Bins', 'Mop', 'Sweep']);
           await page.evaluate(`document.querySelector('[aria-label="Complete Sweep"]').click()`);
           await open(['Bins', 'Mop']);
+          await eventually(
+            () => equalTo(written(chores), ['Bins', 'Mop', 'Sweep ✓']),
+            'the Tasks on disk',
+          );
+        },
+      );
+      await t.check(
+        'a Task typed over is saved while the cursor is still in it, and undo takes back the typing and a Task just added',
+        async () => {
+          await focusTask('Mop');
+          await page.type(' the hall');
+          await eventually(
+            () => equalTo(written(chores), ['Bins', 'Mop the hall', 'Sweep ✓']),
+            'the typing on disk',
+          );
+          equal(await page.evaluate(`document.activeElement.value`), 'Mop the hall', 'the cursor');
+          await page.press('z', 90, { meta: true });
+          await open(['Bins', 'Mop']);
+          await add('Iron');
+          await open(['Iron', 'Bins', 'Mop']);
+          await page.press('z', 90, { meta: true });
+          await open(['Bins', 'Mop']);
+          // In the tag field, it is the typing's.
+          await page.click('.task-list button', { text: '+ tag' });
+          await page.until(
+            `document.activeElement?.matches('[aria-label="New tag"]')`,
+            'the tag field',
+          );
+          await page.type('ho');
+          await page.press('z', 90, { meta: true });
+          await sleep(200);
+          equal(await page.evaluate(OPEN()), ['Bins', 'Mop'], 'the Open tasks');
+          await page.key('Escape');
           await eventually(
             () => equalTo(written(chores), ['Bins', 'Mop', 'Sweep ✓']),
             'the Tasks on disk',
@@ -2925,6 +2966,21 @@ const todos: Scenario = {
             await openInExplorer(page, chores);
           await sleep(1100); // every save done
           const was = read(notebook, chores);
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('Archived Chores')`, 'the Archived line');
+          const archived = `.archive/${chores}`;
+          equal(read(notebook, archived), was, 'the archived file');
+          await place(page, 'Archive');
+          await select(page, [archived], 'Archive');
+          await page.key('Enter');
+          await showing(archived);
+          equal(await page.evaluate(`!!${ADD}`), false, 'the Add a task row in the Archive');
+          await page.key('Escape');
+          await select(page, [archived], 'Archive');
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Unarchived Chores')`, 'the Unarchived line');
+          equal(read(notebook, chores), was, 'the unarchived file');
+          await openInExplorer(page, chores);
           await paletteRun(page, 'Trash');
           await page.until(`${NOTICE}.includes('Trashed Chores')`, 'the Trashed line');
           const trashed = `.trash/${chores}`;
@@ -2981,6 +3037,19 @@ const todos: Scenario = {
           equal(read(notebook, 'Scrap.todo'), 'not json', 'the unreadable file');
         },
       );
+      await t.check('an Open todo is a Tab again after a relaunch, with its Tasks', async () => {
+        await openInExplorer(page, chores);
+        const tabs = await page.evaluate<string[]>(TABS);
+        await app.quit();
+        app = await launch({ notebook, support });
+        ({ page } = app);
+        await page.until(
+          `JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(tabs))}`,
+          'the Tabs',
+        );
+        await page.key('1', { meta: true });
+        await page.until(`${TABS}.length && ${SHOWING}?.endsWith('.todo')`, 'a Todo showing');
+      });
     } finally {
       await app.quit();
     }
