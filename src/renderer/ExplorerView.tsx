@@ -131,7 +131,7 @@ type Props = {
   onDrop?: (paths: string[], folder: string) => void;
 };
 
-const KINDS = { folder: 'Folder', note: 'Note', drawing: 'Drawing' } as const;
+const KINDS = { folder: 'Folder', note: 'Note', drawing: 'Drawing', todo: 'Todo' } as const;
 
 /** The Explorer View: the whole Notebook as one list in which Folders unfold in place. */
 export function Explorer({

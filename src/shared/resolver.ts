@@ -11,7 +11,7 @@ export type Resolver = {
   /**
    * The Note or Drawing `target` opens from the Note at `from`: one in the Notebook, else one in
    * the Archive; null for a Broken link. Case is ignored. A target ending `.excalidraw` opens only
-   * a Drawing, any other only a Note (ADR 0003). A Conflicted copy is never one. A shared Title
+   * a Drawing, one ending `.todo` only a Todo, any other only a Note (ADR 0003). A Conflicted copy is never one. A shared Title
    * goes to the one in `from`'s Folder, then the shortest path.
    */
   link(target: string, from: string): string | null;
@@ -23,6 +23,10 @@ export type Resolver = {
 
 /** Whether a Link target names a Drawing: it carries the extension (ADR 0003). */
 export const drawingTarget = (target: string) => /\.excalidraw$/i.test(target);
+/** Whether a Link target names a Todo: it carries the extension too (spec section 27). */
+export const todoTarget = (target: string) => /\.todo$/i.test(target);
+/** Whether a Link target carries its extension, so names a Drawing or a Todo and never a Note. */
+export const jsonTarget = (target: string) => drawingTarget(target) || todoTarget(target);
 
 /**
  * A resolver over the Notebook's Notes and Drawings (`paths`), the Archive's (`archived`), and the
@@ -46,9 +50,9 @@ export function resolverOf(
   });
 }
 
-/** The file name a Link target names: a Note's gets `.md`, a Drawing's keeps its extension. */
+/** The file name a Link target names: a Note's gets `.md`, a Drawing's or Todo's keeps its extension. */
 const fileName = (target: string) =>
-  drawingTarget(target) ? target : `${target.replace(/\.md$/i, '')}.md`;
+  jsonTarget(target) ? target : `${target.replace(/\.md$/i, '')}.md`;
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const depth = (path: string) => path.split('/').length;

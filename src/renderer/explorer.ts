@@ -12,6 +12,7 @@ import {
   titleOf,
   type Folder,
   type Item,
+  type Kind,
 } from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
@@ -295,7 +296,7 @@ export function placeOf(tree: Folder, selected: string | null, showing: string |
   return item.kind === 'folder' ? item.path : parentOf(item.path);
 }
 
-/** The path for a New Note, or with a Drawing's `ext` a New Drawing, in `folder`: "Untitled", then "Untitled 2", and so on, past the names of `open`, which may not be written yet. */
+/** The path for a New Note, or with a Drawing's or Todo's `ext` a New Drawing or New Todo, in `folder`: "Untitled", then "Untitled 2", and so on, past the names of `open`, which may not be written yet. */
 export function untitled(
   tree: Folder,
   folder: string,
@@ -313,12 +314,12 @@ export function untitled(
 }
 
 /**
- * A new row with its name ready to type: New Folder's, or New Note's or New Drawing's from the Row
- * menu. `parent` is the Folder it shows first in; `name` fills its field.
+ * A new row with its name ready to type: New Folder's, or New Note's, New Drawing's or New Todo's
+ * from the Row menu. `parent` is the Folder it shows first in; `name` fills its field.
  */
-export type Draft = { parent: string; kind: 'folder' | 'note' | 'drawing'; name: string };
+export type Draft = { parent: string; kind: 'folder' | Kind; name: string };
 
-const DRAFT_ENDS = { folder: '', note: '.md', drawing: '.excalidraw' } as const;
+const DRAFT_ENDS = { folder: '', ...EXTENSIONS } as const;
 
 /** The path of a new row; it has an empty name, so no real row has it. */
 export const draftPath = ({ parent, kind }: Draft) => `${parent}/${DRAFT_ENDS[kind]}`;

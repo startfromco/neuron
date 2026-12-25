@@ -1,23 +1,27 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   MATCH_END,
   MATCH_START,
+  isTodo,
   notesAndDrawingsIn,
+  titleOf,
   type Folder,
   type Note,
+  type TodoItem,
   type SearchHit,
   type SearchResults,
 } from '../shared/notebook';
 import { frontmatterEnd, isBookmarked, tags } from '../shared/frontmatter';
 import { matchQuery, tagFilters, tagsIn } from '../shared/search-query';
 import { targetsIn } from '../shared/links';
+import { readTodo, scheduledIn, searchTextOf, type Scheduled } from '../shared/todo';
 import { contentHash } from './watch';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
-const SCHEMA = 6;
+const SCHEMA = 7;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
@@ -25,7 +29,7 @@ const PAGE = 50;
 const LONG = 32 * 1024;
 
 const CREATE = `
-  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, bookmark INTEGER NOT NULL DEFAULT 0, links TEXT NOT NULL DEFAULT '[]');
+  CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, modified REAL NOT NULL, hash TEXT NOT NULL, bookmark INTEGER NOT NULL DEFAULT 0, links TEXT NOT NULL DEFAULT '[]', scheduled TEXT);
   CREATE VIRTUAL TABLE notes USING fts5(title, body, tags, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
   CREATE TABLE tags (tag TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (tag, id)) WITHOUT ROWID;
   CREATE INDEX tags_id ON tags (id);
@@ -77,14 +81,53 @@ export function excerptOf(body: string, phrases: string[]): string {
   return (from > 0 ? '…' : '') + marked + (to < body.length ? '…' : '');
 }
 
-/** Every Note in a Folder, at any depth. */
-function notesIn(folder: Folder): Note[] {
-  return notesAndDrawingsIn(folder).filter((item): item is Note => item.kind === 'note');
+/** Every Note and Todo in a Folder, at any depth: what Search reads. */
+function notesIn(folder: Folder): (Note | TodoItem)[] {
+  return notesAndDrawingsIn(folder).filter(
+    (item): item is Note | TodoItem => item.kind !== 'drawing',
+  );
+}
+
+/** What Search keeps of a file's text: its body, its Tags as written, whether it is a Bookmark, its Link targets, and a Todo's Scheduled tasks. */
+type Kept = {
+  body: string;
+  tags: string[];
+  /** The Tags typed in the body, lower-cased. */
+  typed: string[];
+  bookmark: boolean;
+  links: string[];
+  scheduled: Scheduled[] | null;
+};
+
+/** What Search keeps of the Note or Todo at `path` holding `text`. A Todo that cannot be read as one keeps its Title alone. */
+function keptOf(path: string, text: string): Kept {
+  if (isTodo(path)) {
+    // Links resolve to a Todo; it holds none, and a Tag typed in a Task is not a Tag (spec section 27).
+    const { todo } = readTodo(text);
+    return {
+      body: todo ? searchTextOf(todo) : '',
+      tags: todo ? [...todo.tags] : [],
+      typed: [],
+      bookmark: todo?.bookmark === true,
+      links: [],
+      scheduled: todo ? scheduledIn(todo) : [],
+    };
+  }
+  const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
+  const body = lf.slice(Math.max(frontmatterEnd(lf), 0));
+  return {
+    body,
+    tags: tags(lf),
+    typed: tagsIn(body),
+    bookmark: isBookmarked(lf),
+    links: targetsIn(text, path),
+    scheduled: null,
+  };
 }
 
 /**
  * The Search index of one Notebook: a disposable SQLite FTS5 database at `file`, rebuilt from the
- * Notes whenever it is missing or broken. Writes run in short steps so main is never held up for long.
+ * Notes and Todos whenever it is missing or broken. Writes run in short steps so main is never held up for long.
  * Every Note it reads, it reads through `read`.
  */
 export function searchIndex(
@@ -94,9 +137,12 @@ export function searchIndex(
 ) {
   const db = open(file);
   const upsert = db.prepare(
-    'INSERT INTO files (path, modified, hash, bookmark, links) VALUES (?, ?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, bookmark = excluded.bookmark, links = excluded.links RETURNING id',
+    'INSERT INTO files (path, modified, hash, bookmark, links, scheduled) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET modified = excluded.modified, hash = excluded.hash, bookmark = excluded.bookmark, links = excluded.links, scheduled = excluded.scheduled RETURNING id',
   );
   const selectBookmarks = db.prepare('SELECT path FROM files WHERE bookmark = 1');
+  const selectScheduled = db.prepare(
+    "SELECT path, scheduled FROM files WHERE scheduled IS NOT NULL AND scheduled != '[]' AND NOT (path > ? AND path < ?) ORDER BY path",
+  );
   const selectTags = db.prepare('SELECT DISTINCT tag FROM tags ORDER BY tag');
   const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
   const selectModified = db.prepare('SELECT modified FROM files WHERE path = ?');
@@ -177,20 +223,20 @@ export function searchIndex(
   }
 
   function put(path: string, modified: number, text: string) {
-    const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
+    const kept = keptOf(path, text);
     const { id } = upsert.get(
       path,
       modified,
       contentHash(text),
-      isBookmarked(lf) ? 1 : 0,
-      JSON.stringify(targetsIn(text, path)),
+      kept.bookmark ? 1 : 0,
+      JSON.stringify(kept.links),
+      kept.scheduled && JSON.stringify(kept.scheduled),
     ) as { id: number };
-    const body = lf.slice(Math.max(frontmatterEnd(lf), 0));
     removeText.run(id);
-    const front = tags(lf);
-    addText.run(id, basename(path, '.md'), body, front.join(' '));
+    addText.run(id, titleOf(path), kept.body, kept.tags.join(' '));
     removeTags.run(id);
-    for (const tag of [...front.map((t) => t.toLowerCase()), ...tagsIn(body)]) addTag.run(tag, id);
+    for (const tag of [...kept.tags.map((t) => t.toLowerCase()), ...kept.typed])
+      addTag.run(tag, id);
   }
 
   /** Each of `paths` as now on disk: its text (from `texts` when Neuron just wrote it) and modified time, 'gone', or null when it cannot be read. */
@@ -252,8 +298,7 @@ export function searchIndex(
         const row = movePath.get(to, from) as { id: number } | undefined;
         if (!row) {
           if (!reading.has(to)) late.push(to); // dropped since it was looked up
-        } else if (basename(from, '.md') !== basename(to, '.md'))
-          retitle.run(basename(to, '.md'), row.id);
+        } else if (titleOf(from) !== titleOf(to)) retitle.run(titleOf(to), row.id);
       }
       paths.forEach((path, i) => {
         written(path);
@@ -384,8 +429,19 @@ export function searchIndex(
       return row && { ...row, links: JSON.parse(row.links) as string[] };
     },
 
-    /** The bookmarked Notes, by path, as indexed so far. */
+    /** The bookmarked Notes and Todos, by path, as indexed so far. */
     bookmarks: () => (selectBookmarks.all() as { path: string }[]).map((row) => row.path),
+
+    /**
+     * The Scheduled tasks of each Todo that has any, by path, as indexed so far, leaving out the
+     * Todos in the `archive` folder. Trashed Todos are never indexed.
+     */
+    scheduled: (archive = ''): Record<string, Scheduled[]> =>
+      Object.fromEntries(
+        (
+          selectScheduled.all(`${archive}/`, `${archive}0`) as { path: string; scheduled: string }[]
+        ).map((row) => [row.path, JSON.parse(row.scheduled) as Scheduled[]]),
+      ),
 
     /** The Notebook's Tags, lower-cased, once each, as indexed so far. */
     tags: () => (selectTags.all() as { tag: string }[]).map((row) => row.tag),

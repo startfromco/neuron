@@ -16,7 +16,8 @@ import {
   BLANK_DRAWING,
   byName,
   EXTENSIONS,
-  isDrawing,
+  isJson,
+  isTodo,
   kindOf,
   parentOf,
   titleOf,
@@ -24,6 +25,7 @@ import {
   type Item,
 } from '../shared/notebook';
 import { DEFAULTS, sameFolder, type Settings } from '../shared/settings';
+import { BLANK_TODO } from '../shared/todo';
 import { replaceFile } from './replace-file';
 
 /**
@@ -112,7 +114,7 @@ function findDataless(notebook: string, where: string[], which: string[]): Promi
 }
 
 /**
- * The online-only Notes and Drawings, by path: in `paths`, or anywhere outside dot folders when left
+ * The online-only Notes, Drawings and Todos, by path: in `paths`, or anywhere outside dot folders when left
  * out. Cloud sync marks such a file with the macOS `dataless` flag, which Node's stat does not give
  * but `find` reads without downloading anything (spec section 16).
  */
@@ -133,7 +135,7 @@ export async function dataless(notebook: string, paths?: readonly string[]): Pro
     paths
       ? [...paths.map((p) => `./${p}`), '-maxdepth', '0'] // `./` so a name starting `-` is not an option
       : ['.', '-mindepth', '1', '-name', '.*', '-prune', '-o'],
-    ['(', '-name', '*.md', '-o', '-name', '*.excalidraw', ')'],
+    ['(', '-name', '*.md', '-o', '-name', '*.excalidraw', '-o', '-name', '*.todo', ')'],
   );
 }
 
@@ -210,28 +212,42 @@ export function noteFile(notebook: string, path: string) {
   return file;
 }
 
-/** The file of a Drawing. `path` comes from the renderer, so anything outside the Notebook or not a Drawing is refused. */
-export function drawingFile(notebook: string, path: string) {
+/** The two kinds of file kept as JSON, as a message names them. */
+const NAMED = { drawing: 'Drawing', todo: 'Todo' } as const;
+type JsonKind = keyof typeof NAMED;
+/** The kind of JSON file `path` names by its extension: a Todo, else a Drawing. */
+const jsonKind = (path: string): JsonKind => (isTodo(path) ? 'todo' : 'drawing');
+
+function fileOfKind(kind: JsonKind, notebook: string, path: string) {
   const file = resolve(notebook, path);
-  if (kindOf(path) !== 'drawing' || !inNotebook(notebook, file))
-    throw new Error(`Not a Drawing in this Notebook: ${path}`);
+  if (kindOf(path) !== kind || !inNotebook(notebook, file))
+    throw new Error(`Not a ${NAMED[kind]} in this Notebook: ${path}`);
   return file;
 }
 
-/** A Drawing's JSON text. */
-export async function readDrawing(notebook: string, path: string): Promise<string> {
-  return readFile(drawingFile(notebook, path), 'utf8');
+/** The file of a Drawing. `path` comes from the renderer, so anything outside the Notebook or not a Drawing is refused. */
+export const drawingFile = (notebook: string, path: string) =>
+  fileOfKind('drawing', notebook, path);
+/** The file of a Todo, refused as `drawingFile` refuses. */
+export const todoFile = (notebook: string, path: string) => fileOfKind('todo', notebook, path);
+/** The file of a Drawing or a Todo, whichever its extension says; anything else is refused as not a Drawing. */
+export const jsonFile = (notebook: string, path: string) =>
+  fileOfKind(jsonKind(path), notebook, path);
+
+/** A Drawing's or Todo's JSON text. */
+export async function readJson(notebook: string, path: string): Promise<string> {
+  return readFile(jsonFile(notebook, path), 'utf8');
 }
 
-/** Replaces a Drawing's file with `text` in one step, refusing an outside change since `expected`, as `writeNote` does. */
-export async function writeDrawing(
+/** Replaces a Drawing's or Todo's file with `text` in one step, refusing an outside change since `expected`, as `writeNote` does. */
+export async function writeJson(
   notebook: string,
   path: string,
   text: string,
   expected?: string,
   current?: () => Promise<string | null>,
 ): Promise<number | false> {
-  const file = drawingFile(notebook, path);
+  const file = jsonFile(notebook, path);
   if (!(await unchanged(file, expected, current))) return false;
   return replaceFile(file, text);
 }
@@ -252,12 +268,15 @@ async function unchanged(
   return disk === null || (await textHash(disk)) === expected;
 }
 
-/** Writes a blank Drawing at `path`, making its Folders, and returns `path`. Never replaces a file: one there fails with EEXIST. */
-export async function createDrawing(notebook: string, path: string): Promise<string> {
-  const file = drawingFile(notebook, path);
+/** A blank Drawing's or an empty Todo's text, whichever `path` names. */
+export const blankOf = (path: string) => (isTodo(path) ? BLANK_TODO : BLANK_DRAWING);
+
+/** Writes a blank Drawing or an empty Todo at `path`, making its Folders, and returns `path`. Never replaces a file: one there fails with EEXIST. */
+export async function createBlank(notebook: string, path: string): Promise<string> {
+  const file = jsonFile(notebook, path);
   check(notebook, parentOf(path), titleOf(path));
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, BLANK_DRAWING, { flag: 'wx' });
+  await writeFile(file, blankOf(path), { flag: 'wx' });
   return path;
 }
 
@@ -276,19 +295,21 @@ function specialOf(notebook: string, file: string, folders: SpecialFolders) {
 }
 
 /**
- * Why the absolute `file` cannot be a new Drawing, or null when it can: outside the Notebook, a name
- * New Note would refuse, inside the attachment, archive or trash folder Settings name, or an existing file.
+ * Why the absolute `file` cannot be a new Drawing, or with `kind` a new Todo, or null when it can:
+ * outside the Notebook, a name New Note would refuse, inside the attachment, archive or trash folder
+ * Settings name, or an existing file.
  */
-export async function drawingProblem(
+export async function newFileProblem(
   notebook: string,
   file: string,
   folders: SpecialFolders,
+  kind: JsonKind = 'drawing',
 ): Promise<string | null> {
   if (!inNotebook(notebook, file)) return 'Choose a place inside the Notebook.';
-  if (kindOf(file) !== 'drawing') return 'A Drawing’s name ends in .excalidraw.';
+  if (kindOf(file) !== kind) return `A ${NAMED[kind]}’s name ends in ${EXTENSIONS[kind]}.`;
   if (badName(titleOf(file))) return 'A name can’t start with . or hold / : # ^ [ ] |.';
   const special = specialOf(notebook, file, folders);
-  if (special) return `A new Drawing can’t go in the ${special} folder.`;
+  if (special) return `A new ${NAMED[kind]} can’t go in the ${special} folder.`;
   if (await lstat(file).catch(() => null)) return `“${basename(file)}” already exists.`;
   return null;
 }
@@ -376,11 +397,12 @@ async function createWhole(
 export const createNote = (notebook: string, folder: string, title: string, text: string) =>
   createWhole(notebook, folder, title, EXTENSIONS.note, text);
 
-/** The first write of a New Drawing, `text` its scene: at `path`, or when that is taken by now the next number, "Untitled 3" after "Untitled 2". */
-export async function newDrawing(notebook: string, path: string, text: string) {
-  drawingFile(notebook, path); // refuses what is not a Drawing in this Notebook
+/** The first write of a New Drawing or New Todo, `text` what it holds: at `path`, or when that is taken by now the next number, "Untitled 3" after "Untitled 2". */
+export async function newJson(notebook: string, path: string, text: string) {
+  jsonFile(notebook, path); // refuses what is not a Drawing or Todo in this Notebook
   const [, title, n] = /^(.*?)(?: (\d+))?$/.exec(titleOf(path))!;
-  return createWhole(notebook, parentOf(path), title!, EXTENSIONS.drawing, text, Number(n ?? 1));
+  const ext = EXTENSIONS[jsonKind(path)];
+  return createWhole(notebook, parentOf(path), title!, ext, text, Number(n ?? 1));
 }
 
 /** Makes a new Folder and returns its path. */
@@ -390,7 +412,7 @@ export async function createFolder(notebook: string, parent: string, name: strin
   return firstFree(notebook, parent, name, (dir) => mkdir(dir));
 }
 
-/** Renames the Note, Drawing or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" before the extension. Never replaces anything. */
+/** Renames the Note, Drawing, Todo or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" before the extension. Never replaces anything. */
 export async function renameItem(
   notebook: string,
   path: string,
@@ -401,7 +423,7 @@ export async function renameItem(
   const note = kind === 'note';
   const ext = kind ? EXTENSIONS[kind] : '';
   name = name.trim();
-  if (kind === 'drawing' && name.endsWith(ext)) name = name.slice(0, -ext.length); // nameOf keeps a Drawing's extension
+  if (kind !== 'note' && kind && name.endsWith(ext)) name = name.slice(0, -ext.length); // nameOf keeps a Drawing's or Todo's extension
   const from = note ? noteFile(notebook, path) : resolve(notebook, path);
   if (!note && (!path || !inNotebook(notebook, from)))
     throw new Error(`Not in this Notebook: ${path}`);
@@ -422,7 +444,8 @@ export async function renameItem(
 
 /**
  * Saves `text` beside the Note at `path` as `<Title> (conflicted copy 2026-12-06).md` (spec section 16),
- * or beside the Drawing as `<Title> (conflicted copy 2026-12-06).excalidraw` (section 26), and returns its path. A copy already there is never overwritten: the next one is numbered.
+ * or beside the Drawing as `<Title> (conflicted copy 2026-12-06).excalidraw` (section 26), or the Todo as
+ * `<Title> (conflicted copy 2026-12-06).todo` (section 27), and returns its path. A copy already there is never overwritten: the next one is numbered.
  */
 export async function writeConflictedCopy(
   notebook: string,
@@ -430,9 +453,9 @@ export async function writeConflictedCopy(
   text: string,
   day = new Date(),
 ): Promise<string> {
-  const drawing = isDrawing(path);
-  const ext = EXTENSIONS[drawing ? 'drawing' : 'note'];
-  const fileOf = (p: string) => (drawing ? drawingFile : noteFile)(notebook, p);
+  const json = isJson(path);
+  const ext = EXTENSIONS[json ? jsonKind(path) : 'note'];
+  const fileOf = (p: string) => (json ? jsonFile : noteFile)(notebook, p);
   fileOf(path);
   const pad = (n: number) => String(n).padStart(2, '0');
   const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;

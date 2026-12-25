@@ -14,26 +14,26 @@ vi.mock('node:child_process', async (actual) => {
 import {
   attachmentFolder,
   createFolder,
-  createDrawing,
+  createBlank,
   createNote,
   dataless,
   datalessIn,
   download,
   downloadLimit,
-  drawingProblem,
-  newDrawing,
+  newFileProblem,
+  newJson,
   inNotebook,
   itemFile,
   readFiles,
   readNote,
   readAttachments,
-  readDrawing,
+  readJson,
   readTree,
   renameItem,
   saveAttachment,
   stamp,
   writeConflictedCopy,
-  writeDrawing,
+  writeJson,
   writeNote,
 } from './notebook';
 
@@ -99,16 +99,16 @@ test('reads a Drawing without rewriting it, and refuses anything that is not one
   await put('Plan.excalidraw', '{"type":"excalidraw"}');
   await put('Plan.md', 'text');
   const before = (await stat(join(notebook, 'Plan.excalidraw'))).mtimeMs;
-  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('{"type":"excalidraw"}');
+  expect(await readJson(notebook, 'Plan.excalidraw')).toBe('{"type":"excalidraw"}');
   expect((await stat(join(notebook, 'Plan.excalidraw'))).mtimeMs).toBe(before);
-  await expect(readDrawing(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing in this Notebook');
-  await expect(readDrawing(notebook, '../Plan.excalidraw')).rejects.toThrow(
+  await expect(readJson(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing in this Notebook');
+  await expect(readJson(notebook, '../Plan.excalidraw')).rejects.toThrow(
     'Not a Drawing in this Notebook',
   );
 });
 
 test('writes a new Drawing whole at its name, or the next free one, never over a file', async () => {
-  const drawn = (path: string, text: string) => newDrawing(notebook, path, text);
+  const drawn = (path: string, text: string) => newJson(notebook, path, text);
   expect(await drawn('Untitled.excalidraw', 'one')).toBe('Untitled.excalidraw');
   expect(await drawn('Untitled.excalidraw', 'two')).toBe('Untitled 2.excalidraw');
   expect(await drawn('Untitled 2.excalidraw', 'three')).toBe('Untitled 3.excalidraw');
@@ -126,7 +126,7 @@ test('refuses a new Drawing outside the Notebook, in a Special folder, or over a
     archiveFolder: '.archive',
     trashFolder: '.trash',
   };
-  const problem = (path: string) => drawingProblem(notebook, join(notebook, path), folders);
+  const problem = (path: string) => newFileProblem(notebook, join(notebook, path), folders);
   await put('Plan.excalidraw');
   expect(await problem('New.excalidraw')).toBeNull();
   expect(await problem('Projects/New.excalidraw')).toBeNull();
@@ -141,48 +141,42 @@ test('refuses a new Drawing outside the Notebook, in a Special folder, or over a
 });
 
 test('writes a blank Drawing, making its Folders, and never over a file', async () => {
-  expect(await createDrawing(notebook, 'Projects/Plan.excalidraw')).toBe(
-    'Projects/Plan.excalidraw',
-  );
+  expect(await createBlank(notebook, 'Projects/Plan.excalidraw')).toBe('Projects/Plan.excalidraw');
   const blank = JSON.parse(await readFile(join(notebook, 'Projects/Plan.excalidraw'), 'utf8'));
   expect(blank).toMatchObject({ type: 'excalidraw', version: 2, elements: [], files: {} });
-  await expect(createDrawing(notebook, 'Projects/Plan.excalidraw')).rejects.toThrow('EEXIST');
-  await expect(createDrawing(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing');
-  await expect(createDrawing(notebook, '../Plan.excalidraw')).rejects.toThrow('Not a Drawing');
+  await expect(createBlank(notebook, 'Projects/Plan.excalidraw')).rejects.toThrow('EEXIST');
+  await expect(createBlank(notebook, 'Plan.md')).rejects.toThrow('Not a Drawing');
+  await expect(createBlank(notebook, '../Plan.excalidraw')).rejects.toThrow('Not a Drawing');
   // The same names New Note refuses.
-  await expect(createDrawing(notebook, 'a|b.excalidraw')).rejects.toThrow('Not a name');
-  await expect(createDrawing(notebook, 'Projects/a#b.excalidraw')).rejects.toThrow('Not a name');
+  await expect(createBlank(notebook, 'a|b.excalidraw')).rejects.toThrow('Not a name');
+  await expect(createBlank(notebook, 'Projects/a#b.excalidraw')).rejects.toThrow('Not a name');
 });
 
 test('writes a Drawing whole, and refuses anything that is not one', async () => {
   await put('Plan.excalidraw', '{"type":"excalidraw"}');
-  await writeDrawing(notebook, 'Plan.excalidraw', '{"type":"excalidraw","elements":[]}');
-  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe(
-    '{"type":"excalidraw","elements":[]}',
-  );
+  await writeJson(notebook, 'Plan.excalidraw', '{"type":"excalidraw","elements":[]}');
+  expect(await readJson(notebook, 'Plan.excalidraw')).toBe('{"type":"excalidraw","elements":[]}');
   expect(await readdir(notebook)).toEqual(['Plan.excalidraw']);
-  await expect(writeDrawing(notebook, 'Plan.md', '{}')).rejects.toThrow(
+  await expect(writeJson(notebook, 'Plan.md', '{}')).rejects.toThrow(
     'Not a Drawing in this Notebook',
   );
-  await expect(writeDrawing(notebook, '../Plan.excalidraw', '{}')).rejects.toThrow(
+  await expect(writeJson(notebook, '../Plan.excalidraw', '{}')).rejects.toThrow(
     'Not a Drawing in this Notebook',
   );
 });
 
 test('writes a Drawing only while its file holds what was last read, or is gone', async () => {
   await put('Plan.excalidraw', 'theirs');
-  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', await textHash('read'))).toBe(
-    false,
-  );
-  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('theirs');
-  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'mine', await textHash('theirs'))).toBe(
+  expect(await writeJson(notebook, 'Plan.excalidraw', 'mine', await textHash('read'))).toBe(false);
+  expect(await readJson(notebook, 'Plan.excalidraw')).toBe('theirs');
+  expect(await writeJson(notebook, 'Plan.excalidraw', 'mine', await textHash('theirs'))).toBe(
     await modifiedOf('Plan.excalidraw'),
   );
   await rm(join(notebook, 'Plan.excalidraw'));
-  expect(await writeDrawing(notebook, 'Plan.excalidraw', 'back', await textHash('mine'))).toBe(
+  expect(await writeJson(notebook, 'Plan.excalidraw', 'back', await textHash('mine'))).toBe(
     await modifiedOf('Plan.excalidraw'),
   );
-  expect(await readDrawing(notebook, 'Plan.excalidraw')).toBe('back');
+  expect(await readJson(notebook, 'Plan.excalidraw')).toBe('back');
 });
 
 test('reads the attachment folder as its files with their extensions, without Notes or dot files', async () => {
@@ -275,14 +269,12 @@ test('a save told what the file holds compares with that, and reads nothing', as
   const expected = await textHash('kept');
   const holds = (text: string | null) => async () => text;
   expect(await writeNote(notebook, 'Plan.md', 'mine', expected, holds('theirs'))).toBe(false);
-  expect(await writeDrawing(notebook, 'Map.excalidraw', '{}', expected, holds('theirs'))).toBe(
-    false,
-  );
+  expect(await writeJson(notebook, 'Map.excalidraw', '{}', expected, holds('theirs'))).toBe(false);
   expect(await readNote(notebook, 'Plan.md')).toBe('not read');
   expect(await writeNote(notebook, 'Plan.md', 'mine', expected, holds('kept'))).toBe(
     await modifiedOf('Plan.md'),
   );
-  expect(await writeDrawing(notebook, 'Map.excalidraw', '{}', expected, holds('kept'))).toBe(
+  expect(await writeJson(notebook, 'Map.excalidraw', '{}', expected, holds('kept'))).toBe(
     await modifiedOf('Map.excalidraw'),
   );
   expect(await readNote(notebook, 'Plan.md')).toBe('mine');
@@ -337,7 +329,7 @@ test('saves a Drawing’s Conflicted copy as a Drawing', async () => {
   const day = new Date(2026, 11, 11);
   const copy = await writeConflictedCopy(notebook, 'Plan.excalidraw', 'mine', day);
   expect(copy).toBe('Plan (conflicted copy 2026-12-11).excalidraw');
-  expect(await readDrawing(notebook, copy)).toBe('mine');
+  expect(await readJson(notebook, copy)).toBe('mine');
   await expect(writeConflictedCopy(notebook, 'Plan.png', 'x', day)).rejects.toThrow('Not a Note');
 });
 
@@ -504,4 +496,46 @@ test('gives the file of a path inside the Notebook and refuses one outside it', 
   expect(itemFile(notebook, 'Projects/Plan.md')).toBe(join(notebook, 'Projects/Plan.md'));
   expect(() => itemFile(notebook, '../Elsewhere.md')).toThrow('Not in this Notebook');
   expect(() => itemFile(notebook, '/etc/passwd')).toThrow('Not in this Notebook');
+});
+
+test('a Todo is listed, read, written and made as a Drawing is, under its own extension', async () => {
+  expect(await createBlank(notebook, 'Projects/Moving.todo')).toBe('Projects/Moving.todo');
+  expect(await readJson(notebook, 'Projects/Moving.todo')).toBe(
+    '{\n  "type": "neuron-todo",\n  "version": 1,\n  "tasks": []\n}\n',
+  );
+  await expect(createBlank(notebook, 'Projects/Moving.todo')).rejects.toThrow('EEXIST');
+  expect(await newJson(notebook, 'Projects/Moving.todo', 'first')).toBe('Projects/Moving 2.todo');
+  await writeJson(notebook, 'Projects/Moving.todo', 'mine');
+  expect(await readJson(notebook, 'Projects/Moving.todo')).toBe('mine');
+  await expect(readJson(notebook, '../Moving.todo')).rejects.toThrow('Not a Todo in this Notebook');
+
+  const tree = await readTree(notebook);
+  const projects = tree.children.find((item) => item.path === 'Projects');
+  expect(projects?.kind === 'folder' && projects.children).toMatchObject([
+    { kind: 'todo', name: 'Moving', path: 'Projects/Moving.todo' },
+    { kind: 'todo', name: 'Moving 2', path: 'Projects/Moving 2.todo' },
+  ]);
+
+  expect(await renameItem(notebook, 'Projects/Moving.todo', 'House.todo')).toBe(
+    'Projects/House.todo',
+  );
+  const copy = await writeConflictedCopy(
+    notebook,
+    'Projects/House.todo',
+    'theirs',
+    new Date(2026, 11, 25),
+  );
+  expect(copy).toBe('Projects/House (conflicted copy 2026-12-25).todo');
+});
+
+test('a new Todo is refused where a new Drawing is, and under any other extension', async () => {
+  const folders = {
+    attachmentFolder: '.attachment',
+    archiveFolder: '.archive',
+    trashFolder: '.trash',
+  };
+  const problem = (path: string) => newFileProblem(notebook, join(notebook, path), folders, 'todo');
+  expect(await problem('New.todo')).toBeNull();
+  expect(await problem('.trash/New.todo')).toMatch('A new Todo can’t go in the Trash folder.');
+  expect(await problem('New.excalidraw')).toMatch('A Todo’s name ends in .todo.');
 });

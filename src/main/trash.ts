@@ -1,12 +1,13 @@
 /**
  * Trash (spec section 14): the Archive's mirror into the trash folder, plus the `trashed` Property
- * that keeps the retention clock across sync, and the launch review that deletes expired Notes and Drawings.
+ * that keeps the retention clock across sync, and the launch review that deletes expired Notes, Drawings and Todos.
  */
 import { join } from 'node:path';
 import { property, removeProperty, setProperty, stamp } from '../shared/frontmatter';
-import { objectOf, type Folder, type Moved } from '../shared/notebook';
-import { drawingsIn, linkablesIn, notesIn } from '../shared/links';
-import { dataless, readDrawing, readNote, readTree, writeDrawing, writeNote } from './notebook';
+import { isTodo, objectOf, type Folder, type Moved } from '../shared/notebook';
+import { readTodo } from '../shared/todo';
+import { jsonsIn, linkablesIn, notesIn } from '../shared/links';
+import { dataless, readJson, readNote, readTree, writeJson, writeNote } from './notebook';
 import { batch, mirror, PartlyDone, type MovedAll, type Own } from './rename';
 
 type DrawingJson = Record<string, unknown>;
@@ -53,10 +54,14 @@ async function mark(
   return written;
 }
 
-/** A Drawing's text and its JSON object, or null when it cannot be read or is not a JSON object. */
+/**
+ * A Drawing's or Todo's text and its JSON object, or null when it cannot be read or is not a JSON
+ * object. A Todo that fails its check reads as null too: Neuron never writes to one (spec section 27).
+ */
 async function sceneOf(notebook: string, path: string) {
-  const text = await readDrawing(notebook, path).catch(() => null);
+  const text = await readJson(notebook, path).catch(() => null);
   const scene = text === null ? null : objectOf(text);
+  if (scene && isTodo(path) && readTodo(text!).fault) return null;
   return scene && { text: text!, scene: scene as DrawingJson };
 }
 
@@ -138,7 +143,7 @@ function setEntry(text: string, key: string, to: string | undefined) {
 }
 
 /**
- * Rewrites each Drawing's top-level `trashed` entry (ADR 0004) as text, so the rest of its JSON keeps
+ * Rewrites each Drawing's or Todo's top-level `trashed` entry (ADR 0004) as text, so the rest of its JSON keeps
  * its bytes: `date(i)` sets it, undefined removes it. Returns the texts written by path. Unreadable
  * ones are left as they are.
  */
@@ -156,7 +161,7 @@ async function markDrawings(
     if (next === read.scene.trashed) return;
     const text = setEntry(read.text, 'trashed', next);
     own?.(path, text);
-    await writeDrawing(notebook, path, text).then(
+    await writeJson(notebook, path, text).then(
       () => void (written[path] = text),
       () => {},
     );
@@ -316,7 +321,7 @@ export async function restoreAll(
 
 /** The file a Conflicted copy was made from: `Plan (Mac conflicted copy 2026-12-02).md` is `Plan.md`'s. */
 const originalOf = (path: string) =>
-  path.replace(/ ?\([^()]*conflicted copy[^()]*\)\.(md|excalidraw)$/i, '.$1');
+  path.replace(/ ?\([^()]*conflicted copy[^()]*\)\.(md|excalidraw|todo)$/i, '.$1');
 
 /**
  * The retention review, at launch only: deletes the Notes in `folder` trashed more than `days` ago
@@ -333,7 +338,7 @@ export async function review(
   const tree = await readTree(notebook, [], folder).catch(() => null);
   if (!tree) return;
   const notes = notesIn(tree);
-  const drawings = drawingsIn(tree);
+  const drawings = jsonsIn(tree);
   // reading one would download it (spec section 16)
   const online = await dataless(notebook, [...notes, ...drawings]);
   const undated: string[] = [];
