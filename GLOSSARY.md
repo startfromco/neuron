@@ -11,7 +11,7 @@ The one top-level folder Neuron opens in a window; everything the app shows live
 _Avoid_: Vault, workspace, library
 
 **Folder**:
-A directory inside a Notebook that holds Notes, Drawings and other Folders, and appears in the Explorer.
+A directory inside a Notebook that holds Notes, Drawings, Todos and other Folders, and appears in the Explorer.
 _Avoid_: Directory, group, collection
 
 **Note**:
@@ -22,12 +22,16 @@ _Avoid_: Page, document, doc, file
 One drawing file (`.excalidraw`) in a Notebook, made and changed in the Drawing board. It is not a Note and not an Attachment.
 _Avoid_: Sketch, canvas, whiteboard, diagram
 
+**Todo**:
+One todo file (`.todo`) in a Notebook, holding an ordered list of **Tasks**. It is not a Note and not an Attachment, and only Neuron reads it.
+_Avoid_: Todo list, task list, checklist, list
+
 **Title**:
-A Note's or Drawing's name, which is its filename without the extension. A heading at the top of the body is not the Title.
+A Note's, Drawing's or Todo's name, which is its filename without the extension. A heading at the top of the body is not the Title, and neither is a **Task title**.
 _Avoid_: Name, heading
 
 **Attachment**:
-A file that is neither a Note nor a Drawing, such as an image or PDF, kept in a Notebook so Notes can show it.
+A file that is not a Note, a Drawing or a Todo, such as an image or PDF, kept in a Notebook so Notes can show it.
 _Avoid_: Asset, media, upload
 
 **Attachments**:
@@ -66,6 +70,44 @@ _Avoid_: Dead link, unresolved link, dangling link
 **Embed**:
 Another Note or an Attachment shown inline inside a Note, written `![[...]]`.
 _Avoid_: Transclusion, include
+
+### Inside a todo
+
+**Task**:
+One thing to do, kept in a **Todo**. It has a **Task title**, and may have **Details**, a **Due date** and a **Repeat**.
+_Avoid_: Item, todo (for one entry), entry, to-do
+
+**Task title**:
+The one line that says what a **Task** is. Every Task has one. It is never called the Title, which is a file's name.
+_Avoid_: Title (alone), name, summary
+
+**Details**:
+Free text under a **Task title** that says more about the **Task**.
+_Avoid_: Notes, description, body
+
+**Open task**:
+A **Task** not yet done. Open tasks keep the order the person gave them.
+_Avoid_: Active task, pending task, incomplete task
+
+**Completed task**:
+A **Task** marked done, listed apart from the **Open tasks**, latest completed first. The verbs are complete and reopen.
+_Avoid_: Done task, checked task, closed task (and "restore" for reopen)
+
+**Due date**:
+The day a **Task** should be done by, with or without a time of day. It is in the Mac's own time, wherever the Mac is.
+_Avoid_: Deadline, schedule, reminder
+
+**Scheduled task**:
+An **Open task** with a **Due date**.
+_Avoid_: Dated task, upcoming task
+
+**Overdue**:
+Said of an **Open task** whose **Due date** has passed: the day has ended, or the time has gone by.
+_Avoid_: Late, expired, missed
+
+**Repeat**:
+A **Task**'s rule for coming back: every so many days, weeks, months or years. Completing a repeating Task leaves a **Completed task** behind and moves the Open task to its next Due date.
+_Avoid_: Recurrence, recurring, schedule
 
 ### States of a note
 
@@ -177,6 +219,10 @@ _Avoid_: Buffer, item
 **Tab list**:
 The vertical list of Tabs in the Left sidebar.
 _Avoid_: Tab bar, strip, rail (and "Tab list" for the whole Left sidebar)
+
+**Right sidebar**:
+The panel at the right edge of the window that lists the Notebook's **Scheduled tasks**. Like the Left sidebar, shown it stays and takes its own column beside the Panes, and hidden it floats over the right edge while the pointer is there. The verbs are show and hide.
+_Avoid_: Inspector, drawer, widget, agenda
 
 **Left sidebar**:
 The panel at the left edge of the window that holds the Tab list and, below it, Attachments, Archive and Trash. Shown, it stays and takes its own column beside the Panes. Hidden, it floats over the left edge while the pointer is there. The verbs are show and hide.
