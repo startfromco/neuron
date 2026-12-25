@@ -1,5 +1,17 @@
 import { expect, test } from 'vitest';
-import { chipOf, dayOf, fullDateOf, isDue, isOverdue, nextDue, nextTurn, stampOf } from './due';
+import {
+  chipOf,
+  dayOf,
+  fullDateOf,
+  isDue,
+  isOverdue,
+  nextDue,
+  nextTurn,
+  repeatChoice,
+  stampOf,
+  timeOf,
+  weekdayOfDue,
+} from './due';
 
 /** A moment on the wall clock. */
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min);
@@ -136,4 +148,47 @@ test('the chips next change at midnight, or sooner when a due time arrives today
     at(2026, 12, 25, 22, 15),
   );
   expect(nextTurn([], evening)).toEqual(at(2026, 12, 26, 0, 0));
+});
+
+test('a time typed in the picker is read as a time of day, however it is written', () => {
+  const read = Object.fromEntries(
+    ['9', '09:00', '9:05', '930', '0930', '16.30', '4pm', '4:30 PM', '12am', '12pm', ' 7 '].map(
+      (typed) => [typed, timeOf(typed)],
+    ),
+  );
+  expect(read).toEqual({
+    '9': '09:00',
+    '09:00': '09:00',
+    '9:05': '09:05',
+    '930': '09:30',
+    '0930': '09:30',
+    '16.30': '16:30',
+    '4pm': '16:00',
+    '4:30 PM': '16:30',
+    '12am': '00:00',
+    '12pm': '12:00',
+    ' 7 ': '07:00',
+  });
+});
+
+test('nothing typed is no time, and what is no time of day is refused', () => {
+  expect(timeOf('')).toBeNull();
+  expect(timeOf('   ')).toBeNull();
+  for (const typed of ['25', '9:60', '13pm', '0pm', 'soon', '9:5', '12345', '-1'])
+    expect([typed, timeOf(typed)]).toEqual([typed, undefined]);
+});
+
+test("the picker's Repeat choice names a plain Repeat by its unit and any other as Custom", () => {
+  expect(repeatChoice(undefined)).toBe('none');
+  expect(repeatChoice({ every: 1, unit: 'day' })).toBe('day');
+  expect(repeatChoice({ every: 1, unit: 'week' })).toBe('week');
+  expect(repeatChoice({ every: 1, unit: 'month', day: 28 })).toBe('month');
+  expect(repeatChoice({ every: 1, unit: 'year', day: 28 })).toBe('year');
+  expect(repeatChoice({ every: 2, unit: 'week' })).toBe('custom');
+  expect(repeatChoice({ every: 1, unit: 'week', days: ['mon', 'thu'] })).toBe('custom');
+});
+
+test('the weekday of a Due date, for the Custom Repeat to start from', () => {
+  expect(weekdayOfDue('2026-12-28')).toBe('mon');
+  expect(weekdayOfDue('2026-12-27T09:00')).toBe('sun');
 });

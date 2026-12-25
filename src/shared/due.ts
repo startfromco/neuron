@@ -59,6 +59,24 @@ export const dueTime = (due: string) => (due.length > 10 ? due.slice(11) : null)
 /** The Due date on `day` at `time`, or with no time when null. */
 export const dueAt = (day: string, time: string | null) => (time === null ? day : `${day}T${time}`);
 
+/**
+ * A time of day as typed in the picker, `09:00`: "9", "9:05", "930", "16.30", "4pm". Null for
+ * nothing typed, which is no time; undefined for what is no time of day.
+ */
+export function timeOf(typed: string): string | null | undefined {
+  const text = typed.trim().toLowerCase();
+  if (!text) return null;
+  const found = /^(\d{1,2})(?:[:.]?(\d{2}))?\s*(am|pm)?$/.exec(text);
+  if (!found) return undefined;
+  let hour = Number(found[1]);
+  const minute = Number(found[2] ?? 0);
+  if (found[3]) {
+    if (hour < 1 || hour > 12) return undefined;
+    hour = (hour % 12) + (found[3] === 'pm' ? 12 : 0);
+  }
+  return hour > 23 || minute > 59 ? undefined : `${pad(hour)}:${pad(minute)}`;
+}
+
 /** Midnight at the start of a Due date's day. */
 const startOf = (due: string) => {
   const { y, m, d } = partsOf(due)!;
@@ -136,6 +154,17 @@ const MONTH_NAMES = [
 ];
 /** A day's place in a week that starts on Monday: 0 for Monday. */
 const weekdayOf = (date: Date) => (date.getDay() + 6) % 7;
+
+/** The weekday a Due date falls on. */
+export const weekdayOfDue = (due: string): Weekday => WEEKDAYS[weekdayOf(startOf(due))]!;
+
+/** What the picker's Repeat choice shows for a Repeat: none, its unit when it is every one of them and nothing more, else Custom. */
+export const repeatChoice = (repeat: Repeat | undefined): 'none' | Unit | 'custom' =>
+  !repeat
+    ? 'none'
+    : repeat.every === 1 && !(repeat.unit === 'week' && repeat.days?.length)
+      ? repeat.unit
+      : 'custom';
 
 /** A Repeat in words: "weekly", "every 2 weeks on Monday and Thursday". */
 export function repeatWords(repeat: Repeat): string {

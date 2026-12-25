@@ -21,16 +21,19 @@ import {
   openTasks,
   reopenTask,
   retitleTask,
+  schedule,
   setDetails,
   setTags,
   taskIn,
   type Task,
   type Todo,
 } from '../shared/todo';
+import { isOverdue, nextTurn } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import type { autosave } from './autosave';
 import type { OpenTaskList } from './commands';
 import { typeName } from './explorer';
+import { DueChip, DueRow } from './DuePicker';
 import { TagRow } from './TagRow';
 import { fileOf, taskId, type OpenTodos } from './todos';
 import { Toolbar } from './Toolbar';
@@ -201,6 +204,24 @@ export function TaskList({
   }, [path, unwritten, todos, saver, onUnreadable]);
   // Switching Tab, Esc, closing the Tab: saved at once.
   useEffect(() => () => void saver.save(), [saver]);
+
+  // The chips change by themselves as time passes: at midnight, and when a due time arrives. The
+  // Mac may have slept past either, so the window coming back to the front counts too.
+  const [now, setNow] = useState(() => new Date());
+  const dues = open.flatMap((task) => task.due ?? []).join(' ');
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    // A timer set for longer than a day would only drift; the next turn is never further off.
+    const timer = setTimeout(
+      tick,
+      nextTurn(dues ? dues.split(' ') : [], now).getTime() - Date.now(),
+    );
+    window.addEventListener('focus', tick);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', tick);
+    };
+  }, [dues, now]);
 
   /** The current Task: the one last focused, which the Task Commands act on and whose row shows its empty lines. */
   const [current, setCurrent] = useState<string | null>(null);
@@ -498,7 +519,9 @@ export function TaskList({
         // The window's last saves leave the field being typed in, which keeps what it holds.
         data-fields
         onPointerDown={(e) => {
-          if (!(e.target as HTMLElement).closest('[data-task]')) mark(null);
+          const pressed = e.target as HTMLElement;
+          // A press in a picker, which floats outside the list, is still its Task's.
+          if (e.currentTarget.contains(pressed) && !pressed.closest('[data-task]')) mark(null);
         }}
       >
         <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
@@ -636,9 +659,17 @@ export function TaskList({
                             />
                           </div>
                         )}
+                        {(task.due !== undefined || lit) && (
+                          <DueRow
+                            due={task.due}
+                            repeat={task.repeat}
+                            now={now}
+                            onChange={(next) => change((todo) => schedule(todo, task.id, next))}
+                          />
+                        )}
                       </>
                     ) : (
-                      <Words task={task} />
+                      <Words task={task} now={now} />
                     ),
                     cn(drag?.id === task.id && 'cursor-grabbing bg-highlight'),
                   );
@@ -678,7 +709,7 @@ export function TaskList({
                               onCheckedChange={() => reopen(task.id)}
                             />
                           </span>,
-                          <Words task={task} />,
+                          <Words task={task} now={now} />,
                         ),
                       )}
                     </div>
@@ -708,7 +739,7 @@ export function TaskList({
 }
 
 /** A Task that cannot be edited, as words: a Completed task's title is struck through in muted text. */
-function Words({ task }: { task: Task }) {
+function Words({ task, now }: { task: Task; now: Date }) {
   return (
     <>
       <div
@@ -721,6 +752,14 @@ function Words({ task }: { task: Task }) {
       </div>
       {task.details !== undefined && (
         <div className="text-small break-words whitespace-pre-wrap text-pencil">{task.details}</div>
+      )}
+      {task.due !== undefined && (
+        <DueChip
+          due={task.due}
+          repeat={task.repeat}
+          now={now}
+          overdue={task.completed === undefined && isOverdue(task.due, now)}
+        />
       )}
     </>
   );
