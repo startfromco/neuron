@@ -4,7 +4,8 @@ import { languages } from '@codemirror/language-data';
 import { highlightTree } from '@lezer/highlight';
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { EditorState, RangeSet, type TransactionSpec } from '@codemirror/state';
-import { expect, test } from 'vitest';
+import type { WidgetType } from '@codemirror/view';
+import { expect, test, vi } from 'vitest';
 import { resolverOf } from '../shared/resolver';
 import {
   attachmentAt,
@@ -21,6 +22,7 @@ import {
   codeHighlighter,
   codeLanguage,
   embedState,
+  embedDues,
   embedsIn,
   hiddenRanges,
   inline,
@@ -33,6 +35,7 @@ import {
   tickTask,
   toggleReadMode,
   walkIn,
+  turned,
 } from './livePreview';
 import { markLines, pressed, released } from './press';
 
@@ -954,6 +957,33 @@ test('![[Todo.todo]] on its own line shows the Open tasks of the Todo, once its 
   // Completed tasks are not shown.
   expect(todoEmbedsDrawn(s)[0]).toEqual(['Moving', ['Book the van', 'Renew passport'], false]);
   expect(shown(s, 2)).toBe('[todo embed]');
+});
+
+test('a Todo Embed is drawn again when a due time arrives, and not before', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 11, 28, 8, 50));
+    const due = MOVING.replace('2026-12-28', '2026-12-28T09:00');
+    const s = note('|\n![[Moving.todo]]', WITH_TODOS).update({
+      effects: setEmbeds.of(new Map([['Work/Moving.todo', due]])),
+    }).state;
+    const drawn = (state: EditorState) => {
+      const out: WidgetType[] = [];
+      state.field(preview).between(0, state.doc.length, (_f, _t, d) => {
+        if (d.spec.widget) out.push(d.spec.widget);
+      });
+      return out[0]!;
+    };
+    expect(embedDues(s)).toEqual(['2026-12-28T09:00']);
+    vi.setSystemTime(new Date(2026, 11, 28, 8, 59));
+    const before = s.update({ effects: turned.of(null) }).state;
+    expect(drawn(before).eq(drawn(s))).toBe(true);
+    vi.setSystemTime(new Date(2026, 11, 28, 9, 1));
+    const after = s.update({ effects: turned.of(null) }).state;
+    expect(drawn(after).eq(drawn(s))).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('a Todo Embed whose file cannot be read shows no Tasks', () => {

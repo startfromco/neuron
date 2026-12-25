@@ -308,11 +308,9 @@ export const writeTodo = (todo: Todo): string =>
     2,
   )}\n`;
 
-/** An empty Todo's file. */
-export const BLANK_TODO = writeTodo({ tags: [], bookmark: false, tasks: [] });
-
-/** Whether the Todo holds nothing a person put there. */
-export const isBlank = (todo: Todo) => !todo.tasks.length && !todo.tags.length && !todo.bookmark;
+/** A Todo with nothing in it, and its file. */
+export const EMPTY_TODO: Todo = { tags: [], bookmark: false, tasks: [] };
+export const BLANK_TODO = writeTodo(EMPTY_TODO);
 
 export const openTasks = (todo: Todo) => todo.tasks.filter((task) => task.completed === undefined);
 export const completedTasks = (todo: Todo) =>

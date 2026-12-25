@@ -731,8 +731,9 @@ export function App({ saved }: { saved: Opened }) {
         if (isTodo(now)) {
           // An Open todo shows what main wrote, its Bookmark; one not open reads it when shown.
           if (!todos.get(path)) continue;
-          todos.loaded(path, text);
-          saver.opened(path, fileOf(text));
+          const was = saver.text(path);
+          saver.opened(path, fileOf(text)); // first, or it would drop a change made while main wrote
+          todos.rewritten(path, text, was);
           continue;
         }
         saver.opened(path, Text.of(text.split('\n')));

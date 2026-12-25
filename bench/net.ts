@@ -2927,6 +2927,55 @@ const todos: Scenario = {
         await page.click('.task-list [aria-label="Remove tag home"]');
         await eventually(() => disk(chores).tags === undefined, 'the Tag off disk');
       });
+      await t.check(
+        'a Bookmark on a Selection leaves an Open todo its undo, and a Title undone can be typed again',
+        async () => {
+          writeFileSync(
+            file('Undo.todo'),
+            JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [task('u', 'Keep')] }),
+          );
+          writeFileSync(file('Undo too.md'), 'text\n');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Undo too.md')`, 'their rows');
+          await openInExplorer(page, 'Undo.todo');
+          await open(['Keep']);
+          await add('More');
+          await open(['More', 'Keep']);
+          await eventually(() => equalTo(written('Undo.todo'), ['More', 'Keep']), 'it on disk');
+          await explorer(page);
+          await select(page, ['Undo.todo', 'Undo too.md']);
+          await page.key('d', { meta: true });
+          await page.until(`${NOTICE}.includes('Bookmarked 2 items')`, 'the Bookmarks');
+          await openInExplorer(page, 'Undo.todo');
+          await open(['More', 'Keep']);
+          await page.press('z', 90, { meta: true });
+          await open(['Keep']);
+          await eventually(() => equalTo(written('Undo.todo'), ['Keep']), 'the undo on disk');
+          equal(disk('Undo.todo').bookmark, true, 'its Bookmark');
+          const retitle = async () => {
+            await page.evaluate(
+              `(() => { const f = document.querySelector('.task-list [aria-label="Title"]'); f.focus(); f.select(); })()`,
+            );
+            await page.type('Undone');
+            await page.key('Enter');
+            await eventually(() => existsSync(file('Undone.todo')), 'the new name');
+            await showing('Undone.todo');
+          };
+          // Twice: the second is the same Title over the same name. Undone at the end too, as a line that offers Undo stays.
+          for (let i = 0; i < 2; i++) {
+            await retitle();
+            await page.until(`${NOTICE}.includes('Renamed Undone')`, 'the notice');
+            await page.evaluate(
+              `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo').click()`,
+            );
+            await eventually(() => existsSync(file('Undo.todo')), 'the old name');
+            await showing('Undo.todo');
+          }
+          await away();
+          for (const name of ['Undo.todo', 'Undo too.md']) rmSync(file(name));
+          await page.until(`!${ROWS('Explorer')}.includes('Undo too.md')`, 'both gone');
+        },
+      );
       await t.check('Search finds it by a Task, and the Peek lists its Tasks', async () => {
         equal(
           await searchUntil(page, 'bucket', (h) => h.length === 1, 'the Todo'),
@@ -2949,6 +2998,33 @@ const todos: Scenario = {
         writeFileSync(file(chores), `${JSON.stringify(next, null, 2)}\n`);
         await page.until(`JSON.stringify(${EMBED}) === '["Mop"]'`, 'the Embed after the change');
         await away();
+      });
+      await t.check('a chip in an Embed changes by itself when its due time arrives', async () => {
+        const at = new Date(Date.now() + 5 * 60_000);
+        const two = (n: number) => String(n).padStart(2, '0');
+        const due = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+        writeFileSync(
+          file('Soon.todo'),
+          JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [task('s', 'Call', { due })] }),
+        );
+        writeFileSync(file('Soon list.md'), 'before\n\n![[Soon.todo]]\n');
+        await explorer(page);
+        await page.until(`${ROWS('Explorer')}.includes('Soon list.md')`, 'its row');
+        await openInExplorer(page, 'Soon list.md');
+        const OVERDUE = `document.querySelector('.editor .md-todo-chip')?.classList.contains('md-todo-overdue')`;
+        await page.until(`${OVERDUE} === false`, 'the chip, not Overdue yet');
+        // Ten minutes on by the page's clock, and the window back at the front.
+        await page.evaluate(
+          `window.RealDate = Date; window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + 600000); } static now() { return RealDate.now() + 600000; } }; window.dispatchEvent(new Event('focus'))`,
+        );
+        try {
+          await page.until(`${OVERDUE} === true`, 'the chip Overdue');
+        } finally {
+          await page.evaluate(`window.Date = window.RealDate; delete window.RealDate`);
+        }
+        await away();
+        for (const name of ['Soon.todo', 'Soon list.md']) rmSync(file(name));
+        await page.until(`!${ROWS('Explorer')}.includes('Soon list.md')`, 'it gone');
       });
       await t.check(
         'a title that wraps in an Embed has its box and chip by its first line',

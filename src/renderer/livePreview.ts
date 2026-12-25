@@ -32,8 +32,8 @@ import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, webAddress } from '../shared/links';
 import { drawingTarget, todoTarget } from '../shared/resolver';
-import { chipOf, dayOf, isOverdue } from '../shared/due';
-import { openTasks, readTodo, type Task } from '../shared/todo';
+import { chipOf, isOverdue, nextTurn } from '../shared/due';
+import { EMPTY_TODO, openTasks, readTodo, type Task } from '../shared/todo';
 import {
   addressOf,
   follow,
@@ -379,6 +379,8 @@ function repeatIcon() {
 class TodoEmbed extends WidgetType {
   /** The Open tasks; undefined until the file is read, and none when it cannot be. */
   readonly tasks: readonly Task[] | undefined;
+  /** What each one's chip says, and whether it is Overdue; null for a Task with none. */
+  readonly chips: readonly ({ words: string; overdue: boolean } | null)[];
   constructor(
     readonly title: string,
     /** The Todo's path; null when there is none. */
@@ -386,10 +388,13 @@ class TodoEmbed extends WidgetType {
     /** Its file; undefined until read. */
     readonly text: string | undefined,
     /** The moment the chips are worded from. */
-    readonly now: Date,
+    now: Date,
   ) {
     super();
-    this.tasks = text === undefined ? undefined : openTasks(readTodo(text).todo ?? NO_TODO);
+    this.tasks = text === undefined ? undefined : openTasks(readTodo(text).todo ?? EMPTY_TODO);
+    this.chips = (this.tasks ?? []).map(({ due }) =>
+      due === undefined ? null : { words: chipOf(due, now), overdue: isOverdue(due, now) },
+    );
   }
   get name() {
     return this.path ? 'todo embed' : 'missing todo embed';
@@ -399,8 +404,10 @@ class TodoEmbed extends WidgetType {
       other.title === this.title &&
       other.path === this.path &&
       other.text === this.text &&
-      // Drawn again on a later day, its chips say that day's words.
-      dayOf(other.now) === dayOf(this.now)
+      other.chips.every(
+        (chip, i) =>
+          chip?.words === this.chips[i]?.words && chip?.overdue === this.chips[i]?.overdue,
+      )
     );
   }
   toDOM(view: EditorView) {
@@ -413,19 +420,18 @@ class TodoEmbed extends WidgetType {
     const title = wrap.appendChild(document.createElement('div'));
     title.className = 'md-embed-title';
     title.textContent = this.title;
-    for (const task of this.tasks ?? []) {
+    for (const [i, task] of (this.tasks ?? []).entries()) {
       const row = wrap.appendChild(document.createElement('div'));
       row.className = 'md-todo-task';
       row.appendChild(document.createElement('span')).className = 'md-todo-box';
       const words = row.appendChild(document.createElement('span'));
       words.className = 'md-todo-title';
       words.textContent = task.title;
-      if (task.due === undefined) continue;
+      const said = this.chips[i];
+      if (!said) continue;
       const chip = row.appendChild(document.createElement('span'));
-      chip.className = isOverdue(task.due, this.now)
-        ? 'md-todo-chip md-todo-overdue'
-        : 'md-todo-chip';
-      chip.textContent = chipOf(task.due, this.now);
+      chip.className = said.overdue ? 'md-todo-chip md-todo-overdue' : 'md-todo-chip';
+      chip.textContent = said.words;
       if (task.repeat) chip.appendChild(repeatIcon());
     }
     const path = this.path;
@@ -445,7 +451,6 @@ class TodoEmbed extends WidgetType {
     return true;
   }
 }
-const NO_TODO = { tags: [], bookmark: false, tasks: [] };
 
 /** The Note or Todo Embed a line shows, when `![[Title]]` is all it holds; null otherwise, or when Embeds don't show here. */
 function noteEmbedOf(state: EditorState, text: string): NoteEmbed | TodoEmbed | null {
@@ -483,6 +488,53 @@ export function embedsIn(state: EditorState, unread = false) {
   });
   return [...out];
 }
+
+/** Time passed a moment when a Todo Embed's chips may say something else. */
+export const turned = StateEffect.define<null>();
+
+/** The Due dates the drawn Todo Embeds show. */
+export function embedDues(state: EditorState) {
+  const out: string[] = [];
+  state.field(preview).between(0, state.doc.length, (_f, _t, d) => {
+    const w = d.spec.widget;
+    if (w instanceof TodoEmbed) for (const task of w.tasks ?? []) if (task.due) out.push(task.due);
+  });
+  return out;
+}
+
+/**
+ * The chips in Todo Embeds change by themselves as the Task list's do (spec section 27): at midnight,
+ * and when a due time arrives. The Mac may have slept past either, so the window coming back to the
+ * front counts too.
+ */
+const turning = ViewPlugin.fromClass(
+  class {
+    timer: ReturnType<typeof setTimeout> | undefined;
+    dues: string[] = [];
+    constructor(readonly view: EditorView) {
+      window.addEventListener('focus', this.turn);
+      this.wait();
+    }
+    turn = () => {
+      if (this.dues.length) this.view.dispatch({ effects: turned.of(null) });
+    };
+    wait() {
+      clearTimeout(this.timer);
+      this.dues = embedDues(this.view.state);
+      if (!this.dues.length) return;
+      const now = new Date();
+      this.timer = setTimeout(this.turn, nextTurn(this.dues, now).getTime() - now.getTime());
+    }
+    update(u: ViewUpdate) {
+      const passed = u.transactions.some((tr) => tr.effects.some((e) => e.is(turned)));
+      if (passed || u.state.field(preview) !== u.startState.field(preview)) this.wait();
+    }
+    destroy() {
+      clearTimeout(this.timer);
+      window.removeEventListener('focus', this.turn);
+    }
+  },
+);
 
 /** The state of an embedded Note: rendered read-only, its own Embeds as plain Links. */
 export function embedState(path: string, text: string, context: Context) {
@@ -965,6 +1017,7 @@ export const preview = StateField.define<DecorationSet>({
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
     tr.state.field(linkContext, false) !== tr.startState.field(linkContext, false) ||
     tr.state.field(embeds, false) !== tr.startState.field(embeds, false) ||
+    tr.effects.some((e) => e.is(turned)) ||
     activePictures(tr.state) !== activePictures(tr.startState) ||
     rawTables(tr.state) !== rawTables(tr.startState) ||
     rawSetext(tr.state) !== rawSetext(tr.startState)
@@ -1274,7 +1327,7 @@ const rendering = [
   }),
 ];
 
-export const livePreview = [rendering, embeds, press];
+export const livePreview = [rendering, embeds, turning, press];
 
 /** How a Note's text is set, in the Editor and in the Peek: wrapped, at the Note's line height, with no padding or focus outline. */
 export const noteTextStyle = [

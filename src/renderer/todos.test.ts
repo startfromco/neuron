@@ -139,3 +139,59 @@ test('a new Task gets an id no Task of its Todo has', () => {
   const tries = [0.5, 0.75];
   expect(taskId(todo, () => tries.shift()!)).toBe('r00000');
 });
+
+/** The Open todo's file with its Bookmark set, as main writes it for a batch. */
+const bookmarked = (text: string, on = true) =>
+  writeTodo({ ...readTodo(text).todo!, bookmark: on });
+
+test('a Bookmark main wrote shows, and undo passes over it to the changes made before', () => {
+  const { todos, edits } = opened();
+  add(todos, 'Book the van');
+  add(todos, 'Renew passport');
+  todos.undo('Moving.todo');
+  const was = todos.text('Moving.todo');
+  edits.length = 0;
+  todos.rewritten('Moving.todo', bookmarked(was), was);
+  expect(todos.get('Moving.todo')!.todo.bookmark).toBe(true);
+  expect(edits).toEqual([]); // main wrote it already
+
+  expect(todos.redo('Moving.todo')).toBe(true);
+  expect(titles(todos, 'Moving.todo')).toEqual(['Renew passport', 'Book the van']);
+  expect(todos.undo('Moving.todo')).toBe(true);
+  expect(todos.undo('Moving.todo')).toBe(true);
+  expect(titles(todos, 'Moving.todo')).toEqual([]);
+  expect(todos.get('Moving.todo')!.todo.bookmark).toBe(true);
+});
+
+test('a change made while main wrote a Bookmark stays, and is reported to be written', () => {
+  const { todos, edits } = opened();
+  const was = todos.text('Moving.todo');
+  add(todos, 'Book the van');
+  edits.length = 0;
+  todos.rewritten('Moving.todo', bookmarked(was), was);
+  expect(titles(todos, 'Moving.todo')).toEqual(['Book the van']);
+  expect(todos.get('Moving.todo')!.todo.bookmark).toBe(true);
+  expect(edits).toEqual([['Moving.todo', todos.text('Moving.todo')]]);
+});
+
+test('a file main wrote that had changed otherwise shows as it is, and undo starts afresh', () => {
+  const { todos, edits } = opened();
+  add(todos, 'Book the van');
+  const was = todos.text('Moving.todo');
+  const theirs = writeTodo(addTask(readTodo(was).todo!, 'Theirs', now, 't'));
+  edits.length = 0;
+  todos.rewritten('Moving.todo', bookmarked(theirs), was);
+  expect(titles(todos, 'Moving.todo')).toEqual(['Theirs', 'Book the van']);
+  expect(todos.undo('Moving.todo')).toBe(false);
+  expect(edits).toEqual([]);
+});
+
+test('a Bookmark toggled before main wrote one leaves no undo that does nothing', () => {
+  const { todos } = opened();
+  add(todos, 'Book the van');
+  todos.change('Moving.todo', (todo) => ({ ...todo, bookmark: true }));
+  const was = todos.text('Moving.todo');
+  todos.rewritten('Moving.todo', bookmarked(was, false), was);
+  expect(todos.undo('Moving.todo')).toBe(true);
+  expect(titles(todos, 'Moving.todo')).toEqual([]);
+});

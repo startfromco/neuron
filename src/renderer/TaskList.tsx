@@ -37,6 +37,7 @@ import {
   type Subtask,
   type Task,
   type Todo,
+  EMPTY_TODO,
 } from '../shared/todo';
 import { isOverdue, nextTurn } from '../shared/due';
 import { titleOf } from '../shared/notebook';
@@ -87,7 +88,6 @@ type Props = {
   onRefused: (names: string[]) => void;
 };
 
-const EMPTY: Todo = { tags: [], bookmark: false, tasks: [] };
 /** What a Task takes: its box reaches past the column into the gutter, where the handle sits. */
 const BLOCK = '-mr-2 -ml-7 rounded-row';
 const LINE = 'group/row relative flex items-start gap-2.5 pr-2';
@@ -332,7 +332,7 @@ export function TaskList({
     useCallback((listener: () => void) => todos.subscribe(path, listener), [todos, path]),
     () => todos.get(path),
   );
-  const todo = shown?.todo ?? EMPTY;
+  const todo = shown?.todo ?? EMPTY_TODO;
   const fault = shown?.fault ?? null;
   /** Whether anything here can change. */
   const can = !readOnly && shown !== undefined && fault === null;
@@ -529,7 +529,7 @@ export function TaskList({
     const { task, after } = adding;
     const text = typed.current;
     typed.current = '';
-    const id = subtaskId(todos.get(path)?.todo ?? EMPTY, task);
+    const id = subtaskId(todos.get(path)?.todo ?? EMPTY_TODO, task);
     const added = change((todo) => addSubtask(todo, task, text, id, after)) ? id : undefined;
     if (how === 'gone') return added;
     if (how === 'enter') {
@@ -565,7 +565,8 @@ export function TaskList({
       wanted.current = { at: { task, sub }, cursor };
     });
   };
-  const subtasksOf = (task: string) => taskIn(todos.get(path)?.todo ?? EMPTY, task)?.subtasks ?? [];
+  const subtasksOf = (task: string) =>
+    taskIn(todos.get(path)?.todo ?? EMPTY_TODO, task)?.subtasks ?? [];
   /**
    * The current Task or Subtask while it is there to act on: an undo, the other Pane or another Mac
    * may have taken it, or completed its Task, under which no Subtask changes. A Command meant for a
@@ -573,7 +574,7 @@ export function TaskList({
    */
   const present = (): Place | null => {
     const at = currentRef.current;
-    const task = at && taskIn(todos.get(path)?.todo ?? EMPTY, at.task);
+    const task = at && taskIn(todos.get(path)?.todo ?? EMPTY_TODO, at.task);
     if (!task) return null;
     if (at.sub === undefined) {
       const { attachment } = at;
@@ -660,7 +661,7 @@ export function TaskList({
     todos[by](path);
     const at = currentRef.current;
     if (!at?.sub || present()) return;
-    if (taskIn(todos.get(path)?.todo ?? EMPTY, at.task)?.completed === undefined)
+    if (taskIn(todos.get(path)?.todo ?? EMPTY_TODO, at.task)?.completed === undefined)
       go({ task: at.task });
   };
 
@@ -718,7 +719,7 @@ export function TaskList({
     const list: OpenTaskList = {
       task: () => {
         const at = latest.current.present();
-        const task = at && taskIn(todos.get(path)?.todo ?? EMPTY, at.task);
+        const task = at && taskIn(todos.get(path)?.todo ?? EMPTY_TODO, at.task);
         if (!task) return null;
         // One being added counts once something is typed: until then it is not there to act on.
         const sub =
@@ -1077,7 +1078,10 @@ export function TaskList({
             data-own-undo
             defaultValue={titleOf(path)}
             readOnly={readOnly}
-            onFocus={() => mark(null)}
+            onFocus={() => {
+              mark(null);
+              titled.current = ''; // back in the field, the same Title is meant again: the rename was undone, or failed
+            }}
             onChange={(e) => typeName(e.currentTarget)}
             onKeyDown={(e) => {
               if (e.key === 'Escape' && !unwritten) {
@@ -1342,7 +1346,7 @@ export function TaskPeek({
     window.neuron.readTodo(path).then(
       (text) => {
         const { todo, fault } = readTodo(text);
-        if (current) setRead({ path, todo: todo ?? EMPTY, fault: fault ?? null });
+        if (current) setRead({ path, todo: todo ?? EMPTY_TODO, fault: fault ?? null });
       },
       () => {}, // unreadable: the Peek stays blank, and Enter reports it as usual
     );

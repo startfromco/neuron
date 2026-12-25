@@ -3,9 +3,7 @@
  * opened, to undo. One Todo may show in both Panes; both read it here, so they never differ.
  */
 import { movedPath } from '../shared/links';
-import { readTodo, taskIn, writeTodo, type Todo } from '../shared/todo';
-
-const EMPTY: Todo = { tags: [], bookmark: false, tasks: [] };
+import { EMPTY_TODO, readTodo, taskIn, writeTodo, type Todo } from '../shared/todo';
 
 /** A Todo's file as the saver keeps it: compared and written as its text. */
 export const fileOf = (text: string) => ({ key: text, toString: () => text });
@@ -54,6 +52,18 @@ export function openTodos(edited: (path: string, text: string) => void) {
     return true;
   };
 
+  /** `text` is what the file at `path` holds, as just read or as Neuron wrote it: it shows, and undo starts afresh. */
+  const loaded = (path: string, text: string) => {
+    const read = readTodo(text);
+    put(path, {
+      opening: open.get(path)?.opening ?? ++openings,
+      todo: read.todo ?? EMPTY_TODO,
+      fault: read.fault ?? null,
+      past: [],
+      future: [],
+    });
+  };
+
   return {
     get: (path: string): OpenTodo | undefined => open.get(path),
     /** Where the Todo of this opening is by now; undefined once it was closed. */
@@ -66,19 +76,37 @@ export function openTodos(edited: (path: string, text: string) => void) {
       listeners.set(path, set.add(listener));
       return () => void set.delete(listener);
     },
-    /** `text` is what the file at `path` holds, as just read or as Neuron wrote it: it shows, and undo starts afresh. */
-    loaded(path: string, text: string) {
-      const read = readTodo(text);
+    loaded,
+    /**
+     * Main wrote `text` over `was` for an action of its own on the Todo: its Bookmark, or the date it
+     * was trashed. As in a Note, undo here is not for that, and still takes back every change made
+     * before it. A change made while main wrote stays, and is to be written. A file that had changed
+     * in any other way shows as it is, as one just loaded.
+     */
+    rewritten(path: string, text: string, was: string | undefined) {
+      const now = open.get(path);
+      const { todo, fault } = readTodo(text);
+      const before = was === undefined ? undefined : readTodo(was);
+      if (!now || now.fault || !todo || fault || !before?.todo || before.fault)
+        return loaded(path, text);
+      const { bookmark, trashed } = todo;
+      const withMains = (step: Todo): Todo => ({ ...step, bookmark, trashed }); // undefined is left out of the file
+      if (writeTodo(withMains(before.todo)) !== writeTodo(todo)) return loaded(path, text);
+      const past = now.past.map(withMains);
+      const next = withMains(now.todo);
+      const future = now.future.map(withMains);
+      // A step that changed only the Bookmark is none now: undoing it would do nothing.
+      const differ = (a: Todo, b: Todo) => a.tasks !== b.tasks || a.tags !== b.tags;
       put(path, {
-        opening: open.get(path)?.opening ?? ++openings,
-        todo: read.todo ?? EMPTY,
-        fault: read.fault ?? null,
-        past: [],
-        future: [],
+        ...now,
+        todo: next,
+        past: past.filter((step, i) => differ(step, past[i + 1] ?? next)),
+        future: future.filter((step, i) => differ(step, future[i - 1] ?? next)),
       });
+      if (writeTodo(next) !== writeTodo(todo)) edited(path, writeTodo(next));
     },
     /** The file `path` holds now, as Neuron would write it. */
-    text: (path: string) => writeTodo(open.get(path)?.todo ?? EMPTY),
+    text: (path: string) => writeTodo(open.get(path)?.todo ?? EMPTY_TODO),
     /**
      * Changes the Todo at `path` with `change`. Says whether it changed: a Todo whose file failed
      * its check never does, and a change that gives back the same Todo is none.
