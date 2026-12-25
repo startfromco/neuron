@@ -16,6 +16,7 @@ import {
   type Repeat,
   type Unit,
 } from '../shared/due';
+import { MAX_EVERY } from '../shared/todo';
 import { Tip } from './Tip';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -264,7 +265,8 @@ function Picker({ due, repeat, now, onChange }: Props) {
                   defaultValue={repeat.every}
                   onBlur={(e) => {
                     const every = Math.floor(Number(e.currentTarget.value));
-                    if (every >= 1 && every !== repeat.every) setRepeat({ ...repeat, every });
+                    if (every >= 1 && every <= MAX_EVERY && every !== repeat.every)
+                      setRepeat({ ...repeat, every });
                     else e.currentTarget.value = String(repeat.every);
                   }}
                   onKeyDown={(e) => {

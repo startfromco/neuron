@@ -104,6 +104,10 @@ test('a trashed Todo keeps its date through a read and a write', () => {
   expect(JSON.parse(writeTodo(trashed.todo!)).trashed).toBe('2026-12-25T10:12:00+01:00');
 });
 
+test('a trashed entry that is no date locks the file', () => {
+  expect(failing((json) => (json.trashed = 'banana')).fault).toBe('locked');
+});
+
 test('text that is not a JSON object cannot be read', () => {
   expect(readTodo('').fault).toBe('unreadable');
   expect(readTodo('- [ ] a checklist').fault).toBe('unreadable');
@@ -139,6 +143,8 @@ test('a Repeat of the wrong shape locks the file', () => {
   expect(repeat({ every: 1, unit: 'month', day: 31 })).toBeUndefined();
   expect(repeat({ every: 0, unit: 'week' })).toBe('locked');
   expect(repeat({ every: 1.5, unit: 'week' })).toBe('locked');
+  expect(repeat({ every: 999, unit: 'year' })).toBeUndefined();
+  expect(repeat({ every: 1000, unit: 'day' })).toBe('locked');
   expect(repeat({ every: 1, unit: 'fortnight' })).toBe('locked');
   expect(repeat({ every: 1, unit: 'week', days: [] })).toBe('locked');
   expect(repeat({ every: 1, unit: 'week', days: ['monday'] })).toBe('locked');
@@ -300,6 +306,37 @@ test('a monthly or yearly Repeat keeps the day of the month it aims at', () => {
   // A new day chosen by hand is the day it aims at from then on.
   const chosen = schedule(moved, 'a1', { due: '2027-02-15', repeat: openTasks(moved)[0]!.repeat });
   expect(openTasks(chosen)[0]!.repeat).toEqual({ every: 1, unit: 'month', day: 15 });
+});
+
+test('a time or a Repeat changed on the same day leaves the day a Repeat aims at', () => {
+  const monthly = schedule(todoOf(FILE), 'a1', {
+    due: '2027-01-31',
+    repeat: { every: 1, unit: 'month' },
+  });
+  const moved = completeTask(monthly, 'a1', new Date(2027, 0, 31), 'copy');
+  const { repeat } = openTasks(moved)[0]!;
+  const timed = schedule(moved, 'a1', { due: '2027-02-28T09:00', repeat });
+  expect(openTasks(timed)[0]!.repeat).toEqual({ every: 1, unit: 'month', day: 31 });
+  const slower = schedule(timed, 'a1', {
+    due: '2027-02-28T09:00',
+    repeat: { every: 2, unit: 'month' },
+  });
+  expect(openTasks(slower)[0]!.repeat).toEqual({ every: 2, unit: 'month', day: 31 });
+  // A Repeat chosen afresh aims at the day it is chosen on.
+  const weekly = schedule(slower, 'a1', { due: '2027-02-28', repeat: { every: 1, unit: 'week' } });
+  const again = schedule(weekly, 'a1', { due: '2027-02-28', repeat: { every: 1, unit: 'month' } });
+  expect(openTasks(again)[0]!.repeat).toEqual({ every: 1, unit: 'month', day: 28 });
+});
+
+test('a Repeat is kept to a count a calendar can hold', () => {
+  const every = (count: number) =>
+    openTasks(
+      schedule(todoOf(FILE), 'a1', { due: '2027-01-31', repeat: { every: count, unit: 'day' } }),
+    )[0]!.repeat!.every;
+  expect(every(Infinity)).toBe(1);
+  expect(every(Number.NaN)).toBe(1);
+  expect(every(5000)).toBe(999);
+  expect(every(2.7)).toBe(2);
 });
 
 test('a weekly or daily Repeat keeps no day of the month, and weekdays go with weeks only', () => {

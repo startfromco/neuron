@@ -1,5 +1,9 @@
 import { ChevronDown, ChevronRight, GripVertical, Plus } from 'lucide-react';
-import { useFormatForDisplay, type RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
+import {
+  formatForAria,
+  useFormatForDisplay,
+  type RegisterableHotkeyChord,
+} from '@tanstack/react-hotkeys';
 import {
   useCallback,
   useEffect,
@@ -33,7 +37,7 @@ import { isOverdue, nextTurn } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import type { autosave } from './autosave';
 import type { OpenTaskList } from './commands';
-import { typeName } from './explorer';
+import { menuKey, typeName } from './explorer';
 import { DueChip, DueRow } from './DuePicker';
 import { TagRow } from './TagRow';
 import { fileOf, taskId, type OpenTodos } from './todos';
@@ -47,7 +51,9 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -77,8 +83,6 @@ type Props = {
 
 const EMPTY: Todo = { tags: [], bookmark: false, tasks: [] };
 /** A Task's text as it is typed: the page's own, with nothing of a field's about it. */
-const TEXT =
-  'block w-full resize-none border-0 bg-transparent p-0 text-inherit [font:inherit] outline-none [field-sizing:content] placeholder:text-graphite';
 /** A row of the list: its box reaches past the column into the gutter, where the handle sits. */
 const ROW = 'group/task relative -mr-2 -ml-8 flex items-start gap-2.5 rounded-row py-1.5 pr-2 pl-8';
 /** Holds a 16px box or icon at the middle of the first line of the text beside it. */
@@ -102,8 +106,9 @@ type FieldProps = {
 
 /**
  * A Task title or its Details, edited in place. What is typed is the field's own until the edit
- * ends, so Command+Z in it takes back typing as in any field; the Todo's undo takes over once
- * nothing typed is left. It follows the Todo, but never under the person typing in it.
+ * ends or the typing rests for a second, so Command+Z in it takes back typing as in any field; the
+ * Todo's undo takes over once nothing typed is left. It follows the Todo, but never under the
+ * person typing in it.
  */
 function Field({ value, onCommit, lines, required, label, placeholder, className }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -111,7 +116,9 @@ function Field({ value, onCommit, lines, required, label, placeholder, className
   useEffect(() => {
     latest.current = { draft, value, onCommit };
   });
+  const idle = useRef<number | undefined>(undefined);
   const commit = () => {
+    window.clearTimeout(idle.current);
     const { draft, value, onCommit } = latest.current;
     if (draft === null) return;
     latest.current.draft = null;
@@ -122,9 +129,8 @@ function Field({ value, onCommit, lines, required, label, placeholder, className
   useEffect(() => () => commit(), []); // oxlint-disable-line react-hooks/exhaustive-deps -- reads the latest through a ref
   const dirty = draft !== null && draft !== value;
   return (
-    <textarea
-      rows={1}
-      className={cn(TEXT, className)}
+    <Textarea
+      className={className}
       aria-label={label}
       aria-multiline={!!lines}
       placeholder={placeholder}
@@ -137,6 +143,13 @@ function Field({ value, onCommit, lines, required, label, placeholder, className
         const typed = lines ? e.currentTarget.value : e.currentTarget.value.replace(/\r?\n/g, ' ');
         latest.current.draft = typed;
         setDraft(typed);
+        // Saved a second after the last key, as typing in a Note is (spec section 16), so a change
+        // from outside meets it as unsaved. A title emptied or ending in a space is mid-word: it waits.
+        window.clearTimeout(idle.current);
+        idle.current = window.setTimeout(() => {
+          const { draft } = latest.current;
+          if (draft !== null && (lines || (draft !== '' && draft === draft.trim()))) commit();
+        }, 1000);
       }}
       onBlur={() => {
         // Another app came to the front: an emptied Task title is still being typed.
@@ -233,6 +246,12 @@ export function TaskList({
   };
   /** The Completed section, folded each time a Todo is opened. */
   const [unfolded, setUnfolded] = useState<string | null>(null);
+  const [folded, setFolded] = useState(path);
+  if (folded !== path) {
+    // Another Todo's Tab was shown in this Pane: back on this one, it is folded again.
+    setFolded(path);
+    setUnfolded(null);
+  }
   /** The Task whose row takes the focus once the list shows its change; null for "Add a task". */
   const wanted = useRef<{ id: string | null } | null>(null);
   const rowOf = (id: string) =>
@@ -369,7 +388,9 @@ export function TaskList({
       const mod = e.metaKey && !e.ctrlKey && !e.altKey;
       if (mod && e.key.toLowerCase() === 'z') {
         // In a field that holds typing, and in the Title and the tag field, it is the field's own.
-        if (inside && (target.dataset.dirty || target.dataset.ownUndo)) return;
+        // "Add a task" and the tag field with nothing typed have nothing of their own to take back.
+        const own = target.closest('[data-own-undo]') && (target as HTMLInputElement).value;
+        if (inside && (target.dataset.dirty || own)) return;
         e.preventDefault();
         if (e.shiftKey) todos.redo(path);
         else todos.undo(path);
@@ -517,8 +538,22 @@ export function TaskList({
           <div className="min-w-0 flex-1">{body}</div>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={() => remove(task.id)}>
+      <ContextMenuContent
+        // As the Row menu of a list does: the entry's Shortcut picks it, and no other key with a
+        // modifier reaches what is under the menu.
+        onKeyDownCapture={(e) => {
+          const hit = menuKey(e.nativeEvent, [{ hotkey: shortcutOf('Delete Task') }]);
+          if (hit === undefined) return;
+          e.stopPropagation();
+          if (!hit) return;
+          e.preventDefault();
+          e.currentTarget.querySelector<HTMLElement>('[role=menuitem]')?.click();
+        }}
+      >
+        <ContextMenuItem
+          aria-keyshortcuts={formatForAria(shortcutOf('Delete Task'), { platform: 'mac' })}
+          onSelect={() => remove(task.id)}
+        >
           <span className="truncate">Delete Task</span>
           {shortcutOf('Delete Task') && (
             <Kbd aria-hidden className={cn('ml-auto self-center', !menu.held && 'invisible')}>
@@ -548,11 +583,11 @@ export function TaskList({
         }}
       >
         <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
-          <textarea
+          <Textarea
             ref={title}
             key={path}
-            rows={1}
-            className="note-title mx-0 mt-0 mb-4 block w-full resize-none border-0 bg-transparent p-0 text-inherit [font-family:inherit] text-title font-bold outline-none [field-sizing:content]"
+            // Over the font the field takes whole from around it.
+            className="note-title mx-0 mt-0 mb-4 text-title! font-bold!"
             aria-label="Title"
             aria-multiline="false"
             data-own-undo
@@ -606,9 +641,9 @@ export function TaskList({
                   <span className={LEAD}>
                     <Plus {...ICON} className="text-graphite" />
                   </span>
-                  <input
+                  <Input
                     ref={adder}
-                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit [font:inherit] outline-none placeholder:text-graphite"
+                    className="h-auto w-auto flex-1 rounded-none border-0 bg-transparent p-0"
                     aria-label="Add a task"
                     placeholder="Add a task"
                     data-stop

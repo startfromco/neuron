@@ -317,7 +317,10 @@ export async function bookmarkAll(
     } else if (isSearched(path)) notes.add(path);
   const list = [...notes];
   const texts = await Promise.all(list.map((p) => readText(notebook, p)));
-  const on = !texts.every((text, i) => bookmarkedIn(list[i]!, text));
+  // A Todo that fails its check is skipped, so it has no say in which way the rest go.
+  const on = !texts.every(
+    (text, i) => (isTodo(list[i]!) && readTodo(text).fault) || bookmarkedIn(list[i]!, text),
+  );
   /** Writes `next` of each Note or Todo whose text it changes; a failure writes back those done before it throws. */
   const write = async (
     at: string[],

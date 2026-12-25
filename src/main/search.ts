@@ -109,7 +109,7 @@ type Kept = {
   scheduled: Scheduled[] | null;
 };
 
-/** What Search keeps of the Note or Todo at `path` holding `text`. A Todo that cannot be read as one keeps its Title alone. */
+/** What Search keeps of the Note or Todo at `path` holding `text`. A Todo that is not JSON keeps its Title alone; one that fails its check in another way is searched by what of it can be read, as the Task list shows it. */
 function keptOf(path: string, text: string): Kept {
   if (isTodo(path)) {
     // Links resolve to a Todo; it holds none, and a Tag typed in a Task is not a Tag (spec section 27).

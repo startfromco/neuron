@@ -48,10 +48,14 @@ const only = (json: Json, keys: readonly string[]) =>
   Object.keys(json).every((key) => keys.includes(key));
 const isText = (value: unknown): value is string => typeof value === 'string';
 
+/** The most a Repeat counts: every 999 days, weeks, months or years. */
+export const MAX_EVERY = 999;
+
 function isRepeat(value: unknown): value is Repeat {
   if (!isObject(value) || !only(value, ['every', 'unit', 'days', 'day'])) return false;
   const { every, unit, days, day } = value;
-  if (!Number.isInteger(every) || (every as number) < 1) return false;
+  if (!Number.isInteger(every) || (every as number) < 1 || (every as number) > MAX_EVERY)
+    return false;
   if (!UNITS.includes(unit as Repeat['unit'])) return false;
   if (days !== undefined) {
     if (unit !== 'week' || !Array.isArray(days) || !days.length) return false;
@@ -93,7 +97,8 @@ function passes(json: Json): boolean {
   if (tags !== undefined && !(Array.isArray(tags) && tags.every((t) => isText(t) && t !== '')))
     return false;
   if (bookmark !== undefined && typeof bookmark !== 'boolean') return false;
-  if (trashed !== undefined && !isText(trashed)) return false;
+  if (trashed !== undefined && !(isText(trashed) && !Number.isNaN(Date.parse(trashed))))
+    return false;
   if (!Array.isArray(tasks) || !tasks.every(isTask)) return false;
   return new Set(tasks.map((task) => task.id)).size === tasks.length;
 }
@@ -300,20 +305,25 @@ export function moveTask(todo: Todo, id: string, to: number): Todo {
   ]);
 }
 
-/** A Repeat as kept for a Task due on `due`: weekdays in week order with weeks only, and the day of the month it aims at with months and years only. */
-function repeatFor(repeat: Repeat, due: string): Repeat {
-  const every = Math.max(1, Math.floor(repeat.every));
+/**
+ * A Repeat as kept for a Task due on `due`: weekdays in week order with weeks only, and with months
+ * and years only the day of the month it aims at, which is `aimed` when the day was not chosen anew.
+ */
+function repeatFor(repeat: Repeat, due: string, aimed?: number): Repeat {
+  const count = Math.floor(repeat.every);
+  const every = Number.isFinite(count) ? Math.min(MAX_EVERY, Math.max(1, count)) : 1;
   if (repeat.unit === 'week') {
     const days = WEEKDAYS.filter((day) => repeat.days?.includes(day));
     return { every, unit: 'week', ...(days.length ? { days } : {}) };
   }
   if (repeat.unit === 'day') return { every, unit: 'day' };
-  return { every, unit: repeat.unit, day: Number(due.slice(8, 10)) };
+  return { every, unit: repeat.unit, day: aimed ?? Number(due.slice(8, 10)) };
 }
 
 /**
  * Sets the Task's Due date and Repeat to those given, as chosen by hand; left out, each is cleared,
- * and a Repeat goes with its Due date. A monthly or yearly Repeat aims at the day chosen.
+ * and a Repeat goes with its Due date. A monthly or yearly Repeat aims at the day chosen; a time
+ * or the Repeat changed on the day the Task is already due leaves the day it aimed at.
  */
 export const schedule = (
   todo: Todo,
@@ -323,7 +333,9 @@ export const schedule = (
   withTask(todo, id, (task) => {
     const plain = without(task, 'due', 'repeat');
     if (!due) return plain;
-    return repeat ? { ...plain, due, repeat: repeatFor(repeat, due) } : { ...plain, due };
+    if (!repeat) return { ...plain, due };
+    const aimed = task.due?.slice(0, 10) === due.slice(0, 10) ? task.repeat?.day : undefined;
+    return { ...plain, due, repeat: repeatFor(repeat, due, aimed) };
   });
 
 /** The Todo's Tags become `tags`, once each. */

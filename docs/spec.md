@@ -989,11 +989,11 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 }
 ```
 
-- `type` and `version` are always there. `tags`, `bookmark` and the top-level `trashed` (Archive and Trash, below) are left out when empty or false.
+- `type` and `version` are always there. `tags`, `bookmark` and the top-level `trashed` (Archive and Trash, below) are left out when empty or false. `trashed` is a date as a Drawing's is.
 - `tasks` holds the Open tasks first, in the person's order, then the Completed tasks, the latest completed first. A Task is completed when it has `completed`.
 - A Task always has `id`, `title` and `created`. `id` is unique in the file, made once and never changed. `title` is one line and never empty. `details`, `due`, `repeat` and `completed` are left out when unset.
 - `due` is a day, `2026-12-28`, or a day and a time to the minute, `2026-12-28T09:00`, on the wall clock with no time zone. `created` and `completed` are written the same way, to the minute.
-- `repeat` needs a `due`. `every` is a whole number from 1; `unit` is `day`, `week`, `month` or `year`. `days` (`mon` to `sun`, at least one) goes only with `week`. `day` (1 to 31) goes only with `month` and `year`, and is the day of the month the Repeat keeps aiming at.
+- `repeat` needs a `due`. `every` is a whole number from 1 to 999; `unit` is `day`, `week`, `month` or `year`. `days` (`mon` to `sun`, at least one) goes only with `week`. `day` (1 to 31) goes only with `month` and `year`, and is the day of the month the Repeat keeps aiming at.
 - **The check.** A file is read only if it is exactly this shape: every entry named here, of the kind said here, and no other. A file that fails, or whose `version` is higher than this Neuron knows, opens read-only with "This Todo can't be changed here" under its list and is never written to; one that is not JSON shows "This Todo can't be read" in place of its Tasks. A good version arriving later loads by the reload rule (section 16).
 - **Later versions.** A change to the shape raises `version`. Neuron reads every older version, and rewrites the file in the newest only at its first real change; opening never rewrites it.
 
@@ -1017,8 +1017,8 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 - **Edit.** A click in the Task title or the Details puts the cursor there, in place. Enter in the title ends the edit; Tab goes from the title to the Details, where Enter starts a new line. A focused Task shows a faint "Details" line and the scheduling row (below) even when both are empty. Details are plain text: no markdown, Links, Embeds or Tags.
 - **Delete.** Delete Task (Shift+Command+Backspace, and the Row menu on a Task) removes the focused Task for good; a Task whose title is emptied is deleted as the edit ends. There is no Trash for a Task.
 - **Complete.** A click on the checkbox, or Command+Enter on the focused Task, completes it: it leaves the Open tasks and joins the top of the Completed section.
-- **Reopen.** The Completed section is one row, "Completed" and its count, folded each time the Todo is opened; the fold is not kept anywhere. Unfolded, it lists the Completed tasks, each with its checkbox filled, its Task title struck through in muted text, and its Details and chip as before; a click on the checkbox reopens the Task, which goes to the top of the Open tasks. A Completed task cannot be edited or reordered, and can be deleted.
-- **Undo.** Command+Z in the Task list undoes the last change to the Open todo, and Shift+Command+Z redoes it, as many steps as were made since it was opened. Closing the Todo forgets them.
+- **Reopen.** The Completed section is one row, "Completed" and its count, folded each time the Todo is opened or shown again after another Tab; the fold is not kept anywhere. Unfolded, it lists the Completed tasks, each with its checkbox filled, its Task title struck through in muted text, and its Details and chip as before; a click on the checkbox reopens the Task, which goes to the top of the Open tasks. A Completed task cannot be edited or reordered, and can be deleted.
+- **Undo.** Typing in a Task is kept a second after the last key, as well as when the edit ends, so it is saved as typing in a Note is. Command+Z in a field that holds typing not yet kept takes back that typing, as in any field. Otherwise Command+Z in the Task list undoes the last change to the Open todo, and Shift+Command+Z redoes it, as many steps as were made since it was opened. Closing the Todo forgets them.
 
 **Reorder.**
 
@@ -1030,7 +1030,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 **Scheduling.**
 
 - The scheduling row of a focused Task holds "Today" and "Tomorrow" as outlined chips, which set the Due date to that day with no time in one click, and a clock icon. A Task with a Due date shows its chip there instead, and a click on the chip opens the same picker.
-- **The picker** is a Popover under the chip or the clock: a month calendar with weeks starting on Monday and today marked, a time field under it that may stay empty ("No time"), a Repeat choice, and "Clear". Each choice takes effect at once; Esc closes it. Time and Repeat wait for a day to be chosen. Repeat offers None, Daily, Weekly, Monthly, Yearly and Custom; Custom is "every" a number of days, weeks, months or years, with weekdays to pick for weeks. A Repeat has no end.
+- **The picker** is a Popover under the chip or the clock: a month calendar with weeks starting on Monday and today marked, a time field under it that may stay empty ("No time"), a Repeat choice, and "Clear". Each choice takes effect at once; Esc closes it. Time and Repeat wait for a day to be chosen. Repeat offers None, Daily, Weekly, Monthly, Yearly and Custom; Custom is "every" a number of days, weeks, months or years, 1 to 999, with weekdays to pick for weeks. A Repeat has no end.
 - **The chip** uses relative words: "Today", "Tomorrow" and "Yesterday"; then "in 3 days" or "3 days ago" within a week; then weeks, months and years, rounded down ("10 weeks ago"). A time shows only on the day itself: "Today 09:00". A repeating Task's chip carries a small repeat icon. The chip's tooltip is the full date, and the Repeat in words.
 - **Overdue.** A Task with a day alone is Overdue once that day has ended; one with a time, once the time has passed. An Overdue chip is drawn in error ink, the others in muted text. No hue (the No Hue Rule).
 - Chips change by themselves as time passes: at midnight, and when a due time arrives.
@@ -1040,7 +1040,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 
 - A Completed task is left behind: a copy with a new `id`, the Due date it had, no `repeat`, and `completed` now.
 - The Open task keeps its `id`, its place and its `repeat`, and its Due date moves to the next one after both the old Due date and today, counted from the old Due date and not from the day it was completed. A daily Task ten days Overdue moves to tomorrow, not through ten days of backlog. The time of day is kept.
-- Monthly and yearly Repeats aim at `day`: a Task repeating on the 31st falls on the last day of a shorter month and returns to the 31st after it; 29 February falls on the 28th in other years.
+- Monthly and yearly Repeats aim at `day`, the day of the month chosen with the Repeat. A time or the Repeat changed in the picker without choosing another day leaves `day` as it was; another day chosen is the day aimed at from then on. So a Task repeating on the 31st falls on the last day of a shorter month and returns to the 31st after it; 29 February falls on the 28th in other years.
 - A weekly Repeat with weekdays moves to the next of those days in a week that is `every` weeks on from the week of the old Due date; weeks start on Monday.
 - Reopening the Completed copy gives a plain Task with no Repeat.
 

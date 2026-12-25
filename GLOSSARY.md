@@ -256,7 +256,7 @@ The order of the View icons and of the Action icons, which a person can change. 
 _Avoid_: Layout, arrangement, icon position
 
 **Toolbar**:
-The vertical column of icons at the top right of the Editor, each running a Command on the Open note.
+The vertical column of icons at the top right of the Editor, each running a Command on the Open note. The Task list has one too, with Toggle Bookmark alone.
 _Avoid_: Action bar, note menu, Launchbar
 
 **Pane**:

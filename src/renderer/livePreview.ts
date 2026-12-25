@@ -349,6 +349,33 @@ class NoteEmbed extends WidgetType {
  * with its checkbox, Task title and chip, read-only; or a "No Todo called" line. A click anywhere
  * on it opens the Todo.
  */
+/** The small repeat icon of a repeating Task's chip (Lucide "repeat"), as the Task list draws it. */
+function repeatIcon() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(NS, 'svg');
+  for (const [name, value] of Object.entries({
+    viewBox: '0 0 24 24',
+    width: '12',
+    height: '12',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.5',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    role: 'img',
+    'aria-label': 'repeats',
+  }))
+    icon.setAttribute(name, value);
+  for (const d of [
+    'm17 2 4 4-4 4',
+    'M3 11v-1a4 4 0 0 1 4-4h14',
+    'm7 22-4-4 4-4',
+    'M21 13v1a4 4 0 0 1-4 4H3',
+  ])
+    icon.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', d);
+  return icon;
+}
+
 class TodoEmbed extends WidgetType {
   /** The Open tasks; undefined until the file is read, and none when it cannot be. */
   readonly tasks: readonly Task[] | undefined;
@@ -399,6 +426,7 @@ class TodoEmbed extends WidgetType {
         ? 'md-todo-chip md-todo-overdue'
         : 'md-todo-chip';
       chip.textContent = chipOf(task.due, this.now);
+      if (task.repeat) chip.appendChild(repeatIcon());
     }
     const path = this.path;
     // Captured, so nothing inside takes the click.
@@ -1223,12 +1251,19 @@ const rendering = [
     '.md-todo-title': { minWidth: '0', overflowWrap: 'anywhere' },
     '.md-todo-chip': {
       flex: 'none',
-      padding: '1px 8px',
+      alignSelf: 'center',
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '4px',
+      boxSizing: 'border-box',
+      height: '22px',
+      padding: '0 8px',
       borderRadius: '4px',
       background: 'var(--code-background)',
       color: 'var(--text-muted)',
+      fontFamily: 'var(--font-ui)',
       fontSize: '12px',
-      lineHeight: '1.5',
+      lineHeight: '1',
     },
     '.md-todo-overdue': { color: 'var(--error)' },
   }),

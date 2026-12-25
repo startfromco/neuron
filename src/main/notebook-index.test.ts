@@ -673,6 +673,10 @@ test('a Todo that fails its check is never written to: Trash leaves it undated a
   const bookmarked = await bookmarkAll(notebook, ['Later.todo', 'Plan.md']);
   await index.moved(bookmarked.moved);
   expect(index.bookmarks()).toEqual(['Plan.md']);
+  // Skipped again, it does not stand in the way of removing the others' Bookmarks.
+  const removed = await bookmarkAll(notebook, ['Later.todo', 'Plan.md']);
+  await index.moved(removed.moved);
+  expect(index.bookmarks()).toEqual([]);
   const trashed = await trash(notebook, 'Later.todo', '.trash', new Date(2026, 11, 6));
   await index.moved([trashed]);
   expect(await readFile(join(notebook, '.trash/Later.todo'), 'utf8')).toBe(locked);
