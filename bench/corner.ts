@@ -111,10 +111,10 @@ export async function corner(page: Page, zoom: number) {
       ),
       'Left sidebar icon',
     );
-    // The Tabs' scrolling list, from the page's pixels times the Zoom.
+    // The Tab list's heading, the first thing under the lights, from the page's pixels times the Zoom.
     const tabs =
       (await page.evaluate<number>(
-        `document.querySelector('nav[aria-label="Left sidebar"] > .overflow-y-auto').getBoundingClientRect().top`,
+        `document.querySelector('nav[aria-label="Left sidebar"] > h2').getBoundingClientRect().top`,
       )) *
       (zoom / 100);
     const size = green.right - green.left;

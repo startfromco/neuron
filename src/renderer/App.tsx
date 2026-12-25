@@ -206,7 +206,8 @@ const launchbarRoom = (icons: number, lights: Lights, zoom: number) => {
     '--launchbar-name': `clamp(0px, (${name} - 40px) * 999, min(160px, ${name}))`,
   } as CSSProperties;
 };
-/** The Left sidebar's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
+/** The Left sidebar's top padding, in the page's pixels: its content starts 4 points below the lights, or 40px
+ * down: the Tab list's heading first, 10px lower, then the Tabs. */
 const tabsTop = (lights: Lights, zoom: number) =>
   // Less the panel's 4px inset and 1px border.
   Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
@@ -2411,14 +2412,25 @@ export function App({ saved }: { saved: Opened }) {
             onPointerDown={resizeSidebar}
             onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
           />
-          {/* The Tabs scroll; the places below stay put. */}
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          {/* The Tab list's heading, level with the numbers. It stays put, and shows with no Tab open too, so the
+              first Tab does not move the list. */}
+          <h2
+            id="tab-list-heading"
+            className="mt-[10px] mx-0 mb-1 px-1 text-pencil text-label font-semibold"
+          >
+            Tabs
+          </h2>
+          {/* The Tabs scroll; the heading above and the places below stay put. */}
+          <ol
+            className="flex-1 min-h-0 overflow-y-auto m-0 p-0 list-none"
+            aria-labelledby="tab-list-heading"
+          >
             {/* Newest opened at the top, as Tab 1; `tabs` keeps the order they were opened. */}
             {nav.tabs.toReversed().map((path, j) => {
               const i = nav.tabs.length - 1 - j;
               const n = j + 1;
               return (
-                <div
+                <li
                   key={path}
                   // Split: both visible Notes in full ink, the focused one in bold.
                   className={
@@ -2476,10 +2488,10 @@ export function App({ saved }: { saved: Opened }) {
                   >
                     <X size={12} strokeWidth={1.5} aria-hidden />
                   </Button>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
           <Separator className="my-2" />
           {PLACES.map(([view, name, Icon]) => (
             <Button
