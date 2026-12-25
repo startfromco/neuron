@@ -55,4 +55,13 @@ test('the quiet line names one Note changed elsewhere, and counts several', () =
   expect(updatedNotice(['Plan.md', 'Map.excalidraw'])).toBe(
     'Changed elsewhere: 2 Notes and Drawings are up to date.',
   );
+  expect(updatedNotice(['Plan.todo', 'Chores.todo'])).toBe(
+    'Changed elsewhere: 2 Todos are up to date.',
+  );
+  expect(updatedNotice(['Plan.md', 'Chores.todo'])).toBe(
+    'Changed elsewhere: 2 Notes and Todos are up to date.',
+  );
+  expect(updatedNotice(['Plan.md', 'Map.excalidraw', 'Chores.todo'])).toBe(
+    'Changed elsewhere: 3 Notes, Drawings and Todos are up to date.',
+  );
 });

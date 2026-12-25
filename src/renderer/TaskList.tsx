@@ -237,6 +237,20 @@ export function TaskList({
   const wanted = useRef<{ id: string | null } | null>(null);
   const rowOf = (id: string) =>
     root.current?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`) ?? null;
+  /** The Task whose menu is open. */
+  const menuOf = useRef<string | null>(null);
+  const onMenuOpenChange = menu.onOpenChange;
+  // A Task deleted from its own menu, or gone in a reload, takes the menu with it before it can
+  // say it closed; said here instead, or the window would wait on that menu for good.
+  useEffect(() => {
+    if (menuOf.current === null || rowOf(menuOf.current)) return;
+    menuOf.current = null;
+    onMenuOpenChange(false);
+  });
+  useEffect(
+    () => () => void (menuOf.current !== null && onMenuOpenChange(false)),
+    [onMenuOpenChange],
+  );
   /** Puts the cursor at the end of the Task's title, or on a Completed task's checkbox. */
   const focusTask = (id: string | null) => {
     const row = id === null ? null : rowOf(id);
@@ -484,7 +498,13 @@ export function TaskList({
 
   /** A Task's row: its checkbox, then its title, its Details and whatever `under` puts below them. */
   const row = (task: Task, box: ReactNode, body: ReactNode, more?: string) => (
-    <ContextMenu key={task.id} onOpenChange={menu.onOpenChange}>
+    <ContextMenu
+      key={task.id}
+      onOpenChange={(open) => {
+        menuOf.current = open ? task.id : null;
+        menu.onOpenChange(open);
+      }}
+    >
       <ContextMenuTrigger asChild disabled={!can}>
         <div
           className={cn(ROW, more)}
@@ -517,6 +537,8 @@ export function TaskList({
         ref={root}
         className="task-list absolute inset-0 overflow-x-hidden overflow-y-auto bg-paper px-7 outline-none"
         tabIndex={-1}
+        // The bench waits for `data-todo`: the Todo read and its Tasks drawn, as `data-note` is for the Editor.
+        data-todo={shown || unwritten ? path : undefined}
         // The window's last saves leave the field being typed in, which keeps what it holds.
         data-fields
         onPointerDown={(e) => {
