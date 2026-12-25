@@ -59,7 +59,7 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, warm, type Jump } from './Editor';
-import { TaskList } from './TaskList';
+import { TaskList, TaskPeek } from './TaskList';
 import { fileOf, openTodos } from './todos';
 import { BLANK_TODO, readTodo, setBookmark, writeTodo } from '../shared/todo';
 import { itemCount, placeOf, rowMenu, selectionNotes, untitled, type Draft } from './explorer';
@@ -921,11 +921,15 @@ export function App({ saved }: { saved: Opened }) {
     // The first real change to a New Todo keeps it and writes its file at once; the rest autosave.
     editedTodo.current = (path, text) => {
       saver.edited(path, fileOf(text));
+      // A Note showing beside it that embeds the Todo shows the change at once.
+      for (const live of lives)
+        if (live.current && embedsIn(live.current.view.state).includes(path))
+          live.current.view.dispatch({ effects: setEmbeds.of(new Map([[path, text]])) });
       if (!unwritten.has(path) || latest.current.nav.fresh !== path) return;
       dispatch({ type: 'keep', path });
       void saver.save();
     };
-  }, [saver, unwritten]);
+  }, [saver, unwritten, lives]);
 
   useEffect(() => {
     writeNew.current = async (from, text) => {
@@ -1172,7 +1176,7 @@ export function App({ saved }: { saved: Opened }) {
           const shown = live.current;
           const embedded = shown ? embedsIn(shown.view.state) : [];
           for (const path of changed.filter((p) => embedded.includes(p)))
-            void window.neuron.readNote(path).then(
+            void (isTodo(path) ? window.neuron.readTodo : window.neuron.readNote)(path).then(
               (text) =>
                 live.current === shown &&
                 shown!.view.dispatch({ effects: setEmbeds.of(new Map([[path, text]])) }),
@@ -1620,9 +1624,11 @@ export function App({ saved }: { saved: Opened }) {
       if (!path) {
         const broken = brokenPath(link.target, from);
         try {
-          // Main refuses a Drawing where New Drawing would (spec section 26), and either an unusable name.
-          const made = isDrawing(broken)
-            ? await window.neuron.createDrawing(broken)
+          // Main refuses a Drawing or a Todo where New Drawing would (spec section 26), and any an unusable name.
+          const made = isJson(broken)
+            ? await (isTodo(broken) ? window.neuron.createTodo : window.neuron.createDrawing)(
+                broken,
+              )
             : await window.neuron.createNote(
                 parentOf(broken),
                 titleOf(broken),
@@ -2063,6 +2069,7 @@ export function App({ saved }: { saved: Opened }) {
                       path={shows}
                       focused={focused}
                       states={states}
+                      todos={todos}
                       onUnreadable={onUnreadable}
                       saver={saver}
                       liveRef={lives[i]!}
@@ -2106,7 +2113,10 @@ export function App({ saved }: { saved: Opened }) {
                       // Clicking or scrolling the Peek leaves the cursor in Search's field.
                       onMouseDown={keepFocus}
                     >
-                      {peeked && (
+                      {peeked && isTodo(peeked) && (
+                        <TaskPeek path={peeked} modified={modifiedOf(listing, peeked)} />
+                      )}
+                      {peeked && !isTodo(peeked) && (
                         <Peek
                           path={peeked}
                           modified={modifiedOf(listing, peeked)}

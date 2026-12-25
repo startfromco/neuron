@@ -55,6 +55,16 @@ function open(file: string, retry = true): DatabaseSync {
 }
 
 /**
+ * A Todo's excerpt (spec section 27): the matching Task alone. Its Tasks are indexed a line each,
+ * so that is the first line of the excerpt with a match marked, or its first line when the Todo
+ * was found by its Title.
+ */
+const taskExcerpt = (excerpt: string) => {
+  const lines = excerpt.split('\n').filter((line) => line.trim());
+  return lines.find((line) => line.includes(MATCH_START)) ?? lines[0] ?? '';
+};
+
+/**
  * About the excerpt snippet() gives, around where every phrase has first matched, matches marked.
  * shortcut: accents are not ignored here as they are in matching, so an accented match in a long Note
  * is left unmarked or the excerpt starts at the top; fine for the rare long Note, revisit if that shows.
@@ -474,9 +484,11 @@ export function searchIndex(
               end: MATCH_END,
               inTitle: phrases.map((phrase) => `title : ${phrase}`).join(' '),
             }) as (SearchHit & { body: string | null })[]
-          ).map(({ body, ...hit }) =>
-            body === null ? hit : { ...hit, excerpt: excerptOf(body, phrases) },
           )
+            .map(({ body, ...hit }) =>
+              body === null ? hit : { ...hit, excerpt: excerptOf(body, phrases) },
+            )
+            .map((hit) => (isTodo(hit.path) ? { ...hit, excerpt: taskExcerpt(hit.excerpt) } : hit))
         : filters.length
           ? (selectTagged.all({ ...tagged, offset, archived: Number(archived) }) as SearchHit[])
           : [];

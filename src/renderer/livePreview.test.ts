@@ -901,3 +901,80 @@ test('every list item line hangs from where its text starts, outside quotes and 
     expect(lines.map(([line, start]) => s.sliceDoc(line, start))).toEqual(want);
   }
 });
+
+const WITH_TODOS = [...NOTES, 'Work/Moving.todo'];
+const MOVING = JSON.stringify({
+  type: 'neuron-todo',
+  version: 1,
+  tasks: [
+    { id: 'a', title: 'Book the van', due: '2026-12-28', created: '2026-12-20T09:00' },
+    { id: 'b', title: 'Renew passport', details: 'Photos', created: '2026-12-20T09:00' },
+    { id: 'c', title: 'Sell the desk', created: '2026-12-20T09:00', completed: '2026-12-21T09:00' },
+  ],
+});
+
+/** The Todo Embeds drawn, as [title, the Open tasks' titles or undefined until read, missing]. */
+function todoEmbedsDrawn(state: EditorState) {
+  const out: [string, string[] | undefined, boolean][] = [];
+  state.field(preview).between(0, state.doc.length, (_f, _t, d) => {
+    const w = d.spec.widget;
+    if (w?.name === 'todo embed' || w?.name === 'missing todo embed')
+      out.push([
+        w.title,
+        w.tasks?.map((task: { title: string }) => task.title),
+        w.name === 'missing todo embed',
+      ]);
+  });
+  return out;
+}
+
+test('a Link to a Todo shows its Title without the extension', () => {
+  const s = note(
+    '|\n[[Moving.todo]] [[Moving.todo|the list]] [[Gone.todo]] [[Moving]]',
+    WITH_TODOS,
+  );
+  expect(shown(s, 2)).toBe('Moving the list Gone Moving');
+  expect(classesAt(s, textAt(s, 'Moving'), textAt(s, 'Moving') + 6)).toEqual(['md-link']);
+  const gone = textAt(s, 'Gone');
+  expect(classesAt(s, gone, gone + 4)).toEqual(['md-link', 'md-link-broken']);
+  // Without the extension it names a Note, and there is none.
+  const bare = s.doc.toString().lastIndexOf('Moving');
+  expect(classesAt(s, bare, bare + 6)).toEqual(['md-link', 'md-link-broken']);
+});
+
+test('![[Todo.todo]] on its own line shows the Open tasks of the Todo, once its file is read', () => {
+  let s = note('|\n![[Moving.todo]]\n\n![[Gone.todo]]', WITH_TODOS);
+  expect(embedsIn(s)).toEqual(['Work/Moving.todo']);
+  expect(todoEmbedsDrawn(s)).toEqual([
+    ['Moving', undefined, false],
+    ['Gone', undefined, true],
+  ]);
+  s = s.update({ effects: setEmbeds.of(new Map([['Work/Moving.todo', MOVING]])) }).state;
+  expect(embedsIn(s, true)).toEqual([]);
+  // Completed tasks are not shown.
+  expect(todoEmbedsDrawn(s)[0]).toEqual(['Moving', ['Book the van', 'Renew passport'], false]);
+  expect(shown(s, 2)).toBe('[todo embed]');
+});
+
+test('a Todo Embed whose file cannot be read shows no Tasks', () => {
+  let s = note('|\n![[Moving.todo]]', WITH_TODOS);
+  s = s.update({ effects: setEmbeds.of(new Map([['Work/Moving.todo', 'not json']])) }).state;
+  expect(todoEmbedsDrawn(s)).toEqual([['Moving', [], false]]);
+});
+
+test('[[ completion offers Todos, labelled, and inserts the extension', () => {
+  const s = note('See [[mov|]]', WITH_TODOS);
+  const result = suggestTitles(
+    new CompletionContext(s, s.selection.main.head, true),
+  ) as CompletionResult;
+  const option = result.options.find((o) => o.label === 'Moving')!;
+  expect(option.detail).toBe('Work · todo');
+  let after = s;
+  (option.apply as Function)(
+    { state: s, dispatch: (tr: TransactionSpec) => (after = s.update(tr).state) },
+    option,
+    result.from,
+    s.selection.main.head,
+  );
+  expect(after.doc.toString()).toBe('See [[Moving.todo]]');
+});

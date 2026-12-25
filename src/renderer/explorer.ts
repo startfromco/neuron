@@ -1,10 +1,11 @@
 import { matchesKeyboardEvent, type RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
-import { movedPath, notesIn } from '../shared/links';
+import { movedPath, searchedIn } from '../shared/links';
 import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
 import {
   EXTENSIONS,
   isIn,
+  isSearched,
   itemAt,
   kindOf,
   outermost,
@@ -91,13 +92,18 @@ export function dropOn(
   return paths.length ? { folder, paths } : null;
 }
 
-/** The Notes a Selection holds: each selected Note, and every Note in `tree` under a selected Folder. */
+/**
+ * The Notes a Selection holds, to bookmark: each selected Note, and every Note in `tree` under a
+ * selected Folder. A Todo counts as one, as it is bookmarked like one; a Drawing never does.
+ */
 export function selectionNotes(tree: Folder, paths: readonly string[]): string[] {
-  const notes = paths.filter((p) => kindOf(p) === 'note');
+  const notes = paths.filter((p) => isSearched(p));
   const folders = paths.filter((p) => kindOf(p) === null);
   // The tree is walked only for a selected Folder: this runs on every render.
   if (!folders.length) return notes;
-  return [...new Set([...notes, ...notesIn(tree).filter((n) => folders.some((p) => isIn(p, n)))])];
+  return [
+    ...new Set([...notes, ...searchedIn(tree).filter((n) => folders.some((p) => isIn(p, n)))]),
+  ];
 }
 
 /** One Row menu entry: the Command it runs, by its name in the Command table, and the words it shows. */

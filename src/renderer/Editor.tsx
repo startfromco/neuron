@@ -39,7 +39,8 @@ import {
   setEmbeds,
   toggleReadMode,
 } from './livePreview';
-import { titleOf } from '../shared/notebook';
+import { isTodo, titleOf } from '../shared/notebook';
+import type { OpenTodos } from './todos';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -137,6 +138,8 @@ type Props = {
   focused: boolean;
   /** Each Open note's editor state, kept while its Tab is open, so switching back keeps text, cursor and undo. */
   states: Map<string, EditorState>;
+  /** The Open todos: an embedded one shows as it stands there, changes not yet saved included. */
+  todos: OpenTodos;
   onUnreadable: (path: string) => void;
   /** An archived Note: it shows in Read mode only. */
   readOnly?: boolean;
@@ -210,6 +213,7 @@ export function Editor({
   path,
   focused,
   states,
+  todos,
   onUnreadable,
   readOnly = false,
   saver,
@@ -297,12 +301,17 @@ export function Editor({
       el.style.visibility = '';
     };
     const reading = new Set<string>();
-    /** Reads embedded Notes in: an open one's latest text, else the file as saved. */
+    /** Reads embedded Notes and Todos in: an open one's latest text, else the file as saved. */
     const readEmbeds = (paths: string[]) => {
       for (const p of paths) {
         if (reading.has(p)) continue;
         reading.add(p);
-        Promise.resolve(states.get(p)?.doc.toString() ?? window.neuron.readNote(p)).then(
+        const text = isTodo(p)
+          ? todos.get(p)
+            ? todos.text(p)
+            : window.neuron.readTodo(p)
+          : (states.get(p)?.doc.toString() ?? window.neuron.readNote(p));
+        Promise.resolve(text).then(
           (text) => {
             reading.delete(p);
             if (current) v.dispatch({ effects: setEmbeds.of(new Map([[p, text]])) });
@@ -376,7 +385,7 @@ export function Editor({
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, unwritten, readOnly, states, onUnreadable, saver, liveRef, onEdit, land]);
+  }, [path, unwritten, readOnly, states, todos, onUnreadable, saver, liveRef, onEdit, land]);
 
   // Switch Pane or a click brings focus back to the Note; on its Title already, a new Note's as it opens, it stays.
   useEffect(() => {

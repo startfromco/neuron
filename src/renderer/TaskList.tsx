@@ -19,6 +19,7 @@ import {
   deleteTask,
   moveTask,
   openTasks,
+  readTodo,
   reopenTask,
   retitleTask,
   schedule,
@@ -735,6 +736,82 @@ export function TaskList({
         />
       )}
     </>
+  );
+}
+
+/**
+ * The Peek of a Todo (spec section 27): Search's selected result as its Task list, read-only, the
+ * Completed tasks listed too, since a match may be in one. It takes no clicks or keys.
+ */
+export function TaskPeek({ path, modified }: { path: string; modified: number | undefined }) {
+  const [read, setRead] = useState<{ path: string; todo: Todo; fault: string | null } | null>(null);
+  useEffect(() => {
+    let current = true;
+    window.neuron.readTodo(path).then(
+      (text) => {
+        const { todo, fault } = readTodo(text);
+        if (current) setRead({ path, todo: todo ?? EMPTY, fault: fault ?? null });
+      },
+      () => {}, // unreadable: the Peek stays blank, and Enter reports it as usual
+    );
+    return () => {
+      current = false;
+    };
+  }, [path, modified]);
+  // Blank until the Todo selected now is read, never the one before it.
+  const shown = read?.path === path ? read : null;
+  // The chips are worded from the moment the Peek first showed: it is looked at, not lived in.
+  const [now] = useState(() => new Date());
+  const completed = shown ? completedTasks(shown.todo) : [];
+  const rows = (tasks: readonly Task[]) =>
+    tasks.map((task) => (
+      <div key={task.id} className={ROW}>
+        <span className={LEAD}>
+          <Checkbox
+            className={cn(BOX, 'disabled:opacity-100')}
+            checked={task.completed !== undefined}
+            disabled
+            tabIndex={-1}
+            aria-label={task.title}
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <Words task={task} now={now} />
+        </div>
+      </div>
+    ));
+  return (
+    <div className="pointer-events-none mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
+      <div className="mb-4 text-title font-bold">{titleOf(path)}</div>
+      {shown?.fault === 'unreadable' ? (
+        <p className="text-small text-pencil">This Todo can’t be read</p>
+      ) : (
+        shown && (
+          <>
+            {shown.todo.tags.length > 0 && (
+              <div className="-mt-2.5 mb-6 flex flex-wrap items-baseline gap-2.5 text-small text-pencil">
+                {shown.todo.tags.map((tag) => (
+                  <span key={tag}>#{tag}</span>
+                ))}
+              </div>
+            )}
+            {rows(openTasks(shown.todo))}
+            {completed.length > 0 && (
+              <>
+                <div className={cn(ROW, 'mt-3 text-small text-pencil')}>
+                  <span className={cn(LEAD, 'text-graphite')}>
+                    <ChevronDown {...ICON} />
+                  </span>
+                  <span>Completed</span>
+                  <span className="text-graphite tabular-nums">{completed.length}</span>
+                </div>
+                {rows(completed)}
+              </>
+            )}
+          </>
+        )
+      )}
+    </div>
   );
 }
 

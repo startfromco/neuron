@@ -324,6 +324,26 @@ test('finds a Todo by its Title and by the text of its Tasks, Open and Completed
   expect(hit!.excerpt).toContain(`${MATCH_START}drawer${MATCH_END}`);
 });
 
+test("a Todo's excerpt is the matching Task alone, its title or its Details", async () => {
+  await put(
+    'Moving house.todo',
+    todoText([
+      'Measure the new kitchen',
+      { title: 'Renew passport', details: 'Photos are in the drawer' },
+      'Book the van',
+    ]),
+  );
+  await indexed();
+  expect(index.search('passport', 0).hits[0]!.excerpt).toBe(
+    `Renew ${MATCH_START}passport${MATCH_END}`,
+  );
+  expect(index.search('drawer', 0).hits[0]!.excerpt).toBe(
+    `Photos are in the ${MATCH_START}drawer${MATCH_END}`,
+  );
+  // Found by its Title alone: the first Task stands for it.
+  expect(index.search('moving', 0).hits[0]!.excerpt).toBe('Measure the new kitchen');
+});
+
 test('a Todo is found by its Tags and listed among the Bookmarks; a Tag typed in a Task is not one', async () => {
   await put('Moving house.todo', todoText(['Call #agency'], { tags: ['Home'], bookmark: true }));
   await put('Errands.todo', todoText(['Post the keys']));

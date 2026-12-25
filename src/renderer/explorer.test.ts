@@ -450,6 +450,18 @@ test('the Notes a Selection holds: selected Notes, and every Note under a select
   expect(selectionNotes(tree, ['.archive/B.md'])).toEqual(['.archive/B.md']);
 });
 
+test('a Todo counts among the Notes a Selection holds: it is bookmarked as one', () => {
+  const todo = (path: string): Item => ({
+    kind: 'todo',
+    name: path.split('/').at(-1)!,
+    path: `${path}.todo`,
+    modified: 0,
+  });
+  const tree = folder('', folder('F', note('F/C'), todo('F/Moving')), todo('Plan'));
+  expect(selectionNotes(tree, ['Plan.todo'])).toEqual(['Plan.todo']);
+  expect(selectionNotes(tree, ['F'])).toEqual(['F/C.md', 'F/Moving.todo']);
+});
+
 /** Whether each Command applies with `nav`, as the window asks the Command table. */
 const table = (nav: Navigation) => (name: string) => {
   const c = commands.find((c) => c.name === name)!;
