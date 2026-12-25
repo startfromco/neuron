@@ -70,8 +70,8 @@ type Props = {
   readOnly?: boolean;
   /** The file cannot be read at all: its Tab closes. */
   onUnreadable: (path: string) => void;
-  /** A Title typed, on Enter or leaving the Title: it names a new Todo and renames a written one. */
-  onTitle: (path: string, title: string) => void;
+  /** A Title typed, on Enter or leaving the Title: it names a new Todo, answering with the path it takes, and renames a written one. */
+  onTitle: (path: string, title: string) => string | void;
   /** This Task list while it shows, for the Task Commands. */
   listRef: RefObject<OpenTaskList | null>;
   /** Runs the Command `name`. */
@@ -921,7 +921,10 @@ export function TaskList({
     const key = `${opening}\n${path}\n${typed}`;
     if (titled.current === key) return;
     titled.current = key;
-    onTitle(path, typed);
+    // The path it had already: the field, which only a new path fills again, shows its Title.
+    if (onTitle(path, typed) !== path) return;
+    input.value = titleOf(path);
+    titled.current = '';
   };
 
   /** The entries of a Task's menu: each runs its Command, on the Task the opening made current. */

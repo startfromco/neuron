@@ -121,6 +121,12 @@ test('text that is not a JSON object cannot be read', () => {
   expect(readTodo('[]').fault).toBe('unreadable');
 });
 
+test('a byte order mark another app put before it does not hide a Todo', () => {
+  const { todo, fault } = readTodo(`\uFEFF${FILE}`);
+  expect(fault).toBeUndefined();
+  expect(todo).toEqual(readTodo(FILE).todo);
+});
+
 test('a file from a later version is locked, and still shows its Tasks', () => {
   const later = failing((json) => (json.version = 2));
   expect(later.fault).toBe('locked');

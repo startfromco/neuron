@@ -1,7 +1,7 @@
 import type { Listings } from '../shared/changes';
 import type { Done, Moved } from '../shared/notebook';
 import type { NotebookIndex } from './notebook-index';
-import { stillMoved, why, type Links } from './rename';
+import { stillMoved, why, type Links, type MovedAll } from './rename';
 
 /** What an action asks of the Notebook index. */
 type Index = Pick<NotebookIndex, 'ownWrites' | 'moved' | 'lostTrack'>;
@@ -13,7 +13,7 @@ const UNCHANGED: Listings = {
   trash: { removed: [], put: [], folder: '' },
 };
 /** An action: its moves made, and how to undo them. */
-export type Action = (links: Links) => Promise<{ moved: Moved[]; undo: () => Promise<Moved[]> }>;
+export type Action = (links: Links) => Promise<MovedAll>;
 
 /**
  * Neuron's own actions that move or write (spec section 3), each Notebook keeping its last one's
@@ -68,7 +68,11 @@ export function actions<By>(tell: (notebook: string, done: Done, by: By) => void
         };
       }
       undos.set(notebook, { run: done.undo, marks });
-      return answer(index, notebook, by, done.moved, marks);
+      const { moved, skipped } = done;
+      return {
+        ...(await answer(index, notebook, by, moved, marks)),
+        ...(skipped ? { skipped } : {}),
+      };
     },
 
     /** Undoes the Notebook's last action, once; null when there is none. */

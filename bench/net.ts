@@ -2784,6 +2784,21 @@ const todos: Scenario = {
         await away();
         equal(await page.evaluate(`${TABS}.includes('Untitled')`), true, 'its Tab kept');
       });
+      await t.check('one titled "Untitled" keeps the number it already has', async () => {
+        await start('Untitled 2.todo');
+        await page.type('Untitled');
+        await page.key('Enter');
+        await eventually(() => existsSync(file('Untitled 2.todo')), 'Untitled 2.todo');
+        equal(
+          await page.evaluate(`document.querySelector('.task-list [aria-label="Title"]').value`),
+          'Untitled 2',
+          'the Title shown',
+        );
+        equal(existsSync(file('Untitled 3.todo')), false, 'a third');
+        rmSync(file('Untitled 2.todo'));
+        await page.until(`!${TABS}.includes('Untitled 2')`, 'it gone');
+        await showing(null);
+      });
       await t.check(
         'the Row menu starts one in its Folder, named before it is written',
         async () => {
@@ -3155,6 +3170,19 @@ const todos: Scenario = {
             'the line in place of its Tasks',
           );
           await away();
+          // In a Selection they are left as they are, and the quiet line says so.
+          await select(page, ['Later.todo', 'Scrap.todo']);
+          await page.key('d', { meta: true });
+          await page.until(
+            `${NOTICE}.includes('Couldn’t change the Bookmarks on 2 items: these Todos can’t be changed here')`,
+            'the refusal of both',
+          );
+          await select(page, ['Packing.todo', 'Scrap.todo']);
+          await page.key('d', { meta: true });
+          await page.until(
+            `${NOTICE}.includes('Bookmarked Packing, but couldn’t change Scrap')`,
+            'the one left out',
+          );
           await sleep(1300);
           equal(read(notebook, 'Later.todo'), later, 'the later file');
           equal(read(notebook, 'Scrap.todo'), 'not json', 'the unreadable file');

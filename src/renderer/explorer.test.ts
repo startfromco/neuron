@@ -227,8 +227,8 @@ test('a Title typed for a new Todo gives way to a Todo that has it, never to a N
   // One open and not yet written keeps its name.
   expect(titled(t, 'Untitled.todo', 'Packing', ['Packing 2.todo'])).toBe('Packing 3.todo');
   expect(titled(t, 'P/Untitled.todo', 'Packing')).toBe('P/Packing.todo');
-  // Its own name in another case is not in its way; the number it has now is never given again.
-  expect(titled(t, 'Packing 2.todo', 'Packing', ['Packing 2.todo'])).toBe('Packing 3.todo');
+  // Its own name is not in its way, in another case or with the number it already has.
+  expect(titled(t, 'Packing 2.todo', 'Packing', ['Packing 2.todo'])).toBe('Packing 2.todo');
   expect(titled(t, 'Untitled.todo', 'untitled', ['Untitled.todo'])).toBe('untitled.todo');
 });
 

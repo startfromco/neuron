@@ -898,6 +898,7 @@ export function App({ saved }: { saved: Opened }) {
       dispatch({ type: 'keep', path: to });
       saver.edited(to, fileOf(todos.text(to)));
       void saver.save();
+      return to;
     },
     [unwritten, landed, saver, todos, rename],
   );
@@ -1305,7 +1306,7 @@ export function App({ saved }: { saved: Opened }) {
         followMove(done);
         return done;
       });
-      const { moved, error } = done;
+      const { moved, error, skipped = [] } = done;
       if (error)
         return setQuiet({
           text: `Couldn’t change the Bookmarks on ${itemCount(paths.length)}: ${error}`,
@@ -1315,7 +1316,11 @@ export function App({ saved }: { saved: Opened }) {
       const on = isTodo(first) ? !!readTodo(text).todo?.bookmark : isBookmarked(text);
       changeListing({ type: 'bookmarked', paths: moved.map((d) => d.from), on });
       const noun = moved.length === 1 ? titleOf(moved[0]!.from) : itemCount(moved.length);
-      setQuiet({ text: on ? `Bookmarked ${noun}` : `Removed Bookmark from ${noun}`, undo: true });
+      const left = skipped.length === 1 ? titleOf(skipped[0]!) : itemCount(skipped.length);
+      setQuiet({
+        text: `${on ? 'Bookmarked' : 'Removed Bookmark from'} ${noun}${skipped.length ? `, but couldn’t change ${left}` : ''}`,
+        undo: true,
+      });
     } finally {
       moving.current = false;
     }

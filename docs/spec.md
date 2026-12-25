@@ -1003,13 +1003,13 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 - `repeat` needs a `due`. `every` is a whole number from 1 to 999; `unit` is `day`, `week`, `month` or `year`. `days` (`mon` to `sun`, at least one) goes only with `week`. `day` (1 to 31) goes only with `month` and `year`, and is the day of the month the Repeat keeps aiming at.
 - `subtasks` holds the Task's Subtasks in the person's order, done ones among them. Each has an `id`, unique in its Task, and a one-line `title`, and is done when it has `completed`. A Subtask holds nothing else, and no Subtasks of its own.
 - `attachments` holds the names of the Task's Attachments, each once: plain filenames with their extension, looked up as an Embed's is, never a path, a Note, a Drawing or a Todo.
-- **The check.** A file is read only if it is exactly this shape: every entry named here, of the kind said here, and no other. A file that fails, or whose `version` is higher than this Neuron knows, opens read-only with "This Todo can't be changed here" under its list and is never written to; one that is not JSON shows "This Todo can't be read" in place of its Tasks. A good version arriving later loads by the reload rule (section 16).
+- **The check.** A file is read only if it is exactly this shape: every entry named here, of the kind said here, and no other. A file that fails, or whose `version` is higher than this Neuron knows, opens read-only with "This Todo can't be changed here" under its list and is never written to; one that is not a JSON object shows "This Todo can't be read" in place of its Tasks. A byte order mark before the JSON is passed over. A good version arriving later loads by the reload rule (section 16).
 - **Later versions.** A change to the shape raises `version`. Neuron reads every older version, and rewrites the file in the newest only at its first real change; opening never rewrites it.
 
 **Starting a Todo.** Quick capture, as for a new Note (section 13).
 
 - An Action icon after New Drawing (Lucide "list-todo", lit while a Todo shows), Control+Command+N and the palette open an empty Todo in the Task list at once, named "Untitled" ("Untitled 2" if taken) at the Notebook root, with the Title selected.
-- Its file is written once a Title or a Task is typed. A Title another Todo beside it has gets the next number, "Packing 2". One left without typing vanishes, as a new Note does.
+- Its file is written once a Title or a Task is typed. A Title another Todo beside it has gets the next free number, "Packing 2". One left without typing vanishes, as a new Note does.
 - New Todo is in the Row menu too, and works there as New Note does. A Broken link to a Todo creates it at that name and opens it.
 
 **The Task list in the window.**
@@ -1074,7 +1074,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 **Tags and Bookmark.**
 
 - The tag row under the Title works as a Note's does and reads and writes the file's `tags`. `#tag` typed in a Task is not a Tag. A Todo is found by Tag wherever a Note is.
-- Toggle Bookmark (Command+D) writes `bookmark`. A bookmarked Todo is listed in Bookmarks among the Notes.
+- Toggle Bookmark (Command+D) writes `bookmark`. A bookmarked Todo is listed in Bookmarks among the Notes. On a Selection, a Todo whose file fails its check is left as it is and the quiet line says so: "Bookmarked 2 items, but couldn't change Plan".
 
 **Search.** Search reads a Todo's Title, Tags, and every Task title, its Details, its Subtasks' titles and its Attachments' names, Open and Completed. A Todo is one result, with the matching line of the Task as its excerpt, and the Peek shows its Task list read-only. A trashed Todo is not searched.
 

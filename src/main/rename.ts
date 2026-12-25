@@ -120,7 +120,12 @@ async function moveAndWrite(
 export type Renamed = Moved & { undo: () => Promise<Moved> };
 
 /** What a batch Move did, item by item, and the one step that undoes all of it. */
-export type MovedAll = { moved: Moved[]; undo: () => Promise<Moved[]> };
+export type MovedAll = {
+  moved: Moved[];
+  /** The Todos left as they were because their files failed their check (spec section 27). */
+  skipped?: string[];
+  undo: () => Promise<Moved[]>;
+};
 
 /**
  * Move (spec sections 6 and 13): puts each item in its Folder, under its name, all or none, and
@@ -301,9 +306,10 @@ function withBookmark(path: string, text: string, on: boolean) {
 
 /**
  * Bookmarking a Selection: the Notes and Todos in `paths`, a Folder covering its own, Drawings
- * skipped, all bookmarked if any is not a Bookmark yet, else every Bookmark removed. All or none;
- * undo puts back only each one's Bookmark. Each comes back as a move to itself with its new text
- * written, each write marked with `own` before it is made.
+ * skipped, all bookmarked if any is not a Bookmark yet, else every Bookmark removed. All or none,
+ * but for the Todos that cannot change, which it names; undo puts back only each one's Bookmark.
+ * Each comes back as a move to itself with its new text written, each write marked with `own` before
+ * it is made.
  */
 export async function bookmarkAll(
   notebook: string,
@@ -318,9 +324,9 @@ export async function bookmarkAll(
   const list = [...notes];
   const texts = await Promise.all(list.map((p) => readText(notebook, p)));
   // A Todo that fails its check is skipped, so it has no say in which way the rest go.
-  const on = !texts.every(
-    (text, i) => (isTodo(list[i]!) && readTodo(text).fault) || bookmarkedIn(list[i]!, text),
-  );
+  const skipped = list.filter((path, i) => isTodo(path) && readTodo(texts[i]!).fault);
+  if (list.length && skipped.length === list.length) throw new Unchangeable();
+  const on = !texts.every((text, i) => skipped.includes(list[i]!) || bookmarkedIn(list[i]!, text));
   /** Writes `next` of each Note or Todo whose text it changes; a failure writes back those done before it throws. */
   const write = async (
     at: string[],
@@ -352,6 +358,7 @@ export async function bookmarkAll(
   const moved = await write(list, texts, (path, text) => withBookmark(path, text, on));
   return {
     moved,
+    ...(skipped.length ? { skipped } : {}),
     async undo() {
       const at = moved.map((m) => m.from);
       const now = await Promise.all(at.map((p) => readText(notebook, p)));
@@ -478,9 +485,13 @@ export async function mirror(
   };
 }
 
-/** Why a rename, move, archive or trash failed, for the quiet line. */
+/** Every file an action was to write is a Todo that failed its check, so none was. */
+class Unchangeable extends Error {}
+
+/** Why a rename, move, archive, trash or Bookmark failed, for the quiet line. */
 export function why(error: unknown): string {
   if (error instanceof PartlyDone) return why(error.reason);
+  if (error instanceof Unchangeable) return 'these Todos can’t be changed here';
   const code = (error as NodeJS.ErrnoException).code;
   if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')
     return 'it is locked by another app';

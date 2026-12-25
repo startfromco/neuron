@@ -235,7 +235,8 @@ function salvaged(json: Json): Todo {
 export function readTodo(text: string): TodoRead {
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    // Some apps put a byte order mark before the text, which JSON.parse refuses.
+    json = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     return { fault: 'unreadable' };
   }

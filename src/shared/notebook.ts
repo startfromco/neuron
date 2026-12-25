@@ -221,6 +221,8 @@ export type Done = {
   moved: Moved[];
   listings: Listings;
   error?: string;
+  /** The Todos a Bookmark passed over, whose files Neuron cannot change. */
+  skipped?: string[];
   /** Main could not follow what the action changed: the window reads its listings again instead. */
   reread?: true;
 };

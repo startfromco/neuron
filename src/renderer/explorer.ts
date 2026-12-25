@@ -330,9 +330,8 @@ export function titled(tree: Folder, path: string, title: string, open: readonly
   const taken = new Set([...beside, ...open].map((p) => p.toLowerCase()));
   for (let n = 1; ; n++) {
     const to = `${folder ? `${folder}/` : ''}${title}${n === 1 ? '' : ` ${n}`}${EXTENSIONS.todo}`;
-    // Its own name typed in another case is not in its way.
-    if (!taken.has(to.toLowerCase()) || (n === 1 && to.toLowerCase() === path.toLowerCase()))
-      return to;
+    // Its own name is not in its way, in another case or with the number it already has.
+    if (!taken.has(to.toLowerCase()) || to.toLowerCase() === path.toLowerCase()) return to;
   }
 }
 
