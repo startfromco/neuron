@@ -56,19 +56,19 @@ One named entry in a Note's Frontmatter, such as created, tags, bookmark or tras
 _Avoid_: Field, attribute, key
 
 **Tag**:
-A label on a Note, used to group Notes across Folders. It is set in the tag row under the Title, or typed as `#tag` in the body.
+A label on a Note or Todo, used to group them across Folders. It is set in the tag row under the Title, or, in a Note, typed as `#tag` in the body. A **Task** has no Tags of its own.
 _Avoid_: Label, category, keyword
 
 **Link**:
-A reference from a Note to another Note, written `[[Title]]`, or to a Drawing, written `[[Title.excalidraw]]`.
+A reference from a Note to another Note, written `[[Title]]`, to a Drawing, written `[[Title.excalidraw]]`, or to a Todo, written `[[Title.todo]]`.
 _Avoid_: Wikilink, backlink, reference
 
 **Broken link**:
-A Link whose Note or Drawing does not exist. Following it creates that Note or Drawing.
+A Link whose Note, Drawing or Todo does not exist. Following it creates that Note, Drawing or Todo.
 _Avoid_: Dead link, unresolved link, dangling link
 
 **Embed**:
-Another Note or an Attachment shown inline inside a Note, written `![[...]]`.
+Another Note, a Todo or an Attachment shown inline inside a Note, written `![[...]]`. An embedded Todo shows its **Open tasks**, which cannot be changed there.
 _Avoid_: Transclusion, include
 
 ### Inside a todo
@@ -112,19 +112,19 @@ _Avoid_: Recurrence, recurring, schedule
 ### States of a note
 
 **Bookmark**:
-A Note the user has marked to keep within reach. The verbs are bookmark and remove the Bookmark; only Notes can be Bookmarks.
+A Note or Todo the user has marked to keep within reach. The verbs are bookmark and remove the Bookmark; a Drawing cannot be a Bookmark.
 _Avoid_: Favourite, Star, starred, pin
 
 **Archive**:
-Where Notes and Drawings go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes and Drawings can be read but not edited. An archived Note or Drawing remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
+Where Notes, Drawings and Todos go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes, Drawings and Todos can be read but not edited. An archived Note, Drawing or Todo remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
 _Avoid_: Hide, stash
 
 **Trash**:
-Where Notes and Drawings wait for deletion until the retention period ends, and the View that lists them. Trashed Notes and Drawings can be read but not edited. A trashed Note or Drawing remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
+Where Notes, Drawings and Todos wait for deletion until the retention period ends, and the View that lists them. Trashed Notes, Drawings and Todos can be read but not edited. A trashed Note, Drawing or Todo remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
 _Avoid_: Bin, recycle bin, deleted items
 
 **Delete**:
-Permanent removal of a Note or Drawing, which happens only when the Trash is emptied or the retention period ends.
+Permanent removal of a Note, Drawing or Todo, which happens only when the Trash is emptied or the retention period ends.
 _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 
 ### Window and navigation
@@ -134,7 +134,7 @@ What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search,
 _Avoid_: Screen (except in the name Themes screen), page, layer
 
 **Explorer**:
-The View that browses a Notebook's Folders, Notes and Drawings as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
+The View that browses a Notebook's Folders, Notes, Drawings and Todos as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
 _Avoid_: Sidebar, file tree, browser
 
 **Sideline**:
@@ -150,7 +150,7 @@ The menu a right-click opens on a row of a list View, or on the empty space belo
 _Avoid_: Context menu, popup menu, right-click menu
 
 **Bookmarks**:
-The View that lists the Notebook's bookmarked Notes as a flat list, in place of the Explorer.
+The View that lists the Notebook's bookmarked Notes and Todos as a flat list, in place of the Explorer.
 _Avoid_: Favourites, Starred, pinned
 
 **Editor**:
@@ -162,7 +162,7 @@ The View that shows an Open drawing and the tools to draw on it. Unlike other Vi
 _Avoid_: Canvas, whiteboard, drawing tool
 
 **Search**:
-The View that finds Notes by their contents. It does not look inside Drawings. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
+The View that finds Notes and Todos by their contents, a Todo by the text of its **Tasks**. It does not look inside Drawings. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
 _Avoid_: Find, global search
 
 **Peek**:
@@ -170,7 +170,7 @@ The selected Search result, shown read-only in the Pane beside Search.
 _Avoid_: Preview
 
 **Conflicted copy**:
-A second version of a Note or Drawing, kept beside the original when two changes to it clashed. It is an ordinary Note or Drawing that Links never point to.
+A second version of a Note, Drawing or Todo, kept beside the original when two changes to it clashed. It is an ordinary Note, Drawing or Todo that Links never point to.
 _Avoid_: Conflict file, duplicate
 
 **Online-only**:
@@ -178,7 +178,7 @@ A file whose contents cloud sync holds and this Mac does not: it is listed, with
 _Avoid_: Placeholder, evicted, dataless, in the cloud
 
 **Kept copy**:
-Neuron's own copy of a Note's or Drawing's text, on this Mac and never synced. An online-only Note or Drawing opens from it, so opening never waits on cloud sync.
+Neuron's own copy of a Note's, Drawing's or Todo's text, on this Mac and never synced. An online-only Note, Drawing or Todo opens from it, so opening never waits on cloud sync.
 _Avoid_: Cache, mirror, offline copy
 
 **Search in Note**:
@@ -186,7 +186,7 @@ The small field that finds text inside the Open note and steps through the match
 _Avoid_: Find, find in page
 
 **Command palette**:
-The overlay that jumps to a Note or Drawing by Title and runs commands.
+The overlay that jumps to a Note, Drawing or Todo by Title and runs commands.
 _Avoid_: Command centre, quick switcher, launcher
 
 **Command**:
@@ -221,7 +221,7 @@ The vertical list of Tabs in the Left sidebar.
 _Avoid_: Tab bar, strip, rail (and "Tab list" for the whole Left sidebar)
 
 **Right sidebar**:
-The panel at the right edge of the window that lists the Notebook's **Scheduled tasks**. Like the Left sidebar, shown it stays and takes its own column beside the Panes, and hidden it floats over the right edge while the pointer is there. The verbs are show and hide.
+The panel at the right edge of the window that lists the Notebook's **Scheduled tasks**, from every Todo outside the Archive and the Trash, grouped by how soon they are due. Like the Left sidebar, shown it stays and takes its own column beside the Panes, and hidden it floats over the right edge while the pointer is there. The verbs are show and hide.
 _Avoid_: Inspector, drawer, widget, agenda
 
 **Left sidebar**:
@@ -317,7 +317,7 @@ _Avoid_: Setup wizard, tour
 These name parts of the code, not things a person sees. They are here so the code, its tests and its issues use one word for each.
 
 **Notebook index**:
-What the main process knows about what one shown Notebook holds: the listing of Folders, Notes and Drawings (with which are online-only), the Link index, Search, and the hashes that tell Neuron's own writes from outside changes. Each save, move, outside change or reconcile goes to it once, and it reads a file at most once.
+What the main process knows about what one shown Notebook holds: the listing of Folders, Notes, Drawings and Todos (with which are online-only), the Link index, Search, and the hashes that tell Neuron's own writes from outside changes. Each save, move, outside change or reconcile goes to it once, and it reads a file at most once.
 _Avoid_: Cache, store, model
 
 **Link resolver**:
