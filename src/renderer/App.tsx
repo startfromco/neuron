@@ -207,8 +207,8 @@ const launchbarRoom = (icons: number, lights: Lights, zoom: number) => {
   } as CSSProperties;
 };
 /** The Left sidebar's top padding, in the page's pixels: its content starts 4 points below the lights, or 40px
- * down: the Tab list's heading first, 10px lower, then the Tabs. */
-const tabsTop = (lights: Lights, zoom: number) =>
+ * down. */
+const sidebarTop = (lights: Lights, zoom: number) =>
   // Less the panel's 4px inset and 1px border.
   Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
 // A Launchbar icon, ink with a bar over it while its View is on; the window cannot be dragged by it.
@@ -500,6 +500,8 @@ export function App({ saved }: { saved: Opened }) {
     onMouseLeave: () => {
       leaving.current = setTimeout(() => setHover(false), HOLD);
     },
+    // It never takes focus: not from its heading or the empty space under the Tabs either.
+    onMouseDown: keepFocus,
   };
   /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
   const putAway = (path: string | null) =>
@@ -2395,14 +2397,14 @@ export function App({ saved }: { saved: Opened }) {
           ref={sidebarRef}
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
-          // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them, at a small Zoom
-          // too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
+          // corners, over the Launchbar: the traffic lights sit inside it and its content starts below them, at a small
+          // Zoom too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
           className={`fixed top-1 bottom-1 left-1 z-30 w-(--left-sidebar-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
             hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
           }`}
-          style={{ paddingTop: tabsTop(lights, settings.zoom) }}
+          style={{ paddingTop: sidebarTop(lights, settings.zoom) }}
           aria-label="Left sidebar"
           {...overSidebar}
         >
@@ -2412,11 +2414,11 @@ export function App({ saved }: { saved: Opened }) {
             onPointerDown={resizeSidebar}
             onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
           />
-          {/* The Tab list's heading, level with the numbers. It stays put, and shows with no Tab open too, so the
-              first Tab does not move the list. */}
+          {/* The Tab list's heading, its left edge in line with the numbers. It stays put, and shows with no Tab
+              open too, so the first Tab does not move the list. */}
           <h2
             id="tab-list-heading"
-            className="mt-[10px] mx-0 mb-1 px-1 text-pencil text-label font-semibold"
+            className="mt-1 mx-0 mb-1.5 px-1 text-pencil text-label font-semibold"
           >
             Tabs
           </h2>
