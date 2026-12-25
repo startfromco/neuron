@@ -1061,7 +1061,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 
 **Keys in the Task list.** Up and Down move between Tasks when the cursor is on the first or last line of one; Command+Enter completes; Option+Up and Option+Down reorder; Shift+Command+Backspace deletes; Esc ends an edit or closes the picker, and otherwise puts the Todo away. Command+Backspace deletes to the start of the line, as in the Editor.
 
-**Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane, Open in other Pane and the Tab Commands. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Delete Task, Move Task up and Move Task down.
+**Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane and the Tab Commands. Open in other Pane works on a Todo's row in the Explorer and Bookmarks as on a Note's. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Delete Task, Move Task up and Move Task down.
 
 **Ready for what follows.** The Notebook index keeps, for every Todo outside the Archive and the Trash, its Scheduled tasks: the Todo's path and each Task's `id`, Task title, `due` and `repeat`, kept up to date by the same saves and outside changes that feed Search. A Right sidebar listing them, and reminders, can then be built without changing the file and without reading a file when they show.
 
