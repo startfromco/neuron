@@ -23,7 +23,7 @@ import {
   isJson,
   isIn,
   kindOf,
-  notesAndDrawingsIn,
+  leavesIn,
   type Choice,
   type Folder,
   type Made,
@@ -261,7 +261,7 @@ async function keepAll(notebook: string, tree: Folder) {
   ]);
   if (!indexes.has(notebook)) return; // removed or located meanwhile
   await keeperOf(notebook).keep(
-    [tree, archive, trashed].flatMap((folder) => (folder ? notesAndDrawingsIn(folder) : [])),
+    [tree, archive, trashed].flatMap((folder) => (folder ? leavesIn(folder) : [])),
     online,
     index.settled(),
   );

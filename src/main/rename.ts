@@ -371,11 +371,11 @@ export async function bookmarkAll(
 export const rename = (notebook: string, path: string, name: string, links: Links) =>
   move(notebook, path, parentOf(path), links, name);
 
-/** What an archive or unarchive did, with each moved Note's and Drawing's path now; Trash and Restore reuse it. */
+/** What an archive or unarchive did, with each moved Note's, Drawing's and Todo's path now; Trash and Restore reuse it. */
 export type Mirrored = Moved & {
-  drawings: string[];
-  drawingsBefore: string[];
-  undo: () => Promise<Moved & { drawings: string[]; drawingsBefore: string[] }>;
+  jsons: string[];
+  jsonsBefore: string[];
+  undo: () => Promise<Moved & { jsons: string[]; jsonsBefore: string[] }>;
 };
 
 /**
@@ -424,13 +424,13 @@ export async function mirror(
   const dest = to ? `${to}/${rest}` : rest;
   const tree = kindOf(path) ? null : await readTree(notebook, [], path);
   const notes = tree ? notesIn(tree) : kindOf(path) === 'note' ? [path] : [];
-  const drawings = tree ? jsonsIn(tree) : isJson(path) ? [path] : [];
+  const jsons = tree ? jsonsIn(tree) : isJson(path) ? [path] : [];
   const run = async (
     root: string,
     into: string,
     pairs: [string, string][],
     notes: string[],
-    drawings: string[],
+    jsons: string[],
   ) => {
     const done = await shift(notebook, pairs);
     const where = (n: string) => {
@@ -438,28 +438,28 @@ export async function mirror(
       return pair ? movedPath(n, pair[0], pair[1]) : n;
     };
     const after = notes.map(where);
-    const movedDrawings = drawings.map(where);
+    const movedJsons = jsons.map(where);
     // Where `root` went: renamed whole, or the Folder it merged into.
     const whole = done.length === 1 && done[0]![0] === root;
     const at = whole ? done[0]![1] : into;
-    return { done, after, drawings: movedDrawings, at };
+    return { done, after, jsons: movedJsons, at };
   };
-  const there = await run(path, dest, [[path, dest]], notes, drawings);
+  const there = await run(path, dest, [[path, dest]], notes, jsons);
   return {
     from: path,
     to: there.at,
     notes,
     written: {},
     after: there.after,
-    drawings: there.drawings,
-    drawingsBefore: drawings,
+    jsons: there.jsons,
+    jsonsBefore: jsons,
     async undo() {
       const back = await run(
         there.at,
         path,
         there.done.toReversed().map(([a, b]) => [b, a]),
         there.after,
-        there.drawings,
+        there.jsons,
       );
       // The mirror's Folders made for it, now empty, go too; a Folder that still holds anything stays.
       if (to)
@@ -478,8 +478,8 @@ export async function mirror(
         notes: there.after,
         written: {},
         after: back.after,
-        drawings: back.drawings,
-        drawingsBefore: there.drawings,
+        jsons: back.jsons,
+        jsonsBefore: there.jsons,
       };
     },
   };

@@ -10,9 +10,9 @@ import { jsonsIn, linkablesIn, notesIn } from '../shared/links';
 import { dataless, readJson, readNote, readTree, writeJson, writeNote } from './notebook';
 import { batch, mirror, PartlyDone, type MovedAll, type Own } from './rename';
 
-type DrawingJson = Record<string, unknown>;
+type JsonObject = Record<string, unknown>;
 const DAY = 24 * 60 * 60 * 1000;
-/** How many Notes or Drawings a pass reads and writes at once: a thousand at once would run out of files. */
+/** How many files a pass reads and writes at once: a thousand at once would run out of files. */
 const FILES_AT_ONCE = 64;
 
 /** Runs `step` on each of `items`, at most `FILES_AT_ONCE` at a time. */
@@ -58,11 +58,11 @@ async function mark(
  * A Drawing's or Todo's text and its JSON object, or null when it cannot be read or is not a JSON
  * object. A Todo that fails its check reads as null too: Neuron never writes to one (spec section 27).
  */
-async function sceneOf(notebook: string, path: string) {
+async function jsonOf(notebook: string, path: string) {
   const text = await readJson(notebook, path).catch(() => null);
-  const scene = text === null ? null : objectOf(text);
-  if (scene && isTodo(path) && readTodo(text!).fault) return null;
-  return scene && { text: text!, scene: scene as DrawingJson };
+  const json = text === null ? null : objectOf(text);
+  if (json && isTodo(path) && readTodo(text!).fault) return null;
+  return json && { text: text!, json };
 }
 
 /** One top-level entry of a JSON object as text: its key, where it starts, where its value starts, and where it ends. */
@@ -147,18 +147,18 @@ function setEntry(text: string, key: string, to: string | undefined) {
  * its bytes: `date(i)` sets it, undefined removes it. Returns the texts written by path. Unreadable
  * ones are left as they are.
  */
-async function markDrawings(
+async function markJsons(
   notebook: string,
   paths: readonly string[],
-  date: (scene: DrawingJson, i: number) => string | undefined,
+  date: (json: JsonObject, i: number) => string | undefined,
   own?: Own,
 ) {
   const written: Record<string, string> = {};
   await each(paths, async (path, i) => {
-    const read = await sceneOf(notebook, path);
+    const read = await jsonOf(notebook, path);
     if (!read) return;
-    const next = date(read.scene, i);
-    if (next === read.scene.trashed) return;
+    const next = date(read.json, i);
+    if (next === read.json.trashed) return;
     const text = setEntry(read.text, 'trashed', next);
     own?.(path, text);
     await writeJson(notebook, path, text).then(
@@ -169,14 +169,14 @@ async function markDrawings(
   return written;
 }
 
-/** The Notes and Drawings, by their paths now, that a batch moved. */
+/** The Notes, and the Drawings and Todos, by their paths now, that a batch moved. */
 const movedIn = (list: readonly Moved[]) => ({
   notes: list.flatMap((done) => done.after ?? []),
-  drawings: list.flatMap((done) => done.drawings ?? []),
+  jsons: list.flatMap((done) => done.jsons ?? []),
 });
 
 /**
- * Each of `list` with the texts of its Notes and Drawings in `written`, so the Notebook index need
+ * Each of `list` with the texts of its Notes, Drawings and Todos in `written`, so the Notebook index need
  * not read them again and knows them as Neuron's own.
  */
 const withWritten = (list: readonly Moved[], written: Record<string, string>) =>
@@ -185,7 +185,7 @@ const withWritten = (list: readonly Moved[], written: Record<string, string>) =>
     written: {
       ...done.written,
       ...Object.fromEntries(
-        [...(done.after ?? []), ...(done.drawings ?? [])].flatMap((path) =>
+        [...(done.after ?? []), ...(done.jsons ?? [])].flatMap((path) =>
           path in written ? [[path, written[path]!]] : [],
         ),
       ),
@@ -208,26 +208,26 @@ async function settle(run: () => Promise<Moved[]>, then: (list: Moved[]) => Prom
 }
 
 /**
- * Rewrites the `trashed` date of every Note and Drawing `list` moved, in one pass each: a Note's text
- * through `note`, a Drawing's date from `drawing`, each given its place among the Notes or Drawings
+ * Rewrites the `trashed` date of every Note, Drawing and Todo `list` moved, in two passes: a Note's text
+ * through `note`, a Drawing's or Todo's date from `json`, each given its place among those of its pass
  * and its path. Answers `list` with what was written.
  */
 async function redate(
   notebook: string,
   list: readonly Moved[],
   note: (text: string, i: number, path: string) => string,
-  drawing: (scene: DrawingJson, i: number, path: string) => string | undefined,
+  json: (json: JsonObject, i: number, path: string) => string | undefined,
   own?: Own,
 ) {
-  const { notes, drawings } = movedIn(list);
+  const { notes, jsons } = movedIn(list);
   const written = await mark(notebook, notes, (t, i) => note(t, i, notes[i]!), own);
-  const scenes = await markDrawings(notebook, drawings, (s, i) => drawing(s, i, drawings[i]!), own);
-  return withWritten(list, { ...written, ...scenes });
+  const marked = await markJsons(notebook, jsons, (j, i) => json(j, i, jsons[i]!), own);
+  return withWritten(list, { ...written, ...marked });
 }
 
 /**
  * Trash of a Selection (spec section 14): each of `paths` mirrors into `folder`, all or none, then
- * every Note and Drawing it moved is dated `now` in one pass. The undo moves them all back, then
+ * every Note, Drawing and Todo it moved is dated `now` in one pass. The undo moves them all back, then
  * takes the dates out in one pass.
  */
 export async function trashAll(
@@ -266,7 +266,7 @@ export async function trashAll(
 
 /**
  * Restore of a Selection: each of `paths` in `folder` goes back to its place, all or none, then every
- * Note and Drawing it moved loses its `trashed` date in one pass. The undo puts them and their dates back.
+ * Note, Drawing and Todo it moved loses its `trashed` date in one pass. The undo puts them and their dates back.
  */
 export async function restoreAll(
   notebook: string,
@@ -275,7 +275,7 @@ export async function restoreAll(
   own?: Own,
 ): Promise<MovedAll> {
   let done: MovedAll;
-  /** Each Note's and Drawing's date, by its path restored to. */
+  /** Each Note's, Drawing's and Todo's date, by its path restored to. */
   const dates = new Map<string, unknown>();
   const moved = await settle(
     async () => (done = await batch(paths, (path) => mirror(notebook, path, folder, ''))).moved,
@@ -287,8 +287,8 @@ export async function restoreAll(
           dates.set(path, property(t, 'trashed'));
           return removeProperty(t, 'trashed');
         },
-        (scene, _, path) => {
-          dates.set(path, scene.trashed);
+        (json, _, path) => {
+          dates.set(path, json.trashed);
           return undefined;
         },
         own,
@@ -300,10 +300,10 @@ export async function restoreAll(
     moved,
     undo: () =>
       settle(done!.undo, (back) => {
-        // Each Note and Drawing came back in the order it went, so its date is found by its item.
+        // Each file came back in the order it went, so its date is found by its item.
         const was = (list: (m: Moved) => string[] | undefined) =>
           back.flatMap((m) => list(items.get(m.from)!) ?? []).map((p) => dates.get(p));
-        const [noteDates, sceneDates] = [was((m) => m.after), was((m) => m.drawings)];
+        const [noteDates, jsonDates] = [was((m) => m.after), was((m) => m.jsons)];
         const dated = (date: unknown) => (typeof date === 'string' ? date : undefined);
         return redate(
           notebook,
@@ -312,7 +312,7 @@ export async function restoreAll(
             const date = dated(noteDates[i]);
             return date === undefined ? t : setProperty(t, 'trashed', date);
           },
-          (_, i) => dated(sceneDates[i]),
+          (_, i) => dated(jsonDates[i]),
           own,
         );
       }),
@@ -338,11 +338,11 @@ export async function review(
   const tree = await readTree(notebook, [], folder).catch(() => null);
   if (!tree) return;
   const notes = notesIn(tree);
-  const drawings = jsonsIn(tree);
+  const jsons = jsonsIn(tree);
   // reading one would download it (spec section 16)
-  const online = await dataless(notebook, [...notes, ...drawings]);
+  const online = await dataless(notebook, [...notes, ...jsons]);
   const undated: string[] = [];
-  const undatedDrawings: string[] = [];
+  const undatedJsons: string[] = [];
   const expired = new Set<string>();
   /** Drawings and Todos that could not be read, which stay until Empty Trash. */
   const unread = new Set<string>();
@@ -357,20 +357,20 @@ export async function review(
     if (text === null) continue; // online-only or locked: next launch
     check(path, property(text.replace(/\r\n/g, '\n'), 'trashed'), undated);
   }
-  for (const path of drawings) {
+  for (const path of jsons) {
     if (online.has(path)) continue;
-    const read = await sceneOf(notebook, path);
-    if (read) check(path, read.scene.trashed, undatedDrawings);
+    const read = await jsonOf(notebook, path);
+    if (read) check(path, read.json.trashed, undatedJsons);
     else unread.add(path);
   }
-  for (const path of [...notes, ...drawings])
+  for (const path of [...notes, ...jsons])
     if (expired.has(originalOf(path)) && !unread.has(path)) expired.add(path);
   await mark(
     notebook,
     undated.filter((p) => !expired.has(p)),
     (t) => setProperty(t, 'trashed', stamp(now)),
   );
-  await markDrawings(notebook, undatedDrawings, () => stamp(now));
+  await markJsons(notebook, undatedJsons, () => stamp(now));
   const sweep = async (at: Folder): Promise<void> => {
     for (const item of at.children) {
       if (item.kind !== 'folder') {

@@ -129,7 +129,7 @@ import {
 } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
-import { diskChanged, leftDrawingChanged, updatedNotice } from './outside';
+import { diskChanged, leftJsonChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf } from './palette';
 import { modifiedOf, useListing, wholeReads } from './listing';
@@ -1170,7 +1170,7 @@ export function App({ saved }: { saved: Opened }) {
         const { readTodo: read, writeConflictedCopy: keep } = window.neuron;
         // One whose Tab was closed with a save still refused keeps its changes as a Drawing left does.
         if (!todos.get(path)) {
-          const copy = await leftDrawingChanged(saver, path, read, keep);
+          const copy = await leftJsonChanged(saver, path, read, keep);
           if (copy !== null) setConflicted(copy);
           return;
         }
@@ -1200,7 +1200,7 @@ export function App({ saved }: { saved: Opened }) {
         if (unwritten.has(path)) return; // the file is not this Drawing's, which takes another name
         // The Drawing on screen sees to its own; one left with unsaved changes is seen to here.
         if (path === drawingOf(latest.current.split)) return;
-        const copy = await leftDrawingChanged(
+        const copy = await leftJsonChanged(
           saver,
           path,
           window.neuron.readDrawing,

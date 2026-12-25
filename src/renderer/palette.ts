@@ -1,5 +1,5 @@
 /** What the Command palette lists (spec section 12). Pure, so it can be timed and tested alone. */
-import { isDrawing, notesAndDrawingsIn, parentOf, type Folder } from '../shared/notebook';
+import { isDrawing, leavesIn, parentOf, type Folder } from '../shared/notebook';
 
 /** A Note or Drawing as the palette shows it: Title, then its Folder path in dim text. */
 export type Entry = { title: string; path: string; folder: string; key: string };
@@ -15,7 +15,7 @@ const MOST_NOTES = 50;
 
 /** Every Note and Drawing in the Notebook, in Explorer order. */
 export const entriesOf = (tree: Folder): Entry[] =>
-  notesAndDrawingsIn(tree).map((item) => ({
+  leavesIn(tree).map((item) => ({
     title: item.name,
     path: item.path,
     folder: parentOf(item.path),

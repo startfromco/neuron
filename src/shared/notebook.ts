@@ -105,8 +105,8 @@ export function itemAt(tree: Folder, path: string): Item | undefined {
 }
 
 /** Every Note, Drawing and Todo in `folder`, at any depth, in Explorer order. */
-export const notesAndDrawingsIn = (folder: Folder): Leaf[] =>
-  folder.children.flatMap((item) => (item.kind === 'folder' ? notesAndDrawingsIn(item) : [item]));
+export const leavesIn = (folder: Folder): Leaf[] =>
+  folder.children.flatMap((item) => (item.kind === 'folder' ? leavesIn(item) : [item]));
 
 /** A Drawing's or Todo's text as its JSON object, or null when it is not one. A byte order mark, which some apps put first and JSON.parse refuses, is passed over. */
 export const objectOf = (text: string): Record<string, unknown> | null => {
@@ -187,9 +187,9 @@ export type Moved = {
   /** The Notes by their paths now, when a clash renamed some inside a Folder that merged. */
   after?: string[];
   /** Archive, Trash and Restore: the Drawings and Todos that moved, by their paths now. */
-  drawings?: string[];
+  jsons?: string[];
   /** The same Drawings and Todos by their paths before, in the same order. */
-  drawingsBefore?: string[];
+  jsonsBefore?: string[];
 };
 /**
  * Notes changed outside Neuron, and what that changed in the listing. After load the window is
