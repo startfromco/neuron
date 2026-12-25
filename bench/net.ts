@@ -2263,7 +2263,8 @@ async function misplaced(pid: number, page: Page, zoom: number) {
     Math.abs(c.pinGap - c.lightGap) > 1 &&
       `the icon is ${c.pinGap.toFixed(1)}pt past the green light, not ${c.lightGap.toFixed(1)}pt`,
     Math.abs(c.pinLow) > 1 && `the icon's middle is ${c.pinLow.toFixed(1)}pt off the lights'`,
-    c.tabsBelow < 3 && `the Tabs start ${c.tabsBelow.toFixed(1)}pt below the lights`,
+    c.contentBelow < 3 &&
+      `the Left sidebar's content starts ${c.contentBelow.toFixed(1)}pt below the lights`,
   ].filter(Boolean);
   return wrong.length ? [`Zoom ${zoom}: ${wrong.join(', ')}`] : [];
 }
@@ -4014,6 +4015,111 @@ const explorerHeader: Scenario = {
   },
 };
 
+const tabListHeading: Scenario = {
+  name: 'Tab list heading',
+  async run(t) {
+    const titles = Array.from({ length: 40 }, (_, i) => `Page ${i + 1}`);
+    const { notebook, support } = await notebookOf({
+      ...Object.fromEntries(titles.map((title) => [`${title}.md`, `${title}\n`])),
+      '.neuron/settings.json': JSON.stringify({ maxTabs: titles.length }),
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const LIST = `document.querySelector('nav[aria-label="Left sidebar"] ol')`;
+    const HEADING = `document.querySelector('nav[aria-label="Left sidebar"] > h2')`;
+    /** What stands right under the heading. */
+    const UNDER = `${HEADING}.nextElementSibling`;
+    const top = () => page.evaluate<number>(`${HEADING}.getBoundingClientRect().top`);
+    try {
+      await t.check('with no Tab open, "Nothing open" stands under "Tabs"', async () => {
+        await page.press('ArrowLeft', 37, { meta: true, alt: true });
+        await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
+        equal(await page.evaluate(TABS), [], 'the Tabs');
+        equal(
+          await page.evaluate(`[${HEADING}.tagName, ${HEADING}.textContent]`),
+          ['H2', 'Tabs'],
+          'the heading',
+        );
+        equal(await page.evaluate(`${UNDER}.textContent`), 'Nothing open', 'the line under it');
+      });
+      await t.check(
+        'in the smallest window both keep to one whole line inside the Left sidebar',
+        async () => {
+          const [width, height, base] = await page.evaluate<[number, number, number]>(
+            '[outerWidth, outerHeight, devicePixelRatio]',
+          );
+          resize(app.pid, 720, 400);
+          const wrong: string[] = [];
+          for (const zoom of [170, 200]) {
+            await zoomTo(page, zoom, base);
+            wrong.push(
+              ...(await page.evaluate<string[]>(`[${HEADING}, ${UNDER}].flatMap((el) => {
+              const text = document.createRange();
+              text.selectNodeContents(el);
+              const { height, right } = text.getBoundingClientRect();
+              const edge = el.closest('nav').getBoundingClientRect().right;
+              const spills = right > edge && getComputedStyle(el).overflowX === 'visible';
+              const wraps = height > 1.5 * parseFloat(getComputedStyle(el).lineHeight);
+              const cut = el.scrollHeight > el.clientHeight;
+              const how = [wraps && 'wraps', spills && 'spills', cut && 'is cut short'].filter(Boolean);
+              return how.length ? ['Zoom ${zoom}: ' + el.textContent + ' ' + how.join(', ')] : [];
+            })`)),
+              ...(await page.evaluate<string[]>(`(() => {
+              const nav = ${HEADING}.closest('nav');
+              const trash = [...nav.querySelectorAll('button')].at(-1).getBoundingClientRect().bottom;
+              return trash > nav.getBoundingClientRect().bottom ? ['Zoom ${zoom}: Trash spills'] : [];
+            })()`)),
+            );
+          }
+          await zoomTo(page, 100, base);
+          resize(app.pid, width, height);
+          equal(wrong, [], 'out of place');
+        },
+      );
+      await t.check('it stays above the Tabs while they scroll', async () => {
+        const before = await top();
+        for (const title of titles) await openByPalette(page, title, `${title}.md`);
+        equal(
+          await page.evaluate<boolean>(
+            `${UNDER} === ${LIST} && document.getElementById(${LIST}.getAttribute('aria-labelledby')) === ${HEADING}`,
+          ),
+          true,
+          'the list in place of the line, named by the heading',
+        );
+        await page.evaluate(`${LIST}.scrollTop = ${LIST}.scrollHeight`);
+        equal(await page.evaluate<boolean>(`${LIST}.scrollTop > 0`), true, 'the Tabs scrolled');
+        equal(await top(), before, 'the heading’s top');
+        equal(
+          await page.evaluate<boolean>(
+            `${HEADING}.getBoundingClientRect().bottom <= ${LIST}.getBoundingClientRect().top`,
+          ),
+          true,
+          'the heading above the list',
+        );
+      });
+      await t.check('a click on it leaves the cursor in the Note', async () => {
+        await page.evaluate(`${VIEW}.focus()`);
+        equal(await page.evaluate<boolean>(`${VIEW}.hasFocus`), true, 'the Editor focused before');
+        const at = await page.evaluate<{ x: number; y: number }>(
+          `(() => { const r = ${HEADING}.getBoundingClientRect(); return { x: r.x + 15, y: r.y + r.height / 2 }; })()`,
+        );
+        await clickAt(page, at.x, at.y);
+        equal(await page.evaluate<boolean>(`${VIEW}.hasFocus`), true, 'the Editor still focused');
+      });
+      await t.check('the last Tab closed, "Nothing open" is back', async () => {
+        const CLOSE = `document.querySelector('nav[aria-label="Left sidebar"] li button[aria-label^="Close "]')`;
+        for (let left = titles.length; left > 0; left--) {
+          await page.evaluate(`${CLOSE}.click()`);
+          await page.until(`${TABS}.length === ${left - 1}`, `${left - 1} Tabs`);
+        }
+        await page.until(`${UNDER}.textContent === 'Nothing open'`, 'the line under the heading');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const sidebarScenario: Scenario = {
   name: 'Left sidebar',
   async run(t) {
@@ -4370,7 +4476,7 @@ const lightsScenario: Scenario = {
       const base = await app.page.evaluate<number>('devicePixelRatio');
       for (const width of [760, 1400])
         await t.check(
-          `at ${width}pt wide, the Left sidebar icon sits a light's gap past the green light, level with the lights, at every Zoom, and the Tabs start below them`,
+          `at ${width}pt wide, the Left sidebar icon sits a light's gap past the green light, level with the lights, at every Zoom, and the Tab list's heading starts below them`,
           async () => {
             resize(app.pid, width, 700);
             const wrong: string[] = [];
@@ -5910,6 +6016,7 @@ const scenarios = [
   themeSamples,
   paletteScenario,
   launchScenario,
+  tabListHeading,
   sidebarScenario,
   lightsScenario,
   smallParts,

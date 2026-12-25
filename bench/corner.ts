@@ -45,8 +45,8 @@ export const resize = (pid: number, width: number, height: number) =>
   ]);
 
 /**
- * The lights (their size and gap, from the red and green ones), the Left sidebar icon's drawing, and how far the Tabs start
- * below the lights, all in points. Throws when the photograph shows no lights or no icon.
+ * The lights (their size and gap, from the red and green ones), the Left sidebar icon's drawing, and how far the
+ * Left sidebar's content starts below the lights, all in points. Throws when the photograph shows no lights or no icon.
  */
 export async function corner(page: Page, zoom: number) {
   const dir = mkdtempSync(join(tmpdir(), 'neuron-corner-'));
@@ -111,10 +111,13 @@ export async function corner(page: Page, zoom: number) {
       ),
       'Left sidebar icon',
     );
-    // The Tabs' scrolling list, from the page's pixels times the Zoom.
-    const tabs =
+    // Where the content starts: the Tab list's heading with its margin, from the page's pixels times the Zoom.
+    const content =
       (await page.evaluate<number>(
-        `document.querySelector('nav[aria-label="Left sidebar"] > .overflow-y-auto').getBoundingClientRect().top`,
+        `(() => {
+          const heading = document.querySelector('nav[aria-label="Left sidebar"] > h2');
+          return heading.getBoundingClientRect().top - parseFloat(getComputedStyle(heading).marginTop);
+        })()`,
       )) *
       (zoom / 100);
     const size = green.right - green.left;
@@ -125,8 +128,8 @@ export async function corner(page: Page, zoom: number) {
       pinGap: pin.left - green.right,
       /** The icon's middle below the lights' middle. */
       pinLow: (pin.top + pin.bottom) / 2 - (lights.top + lights.bottom) / 2,
-      /** From the lights' bottom edge to the Tabs. */
-      tabsBelow: tabs - lights.bottom,
+      /** From the lights' bottom edge to the Left sidebar's content. */
+      contentBelow: content - lights.bottom,
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });

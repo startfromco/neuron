@@ -206,8 +206,9 @@ const launchbarRoom = (icons: number, lights: Lights, zoom: number) => {
     '--launchbar-name': `clamp(0px, (${name} - 40px) * 999, min(160px, ${name}))`,
   } as CSSProperties;
 };
-/** The Left sidebar's top padding, in the page's pixels: the Tabs start 4 points below the lights, or 40px down. */
-const tabsTop = (lights: Lights, zoom: number) =>
+/** The Left sidebar's top padding, in the page's pixels: its content starts 4 points below the lights, or 40px
+ * down. */
+const sidebarTop = (lights: Lights, zoom: number) =>
   // Less the panel's 4px inset and 1px border.
   Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
 // A Launchbar icon, ink with a bar over it while its View is on; the window cannot be dragged by it.
@@ -499,6 +500,8 @@ export function App({ saved }: { saved: Opened }) {
     onMouseLeave: () => {
       leaving.current = setTimeout(() => setHover(false), HOLD);
     },
+    // It never takes focus: not from its heading or the empty space under the Tabs either.
+    onMouseDown: keepFocus,
   };
   /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
   const putAway = (path: string | null) =>
@@ -2394,14 +2397,14 @@ export function App({ saved }: { saved: Opened }) {
           ref={sidebarRef}
           // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
           // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
-          // corners, over the Launchbar: the traffic lights sit inside it and the Tabs start below them, at a small Zoom
-          // too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
+          // corners, over the Launchbar: the traffic lights sit inside it and its content starts below them, at a small
+          // Zoom too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
           className={`fixed top-1 bottom-1 left-1 z-30 w-(--left-sidebar-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
             hover || draggingWidth !== null || settings.pinTabs
               ? ''
               : 'opacity-0 pointer-events-none'
           }`}
-          style={{ paddingTop: tabsTop(lights, settings.zoom) }}
+          style={{ paddingTop: sidebarTop(lights, settings.zoom) }}
           aria-label="Left sidebar"
           {...overSidebar}
         >
@@ -2411,75 +2414,90 @@ export function App({ saved }: { saved: Opened }) {
             onPointerDown={resizeSidebar}
             onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
           />
-          {/* The Tabs scroll; the places below stay put. */}
-          <div className="flex-1 min-h-0 overflow-y-auto">
-            {/* Newest opened at the top, as Tab 1; `tabs` keeps the order they were opened. */}
-            {nav.tabs.toReversed().map((path, j) => {
-              const i = nav.tabs.length - 1 - j;
-              const n = j + 1;
-              return (
-                <div
-                  key={path}
-                  // Split: both visible Notes in full ink, the focused one in bold.
-                  className={
-                    i === nav.active
-                      ? split.panes.length > 1
-                        ? 'group flex items-center rounded-row bg-highlight text-ink font-[600]'
-                        : 'group flex items-center rounded-row bg-highlight text-ink'
-                      : visible.includes(path)
-                        ? 'group flex items-center rounded-row text-ink'
-                        : 'group flex items-center rounded-row text-pencil'
-                  }
-                >
-                  <Button
-                    className="flex-1 min-w-0 justify-start gap-2 px-1 py-[3px] text-left"
-                    tabIndex={-1}
-                    aria-current={i === nav.active ? 'page' : undefined}
-                    aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${n}`))}
-                    onMouseDown={keepFocus}
-                    onClick={() => {
-                      dispatch({ type: 'switchTo', n });
-                      setHover(false);
-                    }}
+          {/* The Tab list's heading, its left edge in line with the numbers. It stays put, and shows with no Tab
+              open too, so the first Tab does not move the list. */}
+          <h2
+            id="tab-list-heading"
+            className="shrink-0 mt-1 mx-0 mb-1.5 px-1 truncate text-pencil text-label font-semibold"
+          >
+            Tabs
+          </h2>
+          {/* The Tabs scroll; the heading above and the places below stay put. */}
+          {nav.tabs.length ? (
+            <ol
+              className="flex-1 min-h-0 overflow-y-auto m-0 p-0 list-none"
+              aria-labelledby="tab-list-heading"
+            >
+              {/* Newest opened at the top, as Tab 1; `tabs` keeps the order they were opened. */}
+              {nav.tabs.toReversed().map((path, j) => {
+                const i = nav.tabs.length - 1 - j;
+                const n = j + 1;
+                return (
+                  <li
+                    key={path}
+                    // Split: both visible Notes in full ink, the focused one in bold.
+                    className={
+                      i === nav.active
+                        ? split.panes.length > 1
+                          ? 'group flex items-center rounded-row bg-highlight text-ink font-[600]'
+                          : 'group flex items-center rounded-row bg-highlight text-ink'
+                        : visible.includes(path)
+                          ? 'group flex items-center rounded-row text-ink'
+                          : 'group flex items-center rounded-row text-pencil'
+                    }
                   >
-                    {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
-                    {hinting && keyOf(`Go to Tab ${n}`) ? (
-                      <span className="w-6 shrink-0 flex" aria-hidden>
-                        <Kbd className="-my-px h-auto px-px leading-[inherit]">
-                          {format(keyOf(`Go to Tab ${n}`)!, { separatorToken: '' }) as string}
-                        </Kbd>
-                      </span>
-                    ) : (
-                      <span className="w-6 shrink-0 text-graphite tabular-nums">{n}</span>
-                    )}
-                    {createElement(fileIcon(path), {
-                      size: 14,
-                      strokeWidth: 2,
-                      'aria-hidden': true,
-                      className: visible.includes(path) ? 'text-pencil' : 'text-graphite',
-                    })}
-                    <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
-                    {/* The icon says "drawing" to the eye; only "conflicted copy" stays as a word. */}
-                    {detailOf(path) && (
-                      <ItemDescription className={isConflicted(path) ? undefined : 'sr-only'}>
-                        {detailOf(path)}
-                      </ItemDescription>
-                    )}
-                  </Button>
-                  <Button
-                    // Hidden by opacity, not visibility, so VoiceOver can still reach it.
-                    className="px-1 py-[3px] opacity-0 group-hover:opacity-100"
-                    aria-label={`Close ${titleOf(path)}`}
-                    tabIndex={-1}
-                    onMouseDown={keepFocus}
-                    onClick={() => dispatch({ type: 'closeTab', path })}
-                  >
-                    <X size={12} strokeWidth={1.5} aria-hidden />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
+                    <Button
+                      className="flex-1 min-w-0 justify-start gap-2 px-1 py-[3px] text-left"
+                      tabIndex={-1}
+                      aria-current={i === nav.active ? 'page' : undefined}
+                      aria-keyshortcuts={formatAria(keyOf(`Go to Tab ${n}`))}
+                      onMouseDown={keepFocus}
+                      onClick={() => {
+                        dispatch({ type: 'switchTo', n });
+                        setHover(false);
+                      }}
+                    >
+                      {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
+                      {hinting && keyOf(`Go to Tab ${n}`) ? (
+                        <span className="w-6 shrink-0 flex" aria-hidden>
+                          <Kbd className="-my-px h-auto px-px leading-[inherit]">
+                            {format(keyOf(`Go to Tab ${n}`)!, { separatorToken: '' }) as string}
+                          </Kbd>
+                        </span>
+                      ) : (
+                        <span className="w-6 shrink-0 text-graphite tabular-nums">{n}</span>
+                      )}
+                      {createElement(fileIcon(path), {
+                        size: 14,
+                        strokeWidth: 2,
+                        'aria-hidden': true,
+                        className: visible.includes(path) ? 'text-pencil' : 'text-graphite',
+                      })}
+                      <span className="min-w-0 overflow-hidden text-ellipsis">{titleOf(path)}</span>
+                      {/* The icon says "drawing" to the eye; only "conflicted copy" stays as a word. */}
+                      {detailOf(path) && (
+                        <ItemDescription className={isConflicted(path) ? undefined : 'sr-only'}>
+                          {detailOf(path)}
+                        </ItemDescription>
+                      )}
+                    </Button>
+                    <Button
+                      // Hidden by opacity, not visibility, so VoiceOver can still reach it.
+                      className="px-1 py-[3px] opacity-0 group-hover:opacity-100"
+                      aria-label={`Close ${titleOf(path)}`}
+                      tabIndex={-1}
+                      onMouseDown={keepFocus}
+                      onClick={() => dispatch({ type: 'closeTab', path })}
+                    >
+                      <X size={12} strokeWidth={1.5} aria-hidden />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="grow shrink-0 m-0 px-1 py-[3px] truncate text-graphite">Nothing open</p>
+          )}
           <Separator className="my-2" />
           {PLACES.map(([view, name, Icon]) => (
             <Button

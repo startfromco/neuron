@@ -212,7 +212,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - The Editor opens on top of it. Search opens on top of either.
 - With a Note showing, New Note is lit, as New Drawing is with a Drawing and New Todo with a Todo; the active Tab shows which.
 
-**Left sidebar.** A panel at the window's left edge. Every opened Note or Drawing becomes a Tab in its vertical Tab list; Attachments, Archive and Trash sit below.
+**Left sidebar.** A panel at the window's left edge. Every opened Note or Drawing becomes a Tab in its vertical Tab list, under the heading "Tabs", which stays while the Tabs scroll; with no Tab open, "Nothing open" stands under it; Attachments, Archive and Trash sit below.
 
 - Hidden, the pointer at the window's left edge floats it over the Panes. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
 - It never takes focus, and floating it never moves the Panes. It shows even with no Open notes.
