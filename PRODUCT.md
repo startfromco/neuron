@@ -21,7 +21,7 @@ Neuron is a local-first Markdown notes app for people and AI. A Notebook is a pl
 Three things together, with equal weight:
 
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (`docs/spec.md` section 3).
-- **Calm.** Monochrome and single-column, with no chrome: no sidebar, no toolbar, no banners. The one right-click menu is the Row menu in the Explorer.
+- **Calm.** Monochrome and single-column, with no chrome: no sidebar, no toolbar, no banners. The right-click menus are the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions.
 - **Plain files that suit agents.** Notes, Settings (JSON) and Themes are files in the Notebook that an agent can edit as easily as the person can. Neuron changes only the lines it owns and picks up changes made outside it within about a second.
 
 ## Operating Context

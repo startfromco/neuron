@@ -11,7 +11,7 @@ Sections 1 to 19 are the **v1 core**; section 26 adds Drawings to it and section
 Every build decision is judged against these.
 
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
-- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no banners, and only two right-click menus: the Row menu and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
+- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no banners, and only three right-click menus: the Row menu, the Task menu with its Subtask's and Attachment's (section 27), and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
 - **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split. The Drawing board is the one exception: it fills the window (section 26).
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
@@ -220,7 +220,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - Under a rule at its bottom are Attachments, Archive and Trash. Clicking one shows that View in the focused Pane, and the row of the showing View is on the highlight; Esc returns to the Explorer. They have no Shortcuts; the palette has Show Attachments, Show Archive and Show Trash.
 - Attachments lists the files in the attachment folder (the Setting, default `.attachment`), Folders unfolding. Opening one opens a PDF in Preview, an image, text, audio or video file in its default app, and shows anything else in Finder. It is view-only. With no attachment folder it says "No Attachments. Paste or drop a file into a Note to add one." and nothing is made on disk.
 - An empty or missing Archive or Trash says "Nothing in the Archive" or "The Trash is empty" the same way, centred at the top of the column.
-- A sheet box, 240px wide by default: number then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
+- A sheet box, 240px wide by default: number, the icon of the file's kind, then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
 - Dragging its right edge sets its width, from 180px to 400px, floating and shown alike; a double-click on the edge resets it to 240px. A floating one stays shown until the drag ends. The Notebook's Settings remember the width (`tabListWidth`), and the Settings View edits it ([#154](https://github.com/startfromco/neuron/issues/154)).
 - Shown, the Panes, the Split and the Drawing board start right of it at whatever width it has. In a window too narrow for that, it shows narrower so the Panes keep at least 360px, and grows back as the window widens; the Setting is unchanged.
 - The newest opened Tab is at the top, as Tab 1, and the numbers run down the list. Showing a Tab already in the list does not move it. Tabs close up when one is closed, and a Note reopened after its Tab closed gets a new Tab at the top. Next Tab (⌃Tab) moves down the list, toward older Tabs, and Previous Tab up; both wrap round.
@@ -422,6 +422,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Open in other Pane | Command+Enter (Explorer, Search, palette) |
 | Complete Task | none (Command+Enter in the Task list, a key of the list, section 27) |
 | Set Due date, Add Subtask, Add Attachment (the Task menu) | none |
+| Remove Attachment (the Attachment with the focus) | none (Backspace on it, section 27) |
 | Delete Task | Shift+Command+Backspace (Task list only) |
 | Move Task up / Move Task down | Option+Up / Option+Down (Task list only) |
 | Format: Bold | Command+B |
@@ -1027,21 +1028,21 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 - **Delete.** Delete Task (Shift+Command+Backspace, and the Task menu) removes the focused Task for good; a Task whose title is emptied is deleted as the edit ends. There is no Trash for a Task.
 - **Complete.** A click on the checkbox, or Command+Enter on the focused Task, completes it: it leaves the Open tasks and joins the top of the Completed section.
 - **Reopen.** The Completed section is one row, "Completed" and its count, folded each time the Todo is opened or shown again after another Tab; the fold is not kept anywhere. Unfolded, it lists the Completed tasks, each with its checkbox filled, its Task title struck through in muted text, and its Details and chip as before; a click on the checkbox reopens the Task, which goes to the top of the Open tasks. A Completed task cannot be edited or reordered, and can be deleted.
-- **Undo.** Typing in a Task is kept a second after the last key, as well as when the edit ends, so it is saved as typing in a Note is. Command+Z in a field that holds typing not yet kept takes back that typing, as in any field. Otherwise Command+Z in the Task list undoes the last change to the Open todo, and Shift+Command+Z redoes it, as many steps as were made since it was opened. Closing the Todo forgets them.
+- **Undo.** Typing in a Task or a Subtask, one being added too, is kept a second after the last key, as well as by Save now and when the edit ends, so it is saved as typing in a Note is. Emptying a title deletes only as the edit ends. Command+Z in a field that holds typing not yet kept takes back that typing, as in any field. Otherwise Command+Z in the Task list undoes the last change to the Open todo, and Shift+Command+Z redoes it, as many steps as were made since it was opened. Closing the Todo forgets them.
 
 **Subtasks.** The steps of a Task, one level deep and indented under it: a checkbox and a title, nothing more.
 
 - "Add subtask" opens an empty one, last under its Task, with the cursor in it. Enter keeps it and starts the next; Enter in one already there starts one under it. An empty one goes away when it is left, and is never in the file. Emptying a title deletes the Subtask as the edit ends.
 - A done Subtask is filled and struck through and stays in its place. Its title can still be edited.
-- With the cursor in a Subtask the Task Commands act on it and not on its Task: Command+Enter ticks or unticks it, Option+Up and Option+Down move it among its Task's Subtasks, and Shift+Command+Backspace deletes it, as "Delete subtask" in its right-click menu does. The palette names them so: "Complete Subtask", "Reopen Subtask", "Delete Subtask", "Move Subtask up" and "Move Subtask down". Set Due date, Add Subtask and Add Attachment act on its Task. On one being added with nothing typed, Command+Enter does nothing and Shift+Command+Backspace takes it away.
+- With the cursor in a Subtask the Task Commands act on it and not on its Task: Command+Enter ticks or unticks it, Option+Up and Option+Down move it among its Task's Subtasks, and Shift+Command+Backspace deletes it, as "Delete subtask" in its right-click menu does. The palette names them so: "Complete Subtask", "Reopen Subtask", "Delete Subtask", "Move Subtask up" and "Move Subtask down". Set Due date, Add Subtask and Add Attachment act on its Task. On one being added with nothing typed, Command+Enter does nothing and Shift+Command+Backspace takes it away. When undo takes the Subtask with the cursor, the cursor goes to its Task.
 - It has a drag handle and is dragged as a Task is, among its Task's Subtasks. A Task is dragged with its Subtasks.
 - Completing or reopening a Task leaves its Subtasks as they are. Under a Completed task they cannot change.
 
 **Attachments on a Task.**
 
-- "Add attachment" opens the Mac's Open dialog, where several files may be picked. A file from outside the Notebook is saved into the attachment folder as a file dropped into a Note is. One already in the Notebook is used where it is; if its name would find another file, or it is in the Archive or the Trash, a copy with a name of its own is saved instead. A Folder, a Note, a Drawing or a Todo is not attached, and a notice says which were not.
+- "Add attachment" opens the Mac's Open dialog, where several files may be picked. A file from outside the Notebook is saved into the attachment folder as a file dropped into a Note is. One already in the Notebook is used where it is; if its name would find another file, or it is in the Archive or the Trash, a copy with a name of its own is saved instead. A Folder, a Note, a Drawing or a Todo is not attached, and a notice says which were not. A Todo renamed or moved while the dialog is open still gets them; when it was closed, or the Task is no longer Open, the notice names them all.
 - Each shows as a chip under the due chip: the icon of its kind and its name, cut past 200px, with the whole name in its tooltip. A click opens the file as the Attachments View does (section 7), in an archived, trashed or Completed one too.
-- "Remove attachment" in the chip's right-click menu, or Backspace on a focused chip, takes the file off an Open task. The file itself stays.
+- "Remove attachment" in the chip's right-click menu, or Backspace on a focused chip, runs the Command Remove Attachment, which takes the file off an Open task. The palette lists it while a chip is the last thing focused. The file itself stays.
 - A chip whose file is not in the Notebook is dashed, says `No file called "..."` in its tooltip, and opens nothing. Files put in or taken out in Finder are noticed as the Todo opens and as the window comes to the front.
 
 **Reorder.**

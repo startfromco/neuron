@@ -153,6 +153,10 @@ _Avoid_: Highlight, marked rows, checked rows
 The menu a right-click opens on a row of a list View, or on the empty space below the rows. It lists only Commands that apply to what was clicked.
 _Avoid_: Context menu, popup menu, right-click menu
 
+**Task menu**:
+The menu the three dots of a **Task** open, and a right-click on it. It lists only Commands that act on that Task; a **Subtask** and an Attachment have one of their own with what removes them.
+_Avoid_: Context menu, Row menu (that is a list View's), more menu
+
 **Bookmarks**:
 The View that lists the Notebook's bookmarked Notes and Todos as a flat list, in place of the Explorer.
 _Avoid_: Favourites, Starred, pinned
