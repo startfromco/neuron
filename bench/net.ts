@@ -2648,7 +2648,10 @@ const todos: Scenario = {
     };
     const kept = Object.keys(before).sort();
     const { notebook, support } = await notebookOf(before);
-    let app = await launch({ notebook, support });
+    // What Add Attachment gets in place of the Mac's Open dialog, and where files outside the Notebook are.
+    const choose = join(support, 'choose.json');
+    const env = { NEURON_BENCH_CHOOSE: choose };
+    let app = await launch({ notebook, support, env });
     let { page } = app;
     const BLANK = 'Untitled.todo';
     const chores = 'Home/Chores.todo';
@@ -2657,7 +2660,13 @@ const todos: Scenario = {
       bookmark?: boolean;
       tags?: string[];
       trashed?: string;
-      tasks: { title: string; completed?: string }[];
+      tasks: {
+        title: string;
+        completed?: string;
+        due?: string;
+        subtasks?: { title: string; completed?: string }[];
+        attachments?: string[];
+      }[];
     };
     const disk = (path: string) => JSON.parse(read(notebook, path)) as Disk;
     /** A Todo's Tasks as its file has them, a Completed one marked. */
@@ -2806,7 +2815,7 @@ const todos: Scenario = {
           await page.press('z', 90, { meta: true, shift: true });
           await open(['Mop', 'Sweep', 'Dust']);
           await menu(
-            `[...document.querySelectorAll('.task-list [data-open-task]')].find((r) => r.querySelector('textarea').value === 'Dust')`,
+            `[...document.querySelectorAll('.task-list [data-open-task]')].find((r) => r.querySelector('textarea').value === 'Dust').querySelector('textarea')`,
             'Delete Task',
           );
           await open(['Mop', 'Sweep']);
@@ -3037,11 +3046,336 @@ const todos: Scenario = {
           equal(read(notebook, 'Scrap.todo'), 'not json', 'the unreadable file');
         },
       );
+      // One Todo for the Task menu, Subtasks and Attachments.
+      const move = 'Move.todo';
+      const LIST = `document.querySelector('.task-list')`;
+      /** The block of the `nth` Task titled `title`: its row, then its Subtasks. */
+      const BLOCK = (title: string, nth = 0) =>
+        `[...${LIST}.querySelectorAll('[data-task]')].filter((b) => (b.querySelector('textarea')?.value ?? b.querySelector('[data-row] [role=checkbox]').ariaLabel.replace('Reopen ', '')) === ${JSON.stringify(title)})[${nth}]`;
+      /** A Task's Subtasks as they show, a done one marked; an empty one being added is ''. */
+      const SUBTASKS = (title: string, nth = 0) =>
+        `[...${BLOCK(title, nth)}.querySelectorAll('[data-subtask]')].map((s) => (s.querySelector('textarea')?.value ?? s.textContent) + (s.querySelector('[role=checkbox]').ariaChecked === 'true' ? ' ✓' : ''))`;
+      const subtasks = (title: string, expected: string[], nth = 0) =>
+        page.until(
+          `JSON.stringify(${SUBTASKS(title, nth)}) === ${JSON.stringify(JSON.stringify(expected))}`,
+          `the Subtasks of ${title}: ${expected.join(', ')}`,
+        );
+      const SUBTASK = (title: string) =>
+        `[...${LIST}.querySelectorAll('[data-subtask] textarea')].find((f) => f.value === ${JSON.stringify(title)})`;
+      const onDisk = (title: string, nth = 0) =>
+        disk(move).tasks.filter((task) => task.title === title)[nth]!;
+      const saved = (title: string, expected: string[], nth = 0) =>
+        eventually(
+          () =>
+            equalTo(
+              (onDisk(title, nth).subtasks ?? []).map((s) =>
+                s.completed ? `${s.title} ✓` : s.title,
+              ),
+              expected,
+            ),
+          `the Subtasks of ${title} on disk`,
+        );
+      const CHIPS = (title: string, nth = 0) =>
+        `[...${BLOCK(title, nth)}.querySelectorAll('[data-attachment]')].map((c) => c.textContent)`;
+      const chips = (title: string, expected: string[], nth = 0) =>
+        page.until(
+          `JSON.stringify(${CHIPS(title, nth)}) === ${JSON.stringify(JSON.stringify(expected))}`,
+          `the Attachments of ${title}: ${expected.join(', ')}`,
+        );
+      const ENTRIES = `[...document.querySelectorAll('[role=menuitem]')].map((i) => i.firstElementChild.textContent)`;
+      /** Clicks the middle of what `element` finds with the mouse itself. */
+      const clickOn = async (element: string) => {
+        const [x, y] = await page.until<[number, number]>(
+          `(() => { const r = ${element}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+          element,
+        );
+        await clickAt(page, x, y);
+      };
+      const FOCUSED = `document.activeElement?.value`;
+      const undo = () => page.press('z', 90, { meta: true });
+      await t.check(
+        'the three dots and a right-click open one menu, which gives a Task a Due date',
+        async () => {
+          writeFileSync(
+            file(move),
+            `${JSON.stringify(
+              {
+                type: 'neuron-todo',
+                version: 1,
+                tasks: [
+                  task('a', 'Passport'),
+                  task('b', 'Boxes'),
+                  task('c', 'Water', { due: '2026-01-05', repeat: { every: 1, unit: 'day' } }),
+                  { ...task('d', 'Desk'), completed: '2026-01-06T10:00' },
+                ],
+              },
+              null,
+              2,
+            )}\n`,
+          );
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('${move}')`, 'its row');
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
+          await clickOn(`${BLOCK('Passport')}.querySelector('[aria-label="More for Passport"]')`);
+          const all = ['Add due date', 'Add subtask', 'Add attachment', 'Delete Task'];
+          equal(
+            await page.until(`${ENTRIES}.length && ${ENTRIES}`, 'the menu'),
+            all,
+            'the entries under the dots',
+          );
+          await page.press('Escape', 27);
+          await page.until(`!document.querySelector('[role=menu]')`, 'the menu closed');
+          await showing(move); // that Esc was the menu's
+          await menu(`${BLOCK('Passport')}.querySelector('textarea')`, 'Add due date');
+          await page.until(
+            `document.activeElement?.closest('[data-slot=popover-content]')`,
+            'the keyboard in the picker',
+          );
+          await page.press('Enter', 13);
+          const now = new Date();
+          const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          await eventually(() => onDisk('Passport').due === today, 'the Due date on disk');
+          await page.press('Escape', 27);
+          await page.until(`!document.querySelector('[data-slot=popover-content]')`, 'it closed');
+          await clickOn(`${BLOCK('Passport')}.querySelector('[aria-label="More for Passport"]')`);
+          equal(
+            await page.until(`${ENTRIES}.length && ${ENTRIES}`, 'the menu again'),
+            ['Change due date', ...all.slice(1)],
+            'the entries once it has one',
+          );
+          await page.press('Escape', 27);
+          await page.click('.task-list button', { text: 'Completed1' });
+          await page.until(BLOCK('Desk'), 'the Completed task');
+          await page.evaluate(
+            `(() => { const el = ${BLOCK('Desk')}.querySelector('[data-row]'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 90, clientY: r.top + 8 })); })()`,
+          );
+          equal(
+            await page.until(`${ENTRIES}.length && ${ENTRIES}`, 'its menu'),
+            ['Delete Task'],
+            'the entries of a Completed task',
+          );
+          await page.press('Escape', 27);
+          await page.until(`!document.querySelector('[role=menu]')`, 'the menu closed');
+        },
+      );
+      await t.check(
+        'Subtasks are added one after another, ticked, moved, dragged and deleted, and undo takes each back',
+        async () => {
+          await menu(`${BLOCK('Boxes')}.querySelector('textarea')`, 'Add subtask');
+          await subtasks('Boxes', ['']);
+          for (const title of ['Large', 'Small', 'Tape']) {
+            await page.until(
+              `document.activeElement?.matches('[data-draft]') && !${FOCUSED}`,
+              'an empty Subtask with the cursor',
+            );
+            await page.type(title);
+            await page.press('Enter', 13);
+          }
+          await subtasks('Boxes', ['Large', 'Small', 'Tape', '']);
+          await page.press('Enter', 13); // the empty one goes away
+          await subtasks('Boxes', ['Large', 'Small', 'Tape']);
+          await saved('Boxes', ['Large', 'Small', 'Tape']);
+          await page.evaluate(`${SUBTASK('Tape')}.focus()`);
+          await page.press('Enter', 13, { meta: true });
+          await subtasks('Boxes', ['Large', 'Small', 'Tape ✓']);
+          await page.press('ArrowUp', 38, { alt: true });
+          await subtasks('Boxes', ['Large', 'Tape ✓', 'Small']);
+          equal(await page.evaluate(FOCUSED), 'Tape', 'the Subtask with the cursor');
+          const [x, y, top] = await page.evaluate<number[]>(
+            `(() => { const rows = [...${BLOCK('Boxes')}.querySelectorAll('[data-subtask]')]; const h = rows[2].querySelector('button[aria-label="Move Small"]').getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, rows[0].getBoundingClientRect().top + 2]; })()`,
+          );
+          await drag(page, x!, y!, x!, top!);
+          await subtasks('Boxes', ['Small', 'Large', 'Tape ✓']);
+          await saved('Boxes', ['Small', 'Large', 'Tape ✓']);
+          await page.evaluate(`${SUBTASK('Large')}.focus()`);
+          await page.press('Backspace', 8, { meta: true, shift: true });
+          await subtasks('Boxes', ['Small', 'Tape ✓']);
+          equal(await page.evaluate(FOCUSED), 'Tape', 'the cursor after deleting');
+          await open(['Passport', 'Boxes', 'Water']); // the Task itself stays
+          for (const expected of [
+            ['Small', 'Large', 'Tape ✓'],
+            ['Large', 'Tape ✓', 'Small'],
+            ['Large', 'Small', 'Tape ✓'],
+            ['Large', 'Small', 'Tape'],
+            ['Large', 'Small'],
+          ]) {
+            await undo();
+            await subtasks('Boxes', expected);
+          }
+          for (let i = 0; i < 2; i++) await page.press('z', 90, { meta: true, shift: true });
+          await subtasks('Boxes', ['Large', 'Small', 'Tape ✓']);
+          // Its own menu deletes it; emptying its title does too.
+          await menu(SUBTASK('Tape'), 'Delete subtask');
+          await subtasks('Boxes', ['Large', 'Small']);
+          await page.evaluate(
+            `(() => { const f = ${SUBTASK('Small')}; f.focus(); f.select(); })()`,
+          );
+          await page.press('Backspace', 8);
+          await page.press('Enter', 13);
+          await subtasks('Boxes', ['Large']);
+          await saved('Boxes', ['Large']);
+        },
+      );
+      await t.check(
+        'a Subtask being added is no Subtask until it is kept, and its Task is never deleted in its place',
+        async () => {
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Subtask');
+          await subtasks('Boxes', ['Large', '']);
+          await page.type('Dropped');
+          await page.press('Backspace', 8, { meta: true, shift: true });
+          await subtasks('Boxes', ['Large']);
+          await open(['Passport', 'Boxes', 'Water']);
+          await paletteRun(page, 'Add Subtask');
+          await page.until(`document.activeElement?.matches('[data-draft]')`, 'an empty Subtask');
+          await page.press('Enter', 13, { meta: true }); // nothing to tick, and not the Task
+          await open(['Passport', 'Boxes', 'Water']);
+          await page.until(`document.activeElement?.matches('[data-draft]')`, 'it still there');
+          await page.type('Kept');
+          await page.press('Enter', 13, { meta: true });
+          await subtasks('Boxes', ['Large', 'Kept ✓']);
+          await saved('Boxes', ['Large', 'Kept ✓']);
+        },
+      );
+      await t.check(
+        'a click on a checkbox under the current Task ticks it, though the rows above it move',
+        async () => {
+          await clickOn(`${BLOCK('Boxes')}.querySelector('textarea')`);
+          await page.until(
+            `${BLOCK('Boxes')}.querySelector('[data-field=details]')`,
+            'its empty Details',
+          );
+          await clickOn(
+            `${SUBTASK('Large')}.closest('[data-subtask]').querySelector('[role=checkbox]')`,
+          );
+          await subtasks('Boxes', ['Large ✓', 'Kept ✓']);
+          await undo();
+          await subtasks('Boxes', ['Large', 'Kept ✓']);
+        },
+      );
+      await t.check(
+        'a repeating Task comes back with its Subtasks unticked, and the Completed copy keeps them',
+        async () => {
+          await focusTask('Water');
+          await paletteRun(page, 'Add Subtask');
+          await subtasks('Water', ['']);
+          await page.type('Fern');
+          await page.press('Enter', 13);
+          await page.type('Palm');
+          await page.press('Enter', 13, { meta: true });
+          await subtasks('Water', ['Fern', 'Palm ✓']);
+          await page.evaluate(`document.querySelector('[aria-label="Complete Water"]').click()`);
+          await subtasks('Water', ['Fern', 'Palm']);
+          await subtasks('Water', ['Fern', 'Palm ✓'], 1);
+          await saved('Water', ['Fern', 'Palm']);
+          await saved('Water', ['Fern', 'Palm ✓'], 1);
+          await undo();
+          await subtasks('Water', ['Fern', 'Palm ✓']);
+        },
+      );
+      await t.check(
+        'Add attachment copies a file from outside, uses one in the Notebook, and refuses a Note',
+        async () => {
+          const outside = join(support, 'outside');
+          mkdirSync(outside, { recursive: true });
+          mkdirSync(file('Papers'), { recursive: true });
+          writeFileSync(join(outside, 'photo.png'), 'a photo');
+          writeFileSync(file('Papers/lease.pdf'), 'a lease');
+          writeFileSync(
+            choose,
+            JSON.stringify([join(outside, 'photo.png'), file('Papers/lease.pdf'), file('Plan.md')]),
+          );
+          await menu(`${BLOCK('Passport')}.querySelector('textarea')`, 'Add attachment');
+          await chips('Passport', ['photo.png', 'lease.pdf']);
+          await page.until(`${NOTICE}.includes('Couldn’t attach “Plan.md”')`, 'the refusal');
+          await eventually(
+            () => equalTo(onDisk('Passport').attachments, ['photo.png', 'lease.pdf']),
+            'the names on disk',
+          );
+          equal(read(notebook, '.attachment/photo.png'), 'a photo', 'the copy');
+          equal(existsSync(file('.attachment/lease.pdf')), false, 'a copy of the lease');
+          const MISSING = `[...${BLOCK('Passport')}.querySelectorAll('[data-attachment]')].map((c) => c.ariaDisabled === 'true')`;
+          equal(await page.evaluate(MISSING), [false, false], 'the missing ones');
+          rmSync(file('Papers/lease.pdf'));
+          await page.evaluate(`window.dispatchEvent(new Event('focus'))`); // back from Finder
+          await page.until(`JSON.stringify(${MISSING}) === '[false,true]'`, 'the lease missing');
+          equal(
+            await tooltip(
+              page,
+              `${BLOCK('Passport')}.querySelector('[data-attachment="lease.pdf"]')`,
+            ),
+            'No file called “lease.pdf”',
+            'its tooltip',
+          );
+          // By its menu, then by Backspace; the file stays, and undo puts each back.
+          await menu(
+            `${BLOCK('Passport')}.querySelector('[data-attachment="lease.pdf"]')`,
+            'Remove attachment',
+          );
+          await chips('Passport', ['photo.png']);
+          await page.evaluate(`${BLOCK('Passport')}.querySelector('[data-attachment]').focus()`);
+          await page.press('Backspace', 8);
+          await chips('Passport', []);
+          await eventually(() => onDisk('Passport').attachments === undefined, 'none on disk');
+          equal(existsSync(file('.attachment/photo.png')), true, 'the photo’s file');
+          await undo();
+          await chips('Passport', ['photo.png']);
+          await undo();
+          await chips('Passport', ['photo.png', 'lease.pdf']);
+        },
+      );
+      await t.check(
+        'Search finds a Subtask and an Attachment, and the Peek and the Archive show them read-only',
+        async () => {
+          await eventually(() => onDisk('Passport').attachments?.length === 2, 'both on disk');
+          for (const query of ['fern', 'photo.png']) {
+            equal(
+              await searchUntil(page, query, (h) => h.length === 1, 'the Todo'),
+              ['Move'],
+              `the results for ${query}`,
+            );
+            await page.until(
+              `['Fern', 'photo.png'].every((w) => document.querySelector('.search-peek')?.textContent.includes(w))`,
+              'the Peek of both',
+            );
+          }
+          await closeSearch(page);
+          await showing(move);
+          await sleep(1100); // every save done
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('Archived Move')`, 'the Archived line');
+          await place(page, 'Archive');
+          await select(page, [`.archive/${move}`], 'Archive');
+          await page.key('Enter');
+          await showing(`.archive/${move}`);
+          await page.until(`${LIST}.querySelector('[data-attachment]')`, 'its Attachments');
+          equal(
+            await page.evaluate(
+              `[${LIST}.querySelectorAll('textarea:not(.note-title), button[aria-label^=More], button[aria-label^=Move]').length, [...${LIST}.querySelectorAll('[role=checkbox]')].every((b) => b.disabled), [...${LIST}.querySelectorAll('[data-attachment]')].map((c) => c.textContent), [...${LIST}.querySelectorAll('[data-subtask]')].map((s) => s.textContent)]`,
+            ),
+            [0, true, ['photo.png', 'lease.pdf'], ['Large', 'Kept', 'Fern', 'Palm']],
+            'what can change, the checkboxes, the chips and the Subtasks',
+          );
+          // A chip there keeps its file: Backspace does nothing.
+          await page.evaluate(`${LIST}.querySelector('[data-attachment]').focus()`);
+          await page.press('Backspace', 8);
+          await sleep(200);
+          equal(
+            await page.evaluate(`${LIST}.querySelectorAll('[data-attachment]').length`),
+            2,
+            'the chips after Backspace',
+          );
+          await page.evaluate(`document.activeElement.blur()`);
+          await page.key('Escape');
+          await explorer(page);
+        },
+      );
       await t.check('an Open todo is a Tab again after a relaunch, with its Tasks', async () => {
         await openInExplorer(page, chores);
         const tabs = await page.evaluate<string[]>(TABS);
         await app.quit();
-        app = await launch({ notebook, support });
+        app = await launch({ notebook, support, env });
         ({ page } = app);
         await page.until(
           `JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(tabs))}`,
