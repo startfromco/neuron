@@ -4,14 +4,14 @@ Neuron is a macOS, local-first markdown notes app for people and AI. A Notebook 
 
 This document is assembled from the closed tickets of [Map: Neuron v1 spec and stack](https://github.com/startfromco/neuron/issues/1) and [Map: Drawing board](https://github.com/startfromco/neuron/issues/76). It decides nothing new. Each section names the tickets that hold the detail and the reasoning. Words with a capital letter (Note, Notebook, Tab, View) are defined in [`GLOSSARY.md`](../GLOSSARY.md).
 
-Sections 1 to 19 are the **v1 core**, and section 26 adds Drawings to it. Section 20 is the **later tier**. Section 21 lists what is left out of both.
+Sections 1 to 19 are the **v1 core**; section 26 adds Drawings to it and section 27 adds Todos. Section 20 is the **later tier**. Section 21 lists what is left out of both.
 
 ## 1. Principles
 
 Every build decision is judged against these.
 
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
-- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no banners, and only two right-click menus: the Row menu and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
+- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no banners, and only three right-click menus: the Row menu, the Task menu with its Subtask's and Attachment's (section 27), and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
 - **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split. The Drawing board is the one exception: it fills the window (section 26).
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
@@ -115,7 +115,7 @@ Kept on each Mac under `~/Library/Application Support/Neuron/`, never synced:
 
 From [Note file format](https://github.com/startfromco/neuron/issues/14), amended by [Notebook layout on disk](https://github.com/startfromco/neuron/issues/15).
 
-**What is a Note.** Only `.md` files are Notes. `.excalidraw` files are Drawings (section 26). Everything else is an Attachment or is ignored.
+**What is a Note.** Only `.md` files are Notes. `.excalidraw` files are Drawings (section 26) and `.todo` files are Todos (section 27). Everything else is an Attachment or is ignored.
 
 **Title.**
 
@@ -196,11 +196,11 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, and New Drawing with its "shapes" icon, section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, New Drawing with its "shapes" icon, section 26, and New Todo with its "list-todo" icon, section 27), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
 
 **Launchbar order** ([#189](https://github.com/startfromco/neuron/issues/189)).
 
-- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Note, New Drawing.
+- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Note, New Drawing, New Todo.
 - Dragging an icon starts once the pointer moves a few pixels with the button down; a press that does not move is a click. The other icons take their new places at once as the pointer passes each one's middle, the dragged icon in ink, with no ghost and no motion. Release saves the order shown; Escape puts it back and does not also Put away.
 - An icon's Shortcut, Shortcut hint, tooltip and lit bar move with it.
 - The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar order puts the default back.
@@ -210,7 +210,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 - The Explorer is the base and the default. Bookmarks takes its place when chosen.
 - The Editor opens on top of it. Search opens on top of either.
-- With a Note showing, New Note is lit, as New Drawing is with a Drawing; the active Tab shows which.
+- With a Note showing, New Note is lit, as New Drawing is with a Drawing and New Todo with a Todo; the active Tab shows which.
 
 **Left sidebar.** A panel at the window's left edge. Every opened Note or Drawing becomes a Tab in its vertical Tab list; Attachments, Archive and Trash sit below.
 
@@ -220,7 +220,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - Under a rule at its bottom are Attachments, Archive and Trash. Clicking one shows that View in the focused Pane, and the row of the showing View is on the highlight; Esc returns to the Explorer. They have no Shortcuts; the palette has Show Attachments, Show Archive and Show Trash.
 - Attachments lists the files in the attachment folder (the Setting, default `.attachment`), Folders unfolding. Opening one opens a PDF in Preview, an image, text, audio or video file in its default app, and shows anything else in Finder. It is view-only. With no attachment folder it says "No Attachments. Paste or drop a file into a Note to add one." and nothing is made on disk.
 - An empty or missing Archive or Trash says "Nothing in the Archive" or "The Trash is empty" the same way, centred at the top of the column.
-- A sheet box, 240px wide by default: number then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
+- A sheet box, 240px wide by default: number, the icon of the file's kind, then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
 - Dragging its right edge sets its width, from 180px to 400px, floating and shown alike; a double-click on the edge resets it to 240px. A floating one stays shown until the drag ends. The Notebook's Settings remember the width (`tabListWidth`), and the Settings View edits it ([#154](https://github.com/startfromco/neuron/issues/154)).
 - Shown, the Panes, the Split and the Drawing board start right of it at whatever width it has. In a window too narrow for that, it shows narrower so the Panes keep at least 360px, and grows back as the window widens; the Setting is unchanged.
 - The newest opened Tab is at the top, as Tab 1, and the numbers run down the list. Showing a Tab already in the list does not move it. Tabs close up when one is closed, and a Note reopened after its Tab closed gets a new Tab at the top. Next Tab (⌃Tab) moves down the list, toward older Tabs, and Previous Tab up; both wrap round.
@@ -396,6 +396,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Switch Notebook | Command+O |
 | New Note | Command+N |
 | New Drawing | Option+Command+N |
+| New Todo | Control+Command+N |
 | New Folder | Command+Shift+N |
 | Expand all Folders | none |
 | Collapse all Folders | none |
@@ -410,7 +411,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Trash | Command+Backspace (Explorer only) |
 | Undo the last rename, move, archive or trash | Command+Z (Explorer only) |
 | Search in Note | Command+F |
-| Copy Path (the absolute path of the Note or Drawing) | Option+Command+C |
+| Copy Path (the absolute path of the Note, Drawing or Todo) | Option+Command+C |
 | Copy Markdown (the Note's body, without Frontmatter) | Option+Shift+Command+C |
 | Reveal in Finder (the selected row's file or Folder) | none |
 | Save now | Command+S |
@@ -419,6 +420,11 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Show / hide Left sidebar | Option+Command+Left |
 | Open (the selected row, as Enter does; used by the Row menu) | none |
 | Open in other Pane | Command+Enter (Explorer, Search, palette) |
+| Complete Task | none (Command+Enter in the Task list, a key of the list, section 27) |
+| Set Due date, Add Subtask, Add Attachment (the Task menu) | none |
+| Remove Attachment (the Attachment with the focus) | none (Backspace on it, section 27) |
+| Delete Task | Shift+Command+Backspace (Task list only) |
+| Move Task up / Move Task down | Option+Up / Option+Down (Task list only) |
 | Format: Bold | Command+B |
 | Format: Italic | Command+I |
 | Format: Strikethrough | Command+Shift+X |
@@ -465,7 +471,7 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **New Drawing.** At the Notebook root as well, blank on the Drawing board at once, with no save panel; its file comes with the first real change (section 26).
 
-**New Note and New Drawing from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. Named by hand, the Note or Drawing is written at once.
+**New Note, New Drawing and New Todo from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note, Drawing or Todo with that name and opens it in the Editor, on the Drawing board or in the Task list; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's or Todo's that is taken, a character New Note refuses) keeps the row, with the name, and says why. Named by hand, the Note, Drawing or Todo is written at once.
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
@@ -746,6 +752,7 @@ Not in v1 and not promised for the later tier.
 - Image avatars; app-wide Settings; custom CSS in Themes.
 - Bundling one Folder or one Note; exporting a Folder or Notebook to PDF.
 - For Drawings: Search inside them; Embeds of them; Bookmarks and Tags; Excalidraw's export, libraries and collaboration; Links from a Drawing; the markdown link form to one ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76)).
+- For Todos: a Right sidebar of Scheduled tasks (a follow-up) and reminders ([#228](https://github.com/startfromco/neuron/issues/228)); Tags on a single Task; markdown, Links and Embeds in Details; merging two versions of a Todo; Repeat rules such as "the last Friday"; an end date for a Repeat; reordering by touch.
 
 ## 22. Where tickets disagreed
 
@@ -909,7 +916,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 **Launchbar and lists** ([Drawings in the Explorer and Command palette](https://github.com/startfromco/neuron/issues/83)).
 
 - An Action icon after the divider: Lucide "shapes", lit while a Drawing shows. Clicking it always starts a new Drawing, even with one showing.
-- A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. The Command palette shows the same icon before its Title. In the Tab list, which has no icons, a quiet "drawing" label goes where "conflicted copy" goes.
+- A Drawing's row in the Explorer, Bookmarks, the Archive and the Trash is the Drawing icon, its Title and the modified date on the right. The Command palette shows the same icon before its Title. In the Tab list the icon of its kind goes before every Title, between it and the number: one for a Note, one for a Drawing, one for a Todo.
 - Drawings sort among Notes by name in the Explorer and rank among Notes by Title in the Command palette. Enter opens either. No Bookmark for a Drawing.
 - Search does not look inside Drawings and lists none.
 - Rename run from the Drawing board puts it away to the Explorer with its row ready to rename.
@@ -935,7 +942,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 - Changed means the contents differ. With nothing unsaved it reloads in place, keeping zoom and scroll, undo starting afresh.
 - With unsaved changes (a stroke in progress counts), the disk version keeps the name and the unsaved drawing is saved beside it as `Plan (conflicted copy 2026-12-11).excalidraw`, with the quiet notice. Nothing is merged.
-- A Conflicted copy of a Drawing is labelled "conflicted copy" in place of "drawing", is never a Link target, is listed by the Conflicted copy Command, and expires in the Trash with its original.
+- A Conflicted copy of a Drawing is labelled "conflicted copy", is never a Link target, is listed by the Conflicted copy Command, and expires in the Trash with its original.
 - A Drawing that cannot be read shows "This Drawing can't be read" in place of the canvas. Neuron never writes to it; a good version arriving later loads by the reload rule.
 - The Tab follows an outside rename or move and closes on a delete; with unsaved changes at a delete, the Tab stays and the next save puts the file back. An online-only Drawing opens from Neuron's copy, as a Note does (section 16).
 
@@ -955,3 +962,136 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 - No Excalidraw actions in the palette.
 
 **Budgets** ([Bench budgets with the Drawing board](https://github.com/startfromco/neuron/issues/89)): in section 3.
+
+## 27. Todos and the Task list
+
+From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. An addition to the v1 core: a Todo behaves as a Note or a Drawing does in the sections above, but for what is said here. Reasons for two of the decisions are in `docs/adr/0007-a-todo-is-its-own-json-file.md` and `docs/adr/0008-a-due-date-has-no-time-zone.md`.
+
+**What a Todo is.** A `.todo` file anywhere in the Notebook outside the attachment, archive and trash folders. Not a Note, not a Drawing and not an Attachment. Its Title is the filename without `.todo`; nothing inside the file names it. It holds Tasks, each an Open task or a Completed task.
+
+**File format.** JSON, UTF-8, two-space indent, written whole on every save.
+
+```json
+{
+  "type": "neuron-todo",
+  "version": 1,
+  "tags": ["home"],
+  "bookmark": true,
+  "tasks": [
+    {
+      "id": "k3f9x2",
+      "title": "Renew passport",
+      "details": "Photos are in the drawer",
+      "due": "2026-12-28T09:00",
+      "repeat": { "every": 2, "unit": "week", "days": ["mon", "thu"], "day": 28 },
+      "subtasks": [
+        { "id": "a1b2c3", "title": "Take the photos", "completed": "2026-12-26T08:15" },
+        { "id": "d4e5f6", "title": "Fill in the form" }
+      ],
+      "attachments": ["passport-photo.png"],
+      "created": "2026-12-25T10:12",
+      "completed": "2026-12-27T18:40"
+    }
+  ]
+}
+```
+
+- `type` and `version` are always there. `tags`, `bookmark` and the top-level `trashed` (Archive and Trash, below) are left out when empty or false. `trashed` is a date as a Drawing's is.
+- `tasks` holds the Open tasks first, in the person's order, then the Completed tasks, the latest completed first. A Task is completed when it has `completed`.
+- A Task always has `id`, `title` and `created`. `id` is unique in the file, made once and never changed. `title` is one line and never empty. `details`, `due`, `repeat`, `subtasks`, `attachments` and `completed` are left out when unset or empty.
+- `due` is a day, `2026-12-28`, or a day and a time to the minute, `2026-12-28T09:00`, on the wall clock with no time zone. `created` and `completed` are written the same way, to the minute.
+- `repeat` needs a `due`. `every` is a whole number from 1 to 999; `unit` is `day`, `week`, `month` or `year`. `days` (`mon` to `sun`, at least one) goes only with `week`. `day` (1 to 31) goes only with `month` and `year`, and is the day of the month the Repeat keeps aiming at.
+- `subtasks` holds the Task's Subtasks in the person's order, done ones among them. Each has an `id`, unique in its Task, and a one-line `title`, and is done when it has `completed`. A Subtask holds nothing else, and no Subtasks of its own.
+- `attachments` holds the names of the Task's Attachments, each once: plain filenames with their extension, looked up as an Embed's is, never a path, a Note, a Drawing or a Todo.
+- **The check.** A file is read only if it is exactly this shape: every entry named here, of the kind said here, and no other. A file that fails, or whose `version` is higher than this Neuron knows, opens read-only with "This Todo can't be changed here" under its list and is never written to; one that is not a JSON object shows "This Todo can't be read" in place of its Tasks. A byte order mark before the JSON is passed over. A good version arriving later loads by the reload rule (section 16).
+- **Later versions.** A change to the shape raises `version`. Neuron reads every older version, and rewrites the file in the newest only at its first real change; opening never rewrites it.
+
+**Starting a Todo.** Quick capture, as for a new Note (section 13).
+
+- An Action icon after New Drawing (Lucide "list-todo", lit while a Todo shows), Control+Command+N and the palette open an empty Todo in the Task list at once, named "Untitled" ("Untitled 2" if taken) at the Notebook root, with the Title selected.
+- Its file is written once a Title or a Task is typed. A Title another Todo beside it has gets the next free number, "Packing 2". One left without typing vanishes, as a new Note does.
+- New Todo is in the Row menu too, and works there as New Note does. A Broken link to a Todo creates it at that name and opens it.
+
+**The Task list in the window.**
+
+- It shows in a Pane's centred column at the Editor's width, so a Todo can sit beside a Note, or another Todo, in a Split. An Open todo is a Tab like any other, restored at launch, put away with Esc and closed with Command+W.
+- From the top: the Title, the tag row, the "Add a task" row, the Open tasks, then the Completed section.
+- A Todo has no Read mode. An archived or trashed one, and one that failed the check, shows the same list with nothing in it able to change: no "Add a task" row, no "+ tag" and no handles, though the Completed section still unfolds. One that failed the check says "This Todo can't be changed here" in a line under the list.
+- The Toolbar shows the Bookmark icon alone.
+
+**Tasks.**
+
+- **Add.** "Add a task" is always the first row. Typing there and pressing Enter adds the Task at the top of the Open tasks and leaves the row ready for the next. Nothing typed adds nothing.
+- **A row** is a square checkbox, the Task title, the Details under it when there are any, the due chip under those when there is a Due date, then its Attachments, then its Subtasks. A long Task title wraps; none is cut off.
+- **Edit.** A click in the Task title or the Details puts the cursor there, in place. Enter in the title ends the edit; Tab goes from the title to the Details, where Enter starts a new line. A focused Task shows a faint "Details" line and the scheduling row (below) even when both are empty. Details are plain text: no markdown, Links, Embeds or Tags.
+- **The Task menu.** Three dots (Lucide "ellipsis") show at the right edge of an Open task's row while the pointer is over it or the cursor is in the Task or one of its Subtasks. They open the same menu as a right-click on the row: "Add due date" ("Change due date" once there is one), "Add subtask", "Add attachment" and "Delete Task". Each runs its Command: Set Due date, which opens the picker, Add Subtask, Add Attachment and Delete Task. While Command is held the entries show their Shortcuts, as in the Row menu. A Completed task has no dots, and its menu holds Delete Task alone.
+- **Delete.** Delete Task (Shift+Command+Backspace, and the Task menu) removes the focused Task for good; a Task whose title is emptied is deleted as the edit ends. There is no Trash for a Task.
+- **Complete.** A click on the checkbox, or Command+Enter on the focused Task, completes it: it leaves the Open tasks and joins the top of the Completed section.
+- **Reopen.** The Completed section is one row, "Completed" and its count, folded each time the Todo is opened or shown again after another Tab; the fold is not kept anywhere. Unfolded, it lists the Completed tasks, each with its checkbox filled, its Task title struck through in muted text, and its Details and chip as before; a click on the checkbox reopens the Task, which goes to the top of the Open tasks. A Completed task cannot be edited or reordered, and can be deleted.
+- **Undo.** Typing in a Task or a Subtask, one being added too, is kept a second after the last key, as well as by Save now and when the edit ends, so it is saved as typing in a Note is. Emptying a title deletes only as the edit ends. Command+Z in a field that holds typing not yet kept takes back that typing, as in any field. Otherwise Command+Z in the Task list undoes the last change to the Open todo, and Shift+Command+Z redoes it, as many steps as were made since it was opened. A Bookmark put on or taken off with a Selection has its own undo (section 13) and is no step here; the steps before it stay. Closing the Todo forgets them.
+
+**Subtasks.** The steps of a Task, one level deep and indented under it: a checkbox and a title, nothing more.
+
+- "Add subtask" opens an empty one, last under its Task, with the cursor in it. Enter keeps it and starts the next; Enter in one already there starts one under it. An empty one goes away when it is left, and is never in the file. Emptying a title deletes the Subtask as the edit ends.
+- A done Subtask is filled and struck through and stays in its place. Its title can still be edited.
+- With the cursor in a Subtask the Task Commands act on it and not on its Task: Command+Enter ticks or unticks it, Option+Up and Option+Down move it among its Task's Subtasks, and Shift+Command+Backspace deletes it, as "Delete subtask" in its right-click menu does. The palette names them so: "Complete Subtask", "Reopen Subtask", "Delete Subtask", "Move Subtask up" and "Move Subtask down". Set Due date, Add Subtask and Add Attachment act on its Task. On one being added with nothing typed, Command+Enter does nothing and Shift+Command+Backspace takes it away. When undo takes the Subtask with the cursor, the cursor goes to its Task.
+- It has a drag handle and is dragged as a Task is, among its Task's Subtasks. A Task is dragged with its Subtasks.
+- Completing or reopening a Task leaves its Subtasks as they are. Under a Completed task they cannot change.
+
+**Attachments on a Task.**
+
+- "Add attachment" opens the Mac's Open dialog, where several files may be picked. A file from outside the Notebook is saved into the attachment folder as a file dropped into a Note is. One already in the Notebook is used where it is; if its name would find another file, or it is in the Archive or the Trash, a copy with a name of its own is saved instead. A Folder cannot be picked. A Note, a Drawing, a Todo or an app is not attached, and a notice says which were not. A Todo renamed or moved while the dialog is open still gets them; when it was closed, or the Task is no longer Open, the notice names them all and the copies just made of them are deleted; the originals stay. The copies are deleted too when the window closes, reloads or goes to another Notebook before the Task has the files.
+- Each shows as a chip under the due chip: the icon of its kind and its name, cut past 200px, with the whole name in its tooltip. A click opens the file as the Attachments View does (section 7), in an archived, trashed or Completed one too.
+- "Remove attachment" in the chip's right-click menu, or Backspace on a focused chip, runs the Command Remove Attachment, which takes the file off an Open task. The palette lists it while a chip is the last thing focused. The file itself stays.
+- A chip whose file is not in the Notebook is dashed, says `No file called "..."` in its tooltip, and opens nothing. Files put in or taken out in Finder are noticed as the Todo opens and as the window comes to the front.
+
+**Reorder.**
+
+- A drag handle (Lucide "grip-vertical") shows at the left of an Open task's row while the pointer is over the row or the row has focus. Dragging it moves the Task among the Open tasks: the other rows jump to their new places as the pointer passes each one's middle, as the Launchbar's icons do, so the Task already sits where it will land. The dragged row takes the highlight fill and the grabbing cursor. No ghost and no insertion line. Esc during a drag puts it back.
+- Option+Up and Option+Down move the focused Open task one place.
+- Completed tasks have no handle and no order of their own to change.
+- The new order is saved as any change is.
+
+**Scheduling.**
+
+- The scheduling row of a focused Task holds "Today" and "Tomorrow" as outlined chips, which set the Due date to that day with no time in one click, and a clock icon. A Task with a Due date shows its chip there instead, and a click on the chip opens the same picker.
+- **The picker** is a Popover under the chip or the clock: a month calendar with weeks starting on Monday and today marked, a time field under it that may stay empty ("No time"), a Repeat choice, and "Clear". Each choice takes effect at once; Esc closes it. Time and Repeat wait for a day to be chosen, and "Clear" shows once one is. Repeat offers None, Daily, Weekly, Monthly, Yearly and Custom; Custom is "every" a number of days, weeks, months or years, 1 to 999, with weekdays to pick for weeks. A Repeat has no end.
+- **The chip** uses relative words: "Today", "Tomorrow" and "Yesterday"; then "in 3 days" or "3 days ago" within a week; then weeks, months and years, rounded down ("10 weeks ago"). A time shows only on the day itself: "Today 09:00". A repeating Task's chip carries a small repeat icon. The chip's tooltip is the full date, and the Repeat in words.
+- **Overdue.** A Task with a day alone is Overdue once that day has ended; one with a time, once the time has passed. An Overdue chip is drawn semibold in error ink, the others in muted text. No hue (the No Hue Rule).
+- Chips change by themselves as time passes, in the Task list and in an Embed: at midnight, and when a due time arrives.
+- A due time is a label only. Nothing reminds a person when it arrives ([#228](https://github.com/startfromco/neuron/issues/228)).
+
+**Repeat.** Completing a repeating Open task does two things at once, undone as one step:
+
+- A Completed task is left behind: a copy with a new `id`, the Due date it had, no `repeat`, its Subtasks as they were, and `completed` now.
+- The Open task keeps its `id`, its place, its Attachments and its `repeat`, its Subtasks are unticked, and its Due date moves to the next one after both the old Due date and today, counted from the old Due date and not from the day it was completed. A daily Task ten days Overdue moves to tomorrow, not through ten days of backlog. The time of day is kept.
+- Monthly and yearly Repeats aim at `day`, the day of the month chosen with the Repeat. A time or the Repeat changed in the picker without choosing another day leaves `day` as it was; another day chosen is the day aimed at from then on. So a Task repeating on the 31st falls on the last day of a shorter month and returns to the 31st after it; 29 February falls on the 28th in other years.
+- A weekly Repeat with weekdays moves to the next of those days in a week that is `every` weeks on from the week of the old Due date; weeks start on Monday.
+- Reopening the Completed copy gives a plain Task with no Repeat.
+
+**Lists, Launchbar and palette.** As for a Drawing (section 26): the Todo icon, the Title and the modified date in the Explorer, Bookmarks, the Archive and the Trash; the same icon in the Tab list; sorted among Notes by name and ranked among them by Title in the Command palette. Rename run from the Task list puts the cursor in the Title, as in the Editor.
+
+**Tags and Bookmark.**
+
+- The tag row under the Title works as a Note's does and reads and writes the file's `tags`. `#tag` typed in a Task is not a Tag. A Todo is found by Tag wherever a Note is.
+- Toggle Bookmark (Command+D) writes `bookmark`. A bookmarked Todo is listed in Bookmarks among the Notes. On a Selection, a Todo whose file fails its check is left as it is and the quiet line says so: "Bookmarked 2 items, but couldn't change Plan".
+
+**Search.** Search reads a Todo's Title, Tags, and every Task title, its Details, its Subtasks' titles and its Attachments' names, Open and Completed. A Todo is one result, with the matching line of the Task as its excerpt, and the Peek shows its Task list read-only. A trashed Todo is not searched.
+
+**Links and Embeds.**
+
+- A Link carries the extension: `[[Plan.todo]]`, shown as "Plan", with everything said of Links to Drawings in section 26: completion, a shared Title, rename and move rewriting it, and the Broken link.
+- `![[Plan.todo]]` alone on a line shows the Todo's Title and its Open tasks, each with its checkbox, Task title and chip, read-only; a click opens the Todo. Details, Subtasks, Attachments and Completed tasks are not shown. One that does not exist shows the dashed "No Todo called ..." line.
+- There are no Links from a Todo, and a Task's Attachments are not Embeds: they are names in the file.
+
+**Archive and Trash.** As for a Drawing (section 26): trashing writes the top-level `trashed` date and restoring removes it; the launch review deletes Todos past `trashRetentionDays`; one that cannot be read is never deleted automatically.
+
+**Saving, outside changes and conflicts.** As for a Note (section 16): saved one second after the last change and at once on leaving. A real change is any change to what the file holds; focus, the fold and the open picker are not. A Todo changed outside reloads in place when nothing is unsaved, keeping focus on the same Task by `id`. With unsaved changes the disk version keeps the name and the unsaved one is saved beside it as `Plan (conflicted copy 2026-12-25).todo`. What is still being typed counts as unsaved; a title only emptied is put back as the disk version has it. Nothing is merged. An online-only Todo opens from Neuron's copy.
+
+**Keys in the Task list.** Up and Down move between Tasks and Subtasks when the cursor is on the first or last line of one; Command+Enter completes; Option+Up and Option+Down reorder; Shift+Command+Backspace deletes; Backspace on a chip takes the Attachment off; Esc ends an edit or closes the picker, and otherwise puts the Todo away. Command+Enter is a key of the list and not Complete Task's Shortcut, since Open in other Pane has it elsewhere and no two Commands share one; Complete Task is in the palette. Reorder and delete work with the cursor in a Task, where other Shortcuts with Option give way to typing. Command+Backspace deletes to the start of the line, as in the Editor.
+
+**Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane and the Tab Commands. Open in other Pane works on a Todo's row in the Explorer and Bookmarks as on a Note's. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Set Due date, Add Subtask, Add Attachment, Remove Attachment, Delete Task, Move Task up and Move Task down.
+
+**Ready for what follows.** The Notebook index keeps, for every Todo outside the Archive and the Trash, its Scheduled tasks: the Todo's path and each Task's `id`, Task title, `due` and `repeat`, kept up to date by the same saves and outside changes that feed Search. A Right sidebar listing them, and reminders, can then be built without changing the file and without reading a file when they show.
+
+**Controls.** The checkbox, the chips, the picker, the menus and the fold are shadcn components restyled to `DESIGN.md`; the calendar is the shadcn Calendar, which adds `react-day-picker`. The screens are drawn in the Paper file before they are built.

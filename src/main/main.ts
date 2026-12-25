@@ -19,8 +19,8 @@ import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { linkablesIn, webAddress } from '../shared/links';
 import {
-  BLANK_DRAWING,
   isDrawing,
+  isJson,
   isIn,
   kindOf,
   notesAndDrawingsIn,
@@ -33,26 +33,31 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
+import { chosenFiles } from './chosen';
 import { copyMoves, copyStore, keeper } from './keep';
 import type { Listings } from '../shared/changes';
 import {
-  createDrawing,
+  blankOf,
+  createBlank,
   createFolder,
   createNote,
   dataless,
   datalessIn,
   download,
   drawingFile,
-  drawingProblem,
+  newFileProblem,
   inNotebook,
-  newDrawing,
+  newJson,
   itemFile,
   noteFile,
+  attachFiles,
+  discardCopies,
   readAttachments,
   readFiles,
   readNote,
-  readDrawing,
-  writeDrawing,
+  readJson,
+  todoFile,
+  writeJson,
   readTree,
   saveAttachment,
   stamp,
@@ -132,7 +137,7 @@ const indexOf = (notebook: string) => {
           .load()
           .then(({ settings }) => settings),
       read: (path) =>
-        (isDrawing(path) ? readDrawing : readNote)(notebook, path).finally(() =>
+        (isJson(path) ? readJson : readNote)(notebook, path).finally(() =>
           worked(notebook, 'reads'),
         ),
       walk: (hidden, path) =>
@@ -498,23 +503,35 @@ ipcMain.handle('drawing:read', async (event, path: unknown) => {
   indexOf(notebook).seen(path, text);
   return text;
 });
-ipcMain.handle('drawing:write', async (event, path: unknown, text: unknown, expected: unknown) => {
+/** Saves a Drawing or a Todo, whichever `file` lets through, as `note:write` saves a Note. */
+const saveJson =
+  (file: typeof drawingFile) =>
+  async (event: IpcMainInvokeEvent, path: unknown, text: unknown, expected: unknown) => {
+    const notebook = openNotebook(event);
+    if (
+      typeof path !== 'string' ||
+      typeof text !== 'string' ||
+      !(expected === undefined || typeof expected === 'string')
+    )
+      throw badArguments();
+    file(notebook, path); // refuses a path that is not of its kind in this Notebook
+    return indexOf(notebook).save(path, text, () =>
+      keptSave(
+        notebook,
+        path,
+        text,
+        writeJson(notebook, path, text, expected, () => keeperOf(notebook).current(path)),
+      ),
+    );
+  };
+ipcMain.handle('drawing:write', saveJson(drawingFile));
+ipcMain.handle('todo:read', (event, path: unknown) => {
   const notebook = openNotebook(event);
-  if (
-    typeof path !== 'string' ||
-    typeof text !== 'string' ||
-    !(expected === undefined || typeof expected === 'string')
-  )
-    throw badArguments();
-  return indexOf(notebook).save(path, text, () =>
-    keptSave(
-      notebook,
-      path,
-      text,
-      writeDrawing(notebook, path, text, expected, () => keeperOf(notebook).current(path)),
-    ),
-  );
+  if (typeof path !== 'string') throw badArguments();
+  todoFile(notebook, path); // refuses a path that is not a Todo in this Notebook
+  return keeperOf(notebook).read(path);
 });
+ipcMain.handle('todo:write', saveJson(todoFile));
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
   const notebook = openNotebook(event);
   if (
@@ -574,6 +591,25 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   const { attachmentFolder } = await indexOf(notebook).specials();
   return saveAttachment(notebook, from, name, bytes, attachmentFolder);
 });
+/** The files chosen for a Task that no Task is known to have taken yet, by the page that asked. */
+const chosen = chosenFiles<WebContents>();
+/** Asks for files for a Task of the Todo at `from`, and makes them Attachments; null when cancelled. */
+ipcMain.handle('attachment:choose', async (event, from: unknown) => {
+  const notebook = openNotebook(event);
+  if (typeof from !== 'string') throw badArguments();
+  todoFile(notebook, from); // refuses a path that is not a Todo in this Notebook
+  return chosen.choose(
+    event.sender,
+    () => chooseFiles(BrowserWindow.fromWebContents(event.sender)!),
+    async (files) => attachFiles(notebook, from, files, await indexOf(notebook).specials()),
+    (copies) => discardCopies(notebook, copies),
+  );
+});
+/** Whether a Task took the files of a choice; when none did, the copies made of them go. */
+ipcMain.handle('attachment:settle', async (event, id: unknown, taken: unknown) => {
+  if (typeof id !== 'number' || typeof taken !== 'boolean') throw badArguments();
+  await chosen.settle(event.sender, id, taken);
+});
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */
 const OPENABLE =
@@ -632,7 +668,7 @@ ipcMain.handle('trash:empty', async (event) => {
   const { response } = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender)!, {
     type: 'warning',
     message: 'Empty the Trash?',
-    detail: 'Every Note and Drawing in it goes to the macOS Trash.',
+    detail: 'Every Note, Drawing and Todo in it goes to the macOS Trash.',
     buttons: ['Empty Trash', 'Cancel'],
     defaultId: 1,
     cancelId: 1,
@@ -647,6 +683,10 @@ ipcMain.handle('bookmarks:list', (event) => {
   const notebook = notebookOf(event);
   return notebook ? indexOf(notebook).bookmarks() : [];
 });
+ipcMain.handle('todo:scheduled', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? indexOf(notebook).scheduled() : {};
+});
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = openNotebook(event);
   if (typeof folder !== 'string' || typeof title !== 'string' || typeof text !== 'string')
@@ -658,25 +698,29 @@ ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, tex
   return made(event, notebook, done);
 });
 /**
- * Makes a Drawing at `path` (spec section 26): blank, with a refusal when it cannot go there; or with
- * `text`, the first write of a New Drawing, with the next number when the name is taken by now.
+ * Makes a Drawing (spec section 26) or a Todo (section 27) at `path`, whichever `kind` says: blank,
+ * with a refusal when it cannot go there; or with `text`, the first write of a new one, with the
+ * next number when the name is taken by now.
  */
-ipcMain.handle('drawing:create', async (event, path: unknown, text: unknown) => {
-  const notebook = openNotebook(event);
-  if (typeof path !== 'string' || !(text === undefined || typeof text === 'string'))
-    throw badArguments();
-  if (text === undefined) {
-    const specials = await indexOf(notebook).specials();
-    const why = await drawingProblem(notebook, resolve(notebook, path), specials);
-    if (why) throw new Error(why);
-  }
-  // Known to the index as Neuron's own from before it is written.
-  const done = await indexOf(notebook).created(text ?? BLANK_DRAWING, () =>
-    text === undefined ? createDrawing(notebook, path) : newDrawing(notebook, path, text),
-  );
-  void openKeeper(notebook)?.refresh([done.path]);
-  return made(event, notebook, done);
-});
+const createJson =
+  (kind: 'drawing' | 'todo') => async (event: IpcMainInvokeEvent, path: unknown, text: unknown) => {
+    const notebook = openNotebook(event);
+    if (typeof path !== 'string' || !(text === undefined || typeof text === 'string'))
+      throw badArguments();
+    if (text === undefined) {
+      const specials = await indexOf(notebook).specials();
+      const why = await newFileProblem(notebook, resolve(notebook, path), specials, kind);
+      if (why) throw new Error(why);
+    } else (kind === 'todo' ? todoFile : drawingFile)(notebook, path);
+    // Known to the index as Neuron's own from before it is written.
+    const done = await indexOf(notebook).created(text ?? blankOf(path), () =>
+      text === undefined ? createBlank(notebook, path) : newJson(notebook, path, text),
+    );
+    void openKeeper(notebook)?.refresh([done.path]);
+    return made(event, notebook, done);
+  };
+ipcMain.handle('drawing:create', createJson('drawing'));
+ipcMain.handle('todo:create', createJson('todo'));
 ipcMain.handle('folder:create', async (event, parent: unknown, name: unknown) => {
   const notebook = openNotebook(event);
   if (typeof parent !== 'string' || typeof name !== 'string') throw badArguments();
@@ -869,6 +913,12 @@ async function createWindow(notebook: string | null) {
   shown.set(window, notebook);
   watchShown();
   void saveOpen();
+  // A page that reloads or crashes says no more of the files it chose.
+  const contents = window.webContents;
+  contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) void chosen.gone(contents);
+  });
+  contents.on('render-process-gone', () => void chosen.gone(contents));
   // Closing waits for the page to save everything (spec section 16), asks once if a save failed, then saves the window's bounds.
   let closing = false;
   window.on('close', (event) => {
@@ -878,6 +928,7 @@ async function createWindow(notebook: string | null) {
     void saved(window, ['Quitting', 'Quit Anyway']).then(async (close) => {
       closing = false;
       if (!close) return void (quitting = false);
+      await chosen.gone(contents); // before the quit, which would not wait for it
       await saveBounds(window).catch(() => {});
       window.destroy();
       // The prevented close cancelled the quit; carry on with it.
@@ -885,6 +936,7 @@ async function createWindow(notebook: string | null) {
     });
   });
   window.on('closed', () => {
+    void chosen.gone(contents);
     shown.delete(window);
     surveyed.delete(window);
     watchShown();
@@ -931,6 +983,7 @@ async function show(
   leaving: readonly [string, string] = ['Switching', 'Switch Anyway'],
 ) {
   if (!(await saved(window, leaving))) return false;
+  await chosen.gone(window.webContents);
   await saveBounds(window).catch(() => {}); // the page takes no more changes, so there is no staying now
   shown.set(window, notebook);
   watchShown();
@@ -985,6 +1038,21 @@ async function chooseFolder(from: BrowserWindow | undefined, buttonLabel: string
     ? dialog.showOpenDialog(from, options)
     : dialog.showOpenDialog(options));
   return canceled ? undefined : filePaths[0];
+}
+
+/**
+ * The files picked in the Mac's Open dialog; undefined when cancelled. With NEURON_BENCH, the paths
+ * listed in the file NEURON_BENCH_CHOOSE names stand in for the dialog, which no script can answer
+ * reliably (bench/README.md).
+ */
+async function chooseFiles(from: BrowserWindow): Promise<string[] | undefined> {
+  if (process.env.NEURON_BENCH && process.env.NEURON_BENCH_CHOOSE)
+    return JSON.parse(await readFile(process.env.NEURON_BENCH_CHOOSE, 'utf8')) as string[];
+  const { canceled, filePaths } = await dialog.showOpenDialog(from, {
+    buttonLabel: 'Attach',
+    properties: ['openFile', 'multiSelections'],
+  });
+  return canceled ? undefined : filePaths;
 }
 
 /** The folder each window's Onboarding surveyed; only that folder can be added from it. */

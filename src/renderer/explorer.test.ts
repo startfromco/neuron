@@ -21,6 +21,7 @@ import {
   rightClick,
   rowMenu,
   selectionNotes,
+  titled,
   untitled,
   visibleRows,
   withDraft,
@@ -212,6 +213,23 @@ test('new Notes are named Untitled, then Untitled 2, inside their Folder', () =>
   expect(untitled(t, '', ['Untitled 3.md', 'P/Untitled 4.md'])).toBe('Untitled 4.md');
   expect(untitled(t, 'P', ['P/Untitled.excalidraw'])).toBe('P/Untitled 2.md');
   expect(untitled(t, '', [], '.excalidraw')).toBe('Untitled 3.excalidraw');
+});
+
+test('a Title typed for a new Todo gives way to a Todo that has it, never to a Note', () => {
+  const t = folder('', note('Plan'), {
+    kind: 'todo',
+    name: 'Packing',
+    path: 'Packing.todo',
+    modified: 0,
+  });
+  expect(titled(t, 'Untitled.todo', 'Plan')).toBe('Plan.todo');
+  expect(titled(t, 'Untitled.todo', 'packing')).toBe('packing 2.todo');
+  // One open and not yet written keeps its name.
+  expect(titled(t, 'Untitled.todo', 'Packing', ['Packing 2.todo'])).toBe('Packing 3.todo');
+  expect(titled(t, 'P/Untitled.todo', 'Packing')).toBe('P/Packing.todo');
+  // Its own name is not in its way, in another case or with the number it already has.
+  expect(titled(t, 'Packing 2.todo', 'Packing', ['Packing 2.todo'])).toBe('Packing 2.todo');
+  expect(titled(t, 'Untitled.todo', 'untitled', ['Untitled.todo'])).toBe('untitled.todo');
 });
 
 test('a new Folder row shows first in its Folder, one level in', () => {
@@ -450,11 +468,23 @@ test('the Notes a Selection holds: selected Notes, and every Note under a select
   expect(selectionNotes(tree, ['.archive/B.md'])).toEqual(['.archive/B.md']);
 });
 
+test('a Todo counts among the Notes a Selection holds: it is bookmarked as one', () => {
+  const todo = (path: string): Item => ({
+    kind: 'todo',
+    name: path.split('/').at(-1)!,
+    path: `${path}.todo`,
+    modified: 0,
+  });
+  const tree = folder('', folder('F', note('F/C'), todo('F/Moving')), todo('Plan'));
+  expect(selectionNotes(tree, ['Plan.todo'])).toEqual(['Plan.todo']);
+  expect(selectionNotes(tree, ['F'])).toEqual(['F/C.md', 'F/Moving.todo']);
+});
+
 /** Whether each Command applies with `nav`, as the window asks the Command table. */
 const table = (nav: Navigation) => (name: string) => {
   const c = commands.find((c) => c.name === name)!;
   const notes = nav.paths.filter((p) => p.endsWith('.md'));
-  return !c.when || c.when(nav, { note: null, split: false, putAway: false, notes });
+  return !c.when || c.when(nav, { note: null, tasks: null, split: false, putAway: false, notes });
 };
 const inView = (base: Navigation['base'], selected: string, paths: string[] = []): Navigation => ({
   ...restore([], selected),
@@ -492,6 +522,7 @@ test('the Row menu of a Note, a Drawing and a Folder in the Explorer', () => {
   expect(labels(folder('F'), 'explorer', table(inView('explorer', 'F')))).toEqual([
     'New Note',
     'New Drawing',
+    'New Todo',
     'New Folder',
     'Rename',
     'Move',
@@ -505,6 +536,7 @@ test('the Row menu of the empty space below the rows holds the list-wide Command
   expect(labels(null, 'explorer', table(inView('explorer', 'A.md')))).toEqual([
     'New Note',
     'New Drawing',
+    'New Todo',
     'New Folder',
     'Expand all Folders',
     'Collapse all Folders',
@@ -556,6 +588,7 @@ test('with several rows selected the Row menu keeps the batch Commands and leave
   ).toEqual([
     'New Note',
     'New Drawing',
+    'New Todo',
     'New Folder',
     'Move',
     'Archive',

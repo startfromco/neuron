@@ -1,22 +1,40 @@
 import type { ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
 import type { ThemeEdit } from './themeFile';
+import type { Scheduled } from './todo';
 import type { Lights } from './window';
 
-/**
- * The one rule for what a file in the Notebook is (spec section 26): a Note ends `.md`, a Drawing
- * `.excalidraw`, anything else is neither. The special folders are left out by whoever lists files.
- */
-export const kindOf = (path: string): 'note' | 'drawing' | null =>
-  path.endsWith('.md') ? 'note' : path.endsWith('.excalidraw') ? 'drawing' : null;
-export const isDrawing = (path: string | null | undefined) => !!path && kindOf(path) === 'drawing';
 /** The extension each kind of file ends with. */
-export const EXTENSIONS = { note: '.md', drawing: '.excalidraw' } as const;
-const EXTENSION = /\.(md|excalidraw)$/;
-/** A Note's or Drawing's Title: its file name without the extension. */
+export const EXTENSIONS = { note: '.md', drawing: '.excalidraw', todo: '.todo' } as const;
+export type Kind = keyof typeof EXTENSIONS;
+/**
+ * The one rule for what a file in the Notebook is (spec sections 26 and 27): a Note ends `.md`, a
+ * Drawing `.excalidraw`, a Todo `.todo`, anything else is none of them. The special folders are left
+ * out by whoever lists files.
+ */
+export const kindOf = (path: string): Kind | null =>
+  path.endsWith('.md')
+    ? 'note'
+    : path.endsWith('.excalidraw')
+      ? 'drawing'
+      : path.endsWith('.todo')
+        ? 'todo'
+        : null;
+export const isDrawing = (path: string | null | undefined) => !!path && kindOf(path) === 'drawing';
+export const isTodo = (path: string | null | undefined) => !!path && kindOf(path) === 'todo';
+/**
+ * Whether `path` is a Drawing or a Todo, the two kinds kept as JSON with no Frontmatter: a Link to
+ * one carries its extension (ADR 0003), and its `trashed` date is an entry in its file (ADR 0004).
+ */
+export const isJson = (path: string | null | undefined) => isDrawing(path) || isTodo(path);
+/** Whether Search reads `path`: a Note or a Todo, never a Drawing. */
+export const isSearched = (path: string | null | undefined) =>
+  !!path && (kindOf(path) === 'note' || kindOf(path) === 'todo');
+const EXTENSION = /\.(md|excalidraw|todo)$/;
+/** A Note's, Drawing's or Todo's Title: its file name without the extension. */
 export const titleOf = (path: string) =>
   path.slice(path.lastIndexOf('/') + 1).replace(EXTENSION, '');
-/** A Note's Title, or the name of a Folder or any other file (a Drawing keeps its extension, so moves keep it). */
+/** A Note's Title, or the name of a Folder or any other file (a Drawing or Todo keeps its extension, so moves keep it). */
 export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
 /** The Folder holding `path`; '' at the Notebook root. */
 export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
@@ -50,6 +68,17 @@ export type Drawing = {
   online?: true;
 };
 
+/** A `.todo` file: opens in the Task list. */
+export type TodoItem = {
+  kind: 'todo';
+  /** The Todo's Title. */
+  name: string;
+  path: string;
+  modified: number;
+  /** Online-only, as for a Note. */
+  online?: true;
+};
+
 export type Folder = {
   kind: 'folder';
   name: string;
@@ -59,9 +88,10 @@ export type Folder = {
   children: Item[];
 };
 
-export type Item = Folder | Note | Drawing;
+/** A Note, Drawing or Todo: what a Folder holds besides Folders. */
+export type Leaf = Note | Drawing | TodoItem;
+export type Item = Folder | Leaf;
 
-/** Every Note and Drawing in `folder`, at any depth, in Explorer order. */
 /** The item at `path` in `tree`, found down its Folders alone; undefined when it is not listed. */
 export function itemAt(tree: Folder, path: string): Item | undefined {
   let folder = tree;
@@ -74,13 +104,14 @@ export function itemAt(tree: Folder, path: string): Item | undefined {
   }
 }
 
-export const notesAndDrawingsIn = (folder: Folder): (Note | Drawing)[] =>
+/** Every Note, Drawing and Todo in `folder`, at any depth, in Explorer order. */
+export const notesAndDrawingsIn = (folder: Folder): Leaf[] =>
   folder.children.flatMap((item) => (item.kind === 'folder' ? notesAndDrawingsIn(item) : [item]));
 
-/** A Drawing's text as its JSON object, or null when it is not one. */
+/** A Drawing's or Todo's text as its JSON object, or null when it is not one. A byte order mark, which some apps put first and JSON.parse refuses, is passed over. */
 export const objectOf = (text: string): Record<string, unknown> | null => {
   try {
-    const json: unknown = JSON.parse(text);
+    const json: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
     return json && typeof json === 'object' && !Array.isArray(json)
       ? (json as Record<string, unknown>)
       : null;
@@ -91,11 +122,11 @@ export const objectOf = (text: string): Record<string, unknown> | null => {
 
 /** Spec section 16: a Conflicted copy has the words `conflicted copy` in the filename's trailing brackets. */
 export const conflicted = (path: string) =>
-  /\([^()]*conflicted copy[^()]*\)\.(md|excalidraw)$/i.test(path);
+  /\([^()]*conflicted copy[^()]*\)\.(md|excalidraw|todo)$/i.test(path);
 
-/** The word shown after a Note's or Drawing's Title: whether it is a Conflicted copy or a Drawing. */
+/** The word that says what a row is beside its Title: a Conflicted copy, or what its icon says to the eye, a Drawing or a Todo. */
 export const detailOf = (path: string) =>
-  conflicted(path) ? 'conflicted copy' : isDrawing(path) ? 'drawing' : null;
+  conflicted(path) ? 'conflicted copy' : isDrawing(path) ? 'drawing' : isTodo(path) ? 'todo' : null;
 
 /** The name a Conflicted copy sorts under: its original's, so it sits right after it. */
 const original = (item: Item) =>
@@ -155,9 +186,9 @@ export type Moved = {
   written: Record<string, string>;
   /** The Notes by their paths now, when a clash renamed some inside a Folder that merged. */
   after?: string[];
-  /** Archive, Trash and Restore: the Drawings that moved, by their paths now. */
+  /** Archive, Trash and Restore: the Drawings and Todos that moved, by their paths now. */
   drawings?: string[];
-  /** The same Drawings by their paths before, in the same order. */
+  /** The same Drawings and Todos by their paths before, in the same order. */
   drawingsBefore?: string[];
 };
 /**
@@ -190,6 +221,8 @@ export type Done = {
   moved: Moved[];
   listings: Listings;
   error?: string;
+  /** The Todos a Bookmark passed over, whose files Neuron cannot change. */
+  skipped?: string[];
   /** Main could not follow what the action changed: the window reads its listings again instead. */
   reread?: true;
 };
@@ -254,11 +287,19 @@ export type NeuronApi = {
   createDrawing: (path: string, text?: string) => Promise<Made>;
   /** Replaces a Drawing's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
   writeDrawing: (path: string, text: string, expected?: string) => Promise<number | false>;
-  /** The best 50 Notes for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
+  /** A Todo's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
+  readTodo: (path: string) => Promise<string>;
+  /** Makes a Todo at `path`, as `createDrawing` makes a Drawing: an empty one, or with `text` the first write of a New Todo. */
+  createTodo: (path: string, text?: string) => Promise<Made>;
+  /** Replaces a Todo's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
+  writeTodo: (path: string, text: string, expected?: string) => Promise<number | false>;
+  /** The Scheduled tasks of every Todo outside the Archive and the Trash, by path, as the Search index knows them. */
+  scheduled: () => Promise<Record<string, Scheduled[]>>;
+  /** The best 50 Notes and Todos for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Notebook's Tags, lower-cased and once each, as the Search index knows them. */
   tags: () => Promise<string[]>;
-  /** The bookmarked Notes by path, as the Search index knows them; it follows `onSearchChanged`. */
+  /** The bookmarked Notes and Todos by path, as the Search index knows them; it follows `onSearchChanged`. */
   bookmarks: () => Promise<string[]>;
   /** Calls `listener` whenever the index has changed, so open results can be asked for again. */
   onSearchChanged: (listener: () => void) => () => void;
@@ -318,6 +359,12 @@ export type NeuronApi = {
   files: () => Promise<Files | null>;
   /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`; returns its path. */
   saveAttachment: (from: string, name: string, bytes: Uint8Array) => Promise<string>;
+  /** Asks for files and makes them Attachments for a Task of the Todo at `from`: their names, and those of the files that could not be. Null when cancelled. `settleAttachments` is told what became of choice `id`. */
+  chooseAttachments: (
+    from: string,
+  ) => Promise<{ id: number; names: string[]; failed: string[] } | null>;
+  /** Says whether a Task took the files of choice `id`. When none did, or the page goes before it says, the copies made of them are deleted; the originals stay. */
+  settleAttachments: (id: number, taken: boolean) => Promise<void>;
   /** Opens a PDF in Preview, by its path inside the Notebook. */
   openAttachment: (path: string) => Promise<void>;
   /** Shows a file or Folder in Finder, selected; a path outside the Notebook is refused. */

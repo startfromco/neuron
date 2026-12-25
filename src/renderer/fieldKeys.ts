@@ -4,9 +4,11 @@ import { useEffect, type RefObject } from 'react';
  * Leaves the field being typed in, in a View of fields (marked `data-fields`), which saves it as any
  * other way out of it does. Returns it, to go back to.
  */
-export function leaveField(): HTMLInputElement | null {
+export function leaveField(): HTMLInputElement | HTMLTextAreaElement | null {
   const field = document.activeElement;
-  if (!(field instanceof HTMLInputElement) || !field.closest('[data-fields]')) return null;
+  // A Task's text in the Task list is a textarea.
+  const typedIn = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
+  if (!typedIn || !field.closest('[data-fields]')) return null;
   field.blur();
   return field;
 }

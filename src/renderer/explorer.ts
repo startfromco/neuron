@@ -1,10 +1,11 @@
 import { matchesKeyboardEvent, type RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
-import { movedPath, notesIn } from '../shared/links';
+import { movedPath, searchedIn } from '../shared/links';
 import { commands, type Clicked } from './commands';
 import type { View } from './navigation';
 import {
   EXTENSIONS,
   isIn,
+  isSearched,
   itemAt,
   kindOf,
   outermost,
@@ -12,6 +13,7 @@ import {
   titleOf,
   type Folder,
   type Item,
+  type Kind,
 } from '../shared/notebook';
 
 /** One visible row of the Explorer; `depth` is the number of Sidelines before it. */
@@ -90,13 +92,18 @@ export function dropOn(
   return paths.length ? { folder, paths } : null;
 }
 
-/** The Notes a Selection holds: each selected Note, and every Note in `tree` under a selected Folder. */
+/**
+ * The Notes a Selection holds, to bookmark: each selected Note, and every Note in `tree` under a
+ * selected Folder. A Todo counts as one, as it is bookmarked like one; a Drawing never does.
+ */
 export function selectionNotes(tree: Folder, paths: readonly string[]): string[] {
-  const notes = paths.filter((p) => kindOf(p) === 'note');
+  const notes = paths.filter((p) => isSearched(p));
   const folders = paths.filter((p) => kindOf(p) === null);
   // The tree is walked only for a selected Folder: this runs on every render.
   if (!folders.length) return notes;
-  return [...new Set([...notes, ...notesIn(tree).filter((n) => folders.some((p) => isIn(p, n)))])];
+  return [
+    ...new Set([...notes, ...searchedIn(tree).filter((n) => folders.some((p) => isIn(p, n)))]),
+  ];
 }
 
 /** One Row menu entry: the Command it runs, by its name in the Command table, and the words it shows. */
@@ -295,30 +302,50 @@ export function placeOf(tree: Folder, selected: string | null, showing: string |
   return item.kind === 'folder' ? item.path : parentOf(item.path);
 }
 
-/** The path for a New Note, or with a Drawing's `ext` a New Drawing, in `folder`: "Untitled", then "Untitled 2", and so on, past the names of `open`, which may not be written yet. */
+/** What `folder` holds; nothing when it is not in the tree. */
+function inside(tree: Folder, folder: string): readonly Item[] {
+  const found = folder ? find(tree, folder) : tree;
+  return found?.kind === 'folder' ? found.children : [];
+}
+/** `name` with the first number after it, none before 2, that makes a path in `folder` `free` lets through. */
+function numbered(folder: string, name: string, ext: string, free: (path: string) => boolean) {
+  for (let n = 1; ; n++) {
+    const path = `${folder ? `${folder}/` : ''}${name}${n === 1 ? '' : ` ${n}`}${ext}`;
+    if (free(path)) return path;
+  }
+}
+
+/** The path for a New Note, or with a Drawing's or Todo's `ext` a New Drawing or New Todo, in `folder`: "Untitled", then "Untitled 2", and so on, past the names of `open`, which may not be written yet. */
 export function untitled(
   tree: Folder,
   folder: string,
   open: readonly string[] = [],
   ext: string = EXTENSIONS.note,
 ): string {
-  const inside = folder ? find(tree, folder) : tree;
-  const taken = new Set(
-    (inside?.kind === 'folder' ? inside.children : []).map((item) => item.name.toLowerCase()),
-  );
+  const taken = new Set(inside(tree, folder).map((item) => item.name.toLowerCase()));
   for (const path of open) if (parentOf(path) === folder) taken.add(titleOf(path).toLowerCase());
-  let n = 1;
-  while (taken.has(n === 1 ? 'untitled' : `untitled ${n}`)) n++;
-  return `${folder ? `${folder}/` : ''}Untitled${n === 1 ? '' : ` ${n}`}${ext}`;
+  return numbered(folder, 'Untitled', ext, (to) => !taken.has(titleOf(to).toLowerCase()));
 }
 
 /**
- * A new row with its name ready to type: New Folder's, or New Note's or New Drawing's from the Row
- * menu. `parent` is the Folder it shows first in; `name` fills its field.
+ * The path the unwritten Todo at `path` takes when `title` is typed over its own: the next number when
+ * a Todo beside it has that Title, on disk or in `open`, whose Tab and undo it would otherwise take.
  */
-export type Draft = { parent: string; kind: 'folder' | 'note' | 'drawing'; name: string };
+export function titled(tree: Folder, path: string, title: string, open: readonly string[] = []) {
+  const folder = parentOf(path);
+  const beside = inside(tree, folder).map((item) => item.path);
+  const taken = new Set([...beside, ...open].map((p) => p.toLowerCase()));
+  taken.delete(path.toLowerCase()); // its own name is not in its way, in another case or with the number it has
+  return numbered(folder, title, EXTENSIONS.todo, (to) => !taken.has(to.toLowerCase()));
+}
 
-const DRAFT_ENDS = { folder: '', note: '.md', drawing: '.excalidraw' } as const;
+/**
+ * A new row with its name ready to type: New Folder's, or New Note's, New Drawing's or New Todo's
+ * from the Row menu. `parent` is the Folder it shows first in; `name` fills its field.
+ */
+export type Draft = { parent: string; kind: 'folder' | Kind; name: string };
+
+const DRAFT_ENDS = { folder: '', ...EXTENSIONS } as const;
 
 /** The path of a new row; it has an empty name, so no real row has it. */
 export const draftPath = ({ parent, kind }: Draft) => `${parent}/${DRAFT_ENDS[kind]}`;

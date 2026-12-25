@@ -1,17 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Transaction, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { X } from 'lucide-react';
 import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
-import {
-  createElement,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react';
+import { createElement, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
 import { attachments, pastedImages } from './attachments';
 import {
@@ -27,7 +18,6 @@ import { iconOf, type OpenNote } from './commands';
 import { Tip } from './Tip';
 import { HOVER, Toolbar } from './Toolbar';
 import type { autosave } from './autosave';
-import { TAG, tagSuggestions } from '../shared/search-query';
 import { typeName } from './explorer';
 import {
   followLink,
@@ -49,12 +39,12 @@ import {
   setEmbeds,
   toggleReadMode,
 } from './livePreview';
-import { titleOf } from '../shared/notebook';
+import { isTodo, titleOf } from '../shared/notebook';
+import type { OpenTodos } from './todos';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Command, CommandItem, CommandList } from '@/components/ui/command';
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { TagRow } from './TagRow';
 
 /**
  * A web address pasted over selected text makes it a link. Editing: Paste comes this way too; Editing:
@@ -148,6 +138,8 @@ type Props = {
   focused: boolean;
   /** Each Open note's editor state, kept while its Tab is open, so switching back keeps text, cursor and undo. */
   states: Map<string, EditorState>;
+  /** The Open todos: an embedded one shows as it stands there, changes not yet saved included. */
+  todos: OpenTodos;
   onUnreadable: (path: string) => void;
   /** An archived Note: it shows in Read mode only. */
   readOnly?: boolean;
@@ -221,6 +213,7 @@ export function Editor({
   path,
   focused,
   states,
+  todos,
   onUnreadable,
   readOnly = false,
   saver,
@@ -266,35 +259,8 @@ export function Editor({
     read: false,
     search: null,
   });
-  const [adding, setAdding] = useState(false);
-  const addTagButton = useRef<HTMLButtonElement>(null);
   /** The code block under the pointer, which gets the copy icon. */
   const [pointed, setPointed] = useState<PointedCode | null>(null);
-  // The "+ tag" field: what is typed, the Notebook's Tags as fetched when it opened, the highlighted one.
-  const [typed, setTyped] = useState('');
-  const [known, setKnown] = useState<string[]>([]);
-  const [picked, setPicked] = useState(-1);
-  const offered = adding ? tagSuggestions(typed, row.tags, known) : [];
-  const tagField = useRef<HTMLInputElement>(null);
-  const pickedRow = useRef<HTMLDivElement>(null);
-  const [tagList, setTagList] = useState('');
-  const tagListEl = useCallback((el: HTMLDivElement | null) => setTagList(el?.id ?? ''), []);
-  useLayoutEffect(() => {
-    tagField.current?.setAttribute('aria-activedescendant', pickedRow.current?.id ?? '');
-    pickedRow.current?.scrollIntoView({ block: 'nearest' });
-  });
-  const openTags = () => {
-    setTyped('');
-    setPicked(-1);
-    setAdding(true);
-    void window.neuron.tags().then(setKnown);
-  };
-  /** Adds `t` when it is a valid Tag, then closes the field and returns to the Note's text. */
-  const addTyped = (t: string) => {
-    if (TAG.exec(t)?.[0] === t) editTags((head) => addTag(head, t));
-    setAdding(false);
-    view.current!.focus();
-  };
   const sync = (state: EditorState) =>
     setRow((was) => {
       const next = rowOf(state);
@@ -335,12 +301,17 @@ export function Editor({
       el.style.visibility = '';
     };
     const reading = new Set<string>();
-    /** Reads embedded Notes in: an open one's latest text, else the file as saved. */
+    /** Reads embedded Notes and Todos in: an open one's latest text, else the file as saved. */
     const readEmbeds = (paths: string[]) => {
       for (const p of paths) {
         if (reading.has(p)) continue;
         reading.add(p);
-        Promise.resolve(states.get(p)?.doc.toString() ?? window.neuron.readNote(p)).then(
+        const text = isTodo(p)
+          ? todos.get(p)
+            ? todos.text(p)
+            : window.neuron.readTodo(p)
+          : (states.get(p)?.doc.toString() ?? window.neuron.readNote(p));
+        Promise.resolve(text).then(
           (text) => {
             reading.delete(p);
             if (current) v.dispatch({ effects: setEmbeds.of(new Map([[p, text]])) });
@@ -373,7 +344,6 @@ export function Editor({
       });
       readEmbeds(embedsIn(v.state)); // afresh each time it shows: embedded Notes may have been saved since
       sync(state);
-      setAdding(false);
       setPointed(null);
       land(v, path);
       if (latest.current.focused) {
@@ -415,7 +385,7 @@ export function Editor({
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, unwritten, readOnly, states, onUnreadable, saver, liveRef, onEdit, land]);
+  }, [path, unwritten, readOnly, states, todos, onUnreadable, saver, liveRef, onEdit, land]);
 
   // Switch Pane or a click brings focus back to the Note; on its Title already, a new Note's as it opens, it stays.
   useEffect(() => {
@@ -485,100 +455,14 @@ export function Editor({
           />
           {/* A new Note gets its Frontmatter once written, so tags wait until then. */}
           {!unwritten && (
-            // Plain muted `#tag` words, then a faint "+ tag".
-            <div className="-mt-2.5 mb-6 flex flex-wrap items-baseline gap-2.5 text-small text-pencil">
-              {row.tags.map((t) => (
-                <span key={t} className="group">
-                  #{t}
-                  {!row.read && (
-                    // Faded, not hidden: a hidden button takes no Tab. The overlay makes the 10px cross a 24px target.
-                    <Button
-                      type="button"
-                      className="relative ml-0.5 text-graphite opacity-0 group-hover:opacity-100 focus-visible:opacity-100 after:absolute after:-inset-[7px]"
-                      aria-label={`Remove tag ${t}`}
-                      onClick={(e) => {
-                        editTags((head) => removeTag(head, t));
-                        // Pressed from the keyboard, focus goes on to "+ tag": this button is about to go.
-                        if (e.detail === 0) addTagButton.current?.focus();
-                      }}
-                    >
-                      <X size={10} strokeWidth={1.5} aria-hidden />
-                    </Button>
-                  )}
-                </span>
-              ))}
-              {!row.read &&
-                (adding ? (
-                  // The Notebook's Tags that start with what is typed float under the field.
-                  <Popover open={offered.length > 0}>
-                    <PopoverAnchor asChild>
-                      <Input
-                        className="h-auto w-[12ch] rounded-none border-0 bg-transparent p-0"
-                        aria-label="New tag"
-                        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it is an input
-                        role="combobox"
-                        aria-autocomplete="list"
-                        aria-expanded={offered.length > 0}
-                        aria-controls={tagList}
-                        ref={(el) => {
-                          tagField.current = el;
-                          el?.focus();
-                        }}
-                        value={typed}
-                        onChange={(e) => {
-                          setTyped(e.currentTarget.value);
-                          setPicked(-1);
-                        }}
-                        onBlur={() => setAdding(false)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'ArrowDown')
-                            setPicked((i) => Math.min(i + 1, offered.length - 1));
-                          else if (e.key === 'ArrowUp') setPicked((i) => Math.max(i - 1, -1));
-                          else if (e.key === 'Enter')
-                            addTyped(offered[picked] ?? typed.trim().replace(/^#/, ''));
-                          else if (e.key === 'Escape') {
-                            setAdding(false);
-                            view.current!.focus();
-                          } else return;
-                          e.preventDefault(); // Esc closes the field, not the Note
-                        }}
-                      />
-                    </PopoverAnchor>
-                    <PopoverContent
-                      align="start"
-                      className="w-48 overflow-hidden"
-                      onOpenAutoFocus={(e) => e.preventDefault()} // typing stays in the field
-                    >
-                      <Command value={String(picked)} label="Tags" disablePointerSelection>
-                        <CommandList ref={tagListEl} label="Tags" className="max-h-[200px] p-1">
-                          {offered.map((t, i) => (
-                            <CommandItem
-                              key={i}
-                              ref={i === picked ? pickedRow : undefined}
-                              value={String(i)}
-                              className="text-small"
-                              onMouseMove={() => setPicked(i)}
-                              onMouseDown={(e) => e.preventDefault()} // keeps the field from blurring
-                              onSelect={() => addTyped(t)}
-                            >
-                              #{t}
-                            </CommandItem>
-                          ))}
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                ) : (
-                  <Button
-                    ref={addTagButton}
-                    type="button"
-                    className="text-graphite"
-                    onClick={openTags}
-                  >
-                    + tag
-                  </Button>
-                ))}
-            </div>
+            <TagRow
+              key={path} // a Note shown in its place starts with the field closed
+              tags={row.tags}
+              readOnly={row.read}
+              onAdd={(t) => editTags((head) => addTag(head, t))}
+              onRemove={(t) => editTags((head) => removeTag(head, t))}
+              onDone={() => view.current!.focus()}
+            />
           )}
           <div className="relative">
             <div ref={host} />

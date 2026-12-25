@@ -17,8 +17,9 @@ import { applyChanges, applySpecial, type Listings } from '../shared/changes';
 import { linkablesIn } from '../shared/links';
 import type { Folder, Moved } from '../shared/notebook';
 import { textHash } from '../shared/hash';
+import { stamp } from '../shared/frontmatter';
 import { DEFAULTS, type Settings } from '../shared/settings';
-import { readTree, writeConflictedCopy, writeDrawing, writeNote } from './notebook';
+import { readTree, writeConflictedCopy, writeJson, writeNote } from './notebook';
 import {
   notebookIndex,
   type NotebookIndex,
@@ -94,6 +95,7 @@ async function answers(of: NotebookIndex, words: string[]) {
     ),
     bookmarks: of.bookmarks().sort(),
     tags: of.tags().sort(),
+    scheduled: await of.scheduled(),
   };
 }
 
@@ -171,7 +173,7 @@ const walked = () =>
 
 /** Writes `text` to the Note or Drawing at `path` as main does on a save: refused when the file no longer holds `expected`. */
 const writing = (path: string, text: string, expected?: string) => async () =>
-  (path.endsWith('.excalidraw') ? writeDrawing : writeNote)(
+  (path.endsWith('.md') ? writeNote : writeJson)(
     notebook,
     path,
     text,
@@ -531,6 +533,168 @@ test('rename, move, archive, trash, restore, bookmark and each undo leave the in
   await agreesWithDisk(words);
   await index.moved(await bookmarked.undo());
   await agreesWithDisk(words);
+});
+
+/** A Todo's file with one Task per title, the Task due on `due` when given. */
+const todoFile = (titles: string[], rest: Record<string, unknown> = {}, due?: string) =>
+  `${JSON.stringify(
+    {
+      type: 'neuron-todo',
+      version: 1,
+      ...rest,
+      tasks: titles.map((title, i) => ({
+        id: `t${i}`,
+        title,
+        ...(due ? { due } : {}),
+        created: '2026-12-25T10:12',
+      })),
+    },
+    null,
+    2,
+  )}\n`;
+
+test('a Todo is listed, searched by its Tasks, tagged, linked to and never linked from, as the files are', async () => {
+  await put({
+    'Inbox.md': 'See [[Moving.todo]] and [[Plan]].',
+    'Plan.md': 'The plan.',
+    'Moving.todo': todoFile(
+      ['Book the harbour van', 'See [[Plan]]'],
+      { tags: ['home'] },
+      '2026-12-28',
+    ),
+    'Work/Errands.todo': todoFile(['Post the keys']),
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+
+  expect(linkablesIn(await index.listing())).toContain('Moving.todo');
+  expect(await found('harbour')).toEqual(['Moving.todo']);
+  expect(await found('#home')).toEqual(['Moving.todo']);
+  expect(index.linksTo(['Moving.todo'])).toEqual(['Inbox.md']);
+  // A Link typed in a Task is text: a Todo links nowhere.
+  expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
+  expect(await index.scheduled()).toEqual({
+    'Moving.todo': [
+      { id: 't0', title: 'Book the harbour van', due: '2026-12-28' },
+      { id: 't1', title: 'See [[Plan]]', due: '2026-12-28' },
+    ],
+  });
+});
+
+test('a saved, renamed, moved, archived, trashed, restored or bookmarked Todo leaves the index as the files are', async () => {
+  await put({
+    'Inbox.md': 'See [[Moving.todo]].',
+    'Moving.todo': todoFile(['Book the harbour van'], { tags: ['home'] }, '2026-12-28'),
+    'Work/Errands.todo': todoFile(['Post the harbour keys'], {}, '2026-12-26'),
+    'Work/Daily.md': 'Daily harbour.',
+  });
+  open();
+  await index.reconcile();
+  await index.settled();
+  const words = ['harbour', 'van', 'ferry', 'keys', 'moving', 'house', '#home', '#move'];
+  await agreesWithDisk(words);
+
+  const next = todoFile(['Book the ferry'], { tags: ['move'], bookmark: true }, '2027-01-04');
+  await index.save('Moving.todo', next, writing('Moving.todo', next));
+  expect(await found('ferry')).toEqual(['Moving.todo']);
+  expect(index.bookmarks()).toEqual(['Moving.todo']);
+  await agreesWithDisk(words);
+  expect(await detect('Moving.todo')).toBeNull(); // Neuron's own save is no outside change
+
+  const made = await index.created(todoFile(['Sell the desk']), async () => {
+    await put({ 'New.todo': todoFile(['Sell the desk']) });
+    return 'New.todo';
+  });
+  expect(made.path).toBe('New.todo');
+  expect(await found('desk')).toEqual(['New.todo']);
+
+  const renamed = await rename(notebook, 'Moving.todo', 'House.todo', index);
+  await index.moved([renamed]);
+  expect(renamed.to).toBe('House.todo');
+  expect(await readFile(join(notebook, 'Inbox.md'), 'utf8')).toBe('See [[House.todo]].');
+  expect(Object.keys(await index.scheduled())).toEqual(['House.todo', 'Work/Errands.todo']);
+  await agreesWithDisk(words);
+  await index.moved([await renamed.undo()]);
+  await agreesWithDisk(words);
+
+  const moved = await moveAll(notebook, ['Moving.todo'], 'Work', index);
+  await index.moved(moved.moved);
+  await agreesWithDisk(words);
+  await index.moved(await moved.undo());
+  await agreesWithDisk(words);
+
+  const archived = await batch(['Work', 'Moving.todo'], (p) => mirror(notebook, p, '', '.archive'));
+  await index.moved(archived.moved);
+  expect(await found('harbour')).toEqual([]);
+  expect((await index.search('ferry', 0, true)).hits.map((hit) => hit.path)).toEqual([
+    '.archive/Moving.todo',
+  ]);
+  expect(await index.scheduled()).toEqual({}); // an archived Todo's Tasks are not Scheduled tasks
+  await agreesWithDisk(words);
+  await index.moved(await archived.undo());
+  await agreesWithDisk(words);
+
+  const now = new Date(2026, 11, 6);
+  const trashed = await batch(['Moving.todo', 'Work'], (p) => trash(notebook, p, '.trash', now));
+  await index.moved(trashed.moved);
+  expect(JSON.parse(await readFile(join(notebook, '.trash/Moving.todo'), 'utf8')).trashed).toBe(
+    stamp(now),
+  );
+  expect(await found('ferry')).toEqual([]);
+  expect(await index.scheduled()).toEqual({});
+  await agreesWithDisk(words);
+  const restored = await batch(['.trash/Moving.todo'], (p) => restore(notebook, p, '.trash'));
+  await index.moved(restored.moved);
+  expect(await readFile(join(notebook, 'Moving.todo'), 'utf8')).toBe(next);
+  expect(await found('ferry')).toEqual(['Moving.todo']);
+  await agreesWithDisk(words);
+  await index.moved(await restored.undo());
+  await index.moved(await trashed.undo());
+  expect(await readFile(join(notebook, 'Moving.todo'), 'utf8')).toBe(next);
+  await agreesWithDisk(words);
+
+  const bookmarked = await bookmarkAll(notebook, ['Work', 'Moving.todo']);
+  await index.moved(bookmarked.moved);
+  expect(index.bookmarks().sort()).toEqual(['Moving.todo', 'Work/Daily.md', 'Work/Errands.todo']);
+  await agreesWithDisk(words);
+  await index.moved(await bookmarked.undo());
+  expect(index.bookmarks()).toEqual(['Moving.todo']);
+  await agreesWithDisk(words);
+});
+
+test('a Todo that fails its check is never written to: Trash leaves it undated and a Bookmark skips it', async () => {
+  const locked = '{"type":"neuron-todo","version":2,"tasks":[]}';
+  await put({ 'Later.todo': locked, 'Plan.md': 'Plan.' });
+  open();
+  await index.reconcile();
+  await index.settled();
+
+  const bookmarked = await bookmarkAll(notebook, ['Later.todo', 'Plan.md']);
+  await index.moved(bookmarked.moved);
+  expect(index.bookmarks()).toEqual(['Plan.md']);
+  // Skipped again, it does not stand in the way of removing the others' Bookmarks.
+  const removed = await bookmarkAll(notebook, ['Later.todo', 'Plan.md']);
+  await index.moved(removed.moved);
+  expect(index.bookmarks()).toEqual([]);
+  const trashed = await trash(notebook, 'Later.todo', '.trash', new Date(2026, 11, 6));
+  await index.moved([trashed]);
+  expect(await readFile(join(notebook, '.trash/Later.todo'), 'utf8')).toBe(locked);
+});
+
+test('a Todo changed outside reaches Search and the Scheduled tasks, and counts as updated', async () => {
+  await put({ 'Moving.todo': todoFile(['Book the van'], {}, '2026-12-28') });
+  open();
+  await index.reconcile();
+  await index.settled();
+
+  await put({ 'Moving.todo': todoFile(['Book the ferry'], {}, '2027-01-04') });
+  const outside = await outsideChange(['Moving.todo']);
+  expect(outside?.updated).toEqual(['Moving.todo']);
+  expect(await found('ferry')).toEqual(['Moving.todo']);
+  expect(await index.scheduled()).toEqual({
+    'Moving.todo': [{ id: 't0', title: 'Book the ferry', due: '2027-01-04' }],
+  });
 });
 
 /** The Notebook, the Archive and the Trash as the window reads them. */

@@ -66,7 +66,7 @@ function equal<T>(actual: T, expected: T, what: string) {
 // ---- What the page shows ----
 
 const VIEW = `document.querySelector('.editor .cm-content').cmTile.root.view`;
-const SHOWING = `(document.querySelector('.editor [data-note]')?.dataset.note ?? document.querySelector('[data-drawing]')?.dataset.drawing ?? null)`;
+const SHOWING = `(document.querySelector('.editor [data-note]')?.dataset.note ?? document.querySelector('[data-drawing]')?.dataset.drawing ?? document.querySelector('[data-todo]')?.dataset.todo ?? null)`;
 type Tree = 'Explorer' | 'Archive' | 'Trash';
 /** The tree of the Explorer, the Archive or the Trash; a covered View stays in the page. */
 const TREE = (label: Tree) => `[role=tree][aria-label=${label}]`;
@@ -574,7 +574,7 @@ async function rename(page: Page, path: string, name: string) {
   const title = path
     .split('/')
     .pop()!
-    .replace(/\.(md|excalidraw)$/, '');
+    .replace(/\.(md|excalidraw|todo)$/, '');
   const field = `[aria-label=${JSON.stringify(`Rename ${title}`)}]`;
   await page.until(`document.activeElement?.matches(${JSON.stringify(field)})`, 'the rename field');
   await page.fill(field, name);
@@ -1213,14 +1213,14 @@ const settingsScenario: Scenario = {
       // Before the checks below change the Zoom.
       await t.check('dragging a View icon reorders the Launchbar and is saved', async () => {
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
           'the default Launchbar order',
         );
         const search = await at('Search');
         const explorerIcon = await at('Explorer');
         await drag(page, search.x, search.y, explorerIcon.x - 10, search.y);
         await page.until(
-          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing,New Todo'`,
           'Search moved first',
         );
         await eventually(
@@ -1248,12 +1248,12 @@ const settingsScenario: Scenario = {
           const explorerIcon = await at('Explorer');
           await press(page, search.x, search.y, explorerIcon.x + 10, search.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing,New Todo'`,
             'Search moving while dragged',
           );
           await page.key('Escape');
           await page.until(
-            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Search,Explorer,Bookmarks,New Note,New Drawing,New Todo'`,
             'the order from before the drag',
           );
           // Let go over Search itself: the release still belongs to the drag, and opens nothing.
@@ -1263,7 +1263,7 @@ const settingsScenario: Scenario = {
           equal(readFileSync(settingsFile, 'utf8'), before, 'the settings file');
           equal(
             await page.evaluate<string>(LAUNCHBAR),
-            'Search,Explorer,Bookmarks,New Note,New Drawing',
+            'Search,Explorer,Bookmarks,New Note,New Drawing,New Todo',
             'the order after the release',
           );
           equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the release');
@@ -1277,7 +1277,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT('Search')}; s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
         );
         await page.until(
-          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
           'Search moved last',
         );
         await eventually(
@@ -1292,7 +1292,7 @@ const settingsScenario: Scenario = {
           const [second, third] = await Promise.all(['Bookmarks', 'Search'].map(at));
           await press(page, third.x, third.y, second.x - 10, third.y);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing,New Todo'`,
             'Search moving while dragged',
           );
           // Another device puts Search first while the drag is held.
@@ -1304,12 +1304,12 @@ const settingsScenario: Scenario = {
           // The icon under the pointer still shows where the pointer is, and the drag still moves.
           await mouse(page, 'mouseMoved', second.x - 12, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Search,Bookmarks,New Note,New Drawing,New Todo'`,
             'Search kept under the pointer',
           );
           await mouse(page, 'mouseMoved', third.x + 10, third.y, 1);
           await page.until(
-            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing'`,
+            `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
             'Search following the pointer after the change',
           );
           await mouse(page, 'mouseReleased', third.x + 10, third.y, 0);
@@ -1327,7 +1327,7 @@ const settingsScenario: Scenario = {
           `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
         await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
         await page.until(
-          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing'`,
+          `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing,New Todo'`,
           'both places in the Launchbar',
         );
         await eventually(
@@ -2343,7 +2343,7 @@ const quickCapture: Scenario = {
       await t.check('a saved Launchbar order gets New Note just before New Drawing', async () => {
         equal(
           await page.evaluate(LAUNCHBAR),
-          'Explorer,Bookmarks,Search,New Note,New Drawing',
+          'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo',
           'the Launchbar',
         );
         equal(await page.evaluate(LIT), 'Explorer', 'the lit icon');
@@ -2618,6 +2618,1301 @@ const newDrawing: Scenario = {
   },
 };
 
+const todos: Scenario = {
+  name: 'Todos',
+  async run(t) {
+    const task = (id: string, title: string, more: object = {}) => ({
+      id,
+      title,
+      ...more,
+      created: '2026-01-05T09:00',
+    });
+    const CHORES = `${JSON.stringify(
+      {
+        type: 'neuron-todo',
+        version: 1,
+        tasks: [
+          task('a', 'Sweep'),
+          task('b', 'Mop', { details: 'The blue bucket' }),
+          task('c', 'Dust'),
+          { ...task('d', 'Bins'), completed: '2026-01-06T10:00' },
+        ],
+      },
+      null,
+      2,
+    )}\n`;
+    const before = {
+      'Home/Chores.todo': CHORES,
+      'List.md': 'Today\n\n![[Chores.todo]]\n',
+      'Plan.md': 'plan\n',
+    };
+    const kept = Object.keys(before).sort();
+    const { notebook, support } = await notebookOf(before);
+    // What Add Attachment gets in place of the Mac's Open dialog, and where files outside the Notebook are.
+    const choose = join(support, 'choose.json');
+    const env = { NEURON_BENCH_CHOOSE: choose };
+    let app = await launch({ notebook, support, env });
+    let { page } = app;
+    const BLANK = 'Untitled.todo';
+    const chores = 'Home/Chores.todo';
+    const file = (path: string) => join(notebook, path);
+    type Disk = {
+      bookmark?: boolean;
+      tags?: string[];
+      trashed?: string;
+      tasks: {
+        title: string;
+        completed?: string;
+        due?: string;
+        subtasks?: { title: string; completed?: string }[];
+        attachments?: string[];
+      }[];
+    };
+    const disk = (path: string) => JSON.parse(read(notebook, path)) as Disk;
+    /** A Todo's Tasks as its file has them, a Completed one marked. */
+    const written = (path: string) =>
+      existsSync(file(path))
+        ? disk(path).tasks.map((task) => (task.completed ? `${task.title} ✓` : task.title))
+        : null;
+    const files = (expected: string[], what: string) => equal(filesIn(notebook), expected, what);
+    const showing = (path: string | null) =>
+      page.until(`${SHOWING} === ${JSON.stringify(path)}`, `${path ?? 'the Explorer'} showing`);
+    /** The Open tasks of the Task list in the `nth` Pane showing one, top to bottom. */
+    const OPEN = (nth = 0) =>
+      `[...document.querySelectorAll('.task-list')[${nth}].querySelectorAll('[data-open-task] textarea[data-field=title]')].map((f) => f.value)`;
+    const open = (tasks: string[], nth = 0) =>
+      page.until(
+        `JSON.stringify(${OPEN(nth)}) === ${JSON.stringify(JSON.stringify(tasks))}`,
+        `the Open tasks ${tasks.join(', ')}`,
+      );
+    const ADD = `document.querySelector('.task-list input[aria-label="Add a task"]')`;
+    const add = async (title: string) => {
+      await page.until(ADD, 'the Add a task row');
+      await page.evaluate(`${ADD}.focus()`);
+      await page.type(title);
+      await page.key('Enter');
+    };
+    const focusTask = (title: string) =>
+      page.evaluate(
+        `(() => { const f = [...document.querySelectorAll('.task-list [data-open-task] textarea[data-field=title]')].find((f) => f.value === ${JSON.stringify(title)}); f.focus(); f.setSelectionRange(f.value.length, f.value.length); })()`,
+      );
+    /** Opens the menu of what `element` finds and picks the item named `item`. */
+    const menu = async (element: string, item: string) => {
+      await page.evaluate(
+        `(() => { const el = ${element}; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 8, clientY: r.top + 8 })); })()`,
+      );
+      const found = `[...document.querySelectorAll('[role=menuitem]')].find((i) => i.textContent.startsWith(${JSON.stringify(item)}))`;
+      await page.until(found, `${item} in the menu`);
+      await page.evaluate(`${found}.click()`);
+    };
+    const start = async (path = BLANK) => {
+      await page.key('n', { meta: true, ctrl: true });
+      await showing(path);
+      await page.until(
+        `document.activeElement?.matches('.task-list .note-title')`,
+        'the cursor in the Title',
+      );
+    };
+    const away = async () => {
+      await page.key('Escape');
+      await showing(null);
+    };
+    try {
+      await t.check('opens empty at the root with a Folder selected, and vanishes', async () => {
+        for (const begin of [
+          () =>
+            page.evaluate(`document.querySelector('[data-icon][aria-label="New Todo"]').click()`),
+          () => page.key('n', { meta: true, ctrl: true }),
+          () => paletteRun(page, 'New Todo'),
+        ]) {
+          await select(page, ['Home']);
+          await begin();
+          await showing(BLANK);
+          await sleep(1300); // past autosave
+          files(kept, 'the files while it is empty');
+          await away();
+          equal(await page.evaluate(TABS), [], 'the Tabs');
+        }
+        files(kept, 'the files');
+      });
+      await t.check('a Title typed over it names its file, and its Tasks are saved', async () => {
+        await start();
+        await page.type('Packing');
+        await page.key('Enter');
+        await eventually(() => existsSync(file('Packing.todo')), 'Packing.todo');
+        await showing('Packing.todo');
+        await add('Tape');
+        await add('Boxes');
+        await open(['Boxes', 'Tape']);
+        await eventually(() => equalTo(written('Packing.todo'), ['Boxes', 'Tape']), 'both on disk');
+        files([...kept, 'Packing.todo'].sort(), 'the files');
+        await away();
+      });
+      await t.check(
+        'a Title keeps the number at its end, and one an Open todo has takes the next',
+        async () => {
+          await start();
+          await page.type('Chapter 1');
+          await page.key('Enter');
+          await eventually(() => existsSync(file('Chapter 1.todo')), 'Chapter 1.todo');
+          await showing('Chapter 1.todo');
+          await add('Read');
+          await start();
+          await page.type('Chapter 1');
+          await page.key('Enter');
+          await eventually(() => existsSync(file('Chapter 1 2.todo')), 'the second');
+          await showing('Chapter 1 2.todo');
+          await open([]);
+          equal(
+            await page.evaluate(`${TABS}.filter((title) => title.startsWith('Chapter')).sort()`),
+            ['Chapter 1', 'Chapter 1 2'],
+            'a Tab each',
+          );
+          await eventually(
+            () => equalTo(written('Chapter 1.todo'), ['Read']),
+            'the first as it was',
+          );
+          for (const name of ['Chapter 1.todo', 'Chapter 1 2.todo']) rmSync(file(name));
+          await page.until(`!${TABS}.some((title) => title.startsWith('Chapter'))`, 'both gone');
+          await showing(null);
+        },
+      );
+      await t.check('the first Task typed writes an unnamed one at once', async () => {
+        await start();
+        await add('Milk');
+        await eventually(() => equalTo(written(BLANK), ['Milk']), 'its file', 900);
+        await away();
+        equal(await page.evaluate(`${TABS}.includes('Untitled')`), true, 'its Tab kept');
+      });
+      await t.check('one titled "Untitled" keeps the number it already has', async () => {
+        await start('Untitled 2.todo');
+        await page.type('Untitled');
+        await page.key('Enter');
+        await eventually(() => existsSync(file('Untitled 2.todo')), 'Untitled 2.todo');
+        equal(
+          await page.evaluate(`document.querySelector('.task-list [aria-label="Title"]').value`),
+          'Untitled 2',
+          'the Title shown',
+        );
+        equal(existsSync(file('Untitled 3.todo')), false, 'a third');
+        rmSync(file('Untitled 2.todo'));
+        await page.until(`!${TABS}.includes('Untitled 2')`, 'it gone');
+        await showing(null);
+      });
+      await t.check(
+        'the Row menu starts one in its Folder, named before it is written',
+        async () => {
+          await select(page, ['Home']);
+          await menu(
+            `document.querySelector('${TREE('Explorer')} [data-path="Home"]')`,
+            'New Todo',
+          );
+          const field = '[aria-label="New Todo name"]';
+          await page.until(`document.activeElement?.matches('${field}')`, 'the row to name');
+          files([...kept, 'Packing.todo', BLANK].sort(), 'the files while it is named');
+          await page.fill(field, 'Trip');
+          await page.key('Enter');
+          await eventually(() => existsSync(file('Home/Trip.todo')), 'Home/Trip.todo');
+          await showing('Home/Trip.todo');
+          equal(written('Home/Trip.todo'), [], 'its Tasks');
+          await away();
+        },
+      );
+      await t.check(
+        'Tasks reorder, complete, delete and reopen, and undo takes each back',
+        async () => {
+          await openInExplorer(page, chores);
+          await open(['Sweep', 'Mop', 'Dust']);
+          // By its handle, to the top; then back by undo.
+          const [x, y, top] = await page.evaluate<number[]>(
+            `(() => { const rows = [...document.querySelectorAll('.task-list [data-open-task]')]; const h = rows[2].querySelector('button[aria-label="Move Dust"]').getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, rows[0].getBoundingClientRect().top + 4]; })()`,
+          );
+          await drag(page, x, y, x, top);
+          await open(['Dust', 'Sweep', 'Mop']);
+          await page.press('z', 90, { meta: true });
+          await open(['Sweep', 'Mop', 'Dust']);
+          await focusTask('Sweep');
+          await page.press('ArrowDown', 40, { alt: true });
+          await open(['Mop', 'Sweep', 'Dust']);
+          equal(
+            await page.evaluate(`document.activeElement.value`),
+            'Sweep',
+            'the Task with the cursor',
+          );
+          await page.press('Enter', 13, { meta: true });
+          await open(['Mop', 'Dust']);
+          equal(
+            await page.evaluate(`document.activeElement.value`),
+            'Dust',
+            'the cursor after completing',
+          );
+          await page.press('Backspace', 8, { meta: true, shift: true });
+          await open(['Mop']);
+          for (const tasks of [
+            ['Mop', 'Dust'],
+            ['Mop', 'Sweep', 'Dust'],
+            ['Sweep', 'Mop', 'Dust'],
+          ]) {
+            await page.press('z', 90, { meta: true });
+            await open(tasks);
+          }
+          await page.press('z', 90, { meta: true, shift: true });
+          await open(['Mop', 'Sweep', 'Dust']);
+          await menu(
+            `[...document.querySelectorAll('.task-list [data-open-task]')].find((r) => r.querySelector('textarea').value === 'Dust').querySelector('textarea')`,
+            'Delete Task',
+          );
+          await open(['Mop', 'Sweep']);
+          await page.click('.task-list button', { text: 'Completed1' });
+          await page.until(
+            `document.querySelector('[aria-label="Reopen Bins"]')`,
+            'the Completed tasks',
+          );
+          await page.evaluate(`document.querySelector('[aria-label="Reopen Bins"]').click()`);
+          await open(['Bins', 'Mop', 'Sweep']);
+          await page.evaluate(`document.querySelector('[aria-label="Complete Sweep"]').click()`);
+          await open(['Bins', 'Mop']);
+          await eventually(
+            () => equalTo(written(chores), ['Bins', 'Mop', 'Sweep ✓']),
+            'the Tasks on disk',
+          );
+        },
+      );
+      await t.check(
+        'a Task typed over is saved while the cursor is still in it, and undo takes back the typing and a Task just added',
+        async () => {
+          await focusTask('Mop');
+          await page.type(' the hall');
+          await eventually(
+            () => equalTo(written(chores), ['Bins', 'Mop the hall', 'Sweep ✓']),
+            'the typing on disk',
+          );
+          equal(await page.evaluate(`document.activeElement.value`), 'Mop the hall', 'the cursor');
+          await page.press('z', 90, { meta: true });
+          await open(['Bins', 'Mop']);
+          await add('Iron');
+          await open(['Iron', 'Bins', 'Mop']);
+          await page.press('z', 90, { meta: true });
+          await open(['Bins', 'Mop']);
+          // In the tag field, it is the typing's.
+          await page.click('.task-list button', { text: '+ tag' });
+          await page.until(
+            `document.activeElement?.matches('[aria-label="New tag"]')`,
+            'the tag field',
+          );
+          await page.type('ho');
+          await page.press('z', 90, { meta: true });
+          await sleep(200);
+          equal(await page.evaluate(OPEN()), ['Bins', 'Mop'], 'the Open tasks');
+          await page.key('Escape');
+          await eventually(
+            () => equalTo(written(chores), ['Bins', 'Mop', 'Sweep ✓']),
+            'the Tasks on disk',
+          );
+        },
+      );
+      await t.check('Toggle Bookmark and a Tag are written into its file', async () => {
+        await page.key('d', { meta: true });
+        await eventually(() => disk(chores).bookmark === true, 'the Bookmark on disk');
+        await page.key('d', { meta: true });
+        await eventually(() => disk(chores).bookmark === undefined, 'the Bookmark off disk');
+        await page.click('.task-list button', { text: '+ tag' });
+        await page.until(
+          `document.activeElement?.matches('[aria-label="New tag"]')`,
+          'the tag field',
+        );
+        await page.type('home');
+        await page.key('Enter');
+        await eventually(() => equalTo(disk(chores).tags, ['home']), 'the Tag on disk');
+        await page.click('.task-list [aria-label="Remove tag home"]');
+        await eventually(() => disk(chores).tags === undefined, 'the Tag off disk');
+      });
+      await t.check(
+        'a Bookmark on a Selection leaves an Open todo its undo, and a Title undone can be typed again',
+        async () => {
+          writeFileSync(
+            file('Undo.todo'),
+            JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [task('u', 'Keep')] }),
+          );
+          writeFileSync(file('Undo too.md'), 'text\n');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Undo too.md')`, 'their rows');
+          await openInExplorer(page, 'Undo.todo');
+          await open(['Keep']);
+          await add('More');
+          await open(['More', 'Keep']);
+          await eventually(() => equalTo(written('Undo.todo'), ['More', 'Keep']), 'it on disk');
+          await explorer(page);
+          await select(page, ['Undo.todo', 'Undo too.md']);
+          await page.key('d', { meta: true });
+          await page.until(`${NOTICE}.includes('Bookmarked 2 items')`, 'the Bookmarks');
+          await openInExplorer(page, 'Undo.todo');
+          await open(['More', 'Keep']);
+          await page.press('z', 90, { meta: true });
+          await open(['Keep']);
+          await eventually(() => equalTo(written('Undo.todo'), ['Keep']), 'the undo on disk');
+          equal(disk('Undo.todo').bookmark, true, 'its Bookmark');
+          const retitle = async () => {
+            await page.evaluate(
+              `(() => { const f = document.querySelector('.task-list [aria-label="Title"]'); f.focus(); f.select(); })()`,
+            );
+            await page.type('Undone');
+            await page.key('Enter');
+            await eventually(() => existsSync(file('Undone.todo')), 'the new name');
+            await showing('Undone.todo');
+          };
+          // Twice: the second is the same Title over the same name. Undone at the end too, as a line that offers Undo stays.
+          for (let i = 0; i < 2; i++) {
+            await retitle();
+            await page.until(`${NOTICE}.includes('Renamed Undone')`, 'the notice');
+            await page.evaluate(
+              `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo').click()`,
+            );
+            await eventually(() => existsSync(file('Undo.todo')), 'the old name');
+            await showing('Undo.todo');
+          }
+          await away();
+          for (const name of ['Undo.todo', 'Undo too.md']) rmSync(file(name));
+          await page.until(`!${ROWS('Explorer')}.includes('Undo too.md')`, 'both gone');
+        },
+      );
+      await t.check('Search finds it by a Task, and the Peek lists its Tasks', async () => {
+        equal(
+          await searchUntil(page, 'bucket', (h) => h.length === 1, 'the Todo'),
+          ['Home/Chores'],
+          'the results',
+        );
+        await page.until(
+          `document.querySelector('.search-peek')?.textContent.includes('Bins')`,
+          'the Peek of its Tasks',
+        );
+        await closeSearch(page);
+      });
+      await t.check('an Embed in a Note lists its Open tasks, and follows them', async () => {
+        const EMBED = `[...document.querySelectorAll('.editor .md-todo-embed .md-todo-title')].map((e) => e.textContent)`;
+        await openInExplorer(page, 'List.md');
+        await page.until(`JSON.stringify(${EMBED}) === '["Bins","Mop"]'`, 'the Embed');
+        const next = disk(chores);
+        next.tasks.shift();
+        await sleep(1000); // the watcher is done with Neuron's own write
+        writeFileSync(file(chores), `${JSON.stringify(next, null, 2)}\n`);
+        await page.until(`JSON.stringify(${EMBED}) === '["Mop"]'`, 'the Embed after the change');
+        await away();
+      });
+      await t.check('a chip in an Embed changes by itself when its due time arrives', async () => {
+        const at = new Date(Date.now() + 5 * 60_000);
+        const two = (n: number) => String(n).padStart(2, '0');
+        const due = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+        writeFileSync(
+          file('Soon.todo'),
+          JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [task('s', 'Call', { due })] }),
+        );
+        writeFileSync(file('Soon list.md'), 'before\n\n![[Soon.todo]]\n');
+        await explorer(page);
+        await page.until(`${ROWS('Explorer')}.includes('Soon list.md')`, 'its row');
+        await openInExplorer(page, 'Soon list.md');
+        const OVERDUE = `document.querySelector('.editor .md-todo-chip')?.classList.contains('md-todo-overdue')`;
+        await page.until(`${OVERDUE} === false`, 'the chip, not Overdue yet');
+        // Ten minutes on by the page's clock, and the window back at the front.
+        await page.evaluate(
+          `window.RealDate = Date; window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + 600000); } static now() { return RealDate.now() + 600000; } }; window.dispatchEvent(new Event('focus'))`,
+        );
+        try {
+          await page.until(`${OVERDUE} === true`, 'the chip Overdue');
+        } finally {
+          await page.evaluate(`window.Date = window.RealDate; delete window.RealDate`);
+        }
+        await away();
+        for (const name of ['Soon.todo', 'Soon list.md']) rmSync(file(name));
+        await page.until(`!${ROWS('Explorer')}.includes('Soon list.md')`, 'it gone');
+      });
+      await t.check(
+        'a title that wraps in an Embed has its box and chip by its first line',
+        async () => {
+          const long = task('l', 'Ask the neighbours '.repeat(12).trim(), { due: '2026-01-05' });
+          writeFileSync(
+            file('Long.todo'),
+            JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [long] }),
+          );
+          writeFileSync(file('Long list.md'), 'before\n\n![[Long.todo]]\n');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Long list.md')`, 'its row');
+          await openInExplorer(page, 'Long list.md');
+          const [lines, box, chip, weight] = await page.until<number[]>(
+            `(() => { const row = document.querySelector('.editor .md-todo-embed .md-todo-task'); if (!row) return null; const words = document.createRange(); words.selectNodeContents(row.querySelector('.md-todo-title')); const rects = [...words.getClientRects()]; const mid = (r) => (r.top + r.bottom) / 2; const off = (css) => Math.abs(mid(row.querySelector(css).getBoundingClientRect()) - mid(rects[0])); return [rects.length, off('.md-todo-box'), off('.md-todo-chip'), +getComputedStyle(row.querySelector('.md-todo-chip')).fontWeight]; })()`,
+            'the Embed',
+          );
+          equal(lines! > 1, true, 'wrapped');
+          equal([box! < 1, chip! < 1], [true, true], 'the box and the chip mid-line');
+          equal(weight, 600, 'the weight of its Overdue chip');
+          await away();
+          for (const name of ['Long.todo', 'Long list.md']) rmSync(file(name));
+          await page.until(`!${ROWS('Explorer')}.includes('Long list.md')`, 'it gone');
+        },
+      );
+      await t.check(
+        'one changed outside reloads in place, and with unsaved changes keeps both',
+        async () => {
+          await openInExplorer(page, chores);
+          await open(['Mop']);
+          const next = disk(chores);
+          next.tasks.unshift(task('e', 'Iron'));
+          await sleep(1000);
+          writeFileSync(file(chores), `${JSON.stringify(next, null, 2)}\n`);
+          await open(['Iron', 'Mop']);
+          await page.until(
+            `${NOTICE}.includes('Changed elsewhere: “Chores” is up to date.')`,
+            'the quiet line',
+          );
+          await sleep(1000);
+          await add('Mine');
+          next.tasks.unshift(task('f', 'Theirs'));
+          writeFileSync(file(chores), `${JSON.stringify(next, null, 2)}\n`);
+          await open(['Theirs', 'Iron', 'Mop']);
+          const copy = filesIn(notebook).find((p) => p.startsWith('Home/Chores (conflicted copy '));
+          if (!copy) throw new Error('no Conflicted copy');
+          equal(written(copy), ['Mine', 'Iron', 'Mop', 'Sweep ✓'], 'the Conflicted copy');
+          equal(written(chores), ['Theirs', 'Iron', 'Mop', 'Sweep ✓'], 'the file');
+          rmSync(file(copy));
+        },
+      );
+      await t.check(
+        'one changed or deleted outside while a field still holds typing loses neither',
+        async () => {
+          const busy = 'Busy.todo';
+          const put = (tasks: object[]) =>
+            writeFileSync(
+              file(busy),
+              `${JSON.stringify({ type: 'neuron-todo', version: 1, tasks }, null, 2)}\n`,
+            );
+          type Steps = { title: string; details?: string; subtasks?: { title: string }[] }[];
+          const said = (path: string) =>
+            (disk(path).tasks as Steps).map((one) =>
+              [one.title, one.details, ...(one.subtasks ?? []).map((s) => s.title)]
+                .filter(Boolean)
+                .join(' / '),
+            );
+          const copies = () =>
+            filesIn(notebook).filter((p) => p.startsWith('Busy (conflicted copy '));
+          /** The file holds what was written outside, and one copy what was typed. */
+          const both = async (theirs: string[], mine: string[]) => {
+            await sleep(2300); // past the typing's own second and a save after it
+            equal(said(busy), theirs, 'the file');
+            equal(copies().map(said), [mine], 'the Conflicted copy');
+            await page.until(
+              `JSON.stringify(${OPEN()}) === ${JSON.stringify(JSON.stringify(theirs.map((words) => words.split(' / ')[0])))}`,
+              'the outside version',
+            );
+            for (const path of copies()) rmSync(file(path));
+          };
+          put([task('a', 'Pack'), task('b', 'Move')]);
+          await away();
+          await page.until(`${ROWS('Explorer')}.includes('${busy}')`, 'its row');
+          await openInExplorer(page, busy);
+          await open(['Pack', 'Move']);
+          await sleep(1000);
+          // The very title being typed in is changed outside.
+          await focusTask('Pack');
+          await page.type(' boxes');
+          put([task('a', 'Pack today'), task('b', 'Move')]);
+          await both(['Pack today', 'Move'], ['Pack boxes', 'Move']);
+          await focusTask('Move');
+          await page.press('Tab', 9);
+          await page.until(`document.activeElement?.dataset.field === 'details'`, 'its Details');
+          await page.type('by noon');
+          put([task('a', 'Pack today'), task('b', 'Move', { details: 'by ten' })]);
+          await both(['Pack today', 'Move / by ten'], ['Pack today', 'Move / by noon']);
+          await focusTask('Pack today');
+          await paletteRun(page, 'Add Subtask');
+          await page.until(`document.activeElement?.matches('[data-draft]')`, 'an empty Subtask');
+          await page.type('Tape');
+          put([task('a', 'Pack now'), task('b', 'Move')]);
+          await both(['Pack now', 'Move'], ['Pack today / Tape', 'Move / by ten']);
+          // A title only emptied is put back, and leaving it takes no Task from the outside version.
+          await page.evaluate(
+            `(() => { const f = [...document.querySelectorAll('.task-list textarea[data-field=title]')].find((f) => f.value === 'Move'); f.focus(); f.select(); })()`,
+          );
+          await page.press('Backspace', 8);
+          put([task('a', 'Pack now'), task('b', 'Move', { details: 'by six' })]);
+          await page.until(
+            `[...document.querySelectorAll('.task-list textarea[data-field=details]')].some((f) => f.value === 'by six')`,
+            'the outside Details',
+          );
+          await page.evaluate(`document.activeElement.blur()`);
+          await sleep(1300);
+          equal(said(busy), ['Pack now', 'Move / by six'], 'the file after an emptied title');
+          equal(copies(), [], 'Conflicted copies');
+          // Deleted outside: the typing keeps the Tab, and its save puts the file back.
+          await focusTask('Pack now');
+          await page.type(' and go');
+          rmSync(file(busy));
+          await eventually(() => existsSync(file(busy)), 'the file back');
+          equal(said(busy), ['Pack now and go', 'Move / by six'], 'the file put back');
+          await showing(busy);
+          equal(
+            await page.evaluate(`document.activeElement?.value`),
+            'Pack now and go',
+            'the field with the cursor',
+          );
+          await page.key('Escape'); // ends the edit
+          await away();
+          rmSync(file(busy));
+          await page.until(`!${ROWS('Explorer')}.includes('${busy}')`, 'its row gone');
+          await openInExplorer(page, chores);
+        },
+      );
+      await t.check('the same Todo in both Panes shows a change made in the other', async () => {
+        await away();
+        await select(page, [chores]);
+        await paletteRun(page, 'Split');
+        await page.until(
+          `document.activeElement?.getAttribute('role') === 'tree'`,
+          'the Explorer focused',
+        );
+        await page.key('Enter', { meta: true });
+        await page.until(
+          `document.querySelectorAll('.task-list').length === 1`,
+          'it in the other Pane',
+        );
+        // The Todo has the keyboard now; back on its row, Enter opens it in this Pane too.
+        await paletteRun(page, 'Switch Pane');
+        await page.until(
+          `document.activeElement?.getAttribute('role') === 'tree'`,
+          'the Explorer focused again',
+        );
+        await page.key('Enter');
+        await page.until(
+          `document.querySelectorAll('.task-list').length === 2`,
+          'it in both Panes',
+        );
+        await page.evaluate(
+          `document.querySelector('.task-list [aria-label="Complete Theirs"]').click()`,
+        );
+        await open(['Iron', 'Mop'], 0);
+        await open(['Iron', 'Mop'], 1);
+        await eventually(
+          () => equalTo(written(chores), ['Iron', 'Mop', 'Theirs ✓', 'Sweep ✓']),
+          'the change on disk',
+        );
+        await paletteRun(page, 'Split');
+        await page.until(`document.querySelectorAll('.task-list').length < 2`, 'one Pane');
+      });
+      await t.check(
+        'Trash writes its date into the file and Restore takes it out; in the Trash it cannot change',
+        async () => {
+          if (!(await page.evaluate<boolean>(`${SHOWING} === ${JSON.stringify(chores)}`)))
+            await openInExplorer(page, chores);
+          await sleep(1100); // every save done
+          const was = read(notebook, chores);
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('Archived Chores')`, 'the Archived line');
+          const archived = `.archive/${chores}`;
+          equal(read(notebook, archived), was, 'the archived file');
+          await place(page, 'Archive');
+          await select(page, [archived], 'Archive');
+          await page.key('Enter');
+          await showing(archived);
+          equal(await page.evaluate(`!!${ADD}`), false, 'the Add a task row in the Archive');
+          await page.key('Escape');
+          await select(page, [archived], 'Archive');
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Unarchived Chores')`, 'the Unarchived line');
+          equal(read(notebook, chores), was, 'the unarchived file');
+          await openInExplorer(page, chores);
+          await paletteRun(page, 'Trash');
+          await page.until(`${NOTICE}.includes('Trashed Chores')`, 'the Trashed line');
+          const trashed = `.trash/${chores}`;
+          equal(typeof disk(trashed).trashed, 'string', 'its trashed date');
+          await place(page, 'Trash');
+          await select(page, [trashed], 'Trash');
+          await page.key('Enter');
+          await showing(trashed);
+          equal(
+            await page.evaluate(
+              `[!!${ADD}, [...document.querySelectorAll('.task-list [role=checkbox]')].every((b) => b.disabled)]`,
+            ),
+            [false, true],
+            'the Add a task row, and every checkbox off',
+          );
+          await page.key('Escape');
+          await select(page, [trashed], 'Trash');
+          await paletteRun(page, 'Restore');
+          await eventually(() => existsSync(file(chores)), 'it back in its Folder');
+          // Moved back first, then its date taken out.
+          await eventually(() => !('trashed' in disk(chores)), 'its trashed date gone');
+          equal(read(notebook, chores), was, 'the restored file');
+        },
+      );
+      await t.check(
+        'one from a later Neuron, or not a Todo at all, opens and is never written',
+        async () => {
+          const later = JSON.stringify({
+            type: 'neuron-todo',
+            version: 2,
+            tasks: [task('a', 'Later')],
+          });
+          writeFileSync(file('Later.todo'), later);
+          writeFileSync(file('Scrap.todo'), 'not json');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Scrap.todo')`, 'their rows');
+          await openInExplorer(page, 'Later.todo');
+          await page.until(
+            `document.querySelector('.task-list').textContent.includes('This Todo can’t be changed here')`,
+            'the line under its list',
+          );
+          equal(await page.evaluate(`!!${ADD}`), false, 'the Add a task row');
+          await page.key('d', { meta: true });
+          await page.until(`${NOTICE}.includes('Couldn’t change the Bookmark')`, 'the refusal');
+          await away();
+          await openInExplorer(page, 'Scrap.todo');
+          await page.until(
+            `document.querySelector('.task-list').textContent.includes('This Todo can’t be read')`,
+            'the line in place of its Tasks',
+          );
+          await away();
+          // In a Selection they are left as they are, and the quiet line says so.
+          await select(page, ['Later.todo', 'Scrap.todo']);
+          await page.key('d', { meta: true });
+          await page.until(
+            `${NOTICE}.includes('Couldn’t change the Bookmarks on 2 items: these Todos can’t be changed here')`,
+            'the refusal of both',
+          );
+          await select(page, ['Packing.todo', 'Scrap.todo']);
+          await page.key('d', { meta: true });
+          await page.until(
+            `${NOTICE}.includes('Bookmarked Packing, but couldn’t change Scrap')`,
+            'the one left out',
+          );
+          await sleep(1300);
+          equal(read(notebook, 'Later.todo'), later, 'the later file');
+          equal(read(notebook, 'Scrap.todo'), 'not json', 'the unreadable file');
+        },
+      );
+      // One Todo for the Task menu, Subtasks and Attachments.
+      const move = 'Move.todo';
+      const LIST = `document.querySelector('.task-list')`;
+      /** The block of the `nth` Task titled `title`: its row, then its Subtasks. */
+      const BLOCK = (title: string, nth = 0) =>
+        `[...${LIST}.querySelectorAll('[data-task]')].filter((b) => (b.querySelector('textarea')?.value ?? b.querySelector('[data-row] [role=checkbox]').ariaLabel.replace('Reopen ', '')) === ${JSON.stringify(title)})[${nth}]`;
+      /** A Task's Subtasks as they show, a done one marked; an empty one being added is ''. */
+      const SUBTASKS = (title: string, nth = 0) =>
+        `[...${BLOCK(title, nth)}.querySelectorAll('[data-subtask]')].map((s) => (s.querySelector('textarea')?.value ?? s.textContent) + (s.querySelector('[role=checkbox]').ariaChecked === 'true' ? ' ✓' : ''))`;
+      const subtasks = (title: string, expected: string[], nth = 0) =>
+        page.until(
+          `JSON.stringify(${SUBTASKS(title, nth)}) === ${JSON.stringify(JSON.stringify(expected))}`,
+          `the Subtasks of ${title}: ${expected.join(', ')}`,
+        );
+      const SUBTASK = (title: string) =>
+        `[...${LIST}.querySelectorAll('[data-subtask] textarea')].find((f) => f.value === ${JSON.stringify(title)})`;
+      const onDisk = (title: string, nth = 0) =>
+        disk(move).tasks.filter((task) => task.title === title)[nth]!;
+      const saved = (title: string, expected: string[], nth = 0) =>
+        eventually(
+          () =>
+            equalTo(
+              (onDisk(title, nth).subtasks ?? []).map((s) =>
+                s.completed ? `${s.title} ✓` : s.title,
+              ),
+              expected,
+            ),
+          `the Subtasks of ${title} on disk`,
+        );
+      const CHIPS = (title: string, nth = 0) =>
+        `[...${BLOCK(title, nth)}.querySelectorAll('[data-attachment]')].map((c) => c.textContent)`;
+      const chips = (title: string, expected: string[], nth = 0) =>
+        page.until(
+          `JSON.stringify(${CHIPS(title, nth)}) === ${JSON.stringify(JSON.stringify(expected))}`,
+          `the Attachments of ${title}: ${expected.join(', ')}`,
+        );
+      const ENTRIES = `[...document.querySelectorAll('[role=menuitem]')].map((i) => i.firstElementChild.textContent)`;
+      /** Clicks the middle of what `element` finds with the mouse itself. */
+      const clickOn = async (element: string) => {
+        const [x, y] = await page.until<[number, number]>(
+          `(() => { const r = ${element}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+          element,
+        );
+        await clickAt(page, x, y);
+      };
+      const FOCUSED = `document.activeElement?.value`;
+      /** The Tasks whose three dots show, with the pointer away from the list. */
+      const dotsOn = async (titles: string[], when: string) => {
+        await mouse(page, 'mouseMoved', 1, 1, 0);
+        await page.until(
+          `JSON.stringify([...document.querySelectorAll('[aria-label^="More for "]')].filter((b) => getComputedStyle(b).opacity === '1').map((b) => b.getAttribute('aria-label').slice(9))) === ${JSON.stringify(JSON.stringify(titles))}`,
+          `the three dots on ${titles.join(', ')} alone, ${when}`,
+        );
+      };
+      const undo = () => page.press('z', 90, { meta: true });
+      await t.check(
+        'the three dots and a right-click open one menu, which gives a Task a Due date',
+        async () => {
+          writeFileSync(
+            file(move),
+            `${JSON.stringify(
+              {
+                type: 'neuron-todo',
+                version: 1,
+                tasks: [
+                  task('a', 'Passport'),
+                  task('b', 'Boxes'),
+                  task('c', 'Water', { due: '2026-01-05', repeat: { every: 1, unit: 'day' } }),
+                  { ...task('d', 'Desk'), completed: '2026-01-06T10:00' },
+                ],
+              },
+              null,
+              2,
+            )}\n`,
+          );
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('${move}')`, 'its row');
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
+          await clickOn(`${BLOCK('Passport')}.querySelector('[aria-label="More for Passport"]')`);
+          const all = ['Add due date', 'Add subtask', 'Add attachment', 'Delete Task'];
+          equal(
+            await page.until(`${ENTRIES}.length && ${ENTRIES}`, 'the menu'),
+            all,
+            'the entries under the dots',
+          );
+          await page.press('Escape', 27);
+          await page.until(`!document.querySelector('[role=menu]')`, 'the menu closed');
+          await showing(move); // that Esc was the menu's
+          await menu(`${BLOCK('Passport')}.querySelector('textarea')`, 'Add due date');
+          await page.until(
+            `document.activeElement?.closest('[data-slot=popover-content]')`,
+            'the keyboard in the picker',
+          );
+          const PICK = `document.querySelector('[data-slot=popover-content]')`;
+          for (const [name, element] of [
+            ['a day', `${PICK}.querySelector('[role=gridcell]:not([data-today]) button')`],
+            ['a chevron', `${PICK}.querySelector('nav button')`],
+          ] as const) {
+            const [x, y] = await page.evaluate<[number, number]>(
+              `(() => { const r = ${element}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+            );
+            await mouse(page, 'mouseMoved', x, y, 0);
+            // The highlight, as today's: code paper does not show on the picker in every Theme.
+            await page.until(
+              `getComputedStyle(${element}).backgroundColor === getComputedStyle(${PICK}.querySelector('[data-today] button')).backgroundColor`,
+              `${name} under the pointer on the highlight`,
+            );
+          }
+          await mouse(page, 'mouseMoved', 1, 1, 0);
+          await page.press('Enter', 13);
+          const now = new Date();
+          const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          await eventually(() => onDisk('Passport').due === today, 'the Due date on disk');
+          await page.press('Escape', 27);
+          await page.until(`!document.querySelector('[data-slot=popover-content]')`, 'it closed');
+          await clickOn(`${BLOCK('Passport')}.querySelector('[aria-label="More for Passport"]')`);
+          equal(
+            await page.until(`${ENTRIES}.length && ${ENTRIES}`, 'the menu again'),
+            ['Change due date', ...all.slice(1)],
+            'the entries once it has one',
+          );
+          const WEIGHT = (title: string, words: string) =>
+            `getComputedStyle([...${BLOCK(title)}.querySelectorAll('button')].find((b) => b.textContent.includes('${words}'))).fontWeight`;
+          equal(
+            await page.evaluate(WEIGHT('Water', ' ago')),
+            '600',
+            'the weight of an Overdue chip',
+          );
+          equal(await page.evaluate(WEIGHT('Passport', 'Today')), '400', 'of one that is not');
+          await page.press('Escape', 27);
+          await page.click('.task-list button', { text: 'Completed1' });
+          await page.until(BLOCK('Desk'), 'the Completed task');
+          await page.evaluate(
+            `(() => { const el = ${BLOCK('Desk')}.querySelector('[data-row]'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 90, clientY: r.top + 8 })); })()`,
+          );
+          equal(
+            await page.until(`${ENTRIES}.length && ${ENTRIES}`, 'its menu'),
+            ['Delete Task'],
+            'the entries of a Completed task',
+          );
+          await page.press('Escape', 27);
+          await page.until(`!document.querySelector('[role=menu]')`, 'the menu closed');
+        },
+      );
+      await t.check(
+        'Subtasks are added one after another, ticked, moved, dragged and deleted, and undo takes each back',
+        async () => {
+          await menu(`${BLOCK('Boxes')}.querySelector('textarea')`, 'Add subtask');
+          await subtasks('Boxes', ['']);
+          for (const title of ['Large', 'Small', 'Tape']) {
+            await page.until(
+              `document.activeElement?.matches('[data-draft]') && !${FOCUSED}`,
+              'an empty Subtask with the cursor',
+            );
+            await dotsOn(['Boxes'], 'adding a Subtask');
+            await page.type(title);
+            await page.press('Enter', 13);
+          }
+          await subtasks('Boxes', ['Large', 'Small', 'Tape', '']);
+          await page.press('Enter', 13); // the empty one goes away
+          await subtasks('Boxes', ['Large', 'Small', 'Tape']);
+          await saved('Boxes', ['Large', 'Small', 'Tape']);
+          await page.evaluate(`${SUBTASK('Tape')}.focus()`);
+          await dotsOn(['Boxes'], 'the cursor in a Subtask');
+          await page.press('Enter', 13, { meta: true });
+          await subtasks('Boxes', ['Large', 'Small', 'Tape ✓']);
+          await page.press('ArrowUp', 38, { alt: true });
+          await subtasks('Boxes', ['Large', 'Tape ✓', 'Small']);
+          equal(await page.evaluate(FOCUSED), 'Tape', 'the Subtask with the cursor');
+          const [x, y, top] = await page.evaluate<number[]>(
+            `(() => { const rows = [...${BLOCK('Boxes')}.querySelectorAll('[data-subtask]')]; const h = rows[2].querySelector('button[aria-label="Move Small"]').getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, rows[0].getBoundingClientRect().top + 2]; })()`,
+          );
+          await drag(page, x!, y!, x!, top!);
+          await subtasks('Boxes', ['Small', 'Large', 'Tape ✓']);
+          await saved('Boxes', ['Small', 'Large', 'Tape ✓']);
+          await page.evaluate(`${SUBTASK('Large')}.focus()`);
+          await page.press('Backspace', 8, { meta: true, shift: true });
+          await subtasks('Boxes', ['Small', 'Tape ✓']);
+          equal(await page.evaluate(FOCUSED), 'Tape', 'the cursor after deleting');
+          await open(['Passport', 'Boxes', 'Water']); // the Task itself stays
+          for (const expected of [
+            ['Small', 'Large', 'Tape ✓'],
+            ['Large', 'Tape ✓', 'Small'],
+            ['Large', 'Small', 'Tape ✓'],
+            ['Large', 'Small', 'Tape'],
+            ['Large', 'Small'],
+          ]) {
+            await undo();
+            await subtasks('Boxes', expected);
+          }
+          for (let i = 0; i < 2; i++) await page.press('z', 90, { meta: true, shift: true });
+          await subtasks('Boxes', ['Large', 'Small', 'Tape ✓']);
+          // Its own menu deletes it; emptying its title does too.
+          await menu(SUBTASK('Tape'), 'Delete subtask');
+          await subtasks('Boxes', ['Large', 'Small']);
+          await page.evaluate(
+            `(() => { const f = ${SUBTASK('Small')}; f.focus(); f.select(); })()`,
+          );
+          await page.press('Backspace', 8);
+          await page.press('Enter', 13, { meta: true }); // ticks nothing, and not its Task
+          await subtasks('Boxes', ['Large']);
+          await open(['Passport', 'Boxes', 'Water']);
+          await saved('Boxes', ['Large']);
+        },
+      );
+      await t.check(
+        'a Subtask being added is no Subtask until it is kept, and its Task is never deleted in its place',
+        async () => {
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Subtask');
+          await subtasks('Boxes', ['Large', '']);
+          await page.type('Dropped');
+          await page.press('Backspace', 8, { meta: true, shift: true });
+          await subtasks('Boxes', ['Large']);
+          await open(['Passport', 'Boxes', 'Water']);
+          await paletteRun(page, 'Add Subtask');
+          await page.until(`document.activeElement?.matches('[data-draft]')`, 'an empty Subtask');
+          await page.press('Enter', 13, { meta: true }); // nothing to tick, and not the Task
+          await open(['Passport', 'Boxes', 'Water']);
+          await page.until(`document.activeElement?.matches('[data-draft]')`, 'it still there');
+          await page.type('Kept');
+          await page.press('Enter', 13, { meta: true });
+          await subtasks('Boxes', ['Large', 'Kept ✓']);
+          await saved('Boxes', ['Large', 'Kept ✓']);
+        },
+      );
+      await t.check(
+        'a Subtask being typed is saved as it rests, by Save now and into the Archive, never lost or left behind',
+        async () => {
+          const keep = 'Keep.todo';
+          const steps = (path: string) =>
+            (disk(path).tasks[0]?.subtasks ?? []).map((subtask) => subtask.title);
+          const DRAFT = `document.activeElement?.matches('[data-draft]')`;
+          writeFileSync(
+            file(keep),
+            `${JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [task('a', 'Pack')] }, null, 2)}\n`,
+          );
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('${keep}')`, 'its row');
+          await openInExplorer(page, keep);
+          await open(['Pack']);
+          await focusTask('Pack');
+          await paletteRun(page, 'Add Subtask');
+          await page.until(DRAFT, 'an empty Subtask');
+          await page.type('Bo');
+          // Kept a second after the last key, with the cursor still in it.
+          await eventually(() => equalTo(steps(keep), ['Bo']), 'it on disk as it rests');
+          await page.until(`${FOCUSED} === 'Bo'`, 'the cursor still in it');
+          await page.type('xes');
+          await page.press('Enter', 13);
+          await page.until(DRAFT, 'the next Subtask');
+          await subtasks('Pack', ['Boxes', '']);
+          await page.type('Bubble ');
+          await page.key('s', { meta: true });
+          await eventually(() => equalTo(steps(keep), ['Boxes', 'Bubble']), 'it saved by Save now');
+          await page.type('wrap'); // the space typed before the save is still there
+          await eventually(() => equalTo(steps(keep), ['Boxes', 'Bubble wrap']), 'the rest of it');
+          // Undone, the cursor goes from the Subtask that went to its Task.
+          for (let i = 0; i < 2; i++) await undo();
+          await subtasks('Pack', ['Boxes']);
+          await page.until(`${FOCUSED} === 'Pack'`, 'the cursor in its Task');
+          await eventually(() => equalTo(steps(keep), ['Boxes']), 'the undo saved');
+          await paletteRun(page, 'Add Subtask');
+          await page.until(DRAFT, 'an empty Subtask again');
+          await page.type('Tape');
+          await page.key('a', { meta: true, shift: true });
+          await page.until(`${NOTICE}.includes('Archived Keep')`, 'the Archived line');
+          await sleep(1300); // past any save still due
+          equal(existsSync(file(keep)), false, 'a file where it was');
+          equal(steps(`.archive/${keep}`), ['Boxes', 'Tape'], 'the Subtasks in the Archive');
+          rmSync(file(`.archive/${keep}`));
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
+          await page.click('.task-list button', { text: 'Completed1' });
+        },
+      );
+      await t.check(
+        'a right-click on a Task that is not current keeps the rows still until its menu closes',
+        async () => {
+          await clickOn(`${BLOCK('Boxes')}.querySelector('textarea')`);
+          await page.until(
+            `${BLOCK('Boxes')}.querySelector('[data-field=details]')`,
+            'the empty lines of the current Task',
+          );
+          const TOPS = `[...${LIST}.querySelectorAll('[data-task]')].map((b) => Math.round(b.getBoundingClientRect().top))`;
+          const before = await page.evaluate<number[]>(TOPS);
+          const [x, y] = await page.evaluate<number[]>(
+            `(() => { const r = ${BLOCK('Water')}.querySelector('textarea').getBoundingClientRect(); return [r.left + 20, r.top + 8]; })()`,
+          );
+          const right = (type: string, buttons: number) =>
+            page.send('Input.dispatchMouseEvent', {
+              type,
+              x,
+              y,
+              button: 'right',
+              buttons,
+              clickCount: 1,
+            });
+          await right('mousePressed', 2);
+          await page.until(`${ENTRIES}.length`, 'the menu');
+          await right('mouseReleased', 0);
+          await sleep(200);
+          equal(await page.evaluate(TOPS), before, 'where the rows are under the open menu');
+          await page.press('Escape', 27);
+          await page.until(
+            `${BLOCK('Water')}.querySelector('[data-field=details]') && !${BLOCK('Boxes')}.querySelector('[data-field=details]')`,
+            'the empty lines moved to the Task right-clicked',
+          );
+        },
+      );
+      await t.check(
+        'a click on a checkbox under the current Task ticks it, though the rows above it move',
+        async () => {
+          await clickOn(`${BLOCK('Boxes')}.querySelector('textarea')`);
+          await page.until(
+            `${BLOCK('Boxes')}.querySelector('[data-field=details]')`,
+            'its empty Details',
+          );
+          await clickOn(
+            `${SUBTASK('Large')}.closest('[data-subtask]').querySelector('[role=checkbox]')`,
+          );
+          await subtasks('Boxes', ['Large ✓', 'Kept ✓']);
+          await undo();
+          await subtasks('Boxes', ['Large', 'Kept ✓']);
+        },
+      );
+      await t.check(
+        'a repeating Task comes back with its Subtasks unticked, and the Completed copy keeps them',
+        async () => {
+          await focusTask('Water');
+          await paletteRun(page, 'Add Subtask');
+          await subtasks('Water', ['']);
+          await page.type('Fern');
+          await page.press('Enter', 13);
+          await page.type('Palm');
+          await page.press('Enter', 13, { meta: true });
+          await subtasks('Water', ['Fern', 'Palm ✓']);
+          await page.evaluate(`document.querySelector('[aria-label="Complete Water"]').click()`);
+          await subtasks('Water', ['Fern', 'Palm']);
+          await subtasks('Water', ['Fern', 'Palm ✓'], 1);
+          await saved('Water', ['Fern', 'Palm']);
+          await saved('Water', ['Fern', 'Palm ✓'], 1);
+          await undo();
+          await subtasks('Water', ['Fern', 'Palm ✓']);
+        },
+      );
+      await t.check(
+        'Add attachment copies a file from outside, uses one in the Notebook, and refuses a Note',
+        async () => {
+          const outside = join(support, 'outside');
+          mkdirSync(outside, { recursive: true });
+          mkdirSync(file('Papers'), { recursive: true });
+          writeFileSync(join(outside, 'photo.png'), 'a photo');
+          writeFileSync(file('Papers/lease.pdf'), 'a lease');
+          writeFileSync(
+            choose,
+            JSON.stringify([join(outside, 'photo.png'), file('Papers/lease.pdf'), file('Plan.md')]),
+          );
+          await menu(`${BLOCK('Passport')}.querySelector('textarea')`, 'Add attachment');
+          await chips('Passport', ['photo.png', 'lease.pdf']);
+          await page.until(`${NOTICE}.includes('Couldn’t attach “Plan.md”')`, 'the refusal');
+          await eventually(
+            () => equalTo(onDisk('Passport').attachments, ['photo.png', 'lease.pdf']),
+            'the names on disk',
+          );
+          equal(read(notebook, '.attachment/photo.png'), 'a photo', 'the copy');
+          equal(existsSync(file('.attachment/lease.pdf')), false, 'a copy of the lease');
+          const MISSING = `[...${BLOCK('Passport')}.querySelectorAll('[data-attachment]')].map((c) => c.ariaDisabled === 'true')`;
+          equal(await page.evaluate(MISSING), [false, false], 'the missing ones');
+          rmSync(file('Papers/lease.pdf'));
+          await page.evaluate(`window.dispatchEvent(new Event('focus'))`); // back from Finder
+          await page.until(`JSON.stringify(${MISSING}) === '[false,true]'`, 'the lease missing');
+          equal(
+            await tooltip(
+              page,
+              `${BLOCK('Passport')}.querySelector('[data-attachment="lease.pdf"]')`,
+            ),
+            'No file called “lease.pdf”',
+            'its tooltip',
+          );
+          // By its menu, then by Backspace; the file stays, and undo puts each back.
+          await menu(
+            `${BLOCK('Passport')}.querySelector('[data-attachment="lease.pdf"]')`,
+            'Remove attachment',
+          );
+          await chips('Passport', ['photo.png']);
+          await page.evaluate(`${BLOCK('Passport')}.querySelector('[data-attachment]').focus()`);
+          await page.press('Backspace', 8);
+          await chips('Passport', []);
+          await eventually(() => onDisk('Passport').attachments === undefined, 'none on disk');
+          equal(existsSync(file('.attachment/photo.png')), true, 'the photo’s file');
+          await undo();
+          await chips('Passport', ['photo.png']);
+          await undo();
+          await chips('Passport', ['photo.png', 'lease.pdf']);
+        },
+      );
+      await t.check(
+        'files chosen while the Todo is moved go to it, and the palette adds and removes an Attachment',
+        async () => {
+          // The dialog open until its answer is written, by a pipe in its place.
+          rmSync(choose);
+          execFileSync('mkfifo', [choose]);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          renameSync(file(move), file(`Home/${move}`));
+          await showing(`Home/${move}`);
+          writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]), {
+            flag: 'r+',
+          });
+          await chips('Boxes', ['photo 1.png']);
+          await eventually(
+            () =>
+              equalTo(
+                disk(`Home/${move}`).tasks.find((one) => one.title === 'Boxes')!.attachments,
+                ['photo 1.png'],
+              ),
+            'its name on disk',
+          );
+          rmSync(choose);
+          renameSync(file(`Home/${move}`), file(move));
+          await showing(move);
+          await page.evaluate(`${BLOCK('Boxes')}.querySelector('[data-attachment]').focus()`);
+          await paletteRun(page, 'Remove Attachment');
+          await chips('Boxes', []);
+          await page.until(`${FOCUSED} === 'Boxes'`, 'the cursor in its Task');
+          await eventually(() => onDisk('Boxes').attachments === undefined, 'none on disk');
+          equal(existsSync(file('.attachment/photo 1.png')), true, 'its file');
+          rmSync(file('.attachment/photo 1.png'));
+        },
+      );
+      await t.check(
+        'files chosen for a Todo closed meanwhile, or a Task completed, leave no copy behind',
+        async () => {
+          const photo = join(support, 'outside/photo.png');
+          const answer = () =>
+            writeFileSync(choose, JSON.stringify([photo, file('.attachment/photo.png')]), {
+              flag: 'r+',
+            });
+          const said = `${NOTICE}.includes('Couldn’t attach “photo 1.png”, “photo.png”')`;
+          const kept = () => {
+            equal(existsSync(file('.attachment/photo 1.png')), false, 'the copy');
+            equal(read(notebook, '.attachment/photo.png'), 'a photo', 'the one in the Notebook');
+            equal(readFileSync(photo, 'utf8'), 'a photo', 'the original');
+          };
+          execFileSync('mkfifo', [choose]);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          renameSync(file(move), join(support, move));
+          await showing(null);
+          answer();
+          await page.until(said, 'the refusal once it is closed');
+          kept();
+          renameSync(join(support, move), file(move));
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('${move}')`, 'its row again');
+          await openInExplorer(page, move);
+          await page.until(`!${said}`, 'the notice gone', 8000);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          await page.evaluate(`document.querySelector('[aria-label="Complete Boxes"]').click()`);
+          await open(['Passport', 'Water']);
+          answer();
+          await page.until(said, 'the refusal once it is completed');
+          kept();
+          rmSync(choose);
+          await undo();
+          await open(['Passport', 'Boxes', 'Water']);
+        },
+      );
+      await t.check(
+        'files chosen for a page that reloads first leave no copy behind, and those a Task took stay',
+        async () => {
+          const photo = JSON.stringify([join(support, 'outside/photo.png')]);
+          const copy = file('.attachment/photo 1.png');
+          const reload = async () => {
+            await page.evaluate(`window.before = true; location.reload()`);
+            await page.until(
+              `!window.before && ${ROWS('Explorer')}.includes('${move}')`,
+              'its row again',
+            );
+            await openInExplorer(page, move);
+            await open(['Passport', 'Boxes', 'Water']);
+          };
+          execFileSync('mkfifo', [choose]);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          await reload();
+          writeFileSync(choose, photo, { flag: 'r+' });
+          await sleep(700); // time enough for a copy to be made
+          equal(existsSync(copy), false, 'the copy');
+          rmSync(choose);
+          writeFileSync(choose, photo);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await chips('Boxes', ['photo 1.png']);
+          await eventually(
+            () => equalTo(onDisk('Boxes').attachments, ['photo 1.png']),
+            'its name on disk',
+          );
+          await reload();
+          await chips('Boxes', ['photo 1.png']);
+          equal(existsSync(copy), true, 'the file a Task took');
+          await page.evaluate(`${BLOCK('Boxes')}.querySelector('[data-attachment]').focus()`);
+          await paletteRun(page, 'Remove Attachment');
+          await chips('Boxes', []);
+          await eventually(() => onDisk('Boxes').attachments === undefined, 'none on disk');
+          rmSync(copy);
+          rmSync(choose);
+        },
+      );
+      await t.check(
+        'completing a Task leaves its Subtasks as they are, where nothing can change them',
+        async () => {
+          await page.evaluate(`document.querySelector('[aria-label="Complete Boxes"]').click()`);
+          await open(['Passport', 'Water']);
+          await eventually(() => onDisk('Boxes').completed !== undefined, 'it completed on disk');
+          await saved('Boxes', ['Large', 'Kept ✓']);
+          if (!(await page.evaluate(`!!${BLOCK('Boxes')}`)))
+            await page.evaluate(
+              `[...${LIST}.querySelectorAll('button')].find((b) => b.textContent.startsWith('Completed')).click()`,
+            );
+          await subtasks('Boxes', ['Large', 'Kept ✓']);
+          equal(
+            await page.evaluate(
+              `[...${BLOCK('Boxes')}.querySelectorAll('[data-subtask] [role=checkbox]')].every((b) => b.disabled)`,
+            ),
+            true,
+            'its Subtasks’ checkboxes off',
+          );
+          await undo();
+          await open(['Passport', 'Boxes', 'Water']);
+          // An Embed shows the Tasks alone.
+          await saved('Boxes', ['Large', 'Kept ✓']);
+          writeFileSync(file('Moves.md'), 'The move\n\n![[Move.todo]]\n');
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('Moves.md')`, 'the row of a Note');
+          await openInExplorer(page, 'Moves.md');
+          await page.until(
+            `document.querySelector('.editor .md-todo-embed')?.textContent.includes('Boxes')`,
+            'the Embed',
+          );
+          equal(
+            await page.evaluate(
+              `['Large', 'Kept', 'photo.png'].some((w) => document.querySelector('.editor .md-todo-embed').textContent.includes(w))`,
+            ),
+            false,
+            'a Subtask or an Attachment in the Embed',
+          );
+          await away();
+          rmSync(file('Moves.md'));
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
+        },
+      );
+      await t.check(
+        'Search finds a Subtask and an Attachment, and the Peek and the Archive show them read-only',
+        async () => {
+          await eventually(() => onDisk('Passport').attachments?.length === 2, 'both on disk');
+          for (const query of ['fern', 'photo.png']) {
+            equal(
+              await searchUntil(page, query, (h) => h.length === 1, 'the Todo'),
+              ['Move'],
+              `the results for ${query}`,
+            );
+            await page.until(
+              `['Fern', 'photo.png'].every((w) => document.querySelector('.search-peek')?.textContent.includes(w))`,
+              'the Peek of both',
+            );
+          }
+          await closeSearch(page);
+          await showing(move);
+          await sleep(1100); // every save done
+          await paletteRun(page, 'Archive');
+          await page.until(`${NOTICE}.includes('Archived Move')`, 'the Archived line');
+          await place(page, 'Archive');
+          await select(page, [`.archive/${move}`], 'Archive');
+          await page.key('Enter');
+          await showing(`.archive/${move}`);
+          await page.until(`${LIST}.querySelector('[data-attachment]')`, 'its Attachments');
+          equal(
+            await page.evaluate(
+              `[${LIST}.querySelectorAll('textarea:not(.note-title), button[aria-label^=More], button[aria-label^=Move]').length, [...${LIST}.querySelectorAll('[role=checkbox]')].every((b) => b.disabled), [...${LIST}.querySelectorAll('[data-attachment]')].map((c) => c.textContent), [...${LIST}.querySelectorAll('[data-subtask]')].map((s) => s.textContent)]`,
+            ),
+            [0, true, ['photo.png', 'lease.pdf'], ['Large', 'Kept', 'Fern', 'Palm']],
+            'what can change, the checkboxes, the chips and the Subtasks',
+          );
+          // A chip there keeps its file: Backspace does nothing.
+          await page.evaluate(`${LIST}.querySelector('[data-attachment]').focus()`);
+          await page.press('Backspace', 8);
+          await sleep(200);
+          equal(
+            await page.evaluate(`${LIST}.querySelectorAll('[data-attachment]').length`),
+            2,
+            'the chips after Backspace',
+          );
+          await page.evaluate(`document.activeElement.blur()`);
+          await page.key('Escape');
+          await explorer(page);
+        },
+      );
+      await t.check('an Open todo is a Tab again after a relaunch, with its Tasks', async () => {
+        await openInExplorer(page, chores);
+        const tabs = await page.evaluate<string[]>(TABS);
+        await app.quit();
+        app = await launch({ notebook, support, env });
+        ({ page } = app);
+        await page.until(
+          `JSON.stringify(${TABS}) === ${JSON.stringify(JSON.stringify(tabs))}`,
+          'the Tabs',
+        );
+        await page.key('1', { meta: true });
+        await page.until(`${TABS}.length && ${SHOWING}?.endsWith('.todo')`, 'a Todo showing');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const explorerHeader: Scenario = {
   name: 'Explorer header',
   async run(t) {
@@ -2863,6 +4158,32 @@ const sidebarScenario: Scenario = {
           equal(await page.evaluate<boolean>(SIDEBAR_SHOWN), true, 'the Left sidebar kept shown');
           await move(600, 300);
           await page.until(HIDDEN, 'the Left sidebar hidden once the pointer left');
+        },
+      );
+      await t.check(
+        'nothing in the Launchbar runs under its neighbours, at any Zoom in the narrowest window',
+        async () => {
+          const [width, height] = await page.evaluate<number[]>('[outerWidth, outerHeight]');
+          const base = await page.evaluate<number>('devicePixelRatio');
+          await page.evaluate(`window.resizeTo(720, ${height})`);
+          const wrong: string[] = [];
+          for (let zoom = 50; zoom <= 200; zoom += 10) {
+            await zoomTo(page, zoom, base);
+            wrong.push(
+              ...(await page.evaluate<string[]>(
+                `(() => {
+                  const boxes = [${PIN}, ...document.querySelectorAll('header button, header span[aria-hidden]')]
+                    .map((el) => ({ name: el.ariaLabel ?? 'the Notebook’s name', r: el.getBoundingClientRect() }))
+                    .filter(({ r }) => r.width > 0)
+                    .sort((a, b) => a.r.left - b.r.left);
+                  return boxes.slice(1).flatMap(({ name, r }, i) => boxes[i].r.right > r.left + 1 ? [\`Zoom ${zoom}: \${boxes[i].name} over \${name}\`] : []);
+                })()`,
+              )),
+            );
+          }
+          await zoomTo(page, 100, base);
+          await page.evaluate(`window.resizeTo(${width}, ${height})`);
+          equal(wrong, [], 'what overlaps');
         },
       );
     } finally {
@@ -4480,6 +5801,7 @@ const scenarios = [
   explorerHeader,
   quickCapture,
   newDrawing,
+  todos,
   save,
   pasteScenario,
   boardColours,

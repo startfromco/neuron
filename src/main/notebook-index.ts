@@ -5,6 +5,7 @@ import { linkablesIn, movedPath, targetsIn, through } from '../shared/links';
 import {
   isDrawing,
   isIn,
+  isSearched,
   itemAt,
   kindOf,
   parentOf,
@@ -12,10 +13,9 @@ import {
   notesAndDrawingsIn,
   onlineIn,
   type Folder,
-  type Drawing,
   type Item,
   type Moved,
-  type Note,
+  type Leaf,
   type SearchResults,
 } from '../shared/notebook';
 import { specialFolders, specialsDiffer, specialsOf, type Specials } from '../shared/settings';
@@ -58,9 +58,9 @@ export type Outside = {
   moved: Changes['moved'];
 };
 
-/** The Note or Drawing at `path` as the listing holds it. */
-const leafAt = (path: string, modified: number): Note | Drawing => ({
-  kind: isDrawing(path) ? 'drawing' : 'note',
+/** The Note, Drawing or Todo at `path` as the listing holds it. */
+const leafAt = (path: string, modified: number): Leaf => ({
+  kind: kindOf(path) ?? 'note',
   name: titleOf(path),
   path,
   modified,
@@ -74,6 +74,9 @@ type Pass = {
   since: number;
   linksAt: number;
 };
+
+/** What the Link index takes of `text`, the text at `path`: a Note's Links. Links resolve to a Drawing or a Todo; neither holds any. */
+const linkedText = (path: string, text: string) => (kindOf(path) === 'note' ? text : '');
 
 /** How many Notes the index reads at once. */
 const READS_AT_ONCE = 200;
@@ -132,11 +135,11 @@ export function notebookIndex({
   let onlineOnly = new Set<string>();
   /** The hashes of what Neuron is writing to each path now, so the watcher never takes a save for an outside change. */
   const writes = new Map<string, string[]>();
-  /** The Notes Neuron moved or wrote that the change detector has yet to look at (`ownUnlooked`). */
+  /** The Notes and Todos Neuron moved or wrote that the change detector has yet to look at (`ownUnlooked`). */
   const unlooked = new Set<string>();
   /** Neuron moved or wrote the Notes at `paths`: the change detector's next look at each may trust its modified time. */
   const ownLeft = (paths: Iterable<string>) => {
-    for (const path of paths) if (kindOf(path) === 'note' && watched(path)) unlooked.add(path);
+    for (const path of paths) if (isSearched(path) && watched(path)) unlooked.add(path);
   };
   /** The Notebook as last walked; null until walked, or since Neuron changed what it holds. */
   let listing: Folder | null = null;
@@ -355,7 +358,7 @@ export function notebookIndex({
       drawings.set(path, contentHash(text));
       return;
     }
-    links.saved(path, text);
+    links.saved(path, linkedText(path, text));
     ownLeft([path]);
     let trashed: boolean;
     try {
@@ -489,7 +492,7 @@ export function notebookIndex({
         drawings.set(path, contentHash(text));
         links.saved(path, ''); // Links resolve to a Drawing; it holds none
       } else {
-        links.saved(path, text);
+        links.saved(path, linkedText(path, text));
         await reindex([path], new Map([[path, text]]));
         ownLeft([path]);
       }
@@ -713,7 +716,7 @@ export function notebookIndex({
       const texts = new Map(written);
       // An online-only one is never read, which would wait on the cloud (spec section 16): it keeps
       // what Search holds of it, and links nowhere when Search holds nothing.
-      const unwritten = back.filter(([, now]) => !written.has(now) && !isDrawing(now));
+      const unwritten = back.filter(([, now]) => !written.has(now) && kindOf(now) === 'note');
       const [modifiedNow, cloud] = await Promise.all([
         Promise.all(unwritten.map(([, now]) => modifiedOf(now).catch(() => undefined))),
         unwritten.length ? online(unwritten.map(([, now]) => now)) : new Set<string>(),
@@ -752,21 +755,22 @@ export function notebookIndex({
         [...real.map((done) => done.to), ...written.keys()],
       );
       for (const [, now] of back)
-        if (isDrawing(now)) links.saved(now, '');
-        else links.saved(now, texts.get(now) ?? fromSearch.get(now) ?? ''); // online-only or unreadable: links nowhere
+        links.saved(now, linkedText(now, texts.get(now) ?? fromSearch.get(now) ?? '')); // online-only or unreadable: links nowhere
       if (pairs.length) links.moved(pairs);
       const came = new Set(back.map(([, now]) => now));
       for (const [path, text] of written)
-        if (listed(path) && !came.has(path)) links.saved(path, isDrawing(path) ? '' : text);
+        if (listed(path) && !came.has(path)) links.saved(path, linkedText(path, text));
 
       const { trashFolder } = specials;
       const notes = list
-        .flatMap((done) =>
-          done.notes.map(
+        .flatMap((done) => [
+          ...done.notes.map(
             (note, i) => [note, done.after?.[i] ?? movedPath(note, done.from, done.to)] as const,
           ),
-        )
-        .filter(([from]) => kindOf(from) === 'note'); // Drawings stay out of Search
+          // An archive or trash names its Todos with its Drawings.
+          ...(done.drawings ?? []).map((now, i) => [done.drawingsBefore?.[i] ?? now, now] as const),
+        ])
+        .filter(([from]) => isSearched(from)); // Drawings stay out of Search
       const trashed = (path: string) => isIn(trashFolder, path);
       // Trashed Notes are never indexed, nor an online-only one Search has yet to read.
       const out = ([, to]: readonly [string, string]) => trashed(to) || unread.has(to);
@@ -776,7 +780,7 @@ export function notebookIndex({
       ];
       const moved = notes.filter((pair) => !out(pair));
       const changed = [
-        ...[...written.keys()].filter((path) => !trashed(path) && kindOf(path) === 'note'),
+        ...[...written.keys()].filter((path) => !trashed(path) && isSearched(path)),
         ...reread,
       ];
       if (dropped.length || moved.length || changed.length)
@@ -867,7 +871,7 @@ export function notebookIndex({
         if (isDrawing(path)) seen(path, text ?? null);
         else if (text !== undefined) indexed.push({ path, text, modified });
         else search.drop(path); // listed, but neither searched nor linked from until it reads
-        links.saved(path, isDrawing(path) ? '' : (text ?? ''));
+        links.saved(path, linkedText(path, text ?? ''));
       }
       links.gone(...unlinked);
       for (const path of changes.online.filter(shown)) {
@@ -913,14 +917,24 @@ export function notebookIndex({
       }
     },
 
-    /** The best 50 Notes for `query` from `offset`, in the Notebook or, with `archived`, the Archive. */
+    /** The best 50 Notes and Todos for `query` from `offset`, in the Notebook or, with `archived`, the Archive. */
     async search(query: string, offset: number, archived: boolean): Promise<SearchResults> {
       const { archiveFolder } = await specialsNow();
       return search.search(query, offset, archiveFolder, archived);
     },
 
-    /** The bookmarked Notes, by path. */
+    /** The bookmarked Notes and Todos, by path. */
     bookmarks: () => search.bookmarks(),
+
+    /**
+     * The Scheduled tasks of each Todo in the Notebook that has any, by path: what a list of them
+     * across Todos reads, with no file read (spec section 27). Todos in the Archive and the Trash
+     * are left out.
+     */
+    async scheduled() {
+      const { archiveFolder } = await specialsNow();
+      return search.scheduled(archiveFolder);
+    },
 
     /** The Notebook's Tags, lower-cased, once each. */
     tags: () => search.tags(),

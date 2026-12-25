@@ -225,6 +225,24 @@ test('the retention review deletes only Notes trashed longer ago than the retent
   expect(removed).toEqual(['.trash/Recent.md']);
 });
 
+test('the retention review keeps a Conflicted copy it cannot read, though its original goes', async () => {
+  const todo = (more: object) =>
+    JSON.stringify({ type: 'neuron-todo', version: 1, ...more, tasks: [] });
+  await notebookOf({
+    '.trash/Old.todo': todo({ trashed: stamp(1) }),
+    '.trash/Old (conflicted copy 2026-12-11).todo': todo({ trashed: stamp(1) }),
+    '.trash/Old (conflicted copy 2026-12-12).todo': todo({ trashed: stamp(1), version: 2 }),
+    '.trash/Plan.excalidraw': drawing({ trashed: stamp(1) }),
+    '.trash/Plan (conflicted copy 2026-12-11).excalidraw': 'not JSON',
+  });
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed.sort()).toEqual([
+    '.trash/Old (conflicted copy 2026-12-11).todo',
+    '.trash/Old.todo',
+    '.trash/Plan.excalidraw',
+  ]);
+});
+
 test('the retention review never reads an online-only Note', async () => {
   await notebookOf({ '.trash/Online.md': 'Bare.' });
   vi.mocked(dataless).mockResolvedValueOnce(new Set(['.trash/Online.md']));
@@ -381,4 +399,16 @@ test('a trashed Folder goes only once its Notes and Drawings have all expired', 
   });
   await review(notebook, '.trash', 3, day(5), remove);
   expect(removed.sort()).toEqual(['.trash/Sketches', '.trash/Work/A.md']);
+});
+
+test('a Todo another app saved with a byte order mark is dated, restored and expires as any other', async () => {
+  const text = `\uFEFF${JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [] })}`;
+  await notebookOf({ 'Plan.todo': text });
+  await trashAll(notebook, ['Plan.todo'], '.trash', day(1));
+  expect(await read('.trash/Plan.todo')).toContain(`"trashed":`);
+  await restoreAll(notebook, ['.trash/Plan.todo'], '.trash');
+  expect(JSON.parse((await read('Plan.todo')).slice(1))).toEqual(JSON.parse(text.slice(1)));
+  await trashAll(notebook, ['Plan.todo'], '.trash', day(1));
+  await review(notebook, '.trash', 3, day(5), remove);
+  expect(removed).toEqual(['.trash/Plan.todo']);
 });

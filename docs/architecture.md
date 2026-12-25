@@ -23,6 +23,7 @@ Neuron is an Electron app with three processes' worth of code and one folder of 
 ┌───────────────┴──────────── renderer (src/renderer, React 19) ──────▼─────────────────┐
 │  App.tsx: Panes, Views, sidebar, Launchbar      commands.ts: every action is a Command │
 │  Editor.tsx + livePreview.ts (CodeMirror 6)     DrawingBoard.tsx (Excalidraw, lazy)    │
+│  TaskList.tsx + todos.ts (a Todo's Tasks)                                              │
 │  navigation.ts (pure reducer)  autosave.ts  outside.ts  palette.ts  formatting.ts …    │
 └───────────────────────────────────────────────────────────────────────────────────────┘
                  src/shared: types and pure rules used on both sides
@@ -32,7 +33,7 @@ Rules that hold the shape together:
 
 - **Only the main process touches files.** The renderer never sees `fs`; it asks through `window.neuron`. Every IPC handler in `main.ts` checks its arguments (a bad one throws `Bad arguments`) and resolves paths against the window's own Notebook, so a page cannot reach outside it.
 - **The preload is a thin bridge.** `src/preload/preload.ts` maps each `NeuronApi` method to one IPC channel and nothing more. The `NeuronApi` type in `src/shared/notebook.ts` is the contract both sides compile against.
-- **Shared code is pure.** `src/shared` holds rules that both sides need and that must agree: what counts as a Note or a Drawing (`notebook.ts`), Frontmatter edits (`frontmatter.ts`), Link reading and writing (`links.ts`), the Link resolver that decides what a Link or Embed opens (`resolver.ts`), the Search query grammar (`search-query.ts`), Settings (`settings.ts`), the list of Theme roles (`themeRoles.ts`, where a new role is added first) and Themes (`theme.ts`, and `themeFile.ts` for changing a colour in one's file). No I/O, so they are tested directly.
+- **Shared code is pure.** `src/shared` holds rules that both sides need and that must agree: what counts as a Note, a Drawing or a Todo (`notebook.ts`), a Todo's file, its check and every change to its Tasks (`todo.ts`), Due dates, Repeats and the words of a chip (`due.ts`), Frontmatter edits (`frontmatter.ts`), Link reading and writing (`links.ts`), the Link resolver that decides what a Link or Embed opens (`resolver.ts`), the Search query grammar (`search-query.ts`), Settings (`settings.ts`), the list of Theme roles (`themeRoles.ts`, where a new role is added first) and Themes (`theme.ts`, and `themeFile.ts` for changing a colour in one's file). No I/O, so they are tested directly.
 - **One window, one Notebook.** Each `BrowserWindow` shows one Notebook (or Onboarding). A Notebook is open in at most one window.
 
 ## Main process (`src/main`)
@@ -40,14 +41,15 @@ Rules that hold the shape together:
 | File | Owns |
 |---|---|
 | `main.ts` | App start, windows, the Avatar menu, every `ipcMain` handler, the per-Notebook watcher, quit and close flow (waits for the page to save, asks once if a save failed, tells the page if the window stays). |
-| `notebook.ts` | Reading the Notebook tree, reading and writing Notes and Drawings, creating Notes and Folders, atomic writes (write a temp file, then `rename` into place), Conflicted copies, Archive moves. |
-| `rename.ts` | Rename and move of Notes, Drawings and Folders, and rewriting every Link to them in other Notes in the background. Asks the Notebook index which Links a move changes; main then tells the index what moved. Returns an undo. A batch that fails part-way and cannot put everything back throws `PartlyDone`, and main tells the index what stayed moved. |
+| `notebook.ts` | Reading the Notebook tree, reading and writing Notes, Drawings and Todos, creating Notes and Folders, atomic writes (write a temp file, then `rename` into place), Conflicted copies, Archive moves, and the copies made of files chosen for a Task. |
+| `chosen.ts` | The files chosen for a Task, held until the page says a Task took them. When none did, or the page goes first, the copies made of them are deleted. |
+| `rename.ts` | Rename and move of Notes, Drawings, Todos and Folders, and rewriting every Link to them in other Notes in the background. Asks the Notebook index which Links a move changes; main then tells the index what moved. Returns an undo. A batch that fails part-way and cannot put everything back throws `PartlyDone`, and main tells the index what stayed moved. |
 | `notebook-index.ts` | The Notebook index: everything main knows about what one Notebook holds. It keeps the listing, the link index, the Search index and the hashes the change detector compares, and nothing else reaches them. IPC handlers and the watcher tell it what happened through events (`save`, `saved`, `seen`, `moved`, `madeFolder`, `changedOutside`, `reconcile`, `settingsChanged`) and ask through queries (`listing`, `held`, `actions`, `search`, `bookmarks`, `tags`, `linked`, `linksTo`, `changedBy`, `resolver`, `hashOf`, `writing`, `under`, `folder`). A reconcile reads each changed Note once, for Search and Links alike; `linked` resolves once the Links are in, and every rename and move waits for it. It needs no Electron: tests drive it against a temp folder and a real SQLite file, with the file reader injected. |
 | `links.ts` | The link index, inside the Notebook index: which Note links where, in memory. It reads nothing: each reconcile fills it from the Links stored in the Search database, and saves, moves and outside changes keep it current. Rename needs it; there is no backlinks panel. |
-| `search.ts` | The Search index, inside the Notebook index: SQLite FTS5 through Electron's built-in `node:sqlite`. One database per Notebook, disposable, rebuilt from the files when its schema version changes. Beside each Note's text, Tags and Bookmark Property it stores the Note's Links, from the same read and guarded by the same modified time, so launch and reconcile read only the Notes whose file changed. Syncs in batches so main keeps the event loop. |
-| `trash.ts` | Trash and restore of a Selection as one batch (`trashAll`, `restoreAll`): every item mirrored, then every `trashed` Property, or `trashed` key in a Drawing's JSON, written in one pass. Empty Trash, and the launch review that deletes expired items to the macOS Trash. |
+| `search.ts` | The Search index, inside the Notebook index: SQLite FTS5 through Electron's built-in `node:sqlite`. One database per Notebook, disposable, rebuilt from the files when its schema version changes. Beside each Note's text, Tags and Bookmark Property it stores the Note's Links, and a Todo's Scheduled tasks for the Right sidebar to come, from the same read and guarded by the same modified time, so launch and reconcile read only the Notes whose file changed. Syncs in batches so main keeps the event loop. |
+| `trash.ts` | Trash and restore of a Selection as one batch (`trashAll`, `restoreAll`): every item mirrored, then every `trashed` Property, or `trashed` key in a Drawing's or Todo's JSON, written in one pass. Empty Trash, and the launch review that deletes expired items to the macOS Trash. |
 | `watch.ts` | Turns raw `fs.watch` events into a batch of real changes: compares contents by hash (Dropbox fires events with no change), detects moves, notices files that are online-only and never reads them. It looks only once none of Neuron's own actions is under way (`actions` on the index), and again when one began while it looked. |
-| `keep.ts` | Keeps the whole Notebook on this Mac: downloads every online-only file in the background, and holds a copy of every Note's and Drawing's text (SQLite, per Notebook). `note:read` and `drawing:read` go through it, so an open never waits on cloud sync. |
+| `keep.ts` | Keeps the whole Notebook on this Mac: downloads every online-only file in the background, and holds a copy of every Note's, Drawing's and Todo's text (SQLite, per Notebook). `note:read`, `drawing:read` and `todo:read` go through it, so an open never waits on cloud sync. |
 | `settings.ts`, `themes.ts` | Read, save and watch `.neuron/settings.json` and `.neuron/themes/*.json`; push changes to the window. `themes.ts` writes two things: one colour of a Theme file the folder lists, and a built-in Theme as a sample where the Save dialog says. Saves of one file wait for each other (`in-turn.ts`). |
 | `replace-file.ts` | Writes a file beside itself, then renames it into place. Every file Neuron replaces whole goes through it. |
 | `registry.ts` | This Mac's list of Registered Notebooks and which were open at quit. |
@@ -59,13 +61,13 @@ Rules that hold the shape together:
 
 | What | Where | Synced |
 |---|---|---|
-| Notes, Drawings, Attachments | the Notebook folder | yes, with the folder |
+| Notes, Drawings, Todos, Attachments | the Notebook folder | yes, with the folder |
 | Settings and Themes | `<Notebook>/.neuron/` | yes |
 | Archive, Trash, Attachments | `.archive/`, `.trash/`, `.attachment/` (names are Settings) | yes |
 | Registered Notebooks | `~/Library/Application Support/Neuron/` | no |
 | Tabs, unfolded Folders, split width, window bounds | the same, per Notebook | no |
 | Search index (SQLite) | the same, per Notebook | no; disposable |
-| Copies of every Note's and Drawing's text (SQLite) | the same, per Notebook | no; disposable, read again from the files |
+| Copies of every Note's, Drawing's and Todo's text (SQLite) | the same, per Notebook | no; disposable, read again from the files |
 
 ## Renderer (`src/renderer`)
 
@@ -78,6 +80,7 @@ Rules that hold the shape together:
 - **Saving** (`autosave.ts`) writes one second after typing stops and at once on switching Tab, Esc, blur or quit, and only when the text changed. Each write carries the hash of the contents it expects on disk (`textHash`, `src/shared/hash.ts`), so main can refuse a write that would clobber an outside change without the text crossing twice. A new Drawing has no file until its first real change: `App.tsx` keeps its path in `unwritten`, and the saver's own write makes the file (`createDrawing`), answering with the path it got, so nothing can write to the Drawing before its file is there.
 - **Outside changes** (`outside.ts`) decide what an Open note does when its file changes on disk: reload in place when nothing is unsaved, otherwise save the unsaved text as a Conflicted copy beside it.
 - **The Drawing board** (`DrawingBoard.tsx`) is the only file that imports Excalidraw, through `React.lazy`, so launch loads none of it. `boardKeys.ts` splits keys between Neuron and Excalidraw, and `boardLook.ts` shows a Drawing's plain white background as the Theme's canvas while its file keeps its own.
+- **The Task list** (`TaskList.tsx`) shows a Todo and edits its Tasks; `DuePicker.tsx`, `TaskMenu.tsx` and `AttachmentChips.tsx` are its parts. `todos.ts` holds the Open todos: one object each, read by both Panes, with the changes made since it was opened, to undo. Each change is a pure function from `src/shared/todo.ts`, and hands the saver the whole file to write. A Bookmark main writes for a Selection goes into it without becoming a step to undo.
 - **Controls** are shadcn/ui components in `components/ui`, restyled to [`DESIGN.md`](../DESIGN.md). Colours come from the Theme as CSS variables (`theme.css`, `look.ts`).
 
 ## Data flow, by example

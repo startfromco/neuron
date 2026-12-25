@@ -4,7 +4,12 @@ import { Checkbox as CheckboxPrimitive } from 'radix-ui';
 import { CheckIcon } from 'lucide-react';
 
 // The Note checkbox: a 0.85em square, 1.5px pencil edge, 3px corners, filled pencil when done.
-function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
+// `tick` off: done is the filled box alone, as in a Note and the Task list.
+function Checkbox({
+  className,
+  tick = true,
+  ...props
+}: React.ComponentProps<typeof CheckboxPrimitive.Root> & { tick?: boolean }) {
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
@@ -14,9 +19,11 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="grid">
-        <CheckIcon className="size-[0.7em]" strokeWidth={3} />
-      </CheckboxPrimitive.Indicator>
+      {tick && (
+        <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="grid">
+          <CheckIcon className="size-[0.7em]" strokeWidth={3} />
+        </CheckboxPrimitive.Indicator>
+      )}
     </CheckboxPrimitive.Root>
   );
 }

@@ -11,7 +11,7 @@ The one top-level folder Neuron opens in a window; everything the app shows live
 _Avoid_: Vault, workspace, library
 
 **Folder**:
-A directory inside a Notebook that holds Notes, Drawings and other Folders, and appears in the Explorer.
+A directory inside a Notebook that holds Notes, Drawings, Todos and other Folders, and appears in the Explorer.
 _Avoid_: Directory, group, collection
 
 **Note**:
@@ -22,12 +22,16 @@ _Avoid_: Page, document, doc, file
 One drawing file (`.excalidraw`) in a Notebook, made and changed in the Drawing board. It is not a Note and not an Attachment.
 _Avoid_: Sketch, canvas, whiteboard, diagram
 
+**Todo**:
+One todo file (`.todo`) in a Notebook, holding an ordered list of **Tasks**. It is not a Note and not an Attachment, and only Neuron reads it.
+_Avoid_: Todo list, task list, checklist, list
+
 **Title**:
-A Note's or Drawing's name, which is its filename without the extension. A heading at the top of the body is not the Title.
+A Note's, Drawing's or Todo's name, which is its filename without the extension. A heading at the top of the body is not the Title, and neither is a **Task title**.
 _Avoid_: Name, heading
 
 **Attachment**:
-A file that is neither a Note nor a Drawing, such as an image or PDF, kept in a Notebook so Notes can show it.
+A file that is not a Note, a Drawing or a Todo, such as an image or PDF, kept in a Notebook so a Note can show it or a **Task** can hold it.
 _Avoid_: Asset, media, upload
 
 **Attachments**:
@@ -52,47 +56,89 @@ One named entry in a Note's Frontmatter, such as created, tags, bookmark or tras
 _Avoid_: Field, attribute, key
 
 **Tag**:
-A label on a Note, used to group Notes across Folders. It is set in the tag row under the Title, or typed as `#tag` in the body.
+A label on a Note or Todo, used to group them across Folders. It is set in the tag row under the Title, or, in a Note, typed as `#tag` in the body. A **Task** has no Tags of its own.
 _Avoid_: Label, category, keyword
 
 **Link**:
-A reference from a Note to another Note, written `[[Title]]`, or to a Drawing, written `[[Title.excalidraw]]`.
+A reference from a Note to another Note, written `[[Title]]`, to a Drawing, written `[[Title.excalidraw]]`, or to a Todo, written `[[Title.todo]]`.
 _Avoid_: Wikilink, backlink, reference
 
 **Broken link**:
-A Link whose Note or Drawing does not exist. Following it creates that Note or Drawing.
+A Link whose Note, Drawing or Todo does not exist. Following it creates that Note, Drawing or Todo.
 _Avoid_: Dead link, unresolved link, dangling link
 
 **Embed**:
-Another Note or an Attachment shown inline inside a Note, written `![[...]]`.
+Another Note, a Todo or an Attachment shown inline inside a Note, written `![[...]]`. An embedded Todo shows its **Open tasks**, which cannot be changed there. An Attachment held by a **Task** is not an Embed.
 _Avoid_: Transclusion, include
+
+### Inside a todo
+
+**Task**:
+One thing to do, kept in a **Todo**. It has a **Task title**, and may have **Details**, a **Due date**, a **Repeat**, **Subtasks** and Attachments.
+_Avoid_: Item, todo (for one entry), entry, to-do
+
+**Task title**:
+The one line that says what a **Task** is. Every Task has one. It is never called the Title, which is a file's name.
+_Avoid_: Title (alone), name, summary
+
+**Details**:
+Free text under a **Task title** that says more about the **Task**.
+_Avoid_: Notes, description, body
+
+**Subtask**:
+One step of a **Task**, listed under it: a line of text, done or not. It has no Details, no Due date and no Subtasks of its own, and a done one stays in its place.
+_Avoid_: Child task, checklist item
+
+**Open task**:
+A **Task** not yet done. Open tasks keep the order the person gave them.
+_Avoid_: Active task, pending task, incomplete task
+
+**Completed task**:
+A **Task** marked done, listed apart from the **Open tasks**, latest completed first. The verbs are complete and reopen.
+_Avoid_: Done task, checked task, closed task (and "restore" for reopen)
+
+**Due date**:
+The day a **Task** should be done by, with or without a time of day. It is in the Mac's own time, wherever the Mac is.
+_Avoid_: Deadline, schedule, reminder
+
+**Scheduled task**:
+An **Open task** with a **Due date**.
+_Avoid_: Dated task, upcoming task
+
+**Overdue**:
+Said of an **Open task** whose **Due date** has passed: the day has ended, or the time has gone by.
+_Avoid_: Late, expired, missed
+
+**Repeat**:
+A **Task**'s rule for coming back: every so many days, weeks, months or years. Completing a repeating Task leaves a **Completed task** behind and moves the Open task to its next Due date.
+_Avoid_: Recurrence, recurring, schedule
 
 ### States of a note
 
 **Bookmark**:
-A Note the user has marked to keep within reach. The verbs are bookmark and remove the Bookmark; only Notes can be Bookmarks.
+A Note or Todo the user has marked to keep within reach. The verbs are bookmark and remove the Bookmark; a Drawing cannot be a Bookmark.
 _Avoid_: Favourite, Star, starred, pin
 
 **Archive**:
-Where Notes and Drawings go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes and Drawings can be read but not edited. An archived Note or Drawing remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
+Where Notes, Drawings and Todos go to be out of the way but kept indefinitely, and the View that lists them. Archived Notes, Drawings and Todos can be read but not edited. An archived Note, Drawing or Todo remembers its Folder path, so unarchiving puts it back where it was. The verbs are archive and unarchive.
 _Avoid_: Hide, stash
 
 **Trash**:
-Where Notes and Drawings wait for deletion until the retention period ends, and the View that lists them. Trashed Notes and Drawings can be read but not edited. A trashed Note or Drawing remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
+Where Notes, Drawings and Todos wait for deletion until the retention period ends, and the View that lists them. Trashed Notes, Drawings and Todos can be read but not edited. A trashed Note, Drawing or Todo remembers its Folder path, so restoring puts it back where it was. The verbs are trash and restore.
 _Avoid_: Bin, recycle bin, deleted items
 
 **Delete**:
-Permanent removal of a Note or Drawing, which happens only when the Trash is emptied or the retention period ends.
+Permanent removal of a Note, Drawing or Todo, which happens only when the Trash is emptied or the retention period ends.
 _Avoid_: Remove, erase (and "delete" as a synonym for trash)
 
 ### Window and navigation
 
 **View**:
-What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Themes screen, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
+What fills a Pane's centred column: the Explorer, Bookmarks, the Editor, Search, Settings, the Themes screen, the Task list, the Archive or the Trash. Each Pane shows one View at a time. The Drawing board is the one View that fills the window instead.
 _Avoid_: Screen (except in the name Themes screen), page, layer
 
 **Explorer**:
-The View that browses a Notebook's Folders, Notes and Drawings as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
+The View that browses a Notebook's Folders, Notes, Drawings and Todos as one centred list, in which Folders unfold in place. It is the default View and the bottom one.
 _Avoid_: Sidebar, file tree, browser
 
 **Sideline**:
@@ -107,8 +153,12 @@ _Avoid_: Highlight, marked rows, checked rows
 The menu a right-click opens on a row of a list View, or on the empty space below the rows. It lists only Commands that apply to what was clicked.
 _Avoid_: Context menu, popup menu, right-click menu
 
+**Task menu**:
+The menu the three dots of a **Task** open, and a right-click on it. It lists only Commands that act on that Task; a **Subtask** and an Attachment have one of their own with what removes them.
+_Avoid_: Context menu, Row menu (that is a list View's), more menu
+
 **Bookmarks**:
-The View that lists the Notebook's bookmarked Notes as a flat list, in place of the Explorer.
+The View that lists the Notebook's bookmarked Notes and Todos as a flat list, in place of the Explorer.
 _Avoid_: Favourites, Starred, pinned
 
 **Editor**:
@@ -119,8 +169,12 @@ _Avoid_: Preview, reader, canvas
 The View that shows an Open drawing and the tools to draw on it. Unlike other Views it fills the whole window below the Launchbar, beside the Left sidebar when it is shown, not a Pane.
 _Avoid_: Canvas, whiteboard, drawing tool
 
+**Task list**:
+The View that shows an Open todo: its **Open tasks**, then its **Completed tasks** folded away under a count. It shows in a Pane, as the Editor does.
+_Avoid_: Todo view, todo editor, checklist
+
 **Search**:
-The View that finds Notes by their contents. It does not look inside Drawings. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
+The View that finds Notes and Todos by their contents, a Todo by the text of its **Tasks**. It does not look inside Drawings. It opens on top of whichever View is showing, in a Split, with the selected result in the Peek in the other Pane.
 _Avoid_: Find, global search
 
 **Peek**:
@@ -128,7 +182,7 @@ The selected Search result, shown read-only in the Pane beside Search.
 _Avoid_: Preview
 
 **Conflicted copy**:
-A second version of a Note or Drawing, kept beside the original when two changes to it clashed. It is an ordinary Note or Drawing that Links never point to.
+A second version of a Note, Drawing or Todo, kept beside the original when two changes to it clashed. It is an ordinary Note, Drawing or Todo that Links never point to.
 _Avoid_: Conflict file, duplicate
 
 **Online-only**:
@@ -136,7 +190,7 @@ A file whose contents cloud sync holds and this Mac does not: it is listed, with
 _Avoid_: Placeholder, evicted, dataless, in the cloud
 
 **Kept copy**:
-Neuron's own copy of a Note's or Drawing's text, on this Mac and never synced. An online-only Note or Drawing opens from it, so opening never waits on cloud sync.
+Neuron's own copy of a Note's, Drawing's or Todo's text, on this Mac and never synced. An online-only Note, Drawing or Todo opens from it, so opening never waits on cloud sync.
 _Avoid_: Cache, mirror, offline copy
 
 **Search in Note**:
@@ -144,7 +198,7 @@ The small field that finds text inside the Open note and steps through the match
 _Avoid_: Find, find in page
 
 **Command palette**:
-The overlay that jumps to a Note or Drawing by Title and runs commands.
+The overlay that jumps to a Note, Drawing or Todo by Title and runs commands.
 _Avoid_: Command centre, quick switcher, launcher
 
 **Command**:
@@ -170,8 +224,11 @@ _Avoid_: Buffer, document
 **Open drawing**:
 A Drawing that has been opened in the window and not yet closed. It stays open while another View is showing.
 
+**Open todo**:
+A Todo that has been opened in the window and not yet closed. It stays open while another View is showing.
+
 **Tab**:
-An Open note's or Open drawing's entry in the Tab list. Tabs are listed and numbered from the newest opened, Tab 1 at the top, to the oldest at the bottom.
+An Open note's, Open drawing's or Open todo's entry in the Tab list. Tabs are listed and numbered from the newest opened, Tab 1 at the top, to the oldest at the bottom.
 _Avoid_: Buffer, item
 
 **Tab list**:
@@ -183,11 +240,11 @@ The panel at the left edge of the window that holds the Tab list and, below it, 
 _Avoid_: Tab list (for the panel), drawer, rail, pin and unpin
 
 **Put away**:
-To leave an Open note or Open drawing for the View it was opened from without closing it; it stays in the Tab list and is selected and focused in that View.
+To leave an Open note, Open drawing or Open todo for the View it was opened from without closing it; it stays in the Tab list and is selected and focused in that View.
 _Avoid_: Dismiss, hide, minimise
 
 **Close**:
-To remove an Open note or Open drawing from the Tab list.
+To remove an Open note, Open drawing or Open todo from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Launchbar**:
@@ -199,7 +256,7 @@ A Launchbar icon that switches to a View: the Explorer, Bookmarks or Search. The
 _Avoid_: Tab, nav icon, launcher
 
 **Action icon**:
-A Launchbar icon that runs a Command: New Note or New Drawing. The Action icons sit right of the Launchbar's divider.
+A Launchbar icon that runs a Command: New Note, New Drawing or New Todo. The Action icons sit right of the Launchbar's divider.
 _Avoid_: Button, shortcut, launcher, Toolbar icon
 
 **Launchbar order**:
@@ -207,7 +264,7 @@ The order of the View icons and of the Action icons, which a person can change. 
 _Avoid_: Layout, arrangement, icon position
 
 **Toolbar**:
-The vertical column of icons at the top right of the Editor, each running a Command on the Open note.
+The vertical column of icons at the top right of the Editor, each running a Command on the Open note. The Task list has one too, with Toggle Bookmark alone.
 _Avoid_: Action bar, note menu, Launchbar
 
 **Pane**:
@@ -271,7 +328,7 @@ _Avoid_: Setup wizard, tour
 These name parts of the code, not things a person sees. They are here so the code, its tests and its issues use one word for each.
 
 **Notebook index**:
-What the main process knows about what one shown Notebook holds: the listing of Folders, Notes and Drawings (with which are online-only), the Link index, Search, and the hashes that tell Neuron's own writes from outside changes. Each save, move, outside change or reconcile goes to it once, and it reads a file at most once.
+What the main process knows about what one shown Notebook holds: the listing of Folders, Notes, Drawings and Todos (with which are online-only), the Link index, Search, and the hashes that tell Neuron's own writes from outside changes. Each save, move, outside change or reconcile goes to it once, and it reads a file at most once.
 _Avoid_: Cache, store, model
 
 **Link resolver**:

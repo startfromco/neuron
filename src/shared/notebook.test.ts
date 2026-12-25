@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   byName,
   conflicted,
+  detailOf,
   isIn,
+  isJson,
+  isSearched,
   kindOf,
   nameOf,
   parentOf,
@@ -76,5 +79,28 @@ describe('paths', () => {
     expect(isIn('.trash', '.trashed/Plan.md')).toBe(false);
     expect(isIn('.trash', '.trash')).toBe(false);
     expect(isIn('.trash', null)).toBe(false);
+  });
+});
+
+describe('a Todo', () => {
+  it('is a file ending .todo, with its Title the name before it', () => {
+    expect(kindOf('Work/Moving house.todo')).toBe('todo');
+    expect(kindOf('Moving house.todo.md')).toBe('note');
+    expect(titleOf('Work/Moving house.todo')).toBe('Moving house');
+  });
+
+  it('has Conflicted copies, and says what it is in the Tab list', () => {
+    expect(conflicted('Moving (conflicted copy 2026-12-25).todo')).toBe(true);
+    expect(detailOf('Moving.todo')).toBe('todo');
+    expect(detailOf('Moving (conflicted copy 2026-12-25).todo')).toBe('conflicted copy');
+  });
+
+  it('is kept as JSON like a Drawing, and searched like a Note', () => {
+    expect([isJson('a.todo'), isJson('a.excalidraw'), isJson('a.md')]).toEqual([true, true, false]);
+    expect([isSearched('a.todo'), isSearched('a.excalidraw'), isSearched('a.md')]).toEqual([
+      true,
+      false,
+      true,
+    ]);
   });
 });

@@ -568,6 +568,24 @@ test('a batch Bookmark bookmarks every Note if any is not one, else removes ever
   expect(await read('B.md')).toBe('B, typed since.');
 });
 
+test('a batch Bookmark names the Todos it cannot change, and with nothing else to change it fails', async () => {
+  const good = JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [] });
+  const later = JSON.stringify({ type: 'neuron-todo', version: 2, tasks: [] });
+  await notebookOf({
+    'A.md': 'A.',
+    'Good.todo': good,
+    'Work/Later.todo': later,
+    'Scrap.todo': 'not json',
+  });
+  const some = await bookmarkAll(notebook, ['A.md', 'Good.todo', 'Work', 'Scrap.todo']);
+  expect(some.moved.map((m) => m.from)).toEqual(['A.md', 'Good.todo']);
+  expect(some.skipped).toEqual(['Work/Later.todo', 'Scrap.todo']);
+  const error = await bookmarkAll(notebook, ['Work', 'Scrap.todo']).catch((e: unknown) => e);
+  expect(why(error)).toBe('these Todos can’t be changed here');
+  expect(await read('Work/Later.todo')).toBe(later);
+  expect(await read('Scrap.todo')).toBe('not json');
+});
+
 test('a batch Bookmark that fails part-way leaves every Note as it was', async () => {
   const before = { 'A.md': 'A.', 'B.md': 'B.', 'Locked/C.md': 'C.' };
   await notebookOf(before);

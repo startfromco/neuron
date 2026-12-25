@@ -1,9 +1,10 @@
 import { mkdir, readdir, rmdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  drawingsIn,
+  jsonsIn,
   movedPath,
   notesIn,
+  searchedIn,
   rewriteLinks,
   through,
   undoRewrites,
@@ -12,9 +13,20 @@ import {
 import { textHash } from '../shared/hash';
 import { resolverOf, type Resolver } from '../shared/resolver';
 import { isBookmarked, removeProperty, setProperty } from '../shared/frontmatter';
-import { isIn, kindOf, nameOf, outermost, parentOf, type Moved } from '../shared/notebook';
+import { readTodo, setBookmark, writeTodo } from '../shared/todo';
+import {
+  isIn,
+  isJson,
+  isSearched,
+  isTodo,
+  kindOf,
+  nameOf,
+  outermost,
+  parentOf,
+  type Moved,
+} from '../shared/notebook';
 import type { NotebookIndex } from './notebook-index';
-import { readNote, readTree, renameItem, writeNote } from './notebook';
+import { readJson, readNote, readTree, renameItem, writeJson, writeNote } from './notebook';
 
 /**
  * Marks `text` as about to be written to `path` by Neuron, before it is: the change detector then
@@ -108,7 +120,12 @@ async function moveAndWrite(
 export type Renamed = Moved & { undo: () => Promise<Moved> };
 
 /** What a batch Move did, item by item, and the one step that undoes all of it. */
-export type MovedAll = { moved: Moved[]; undo: () => Promise<Moved[]> };
+export type MovedAll = {
+  moved: Moved[];
+  /** The Todos left as they were because their files failed their check (spec section 27). */
+  skipped?: string[];
+  undo: () => Promise<Moved[]>;
+};
 
 /**
  * Move (spec sections 6 and 13): puts each item in its Folder, under its name, all or none, and
@@ -272,11 +289,27 @@ export async function batch(
   };
 }
 
+/** A Note's or Todo's text, whichever `path` names. */
+const readText = (notebook: string, path: string) =>
+  (isTodo(path) ? readJson : readNote)(notebook, path);
+/** Whether `text`, the Note's or Todo's at `path`, holds a Bookmark. */
+const bookmarkedIn = (path: string, text: string) =>
+  isTodo(path) ? readTodo(text).todo?.bookmark === true : isBookmarked(text);
+/** `text` with its Bookmark set or removed: a Note's `bookmark` line, a Todo's `bookmark` entry. */
+function withBookmark(path: string, text: string, on: boolean) {
+  if (!isTodo(path))
+    return on ? setProperty(text, 'bookmark', 'true') : removeProperty(text, 'bookmark');
+  const read = readTodo(text);
+  // A Todo that fails its check is never written to (spec section 27).
+  return read.fault || read.todo.bookmark === on ? text : writeTodo(setBookmark(read.todo, on));
+}
+
 /**
- * Bookmarking a Selection: the Notes in `paths`, a Folder covering its own, Drawings skipped, all
- * bookmarked if any is not a Bookmark yet, else every Bookmark removed. All or none; undo puts back only
- * each Note's `bookmark` line. Each Note comes back as a move to itself with its new text written,
- * each write marked with `own` before it is made.
+ * Bookmarking a Selection: the Notes and Todos in `paths`, a Folder covering its own, Drawings
+ * skipped, all bookmarked if any is not a Bookmark yet, else every Bookmark removed. All or none,
+ * but for the Todos that cannot change, which it names; undo puts back only each one's Bookmark.
+ * Each comes back as a move to itself with its new text written, each write marked with `own` before
+ * it is made.
  */
 export async function bookmarkAll(
   notebook: string,
@@ -285,22 +318,30 @@ export async function bookmarkAll(
 ): Promise<MovedAll> {
   const notes = new Set<string>();
   for (const path of outermost(paths))
-    if (!kindOf(path)) for (const n of notesIn(await readTree(notebook, [], path))) notes.add(n);
-    else if (kindOf(path) === 'note') notes.add(path);
+    if (!kindOf(path)) {
+      for (const n of searchedIn(await readTree(notebook, [], path))) notes.add(n);
+    } else if (isSearched(path)) notes.add(path);
   const list = [...notes];
-  const texts = await Promise.all(list.map((p) => readNote(notebook, p)));
-  const on = !texts.every(isBookmarked);
-  const set = (text: string, bookmarked: boolean) =>
-    bookmarked ? setProperty(text, 'bookmark', 'true') : removeProperty(text, 'bookmark');
-  /** Writes `next` of each Note whose text it changes; a failure writes back those done before it throws. */
-  const write = async (at: string[], now: string[], next: (text: string, i: number) => string) => {
+  const texts = await Promise.all(list.map((p) => readText(notebook, p)));
+  // A Todo that fails its check is skipped, so it has no say in which way the rest go.
+  const skipped = new Set(list.filter((path, i) => isTodo(path) && readTodo(texts[i]!).fault));
+  if (list.length && skipped.size === list.length) throw new Unchangeable();
+  const on = !texts.every((text, i) => skipped.has(list[i]!) || bookmarkedIn(list[i]!, text));
+  /** Writes `next` of each Note or Todo whose text it changes; a failure writes back those done before it throws. */
+  const write = async (
+    at: string[],
+    now: string[],
+    next: (path: string, text: string) => string,
+  ) => {
     const done: Moved[] = [];
+    const put = (path: string, text: string, expected?: string) =>
+      (isTodo(path) ? writeJson : writeNote)(notebook, path, text, expected);
     try {
       for (const [i, path] of at.entries()) {
-        const text = next(now[i]!, i);
+        const text = next(path, now[i]!);
         if (text === now[i]) continue;
         own(path, text);
-        if ((await writeNote(notebook, path, text, await textHash(now[i]!))) === false)
+        if ((await put(path, text, await textHash(now[i]!))) === false)
           throw Object.assign(new Error('changed on disk'), { code: 'EBUSY' });
         done.push({ from: path, to: path, notes: [], written: { [path]: text } });
       }
@@ -308,19 +349,20 @@ export async function bookmarkAll(
       for (const d of done) {
         const was = now[at.indexOf(d.from)]!;
         own(d.from, was);
-        await writeNote(notebook, d.from, was).catch(() => {});
+        await put(d.from, was).catch(() => {});
       }
       throw error;
     }
     return done;
   };
-  const moved = await write(list, texts, (text) => set(text, on));
+  const moved = await write(list, texts, (path, text) => withBookmark(path, text, on));
   return {
     moved,
+    ...(skipped.size ? { skipped: [...skipped] } : {}),
     async undo() {
       const at = moved.map((m) => m.from);
-      const now = await Promise.all(at.map((p) => readNote(notebook, p)));
-      return write(at, now, (text) => set(text, !on));
+      const now = await Promise.all(at.map((p) => readText(notebook, p)));
+      return write(at, now, (path, text) => withBookmark(path, text, !on));
     },
   };
 }
@@ -382,7 +424,7 @@ export async function mirror(
   const dest = to ? `${to}/${rest}` : rest;
   const tree = kindOf(path) ? null : await readTree(notebook, [], path);
   const notes = tree ? notesIn(tree) : kindOf(path) === 'note' ? [path] : [];
-  const drawings = tree ? drawingsIn(tree) : kindOf(path) === 'drawing' ? [path] : [];
+  const drawings = tree ? jsonsIn(tree) : isJson(path) ? [path] : [];
   const run = async (
     root: string,
     into: string,
@@ -443,9 +485,13 @@ export async function mirror(
   };
 }
 
-/** Why a rename, move, archive or trash failed, for the quiet line. */
+/** Every file an action was to write is a Todo that failed its check, so none was. */
+class Unchangeable extends Error {}
+
+/** Why a rename, move, archive, trash or Bookmark failed, for the quiet line. */
 export function why(error: unknown): string {
   if (error instanceof PartlyDone) return why(error.reason);
+  if (error instanceof Unchangeable) return 'these Todos can’t be changed here';
   const code = (error as NodeJS.ErrnoException).code;
   if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')
     return 'it is locked by another app';

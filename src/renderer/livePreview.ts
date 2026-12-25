@@ -31,7 +31,9 @@ import { frontmatterEnd } from '../shared/frontmatter';
 import { titleOf } from '../shared/notebook';
 import { TAG } from '../shared/search-query';
 import { markdownTarget, parseLink, webAddress } from '../shared/links';
-import { drawingTarget } from '../shared/resolver';
+import { drawingTarget, todoTarget } from '../shared/resolver';
+import { chipOf, isOverdue, nextTurn } from '../shared/due';
+import { EMPTY_TODO, openTasks, readTodo, type Task } from '../shared/todo';
 import {
   addressOf,
   follow,
@@ -342,8 +344,116 @@ class NoteEmbed extends WidgetType {
   }
 }
 
-/** The Note Embed a line shows, when `![[Title]]` is all it holds; null otherwise, or when Embeds don't show here. */
-function noteEmbedOf(state: EditorState, text: string): NoteEmbed | null {
+/** The small repeat icon of a repeating Task's chip (Lucide "repeat"), as the Task list draws it. */
+function repeatIcon() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(NS, 'svg');
+  for (const [name, value] of Object.entries({
+    viewBox: '0 0 24 24',
+    width: '12',
+    height: '12',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    role: 'img',
+    'aria-label': 'repeats',
+  }))
+    icon.setAttribute(name, value);
+  for (const d of [
+    'm17 2 4 4-4 4',
+    'M3 11v-1a4 4 0 0 1 4-4h14',
+    'm7 22-4-4 4-4',
+    'M21 13v1a4 4 0 0 1-4 4H3',
+  ])
+    icon.appendChild(document.createElementNS(NS, 'path')).setAttribute('d', d);
+  return icon;
+}
+
+/**
+ * A Todo shown in place (spec section 27): its Title above as a Link, then its Open tasks, each
+ * with its checkbox, Task title and chip, read-only; or a "No Todo called" line. A click anywhere
+ * on it opens the Todo.
+ */
+class TodoEmbed extends WidgetType {
+  /** The Open tasks; undefined until the file is read, and none when it cannot be. */
+  readonly tasks: readonly Task[] | undefined;
+  /** What each one's chip says, and whether it is Overdue; null for a Task with none. */
+  readonly chips: readonly ({ words: string; overdue: boolean } | null)[];
+  constructor(
+    readonly title: string,
+    /** The Todo's path; null when there is none. */
+    readonly path: string | null,
+    /** Its file; undefined until read. */
+    readonly text: string | undefined,
+    /** The moment the chips are worded from. */
+    now: Date,
+  ) {
+    super();
+    this.tasks = text === undefined ? undefined : openTasks(readTodo(text).todo ?? EMPTY_TODO);
+    this.chips = (this.tasks ?? []).map(({ due }) =>
+      due === undefined ? null : { words: chipOf(due, now), overdue: isOverdue(due, now) },
+    );
+  }
+  get name() {
+    return this.path ? 'todo embed' : 'missing todo embed';
+  }
+  eq(other: TodoEmbed) {
+    return (
+      other.title === this.title &&
+      other.path === this.path &&
+      other.text === this.text &&
+      other.chips.every(
+        (chip, i) =>
+          chip?.words === this.chips[i]?.words && chip?.overdue === this.chips[i]?.overdue,
+      )
+    );
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement('div');
+    wrap.className = this.path ? 'md-embed md-todo-embed' : 'md-embed md-embed-missing';
+    if (!this.path) {
+      wrap.textContent = `No Todo called “${this.title}”`;
+      return wrap;
+    }
+    const title = wrap.appendChild(document.createElement('div'));
+    title.className = 'md-embed-title';
+    title.textContent = this.title;
+    for (const [i, task] of (this.tasks ?? []).entries()) {
+      const row = wrap.appendChild(document.createElement('div'));
+      row.className = 'md-todo-task';
+      row.appendChild(document.createElement('span')).className = 'md-todo-box';
+      const words = row.appendChild(document.createElement('span'));
+      words.className = 'md-todo-title';
+      words.textContent = task.title;
+      const said = this.chips[i];
+      if (!said) continue;
+      const chip = row.appendChild(document.createElement('span'));
+      chip.className = said.overdue ? 'md-todo-chip md-todo-overdue' : 'md-todo-chip';
+      chip.textContent = said.words;
+      if (task.repeat) chip.appendChild(repeatIcon());
+    }
+    const path = this.path;
+    // Captured, so nothing inside takes the click.
+    wrap.addEventListener(
+      'mousedown',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        view.state.facet(followLink)?.({ target: path, heading: null });
+      },
+      true,
+    );
+    return wrap;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** The Note or Todo Embed a line shows, when `![[Title]]` is all it holds; null otherwise, or when Embeds don't show here. */
+function noteEmbedOf(state: EditorState, text: string): NoteEmbed | TodoEmbed | null {
   const texts = state.field(embeds, false);
   const embed = EMBED_LINE.exec(text);
   if (!texts || !embed) return null;
@@ -351,6 +461,13 @@ function noteEmbedOf(state: EditorState, text: string): NoteEmbed | null {
   const { target, heading } = parseLink(embed[1]!);
   if (drawingTarget(target)) return null; // Drawings are not embedded in this version (spec section 26)
   const note = resolver.inNotebook(target, path);
+  if (todoTarget(target))
+    return new TodoEmbed(
+      titleOf(note ?? target),
+      note,
+      note ? texts.get(note) : undefined,
+      new Date(),
+    );
   if (!note && (resolver.file(target, path) || /\.pdf$/i.test(target) || IMAGE.test(target)))
     return null;
   const title = note ? titleOf(note) : target;
@@ -362,10 +479,62 @@ export function embedsIn(state: EditorState, unread = false) {
   const out = new Set<string>();
   state.field(preview).between(0, state.doc.length, (_f, _t, d) => {
     const w = d.spec.widget;
-    if (w instanceof NoteEmbed && w.path && !(unread && w.text !== undefined)) out.add(w.path);
+    if (
+      (w instanceof NoteEmbed || w instanceof TodoEmbed) &&
+      w.path &&
+      !(unread && w.text !== undefined)
+    )
+      out.add(w.path);
   });
   return [...out];
 }
+
+/** Time passed a moment when a Todo Embed's chips may say something else. */
+export const turned = StateEffect.define<null>();
+
+/** The Due dates the drawn Todo Embeds show. */
+export function embedDues(state: EditorState) {
+  const out: string[] = [];
+  state.field(preview).between(0, state.doc.length, (_f, _t, d) => {
+    const w = d.spec.widget;
+    if (w instanceof TodoEmbed) for (const task of w.tasks ?? []) if (task.due) out.push(task.due);
+  });
+  return out;
+}
+
+/**
+ * The chips in Todo Embeds change by themselves as the Task list's do (spec section 27): at midnight,
+ * and when a due time arrives. The Mac may have slept past either, so the window coming back to the
+ * front counts too.
+ */
+const turning = ViewPlugin.fromClass(
+  class {
+    timer: ReturnType<typeof setTimeout> | undefined;
+    dues: string[] = [];
+    constructor(readonly view: EditorView) {
+      window.addEventListener('focus', this.turn);
+      this.wait();
+    }
+    turn = () => {
+      if (this.dues.length) this.view.dispatch({ effects: turned.of(null) });
+    };
+    wait() {
+      clearTimeout(this.timer);
+      this.dues = embedDues(this.view.state);
+      if (!this.dues.length) return;
+      const now = new Date();
+      this.timer = setTimeout(this.turn, nextTurn(this.dues, now).getTime() - now.getTime());
+    }
+    update(u: ViewUpdate) {
+      const passed = u.transactions.some((tr) => tr.effects.some((e) => e.is(turned)));
+      if (passed || u.state.field(preview) !== u.startState.field(preview)) this.wait();
+    }
+    destroy() {
+      clearTimeout(this.timer);
+      window.removeEventListener('focus', this.turn);
+    }
+  },
+);
 
 /** The state of an embedded Note: rendered read-only, its own Embeds as plain Links. */
 export function embedState(path: string, text: string, context: Context) {
@@ -554,7 +723,11 @@ export function walkIn(state: EditorState, head: number, target: number): number
   const down = target > head;
   state.field(preview).between(Math.min(head, target), Math.max(head, target), (from, to, d) => {
     const w = d.spec.widget;
-    if (!(w instanceof TableWidget || w instanceof NoteEmbed) || (out !== null && down)) return;
+    if (
+      !(w instanceof TableWidget || w instanceof NoteEmbed || w instanceof TodoEmbed) ||
+      (out !== null && down)
+    )
+      return;
     if (down ? from > head && from <= target : to < head && to >= target)
       out = down ? from : state.doc.lineAt(to).from;
   });
@@ -637,8 +810,8 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
     const inner = r.state.sliceDoc(n.from + 2, n.to - 2);
     const bar = inner.indexOf('|');
     const text = n.from + 2 + (bar === -1 ? 0 : bar + 1);
-    // A Link to a Drawing shows its Title: the extension hides with the brackets.
-    const extension = bar === -1 ? (/\.excalidraw$/i.exec(inner)?.[0].length ?? 0) : 0;
+    // A Link to a Drawing or a Todo shows its Title: the extension hides with the brackets.
+    const extension = bar === -1 ? (/\.(excalidraw|todo)$/i.exec(inner)?.[0].length ?? 0) : 0;
     r.mark(n.from, text);
     link(r, text, n.to - 2 - extension, parseLink(inner).target);
     r.mark(n.to - 2 - extension, n.to);
@@ -844,6 +1017,7 @@ export const preview = StateField.define<DecorationSet>({
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
     tr.state.field(linkContext, false) !== tr.startState.field(linkContext, false) ||
     tr.state.field(embeds, false) !== tr.startState.field(embeds, false) ||
+    tr.effects.some((e) => e.is(turned)) ||
     activePictures(tr.state) !== activePictures(tr.startState) ||
     rawTables(tr.state) !== rawTables(tr.startState) ||
     rawSetext(tr.state) !== rawSetext(tr.startState)
@@ -1115,10 +1289,45 @@ const rendering = [
       cursor: 'pointer',
     },
     '.md-embed-missing': { borderLeftStyle: 'dashed', color: 'var(--text-muted)' },
+    // A Todo Embed opens its Todo wherever it is clicked.
+    '.md-todo-embed': { cursor: 'pointer' },
+    '.md-todo-task': { display: 'flex', alignItems: 'baseline', gap: '10px', padding: '2px 0' },
+    '.md-todo-box': {
+      flex: 'none',
+      // Beside the first line of a title that wraps, as in the Task list.
+      alignSelf: 'flex-start',
+      marginTop: 'calc((1lh - .85em) / 2)',
+      boxSizing: 'border-box',
+      width: '.85em',
+      height: '.85em',
+      border: '1.5px solid var(--field-border, var(--text-muted))',
+      borderRadius: '3px',
+    },
+    '.md-todo-title': { minWidth: '0', overflowWrap: 'anywhere' },
+    '.md-todo-chip': {
+      flex: 'none',
+      // Mid-line by the Note's own size and line height, the chip's being its own.
+      alignSelf: 'flex-start',
+      marginTop: 'calc((1.65 * var(--text-size) - 22px) / 2)',
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '4px',
+      boxSizing: 'border-box',
+      height: '22px',
+      padding: '0 8px',
+      borderRadius: '6px',
+      background: 'var(--selection)',
+      color: 'var(--text-muted)',
+      fontFamily: 'var(--font-ui)',
+      fontVariantNumeric: 'tabular-nums',
+      fontSize: '12px',
+      lineHeight: '1',
+    },
+    '.md-todo-overdue': { color: 'var(--error)', fontWeight: '600' },
   }),
 ];
 
-export const livePreview = [rendering, embeds, press];
+export const livePreview = [rendering, embeds, turning, press];
 
 /** How a Note's text is set, in the Editor and in the Peek: wrapped, at the Note's line height, with no padding or focus outline. */
 export const noteTextStyle = [

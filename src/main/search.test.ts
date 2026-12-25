@@ -285,3 +285,133 @@ test('lists the Notebook’s Tags once each, lower-cased, from Frontmatter and t
 
   expect(index.tags()).toEqual(['idea', 'neuron']);
 });
+
+/** A Todo's file holding `tasks`, each a Task title or a whole Task. */
+const todoText = (
+  tasks: (string | Record<string, unknown>)[],
+  rest: Record<string, unknown> = {},
+) =>
+  JSON.stringify({
+    type: 'neuron-todo',
+    version: 1,
+    ...rest,
+    tasks: tasks.map((task, i) => ({
+      id: `t${i}`,
+      created: '2026-12-25T10:12',
+      ...(typeof task === 'string' ? { title: task } : task),
+    })),
+  });
+
+test('finds a Todo by its Title and by the text of its Tasks, Open and Completed, never by its JSON', async () => {
+  await put(
+    'Moving house.todo',
+    todoText([
+      { title: 'Renew passport', details: 'Photos are in the drawer' },
+      { title: 'Give notice on the flat', completed: '2026-12-26T09:00' },
+    ]),
+  );
+  await put('Sketch.excalidraw', '{"type":"excalidraw","elements":["passport"]}');
+  await indexed();
+
+  expect(paths('moving')).toEqual(['Moving house.todo']);
+  expect(paths('passport')).toEqual(['Moving house.todo']);
+  expect(paths('drawer')).toEqual(['Moving house.todo']);
+  expect(paths('notice')).toEqual(['Moving house.todo']);
+  expect(paths('neuron')).toEqual([]);
+  expect(paths('created')).toEqual([]);
+  const [hit] = index.search('drawer', 0).hits;
+  expect(hit!.title).toBe('Moving house');
+  expect(hit!.excerpt).toContain(`${MATCH_START}drawer${MATCH_END}`);
+});
+
+test("finds a Todo by a Subtask's title and by the name of a Task's Attachment, each its own excerpt", async () => {
+  await put(
+    'Moving house.todo',
+    todoText([
+      {
+        title: 'Collect boxes',
+        subtasks: [
+          { id: 'a', title: 'Ten large' },
+          { id: 'b', title: 'Two rolls of tape', completed: '2026-12-26T09:00' },
+        ],
+      },
+      { title: 'Give notice', attachments: ['tenancy-agreement.pdf'] },
+    ]),
+  );
+  await indexed();
+  expect(paths('subtasks')).toEqual([]);
+  expect(paths('attachments')).toEqual([]);
+  expect(index.search('tape', 0).hits[0]!.excerpt).toBe(
+    `Two rolls of ${MATCH_START}tape${MATCH_END}`,
+  );
+  expect(index.search('tenancy', 0).hits[0]!.excerpt).toMatch(
+    new RegExp(`^${MATCH_START}tenancy${MATCH_END}-agreement`),
+  );
+  // What a person sees on the chip, typed as it stands.
+  expect(paths('tenancy-agreement.pdf')).toEqual(['Moving house.todo']);
+});
+
+test("a Todo's excerpt is the matching Task alone, its title or its Details", async () => {
+  await put(
+    'Moving house.todo',
+    todoText([
+      'Measure the new kitchen',
+      { title: 'Renew passport', details: 'Photos are in the drawer' },
+      'Book the van',
+    ]),
+  );
+  await indexed();
+  expect(index.search('passport', 0).hits[0]!.excerpt).toBe(
+    `Renew ${MATCH_START}passport${MATCH_END}`,
+  );
+  expect(index.search('drawer', 0).hits[0]!.excerpt).toBe(
+    `Photos are in the ${MATCH_START}drawer${MATCH_END}`,
+  );
+  // Found by its Title alone: the first Task stands for it.
+  expect(index.search('moving', 0).hits[0]!.excerpt).toBe('Measure the new kitchen');
+});
+
+test('a Todo is found by its Tags and listed among the Bookmarks; a Tag typed in a Task is not one', async () => {
+  await put('Moving house.todo', todoText(['Call #agency'], { tags: ['Home'], bookmark: true }));
+  await put('Errands.todo', todoText(['Post the keys']));
+  await indexed();
+
+  expect(paths('#home')).toEqual(['Moving house.todo']);
+  expect(paths('#agency')).toEqual([]);
+  expect(index.tags()).toEqual(['home']);
+  expect(index.bookmarks()).toEqual(['Moving house.todo']);
+});
+
+test("keeps each Todo's Scheduled tasks: its Open tasks with a Due date", async () => {
+  await put(
+    'Moving house.todo',
+    todoText([
+      { title: 'Book the van', due: '2026-12-26' },
+      'Cancel the broadband',
+      { title: 'Water the plants', due: '2026-12-28T09:00', repeat: { every: 1, unit: 'day' } },
+      { title: 'Give notice', due: '2026-12-20', completed: '2026-12-21T09:00' },
+    ]),
+  );
+  await put('Errands.todo', todoText(['Post the keys']));
+  await indexed();
+
+  expect(index.scheduled()).toEqual({
+    'Moving house.todo': [
+      { id: 't0', title: 'Book the van', due: '2026-12-26' },
+      {
+        id: 't2',
+        title: 'Water the plants',
+        due: '2026-12-28T09:00',
+        repeat: { every: 1, unit: 'day' },
+      },
+    ],
+  });
+});
+
+test('a Todo that cannot be read as one is listed by its Title alone', async () => {
+  await put('Broken.todo', 'not json about passports');
+  await indexed();
+
+  expect(paths('broken')).toEqual(['Broken.todo']);
+  expect(paths('passports')).toEqual([]);
+});

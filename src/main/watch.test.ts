@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { autosave, drawingChanges } from '../renderer/autosave';
 import { textHash } from '../shared/hash';
 import { drawingDiskChanged, leftDrawingChanged } from '../renderer/outside';
-import { readDrawing, writeConflictedCopy, writeDrawing } from './notebook';
+import { readJson, writeConflictedCopy, writeJson } from './notebook';
 import { changeDetector, contentHash, ONLINE_ONLY, type Changes } from './watch';
 
 // The Notebook on disk, and the contents Neuron last saw (what the Search index holds).
@@ -325,7 +325,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     notebook = await mkdtemp(join(tmpdir(), 'neuron-watch-'));
     await writeFile(file(), '{"elements":[]}');
     // What main knows: the Drawing as the board read it.
-    known.set(plan, contentHash(await readDrawing(notebook, plan)));
+    known.set(plan, contentHash(await readJson(notebook, plan)));
     detector = changeDetector(
       {
         read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
@@ -340,7 +340,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     saver = autosave(
       // As the renderer saves: the text last read or written goes as its hash.
       async (path, text, expected) =>
-        (await writeDrawing(
+        (await writeJson(
           notebook,
           path,
           text,
@@ -350,7 +350,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
       () => {},
     );
     changed = drawingChanges(saver, plan);
-    changed.read(await readDrawing(notebook, plan));
+    changed.read(await readJson(notebook, plan));
     changed(1, blank, () => 'never'); // the scene as opened
   });
   afterEach(() => rm(notebook, { recursive: true, force: true }));
@@ -359,12 +359,12 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     await writeFile(file(), '{"elements":["theirs"]}');
     await play(plan);
     expect(reports).toEqual([{ ...none, changed: [plan] }]);
-    const disk = await readDrawing(notebook, plan);
+    const disk = await readJson(notebook, plan);
     expect(drawingDiskChanged(saver, plan, disk, false)).toBe('reload');
     changed.read(disk);
     changed(2, blank, () => 'never'); // the reloaded scene is the new baseline
     await saver.save();
-    expect(await readDrawing(notebook, plan)).toBe('{"elements":["theirs"]}');
+    expect(await readJson(notebook, plan)).toBe('{"elements":["theirs"]}');
     expect(drawingDiskChanged(saver, plan, disk, false)).toBeNull();
   });
 
@@ -373,7 +373,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     await writeFile(file(), '{"elements":["theirs"]}');
     await play(plan);
     expect(await saver.save()).toBe(true); // refused: theirs came first
-    const disk = await readDrawing(notebook, plan);
+    const disk = await readJson(notebook, plan);
     expect(disk).toBe('{"elements":["theirs"]}');
     expect(drawingDiskChanged(saver, plan, disk, false)).toBe('conflict');
     expect(drawingDiskChanged(saver, plan, disk.replace('theirs', 'x'), true)).toBe('conflict');
@@ -394,11 +394,11 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
     saver.left(plan);
     const keep = (path: string, text: string) =>
       writeConflictedCopy(notebook, path, text, new Date(2026, 11, 11));
-    const read = (path: string) => readDrawing(notebook, path);
+    const read = (path: string) => readJson(notebook, path);
     const copy = await leftDrawingChanged(saver, plan, read, keep);
     expect(copy).toBe('Plan (conflicted copy 2026-12-11).excalidraw');
-    expect(await readDrawing(notebook, copy!)).toBe('{"elements":["mine"]}');
-    expect(await readDrawing(notebook, plan)).toBe('{"elements":["theirs"]}');
+    expect(await readJson(notebook, copy!)).toBe('{"elements":["mine"]}');
+    expect(await readJson(notebook, plan)).toBe('{"elements":["theirs"]}');
     // Nothing unsaved is left, nor anything of it in memory.
     expect(saver.unsaved(plan)).toBeUndefined();
     expect(saver.text(plan)).toBeUndefined();

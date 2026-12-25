@@ -18,9 +18,11 @@ import {
   AppWindow,
   Archive,
   ArchiveRestore,
+  ArrowDown,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
   Bold,
   BookMarked,
   BookMinus,
@@ -31,6 +33,7 @@ import {
   ChevronsUpDown,
   ClipboardPaste,
   ClipboardType,
+  Clock,
   Code,
   Columns2,
   Command as CommandIcon,
@@ -56,8 +59,10 @@ import {
   Link2,
   List,
   ListOrdered,
+  ListPlus,
   ListRestart,
   ListTodo,
+  SquareCheck,
   Minimize2,
   Minus,
   Palette,
@@ -85,6 +90,7 @@ import {
   Trash,
   Trash2,
   Undo2,
+  Unlink,
   X,
   ZoomIn,
   ZoomOut,
@@ -95,7 +101,7 @@ import * as format from './formatting';
 import { insertLink } from './links';
 import { bodyStart, readMode, toggleReadMode } from './livePreview';
 import { drawingOf, panesOf, type Navigation, type PaneAction, type View } from './navigation';
-import { isDrawing, kindOf } from '../shared/notebook';
+import { isDrawing, isSearched, isTodo, kindOf } from '../shared/notebook';
 
 /** The Note showing in the Editor. */
 export type OpenNote = {
@@ -104,6 +110,46 @@ export type OpenNote = {
   find: () => void;
   /** An archived Note: Read mode only. */
   readOnly?: boolean;
+};
+
+/** The Task list showing in a Pane (spec section 27). */
+export type OpenTaskList = {
+  /** The Todo it shows. */
+  path: string;
+  /**
+   * The current Task: the one last focused, Open or Completed; null when none is. `subtask` when it
+   * is a Subtask of it that was: the Commands that complete, delete and move act on that instead.
+   * `attachment` when it is one of its Attachments that was, by name.
+   */
+  task: () => {
+    id: string;
+    open: boolean;
+    subtask?: { open: boolean };
+    attachment?: string;
+  } | null;
+  /** An archived or trashed Todo, or one whose file failed its check: nothing in it can change. */
+  readOnly: boolean;
+  /** What is being typed joins the Todo, with the cursor staying where it is. */
+  keep: () => void;
+  /**
+   * As `keep`, but every field lets go of what is typed in it, a title only emptied too: the Todo is
+   * about to be read again, and nothing typed over the old text may be written over the new.
+   */
+  letGo: () => void;
+  /** Completes the current Task. */
+  complete: () => void;
+  /** Deletes the current Task for good. */
+  remove: () => void;
+  /** Moves the current Task one place up (`-1`) or down (`1`) among the Open tasks. */
+  move: (by: -1 | 1) => void;
+  /** Opens the picker on the current Task. */
+  setDue: () => void;
+  /** Starts an empty Subtask, last under the current Task. */
+  addSubtask: () => void;
+  /** Asks for files and makes them Attachments of the current Task. */
+  addAttachment: () => void;
+  /** Takes the current Attachment off its Task; its file stays. */
+  removeAttachment: () => void;
 };
 
 /** What a copy Command puts on the clipboard, as the quiet line names it. */
@@ -122,6 +168,8 @@ export type Context = {
   newNote: () => void;
   /** A new Drawing at the Notebook root, on the Drawing board at once. */
   newDrawing: () => void;
+  /** A new Todo at the Notebook root, in the Task list at once. */
+  newTodo: () => void;
   /** A new Folder row where the user is working, its name ready to type. */
   newFolder: () => void;
   /** Opens the selected row as Enter does: a Note or Drawing in the Pane, an Attachment in the Mac's own app. */
@@ -164,12 +212,16 @@ export type Context = {
   checkForUpdates: () => void;
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
+  /** The Task list showing in the focused Pane; null while none shows. */
+  tasks: OpenTaskList | null;
 };
 
 /** What a Command's `when` can read of the Notebook besides the navigation model. */
 export type Notebook = {
   /** The Note showing in the Editor, in Read mode or Edit mode; null while none shows. */
   note: OpenNote | null;
+  /** The Task list showing in the focused Pane; null while none shows. */
+  tasks: OpenTaskList | null;
   /** The window is split into two Panes. */
   split: boolean;
   /** What shows sits in the Archive or the Trash. */
@@ -194,6 +246,8 @@ export type Command = {
   keyWhen?: (nav: Navigation) => boolean;
   /** The Shortcut stays with text fields when one has focus, even with Command held. */
   leaveFields?: true;
+  /** The Shortcut works with a text field focused though it holds no Command key: the field is where the Command acts. */
+  inFields?: true;
   /** On the Drawing board (spec section 26) the Shortcut stays Neuron's, or does nothing; left out, Excalidraw has the key. */
   board?: 'neuron' | 'dead';
   /** Picked in the palette, it runs with the palette still open: it turns the palette into a choice list. */
@@ -202,6 +256,8 @@ export type Command = {
   menu?: Partial<Record<View, readonly Clicked[]>>;
   /** Its words in the Row menu when not its name, by View and whether every Note of the Selection is a Bookmark. */
   label?: (view: View, bookmarked: boolean) => string;
+  /** Its words in the palette when what it acts on right now makes its name untrue. */
+  words?: (notebook: Notebook) => string | undefined;
   /** `code` is the code of the block whose copy icon was clicked; left out, the Command acts at the cursor. */
   run: (c: Context, code?: string) => void;
 };
@@ -221,6 +277,17 @@ const canPutAway = (nav: Navigation, { putAway }: Notebook) => !onBoard(nav) || 
 /** The code block the cursor is in, in either mode: an archived or trashed Note has code to copy too. */
 const codeAtCursor = (note: OpenNote | null) =>
   note && codeBlockAt(note.view.state, note.view.state.selection.main.head);
+/** A Todo shows in the Task list (spec section 27). */
+const onTodo = (nav: Navigation) => showing(nav) && isTodo(nav.tabs[nav.active!]);
+/** The current Task of a Task list that can change, when it has one. */
+const currentTask = ({ tasks }: Notebook) => (tasks && !tasks.readOnly ? tasks.task() : null);
+const onOpenTask = (_: Navigation, notebook: Notebook) => !!currentTask(notebook)?.open;
+/** The words of a Task Command while a Subtask is current, which is what it then acts on. */
+const forSubtask = (words: string) => (notebook: Notebook) =>
+  currentTask(notebook)?.subtask && words;
+/** What the palette calls a Command: its name, or what it does to what it would act on now. */
+export const paletteName = (command: Command, notebook: Notebook) =>
+  command.words?.(notebook) ?? command.name;
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
 
@@ -320,6 +387,15 @@ export const commands: Command[] = [
     run: (c) => c.newDrawing(),
   },
   {
+    name: 'New Todo',
+    icon: ListTodo,
+    board: 'neuron',
+    // ⌃⌘N; the type knows Mod with Control only the other way round.
+    shortcut: 'Mod+Control+N' as RegisterableHotkeyChord,
+    menu: { explorer: ['folder', 'space'] },
+    run: (c) => c.newTodo(),
+  },
+  {
     name: 'New Folder',
     icon: FolderPlus,
     board: 'neuron',
@@ -365,7 +441,7 @@ export const commands: Command[] = [
     icon: PanelRight,
     menu: { explorer: ['file'], bookmarks: ['file'] },
     shortcut: 'Mod+Enter',
-    when: (nav) => onExplorer(nav) && !!rowOf(nav)?.endsWith('.md') && !several(nav),
+    when: (nav) => onExplorer(nav) && isSearched(rowOf(nav)) && !several(nav),
     run: (c) => c.dispatch({ type: 'beside', action: { type: 'open', path: rowOf(c.nav)! } }),
   },
   {
@@ -547,7 +623,7 @@ export const commands: Command[] = [
     // ⌥⌘C, Finder's Copy as Pathname. On the Drawing board it takes the key from Excalidraw's Copy styles.
     board: 'neuron',
     shortcut: 'Mod+Alt+C',
-    when: (nav, notebook) => inEditor(nav, notebook) || onBoard(nav),
+    when: (nav, notebook) => inEditor(nav, notebook) || onBoard(nav) || onTodo(nav),
     run: (c) => c.copyPath(),
   },
   {
@@ -570,6 +646,70 @@ export const commands: Command[] = [
     run: ({ note, copy }, code = codeAtCursor(note)?.code) => {
       if (code !== undefined) copy(code, 'code');
     },
+  },
+  {
+    // Command+Enter in the Task list is the list's own key, as in Search and the palette.
+    name: 'Complete Task',
+    icon: SquareCheck,
+    when: onOpenTask,
+    words: (notebook) => {
+      const subtask = currentTask(notebook)?.subtask;
+      return subtask && (subtask.open ? 'Complete Subtask' : 'Reopen Subtask');
+    },
+    run: (c) => c.tasks!.complete(),
+  },
+  // These three are the Task menu's (spec section 27), with Delete Task.
+  {
+    name: 'Set Due date',
+    icon: Clock,
+    when: onOpenTask,
+    run: (c) => c.tasks!.setDue(),
+  },
+  {
+    name: 'Add Subtask',
+    icon: ListPlus,
+    when: onOpenTask,
+    run: (c) => c.tasks!.addSubtask(),
+  },
+  {
+    name: 'Add Attachment',
+    icon: Paperclip,
+    when: onOpenTask,
+    run: (c) => c.tasks!.addAttachment(),
+  },
+  {
+    // On a chip in the Task list Backspace runs it: a key of the chip's own, as Command+Enter is the list's.
+    name: 'Remove Attachment',
+    icon: Unlink,
+    when: (_, notebook) => currentTask(notebook)?.attachment !== undefined,
+    run: (c) => c.tasks!.removeAttachment(),
+  },
+  {
+    // With Shift: Command+Backspace deletes to the start of the line in a Task, as in the Editor.
+    name: 'Delete Task',
+    icon: Trash2,
+    shortcut: 'Mod+Shift+Backspace',
+    when: (_, notebook) => currentTask(notebook) !== null,
+    words: forSubtask('Delete Subtask'),
+    run: (c) => c.tasks!.remove(),
+  },
+  {
+    name: 'Move Task up',
+    icon: ArrowUp,
+    shortcut: 'Alt+ArrowUp',
+    inFields: true,
+    when: onOpenTask,
+    words: forSubtask('Move Subtask up'),
+    run: (c) => c.tasks!.move(-1),
+  },
+  {
+    name: 'Move Task down',
+    icon: ArrowDown,
+    shortcut: 'Alt+ArrowDown',
+    inFields: true,
+    when: onOpenTask,
+    words: forSubtask('Move Subtask down'),
+    run: (c) => c.tasks!.move(1),
   },
   edit('Format: Bold', Bold, format.bold, 'Mod+B'),
   edit('Format: Italic', Italic, format.italic, 'Mod+I'),

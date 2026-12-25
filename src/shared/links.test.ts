@@ -263,3 +263,13 @@ test('webAddress lets through only http, https and mailto', () => {
   for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'Plan.md', 'neuron://x', ''])
     expect(webAddress(bad)).toBeNull();
 });
+
+test('a Link to a Todo is written with its extension, and a Broken link to one creates a Todo', () => {
+  expect(linkText('Work/Errands.todo', ['Work/Errands.todo', 'Errands.md'])).toBe(
+    '[[Errands.todo]]',
+  );
+  expect(linkText('Work/Errands.todo', ['Work/Errands.todo', 'Errands.todo'])).toBe(
+    '[[Work/Errands.todo|Errands]]',
+  );
+  expect(brokenPath('Errands.todo', 'Work/Inbox.md')).toBe('Work/Errands.todo');
+});

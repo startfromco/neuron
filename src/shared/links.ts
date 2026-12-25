@@ -1,6 +1,6 @@
 /** Links (spec section 6): reading and writing them; `resolver.ts` decides what they open. Pure; Notes are paths inside the Notebook. */
-import { drawingTarget, resolverOf, type Resolver } from './resolver';
-import { isDrawing, notesAndDrawingsIn, parentOf, titleOf, type Folder } from './notebook';
+import { jsonTarget, resolverOf, type Resolver } from './resolver';
+import { isJson, notesAndDrawingsIn, parentOf, titleOf, type Folder } from './notebook';
 
 export type Link = {
   /** `Title` or `Folder/Title`. */
@@ -61,14 +61,14 @@ export function targetsIn(text: string, from: string): string[] {
   return out;
 }
 
-/** A Link target naming `path` by its path: a Note's without `.md`, a Drawing's whole. */
-const pathTarget = (path: string) => (isDrawing(path) ? path : path.slice(0, -'.md'.length));
-/** A Link target naming `path` by its Title: a Drawing's keeps its extension. */
+/** A Link target naming `path` by its path: a Note's without `.md`, a Drawing's or Todo's whole. */
+const pathTarget = (path: string) => (isJson(path) ? path : path.slice(0, -'.md'.length));
+/** A Link target naming `path` by its Title: a Drawing's or Todo's keeps its extension. */
 const titleTarget = (path: string) =>
-  isDrawing(path) ? path.slice(path.lastIndexOf('/') + 1) : titleOf(path);
+  isJson(path) ? path.slice(path.lastIndexOf('/') + 1) : titleOf(path);
 
 /**
- * How Neuron writes a Link to `path`: `[[Title]]` (`[[Title.excalidraw]]` for a Drawing), or
+ * How Neuron writes a Link to `path`: `[[Title]]` (`[[Title.excalidraw]]` for a Drawing, `[[Title.todo]]` for a Todo), or
  * `[[Folder/Title|Title]]` when another of its kind shares the Title.
  */
 export function linkText(path: string, notes: readonly string[]) {
@@ -77,9 +77,9 @@ export function linkText(path: string, notes: readonly string[]) {
   return shared ? `[[${pathTarget(path)}|${titleOf(path)}]]` : `[[${titleTarget(path)}]]`;
 }
 
-/** Where following a Broken link creates its Note or Drawing: the current Note's Folder, or the path the Link names. */
+/** Where following a Broken link creates its Note, Drawing or Todo: the current Note's Folder, or the path the Link names. */
 export const brokenPath = (target: string, from: string) =>
-  `${target.includes('/') ? '' : folderOf(from)}${target}${drawingTarget(target) ? '' : '.md'}`;
+  `${target.includes('/') ? '' : folderOf(from)}${target}${jsonTarget(target) ? '' : '.md'}`;
 
 /** The Notes whose Links resolve to one of `paths` through `notes`, given each Note's Link targets. */
 export function linksTo(
@@ -223,12 +223,15 @@ export function undoRewrites(text: string, edits: readonly Edit[]) {
   return text;
 }
 
-/** Every Note's and Drawing's path in a Folder, at any depth: what Links resolve against. */
+/** Every Note's, Drawing's and Todo's path in a Folder, at any depth: what Links resolve against. */
 export const linkablesIn = (folder: Folder): string[] =>
   notesAndDrawingsIn(folder).map((item) => item.path);
 /** Every Note's path in a Folder, at any depth. */
 export const notesIn = (folder: Folder): string[] =>
   notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'note' ? [item.path] : []));
-/** Every Drawing's path in a Folder, at any depth. */
-export const drawingsIn = (folder: Folder): string[] =>
-  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'drawing' ? [item.path] : []));
+/** Every Drawing's and Todo's path in a Folder, at any depth: the files kept as JSON. */
+export const jsonsIn = (folder: Folder): string[] =>
+  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'note' ? [] : [item.path]));
+/** Every Note's and Todo's path in a Folder, at any depth: what Search reads, and what can be a Bookmark. */
+export const searchedIn = (folder: Folder): string[] =>
+  notesAndDrawingsIn(folder).flatMap((item) => (item.kind === 'drawing' ? [] : [item.path]));

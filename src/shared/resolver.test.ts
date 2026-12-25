@@ -127,3 +127,20 @@ test('a resolver is immutable: changing the list it was made from changes nothin
   expect(resolver.paths).toEqual(['Plan.md']);
   expect(Object.isFrozen(resolver) && Object.isFrozen(resolver.paths)).toBe(true);
 });
+
+test('a target ending .todo resolves only among Todos, and a Note or Drawing may share its Title', () => {
+  const todos = resolverOf(['Plan.md', 'Plan.excalidraw', 'Plan.todo', 'Work/Errands.todo']);
+  expect(todos.link('Plan.todo', 'Inbox.md')).toBe('Plan.todo');
+  expect(todos.link('plan.TODO', 'Inbox.md')).toBe('Plan.todo');
+  expect(todos.link('Plan', 'Inbox.md')).toBe('Plan.md');
+  expect(todos.link('Plan.excalidraw', 'Inbox.md')).toBe('Plan.excalidraw');
+  expect(todos.link('Errands', 'Inbox.md')).toBeNull();
+  expect(todos.link('Work/Errands.todo', 'Inbox.md')).toBe('Work/Errands.todo');
+});
+
+test('a name is found however its accents are spelled, as the Mac takes both for one name', () => {
+  const composed = 'Caf\u00e9';
+  const files = resolverOf([`${composed}.md`], { files: [`${composed}.png`.normalize('NFD')] });
+  expect(files.file(`${composed}.png`, 'Inbox.md')).toBe(`${composed}.png`.normalize('NFD'));
+  expect(files.link(composed.normalize('NFD'), 'Inbox.md')).toBe(`${composed}.md`);
+});

@@ -142,11 +142,14 @@ export async function launch({
   notebook,
   support,
   args = [],
+  env = {},
 }: {
   notebook?: string;
   support: string;
   /** More for the command line, such as a macOS default for this run alone. */
   args?: readonly string[];
+  /** Environment variables for this run alone. */
+  env?: Record<string, string>;
 }) {
   const child = spawn(
     APP,
@@ -158,7 +161,7 @@ export async function launch({
       '--disable-backgrounding-occluded-windows',
       ...args,
     ],
-    { env: { ...process.env, NEURON_BENCH: '1' } },
+    { env: { ...process.env, ...env, NEURON_BENCH: '1' } },
   );
   running.add(child);
   let output = '';

@@ -1,12 +1,19 @@
 import { Transaction, type EditorState, type Text, type TransactionSpec } from '@codemirror/state';
-import { isDrawing, titleOf } from '../shared/notebook';
+import { kindOf, titleOf } from '../shared/notebook';
 import type { autosave } from './autosave';
 
-/** The quiet line for the Notes and Drawings at `paths`, whose text changed outside Neuron and now shows as it is on disk (spec section 16). */
+/** The quiet line for the Notes, Drawings and Todos at `paths`, whose text changed outside Neuron and now shows as it is on disk (spec section 16). */
 export function updatedNotice(paths: readonly string[]): string {
   if (paths.length === 1) return `Changed elsewhere: “${titleOf(paths[0]!)}” is up to date.`;
-  const drawings = paths.filter(isDrawing).length;
-  const what = !drawings ? 'Notes' : drawings === paths.length ? 'Drawings' : 'Notes and Drawings';
+  const kinds = new Set(paths.map(kindOf));
+  const names = (
+    [
+      ['note', 'Notes'],
+      ['drawing', 'Drawings'],
+      ['todo', 'Todos'],
+    ] as const
+  ).flatMap(([kind, name]) => (kinds.has(kind) ? [name] : []));
+  const what = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
   return `Changed elsewhere: ${paths.length} ${what} are up to date.`;
 }
 

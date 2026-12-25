@@ -16,7 +16,7 @@ import {
 import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { linkText, markdownTarget, parseLink, webAddress } from '../shared/links';
-import { isDrawing, parentOf, titleOf } from '../shared/notebook';
+import { isJson, kindOf, parentOf, titleOf } from '../shared/notebook';
 import { resolverOf, type Resolver } from '../shared/resolver';
 
 export type Context = {
@@ -194,7 +194,7 @@ export const follow = (view: EditorView, pos: number) => {
   return true;
 };
 
-/** Note and Drawing Titles while typing inside `[[`; picking one writes the Link the way Neuron writes it. */
+/** Note, Drawing and Todo Titles while typing inside `[[`; picking one writes the Link the way Neuron writes it. */
 export function suggestTitles(context: CompletionContext): CompletionResult | null {
   const typed = context.matchBefore(/\[\[[^[\]|#\n]*/);
   if (!typed) return null;
@@ -204,9 +204,8 @@ export function suggestTitles(context: CompletionContext): CompletionResult | nu
     validFor: /^[^[\]|#\n]*$/,
     options: linkables.map((path) => ({
       label: titleOf(path),
-      detail: isDrawing(path)
-        ? [parentOf(path), 'drawing'].filter(Boolean).join(' · ')
-        : parentOf(path),
+      // A Drawing and a Todo say what they are: a Note of the same Title may sit beside one.
+      detail: [parentOf(path), isJson(path) ? kindOf(path) : null].filter(Boolean).join(' · '),
       apply: (
         view: { state: EditorState; dispatch: (tr: TransactionSpec) => void },
         _: unknown,

@@ -12,14 +12,7 @@ import { useReducer } from 'react';
 import { movedPath } from '../shared/links';
 import { applyChanges, applySpecial, type ListingChanges, type Listings } from '../shared/changes';
 import { resolverOf } from '../shared/resolver';
-import {
-  itemAt,
-  type Drawing,
-  type Files,
-  type Folder,
-  type Item,
-  type Note,
-} from '../shared/notebook';
+import { itemAt, type Files, type Folder, type Item, type Leaf } from '../shared/notebook';
 import { bookmarkRows, type Row } from './explorer';
 import type { Links } from './links';
 import type { Entry } from './palette';
@@ -208,8 +201,8 @@ function flatOf(folder: Folder): Flat {
   flats.set(folder, flat);
   return flat;
 }
-/** A Note's or Drawing's row in the Command palette. */
-const entryOf = (item: Note | Drawing): Entry => ({
+/** A Note's, Drawing's or Todo's row in the Command palette. */
+const entryOf = (item: Leaf): Entry => ({
   title: item.name,
   path: item.path,
   folder: item.path.slice(0, Math.max(0, item.path.lastIndexOf('/'))),
@@ -293,7 +286,7 @@ function sameShape(a: Item, b: Item): boolean {
   if (a.path !== b.path || a.name !== b.name || a.kind !== b.kind) return false;
   if (a.kind === 'folder')
     return flats.get(a) !== undefined && flats.get(a) === flats.get(b as Folder);
-  return a.online === (b as Note | Drawing).online;
+  return a.online === (b as Leaf).online;
 }
 
 function equal<T>(a: readonly T[], b: readonly T[], same = (x: T, y: T) => x === y) {

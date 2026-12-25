@@ -42,6 +42,9 @@ export const verdict = (ms: number, budgetMs: number) => (ms <= budgetMs * 1.2 ?
 
 const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
+/** A window someone covers goes on drawing, or a check waiting for a frame never answers. */
+const flags = () => [`--user-data-dir=${SUPPORT}`, '--disable-backgrounding-occluded-windows'];
+
 /**
  * Launches the app on the Notebook and resolves with the ms from process start to `signal`. With
  * NEURON_BENCH=1 the app prints `neuron:usable <ms>` once the renderer has painted the loaded list,
@@ -49,7 +52,7 @@ const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(li
  */
 export function launch({ app, notebook }: Run, signal = 'usable'): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn(app, [notebook, `--user-data-dir=${SUPPORT}`], {
+    const child = spawn(app, [notebook, ...flags()], {
       env: { ...process.env, NEURON_BENCH: '1' },
     });
     const timer = setTimeout(() => {
@@ -82,13 +85,9 @@ export function inPage(
     value,
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      app,
-      [notebook, `--user-data-dir=${SUPPORT}`, '--remote-debugging-port=0'],
-      {
-        env: { ...process.env, NEURON_BENCH: '1' },
-      },
-    );
+    const child = spawn(app, [notebook, ...flags(), '--remote-debugging-port=0'], {
+      env: { ...process.env, NEURON_BENCH: '1' },
+    });
     const fail = (error: Error) => {
       clearTimeout(timer);
       child.kill();

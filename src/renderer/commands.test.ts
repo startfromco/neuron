@@ -6,11 +6,13 @@ import type { EditorView } from '@codemirror/view';
 import {
   commands,
   isFixed,
+  paletteName,
   rebind,
   withShortcut,
   type Command,
   type Context,
   type OpenNote,
+  type OpenTaskList,
 } from './commands';
 import { livePreview, toggleReadMode } from './livePreview';
 import { panesOf, reducePanes, restore, type Navigation, type Panes } from './navigation';
@@ -44,6 +46,7 @@ function perform(
   note: OpenNote | null = null,
   putAway = false,
   code?: string,
+  tasks: OpenTaskList | null = null,
 ) {
   const command = named(name);
   let w = 'panes' in nav ? nav : panesOf(nav);
@@ -64,6 +67,7 @@ function perform(
   let revealing = false;
   let opening = false;
   let folding: boolean | undefined;
+  let todo = false;
   const context: Context = {
     nav: w.panes[w.focus]!,
     dispatch: (a) => (w = reducePanes(w, a)),
@@ -71,6 +75,7 @@ function perform(
     save: () => (saved = true),
     newNote: () => {},
     newDrawing: () => {},
+    newTodo: () => (todo = true),
     newFolder: () => {},
     open: () => (opening = true),
     foldAll: (open) => (folding = open),
@@ -83,6 +88,7 @@ function perform(
     choose: (what) => (choosing = what),
     move: () => (moving = true),
     note,
+    tasks,
     addNotebook: () => (adding = true),
     archive: () => (archiving = true),
     trash: () => (trashing = true),
@@ -97,6 +103,7 @@ function perform(
     command.when &&
     !command.when(context.nav, {
       note,
+      tasks,
       split: w.panes.length > 1,
       putAway,
       notes: context.nav.paths.filter((p) => p.endsWith('.md')),
@@ -124,6 +131,7 @@ function perform(
     restoring,
     emptying,
     folding,
+    todo,
   };
 }
 
@@ -143,6 +151,10 @@ test('each existing Command has its section 12 Shortcut', () => {
     ['New Note', key('n', { meta: true })],
     ['New Folder', key('N', { meta: true, shift: true })],
     ['New Drawing', key('˜', { meta: true, alt: true }, 'KeyN')],
+    ['New Todo', key('n', { meta: true, ctrl: true })],
+    ['Delete Task', key('Backspace', { meta: true, shift: true })],
+    ['Move Task up', key('ArrowUp', { alt: true })],
+    ['Move Task down', key('ArrowDown', { alt: true })],
     ['Archive', key('A', { meta: true, shift: true })],
     ['Trash', key('Backspace', { meta: true })],
     ...Array.from({ length: 9 }, (_, i): [string, KeyboardEvent] => [
@@ -245,11 +257,12 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   for (const c of formatting) {
     expect([
       c.name,
-      c.when?.(showingB, { note: null, split: false, putAway: false, notes: [] }),
+      c.when?.(showingB, { note: null, tasks: null, split: false, putAway: false, notes: [] }),
     ]).toEqual([c.name, false]);
-    expect([c.name, c.when?.(showingB, { note, split: false, putAway: false, notes: [] })]).toEqual(
-      [c.name, true],
-    );
+    expect([
+      c.name,
+      c.when?.(showingB, { note, tasks: null, split: false, putAway: false, notes: [] }),
+    ]).toEqual([c.name, true]);
   }
   perform('Format: Bold', showingB, note);
   expect(note.view.state.doc.toString()).toBe('**word**');
@@ -723,4 +736,156 @@ test('a Command that turns the palette into a choice list is marked to run with 
     }
     expect([command.name, !!command.inPalette]).toEqual([command.name, chooses]);
   }
+});
+
+const plans = restore(['A.md', 'Plan.todo'], null);
+const onTodo = { ...plans, active: 1 };
+/** The Task list of the Todo that shows, with `task` its current Task, and what was done to it. */
+const taskList = (task: ReturnType<OpenTaskList['task']>, readOnly = false) => {
+  const did: string[] = [];
+  const tasks: OpenTaskList = {
+    task: () => task,
+    path: 'Plan.todo',
+    readOnly,
+    keep: () => void did.push('keep'),
+    letGo: () => void did.push('let go'),
+    complete: () => void did.push('complete'),
+    remove: () => void did.push('delete'),
+    move: (by) => void did.push(`move ${by}`),
+    setDue: () => void did.push('due'),
+    addSubtask: () => void did.push('subtask'),
+    addAttachment: () => void did.push('attachment'),
+    removeAttachment: () => void did.push('no attachment'),
+  };
+  return { tasks, did };
+};
+
+test('New Todo runs from anywhere', () => {
+  expect(perform('New Todo', threeTabs)?.todo).toBe(true);
+  expect(perform('New Todo', onBoard)?.todo).toBe(true);
+});
+
+test('while a Todo shows, the Commands a Note has for its file apply', () => {
+  for (const name of [
+    'Put away',
+    'Close',
+    'Save now',
+    'Rename',
+    'Move',
+    'Archive',
+    'Trash',
+    'Copy Path',
+    'Toggle Bookmark',
+    'Split',
+    'Close other Tabs',
+    'Go to Tab 2',
+    'Next Tab',
+  ])
+    expect([name, perform(name, onTodo) !== null]).toEqual([name, true]);
+  // Its Shortcuts work as over a Note: the Task list is no Drawing board.
+  expect(named('Archive').keyWhen?.(onTodo)).toBe(true);
+});
+
+test("while a Todo shows, the Commands for a Note's text are hidden", () => {
+  const hidden = commands.filter(
+    (c) =>
+      /^(Format|Paragraph|Insert|Editing): /.test(c.name) ||
+      [
+        'Switch Read mode and Edit mode',
+        'Search in Note',
+        'Copy Markdown',
+        'Copy Code block',
+      ].includes(c.name),
+  );
+  const { tasks } = taskList({ id: 'a', open: true });
+  for (const { name } of hidden)
+    expect([name, perform(name, onTodo, null, false, undefined, tasks)]).toEqual([name, null]);
+});
+
+/** The Commands that act on the current Task when it is an Open one. */
+const ON_OPEN = [
+  'Complete Task',
+  'Set Due date',
+  'Add Subtask',
+  'Add Attachment',
+  'Move Task up',
+  'Move Task down',
+];
+const ON_TASK = [...ON_OPEN, 'Delete Task'];
+
+test('the Task Commands act on the current Task of the Task list that shows', () => {
+  const { tasks, did } = taskList({ id: 'a', open: true });
+  for (const name of ON_TASK)
+    expect([name, perform(name, onTodo, null, false, undefined, tasks) !== null]).toEqual([
+      name,
+      true,
+    ]);
+  expect(did).toEqual(['complete', 'due', 'subtask', 'attachment', 'move -1', 'move 1', 'delete']);
+  // No Task list, or no current Task: nothing to act on.
+  for (const name of ON_TASK) {
+    expect([name, perform(name, showingB)]).toEqual([name, null]);
+    expect([name, perform(name, onTodo, null, false, undefined, taskList(null).tasks)]).toEqual([
+      name,
+      null,
+    ]);
+  }
+});
+
+test('Remove Attachment is offered on an Attachment, and nowhere else', () => {
+  const name = 'Remove Attachment';
+  const on = taskList({ id: 'a', open: true, attachment: 'lease.pdf' });
+  expect(perform(name, onTodo, null, false, undefined, on.tasks)).not.toBeNull();
+  expect(on.did).toEqual(['no attachment']);
+  const off = taskList({ id: 'a', open: true });
+  expect(perform(name, onTodo, null, false, undefined, off.tasks)).toBeNull();
+  const locked = taskList({ id: 'a', open: true, attachment: 'lease.pdf' }, true);
+  expect(perform(name, onTodo, null, false, undefined, locked.tasks)).toBeNull();
+});
+
+test('a Completed task can be deleted, but not changed, completed again or moved', () => {
+  const { tasks, did } = taskList({ id: 'a', open: false });
+  for (const name of ON_OPEN)
+    expect([name, perform(name, onTodo, null, false, undefined, tasks)]).toEqual([name, null]);
+  expect(perform('Delete Task', onTodo, null, false, undefined, tasks)).not.toBeNull();
+  expect(did).toEqual(['delete']);
+});
+
+test('no Task Command applies to a Todo that cannot change', () => {
+  const { tasks } = taskList({ id: 'a', open: true }, true);
+  for (const name of ON_TASK)
+    expect([name, perform(name, onTodo, null, false, undefined, tasks)]).toEqual([name, null]);
+});
+
+test('with the cursor in a Subtask, the palette says what the Task Commands do to it', () => {
+  const said = (task: ReturnType<OpenTaskList['task']>) =>
+    ON_TASK.map((name) =>
+      paletteName(named(name), {
+        note: null,
+        tasks: taskList(task).tasks,
+        split: false,
+        putAway: false,
+        notes: [],
+      }),
+    );
+  expect(said({ id: 'a', open: true })).toEqual(ON_TASK);
+  expect(said({ id: 'a', open: true, subtask: { open: true } })).toEqual([
+    'Complete Subtask',
+    'Set Due date',
+    'Add Subtask',
+    'Add Attachment',
+    'Move Subtask up',
+    'Move Subtask down',
+    'Delete Subtask',
+  ]);
+  expect(said({ id: 'a', open: true, subtask: { open: false } })[0]).toBe('Reopen Subtask');
+});
+
+test('Move Task up and down keep their keys in a text field, where a Task is edited', () => {
+  expect(named('Move Task up').inFields).toBe(true);
+  expect(named('Move Task down').inFields).toBe(true);
+});
+
+test('Open in other Pane opens a Todo selected in the Explorer, as a Note', () => {
+  const picked = { ...plans, selected: 'Plan.todo' };
+  expect(perform('Open in other Pane', picked)?.panes.panes).toHaveLength(2);
 });
