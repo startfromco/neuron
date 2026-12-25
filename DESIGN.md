@@ -324,7 +324,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Character:** icons and plain words in the chrome (top bar, Toolbar, Left sidebar); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only, outside Neon.
 - **Filled (the default action):** ink fill (the `accent` role, so lime in Neon), paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
-- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons, the top bar's quick capture: New Note, lit while a Note shows, and New Drawing, lit while a Drawing shows (New Folder is in the Explorer header, not the top bar). Every icon has a tooltip.
+- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons, the top bar's quick capture: New Note, lit while a Note shows, New Drawing, lit while a Drawing shows, and New Todo, lit while a Todo shows (New Folder is in the Explorer header, not the top bar). Every icon has a tooltip.
 - **Launchbar order:** an icon dragged sideways moves among the icons of its kind and never past the divider. It is drawn in ink while dragged; the others jump to their new places as the pointer passes each one's middle. No ghost, no insertion line, no motion. The Settings View's Launchbar section sets the same order with a place select per icon.
 - **Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.
 - **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them (with a Row menu open, only the menu's rows show caps): the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
@@ -343,7 +343,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Lists (Explorer, palette, Search results)
 
-- **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2, and nothing else; Notes, Drawings and Attachments carry a 14px Lucide icon in the same slot, stroke 2, in pencil and never a hue: one for a Note, one for a Drawing, and for an Attachment one by kind (image, PDF, other). The icon replaces the word "drawing"; only "conflicted copy" stays as a word. The list leaves 96px below its last row.
+- **Row:** 30px, 10px padding, 6px corners, Title in ink; right-aligned in pencil, a Note's date or a Folder's item count in words ("3 items", "1 item", "empty"). Folders carry a 14px chevron, stroke 2, and nothing else; Notes, Drawings, Todos and Attachments carry a 14px Lucide icon in the same slot, stroke 2, in pencil and never a hue: one for a Note, one for a Drawing, one for a Todo, and for an Attachment one by kind (image, PDF, other). The icon replaces the word "drawing"; only "conflicted copy" stays as a word. The list leaves 96px below its last row.
 - **Selected:** highlight fill. When the list loses focus the selection stays but steps back to code paper, as in a Mac list.
 - **Drag:** the Folder a drop would land in takes the highlight fill while the pointer is over it or one of its rows; the Notebook root has no row and shows nothing. No ghost styling, no insertion line, no motion.
 - **Depth:** Sidelines, 1px rule-coloured verticals 24px apart, each straight down from the centre of its parent Folder's chevron; they give way before the Title does.
@@ -387,6 +387,17 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Style:** plain `#tag` words in pencil at 13px under the Title, then a graphite "+ tag". No chips, no pills.
 - **Remove:** a graphite cross after a tag's name, shown at once under the pointer and on keyboard focus, a 10px icon in a 24px target. Pressed from the keyboard, it leaves focus on "+ tag".
 
+### Task list
+
+- **Column:** the Editor's centred column, Title and Tag row as a Note's, then the rows in the Note's font and size.
+- **Row:** 6px above and below, 6px corners, no rule between rows. A 16px square checkbox (the Live Markdown checkbox at full size: 1.5px pencil edge, 3px corners) at the middle of the title's first line, 10px, then the Task title in ink. Details under it in 13px pencil; the chip 4px under those. A long title wraps.
+- **Add a task:** the first row, a graphite 16px plus where the checkbox goes and "Add a task" in graphite; typed text is ink.
+- **Handle:** a graphite 14px "grip-vertical" in the gutter left of the checkbox, shown under the pointer and on the Task with the cursor. The row being dragged takes the highlight fill and the grabbing cursor; the others jump to their places. No ghost, no insertion line, no motion.
+- **Completed:** one row, a graphite chevron, "Completed" in 13px pencil and its count in graphite, 12px under the Open tasks. Its Tasks have the checkbox filled, as a done one in Live Markdown, the title struck through in pencil.
+- **Chip:** 12px, 22px tall, 0 8px padding, 4px corners. A Due date's is code paper with pencil words, error ink when Overdue, a 12px repeat icon after the words of a repeating one. "Today" and "Tomorrow" are the same shape with no fill and a 1px field edge; the clock beside them is a graphite 14px icon in a 22px square.
+- **Picker:** a Popover on sheet under the scheduling row, 8px padding, 13px text, never taller than the room it has. The calendar is 34px by 30px cells with a 28px day inside, 6px corners: today on code paper, the chosen day on the lit fill in paper, days of other months in graphite; narrow weekday letters in 12px pencil, the month in pencil at weight 500 with its two chevrons at the right. Under a 1px rule, rows of a 13px pencil label and a 120px field: Time, Repeat, and for Custom "Every" with a number and a unit, then seven 28px weekday toggles. "Clear" is a full-width bordered button at the bottom.
+- **Read-only:** no "Add a task" row, no handles, no "+ tag"; checkboxes keep their look and do nothing. One that failed the check says so in 12px pencil, centred, 40px under the list.
+
 ### Notices
 
 - **Style:** 12px error ink on paper with 6px corners, centred at the bottom of the Panes, so text scrolling beneath never shows through. A long one wraps; two at once stack, 4px apart, and never cover each other.
@@ -398,6 +409,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Code:** code paper fill, mono at 0.88em; blocks get 14px padding. Under the pointer a block shows a copy icon over its top right corner, 2px down and 4px in: a graphite 14px icon in a 24px square on code paper, 6px corners, ink under the pointer, with a tooltip of its Command's name alone. It takes no room in the block, and stays 8px under the top of the Pane while a taller block scrolls past.
 - **Quotes:** 2px graphite bar, 14px in, pencil italic.
 - **Checkboxes:** 0.85em squares, 1.5px pencil edge, 3px corners, filled pencil when done.
+- **Todo Embeds:** the Todo's Title as a Note Embed's, then its Open tasks, each an empty checkbox, the Task title and its chip as in the Task list. The whole Embed is one thing to click.
 
 ## Do's and Don'ts
 

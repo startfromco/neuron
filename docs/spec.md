@@ -196,11 +196,11 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, and New Drawing with its "shapes" icon, section 26), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, New Drawing with its "shapes" icon, section 26, and New Todo with its "list-todo" icon, section 27), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
 
 **Launchbar order** ([#189](https://github.com/startfromco/neuron/issues/189)).
 
-- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Note, New Drawing.
+- A person can move each icon among the icons of its own kind; none crosses the divider, and the divider and the Avatar stay put. The default is Explorer, Bookmarks, Search, then New Note, New Drawing, New Todo.
 - Dragging an icon starts once the pointer moves a few pixels with the button down; a press that does not move is a click. The other icons take their new places at once as the pointer passes each one's middle, the dragged icon in ink, with no ghost and no motion. Release saves the order shown; Escape puts it back and does not also Put away.
 - An icon's Shortcut, Shortcut hint, tooltip and lit bar move with it.
 - The Settings View's Launchbar section gives each icon a place select, and Reset Launchbar order puts the default back.
@@ -210,7 +210,7 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 - The Explorer is the base and the default. Bookmarks takes its place when chosen.
 - The Editor opens on top of it. Search opens on top of either.
-- With a Note showing, New Note is lit, as New Drawing is with a Drawing; the active Tab shows which.
+- With a Note showing, New Note is lit, as New Drawing is with a Drawing and New Todo with a Todo; the active Tab shows which.
 
 **Left sidebar.** A panel at the window's left edge. Every opened Note or Drawing becomes a Tab in its vertical Tab list; Attachments, Archive and Trash sit below.
 
@@ -396,6 +396,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Switch Notebook | Command+O |
 | New Note | Command+N |
 | New Drawing | Option+Command+N |
+| New Todo | Control+Command+N |
 | New Folder | Command+Shift+N |
 | Expand all Folders | none |
 | Collapse all Folders | none |
@@ -410,7 +411,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Trash | Command+Backspace (Explorer only) |
 | Undo the last rename, move, archive or trash | Command+Z (Explorer only) |
 | Search in Note | Command+F |
-| Copy Path (the absolute path of the Note or Drawing) | Option+Command+C |
+| Copy Path (the absolute path of the Note, Drawing or Todo) | Option+Command+C |
 | Copy Markdown (the Note's body, without Frontmatter) | Option+Shift+Command+C |
 | Reveal in Finder (the selected row's file or Folder) | none |
 | Save now | Command+S |
@@ -419,6 +420,9 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Show / hide Left sidebar | Option+Command+Left |
 | Open (the selected row, as Enter does; used by the Row menu) | none |
 | Open in other Pane | Command+Enter (Explorer, Search, palette) |
+| Complete Task | none (Command+Enter in the Task list, a key of the list, section 27) |
+| Delete Task | Shift+Command+Backspace (Task list only) |
+| Move Task up / Move Task down | Option+Up / Option+Down (Task list only) |
 | Format: Bold | Command+B |
 | Format: Italic | Command+I |
 | Format: Strikethrough | Command+Shift+X |
@@ -465,7 +469,7 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **New Drawing.** At the Notebook root as well, blank on the Drawing board at once, with no save panel; its file comes with the first real change (section 26).
 
-**New Note and New Drawing from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note or Drawing with that name and opens it in the Editor or on the Drawing board; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's that is taken, a character New Note refuses) keeps the row, with the name, and says why. Named by hand, the Note or Drawing is written at once.
+**New Note, New Drawing and New Todo from the Row menu.** A row appears first in the selected Folder, or the selected Note's, in the Explorer, its name filled in as New Note would name it ("Untitled", "Untitled 2") and selected, so typing replaces it. Enter creates the Note, Drawing or Todo with that name and opens it in the Editor, on the Drawing board or in the Task list; Esc or leaving the row cancels and nothing is created before Enter. A name that can't be used (a Drawing's or Todo's that is taken, a character New Note refuses) keeps the row, with the name, and says why. Named by hand, the Note, Drawing or Todo is written at once.
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
@@ -1059,7 +1063,7 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 
 **Saving, outside changes and conflicts.** As for a Note (section 16): saved one second after the last change and at once on leaving. A real change is any change to what the file holds; focus, the fold and the open picker are not. A Todo changed outside reloads in place when nothing is unsaved, keeping focus on the same Task by `id`. With unsaved changes the disk version keeps the name and the unsaved one is saved beside it as `Plan (conflicted copy 2026-12-25).todo`. Nothing is merged. An online-only Todo opens from Neuron's copy.
 
-**Keys in the Task list.** Up and Down move between Tasks when the cursor is on the first or last line of one; Command+Enter completes; Option+Up and Option+Down reorder; Shift+Command+Backspace deletes; Esc ends an edit or closes the picker, and otherwise puts the Todo away. Command+Backspace deletes to the start of the line, as in the Editor.
+**Keys in the Task list.** Up and Down move between Tasks when the cursor is on the first or last line of one; Command+Enter completes; Option+Up and Option+Down reorder; Shift+Command+Backspace deletes; Esc ends an edit or closes the picker, and otherwise puts the Todo away. Command+Enter is a key of the list and not Complete Task's Shortcut, since Open in other Pane has it elsewhere and no two Commands share one; Complete Task is in the palette. Reorder and delete work with the cursor in a Task, where other Shortcuts with Option give way to typing. Command+Backspace deletes to the start of the line, as in the Editor.
 
 **Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane and the Tab Commands. Open in other Pane works on a Todo's row in the Explorer and Bookmarks as on a Note's. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Delete Task, Move Task up and Move Task down.
 
