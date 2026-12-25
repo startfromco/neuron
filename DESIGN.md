@@ -288,11 +288,11 @@ Only Neon has these. Each meets 4.5 to 1 on every background it sits on. Under a
 
 ## Layout
 
-The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. The unfocused Pane in a Split sits at 50% opacity; nothing else marks focus.
+The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. In a Split, a 48px by 2px bar with round ends, centred at the top of the focused Pane in ink (the `accent` role), is all that marks focus; the other Pane stays in full ink to read.
 
-Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default; the Explorer caps at 520px), Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Left sidebar, called up by the pointer at the left edge, floats over the left edge the whole window height, 4px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Shown, it takes its own column at that width: the Panes and the Drawing board start 4px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and its content starts 40px down: the Tab list's heading 4px lower, then the Tabs.
+Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default), so the two line up in a Split, Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Left sidebar, called up by the pointer at the left edge, floats over the left edge the whole window height, 4px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Shown, it takes its own column at that width: the Panes and the Drawing board start 4px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and its content starts 40px down: the Tab list's heading 4px lower, then the Tabs.
 
-Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and about 26px in the palette. The window keeps a minimum of 720 by 400.
+Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and 31px in the palette (28px for its small Search row). The window keeps a minimum of 720 by 400.
 
 There are no breakpoints. A desktop window only changes width, and the column simply centres in whatever room it has.
 
@@ -302,7 +302,7 @@ Flat by default. The page and the top bar are one surface in one colour. Depth e
 
 ### Shadow Vocabulary
 
-- **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette, the only modal surface.
+- **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette and Onboarding, the two modal surfaces.
 - **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Left sidebar while it floats, the Row menu and the Shortcut hints.
 
 ### Named Rules
