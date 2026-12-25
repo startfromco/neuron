@@ -21,7 +21,7 @@ function ContextMenuContent({
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
         className={cn(
-          'z-50 min-w-48 max-h-(--radix-context-menu-content-available-height) overflow-y-auto p-1.5 border border-rule rounded-float bg-sheet text-ink shadow-float outline-none',
+          'z-50 box-border min-w-48 max-h-(--radix-context-menu-content-available-height) overflow-y-auto p-1.5 border border-rule rounded-float bg-sheet text-ink shadow-float outline-none',
           className,
         )}
         {...props}

@@ -102,14 +102,21 @@ type Props = Schedule & {
 
 /**
  * The scheduling row of a Task (spec section 27): "Today" and "Tomorrow" and a clock while it has no
- * Due date, its chip once it has one, and the picker either opens under the row.
+ * Due date, its chip once it has one, and the picker either opens under the row. Set Due date opens
+ * the picker too, so the Task list holds whether it is open.
  */
-export function DueRow({ due, repeat, now, onChange }: Props) {
-  const [open, setOpen] = useState(false);
+export function DueRow({
+  due,
+  repeat,
+  now,
+  onChange,
+  open,
+  onOpenChange,
+}: Props & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const on = (days: number) =>
     onChange({ due: dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)) });
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       {/* The picker hangs from the row, so it stays put when the clock gives way to the chip. */}
       <PopoverAnchor asChild>
         <div className={CHIPS}>
@@ -167,7 +174,7 @@ export function DueRow({ due, repeat, now, onChange }: Props) {
           now={now}
           onChange={(next) => {
             onChange(next);
-            if (!next.due) setOpen(false); // cleared: there is nothing left to set
+            if (!next.due) onOpenChange(false); // cleared: there is nothing left to set
           }}
         />
       </PopoverContent>

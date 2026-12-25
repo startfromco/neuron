@@ -3,23 +3,33 @@
  * opened, to undo. One Todo may show in both Panes; both read it here, so they never differ.
  */
 import { movedPath } from '../shared/links';
-import { readTodo, writeTodo, type Todo } from '../shared/todo';
+import { readTodo, taskIn, writeTodo, type Todo } from '../shared/todo';
 
 const EMPTY: Todo = { tags: [], bookmark: false, tasks: [] };
 
 /** A Todo's file as the saver keeps it: compared and written as its text. */
 export const fileOf = (text: string) => ({ key: text, toString: () => text });
 
-/** An id for a new Task of `todo`: six letters and digits, as no Task of it has. */
-export function taskId(todo: Todo, random: () => number = Math.random): string {
+/** Six letters and digits, as no `taken` entry has for an id. */
+function newId(taken: readonly { id: string }[], random: () => number): string {
   for (;;) {
     const id = random().toString(36).slice(2, 8).padEnd(6, '0');
-    if (!todo.tasks.some((task) => task.id === id)) return id;
+    if (!taken.some((entry) => entry.id === id)) return id;
   }
 }
+/** An id for a new Task of `todo`. */
+export const taskId = (todo: Todo, random: () => number = Math.random) => newId(todo.tasks, random);
+/** An id for a new Subtask of `todo`'s Task `task`. */
+export const subtaskId = (todo: Todo, task: string, random: () => number = Math.random) =>
+  newId(taskIn(todo, task)?.subtasks ?? [], random);
 
 /** An Open todo as it shows. A new object after each change, so a View can tell by identity. */
 export type OpenTodo = {
+  /**
+   * This opening of the Todo, the same through every change and rename: a View showing another one
+   * starts afresh, though a copy's Tasks have the same ids.
+   */
+  opening: number;
   todo: Todo;
   /** `locked`: the file failed its check, so nothing in it can change; `unreadable`: it is not JSON at all. */
   fault: 'locked' | 'unreadable' | null;
@@ -32,6 +42,7 @@ export type OpenTodo = {
 export function openTodos(edited: (path: string, text: string) => void) {
   const open = new Map<string, OpenTodo>();
   const listeners = new Map<string, Set<() => void>>();
+  let openings = 0;
   const put = (path: string, next: OpenTodo) => {
     open.set(path, next);
     for (const listener of listeners.get(path) ?? []) listener();
@@ -56,7 +67,13 @@ export function openTodos(edited: (path: string, text: string) => void) {
     /** `text` is what the file at `path` holds, as just read or as Neuron wrote it: it shows, and undo starts afresh. */
     loaded(path: string, text: string) {
       const read = readTodo(text);
-      put(path, { todo: read.todo ?? EMPTY, fault: read.fault ?? null, past: [], future: [] });
+      put(path, {
+        opening: open.get(path)?.opening ?? ++openings,
+        todo: read.todo ?? EMPTY,
+        fault: read.fault ?? null,
+        past: [],
+        future: [],
+      });
     },
     /** The file `path` holds now, as Neuron would write it. */
     text: (path: string) => writeTodo(open.get(path)?.todo ?? EMPTY),

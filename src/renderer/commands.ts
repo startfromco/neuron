@@ -33,6 +33,7 @@ import {
   ChevronsUpDown,
   ClipboardPaste,
   ClipboardType,
+  Clock,
   Code,
   Columns2,
   Command as CommandIcon,
@@ -58,6 +59,7 @@ import {
   Link2,
   List,
   ListOrdered,
+  ListPlus,
   ListRestart,
   ListTodo,
   SquareCheck,
@@ -111,8 +113,11 @@ export type OpenNote = {
 
 /** The Task list showing in a Pane (spec section 27). */
 export type OpenTaskList = {
-  /** The current Task: the one last focused, Open or Completed; null when none is. */
-  task: () => { id: string; open: boolean } | null;
+  /**
+   * The current Task: the one last focused, Open or Completed; null when none is. `subtask` when it
+   * is a Subtask of it that was: the Commands that complete, delete and move act on that instead.
+   */
+  task: () => { id: string; open: boolean; subtask?: { open: boolean } } | null;
   /** An archived or trashed Todo, or one whose file failed its check: nothing in it can change. */
   readOnly: boolean;
   /** Completes the current Task. */
@@ -121,6 +126,12 @@ export type OpenTaskList = {
   remove: () => void;
   /** Moves the current Task one place up (`-1`) or down (`1`) among the Open tasks. */
   move: (by: -1 | 1) => void;
+  /** Opens the picker on the current Task. */
+  setDue: () => void;
+  /** Starts an empty Subtask, last under the current Task. */
+  addSubtask: () => void;
+  /** Asks for files and makes them Attachments of the current Task. */
+  addAttachment: () => void;
 };
 
 /** What a copy Command puts on the clipboard, as the quiet line names it. */
@@ -227,6 +238,8 @@ export type Command = {
   menu?: Partial<Record<View, readonly Clicked[]>>;
   /** Its words in the Row menu when not its name, by View and whether every Note of the Selection is a Bookmark. */
   label?: (view: View, bookmarked: boolean) => string;
+  /** Its words in the palette when what it acts on right now makes its name untrue. */
+  words?: (notebook: Notebook) => string | undefined;
   /** `code` is the code of the block whose copy icon was clicked; left out, the Command acts at the cursor. */
   run: (c: Context, code?: string) => void;
 };
@@ -251,6 +264,12 @@ const onTodo = (nav: Navigation) => showing(nav) && isTodo(nav.tabs[nav.active!]
 /** The current Task of a Task list that can change, when it has one. */
 const currentTask = ({ tasks }: Notebook) => (tasks && !tasks.readOnly ? tasks.task() : null);
 const onOpenTask = (_: Navigation, notebook: Notebook) => !!currentTask(notebook)?.open;
+/** The words of a Task Command while a Subtask is current, which is what it then acts on. */
+const forSubtask = (words: string) => (notebook: Notebook) =>
+  currentTask(notebook)?.subtask && words;
+/** What the palette calls a Command: its name, or what it does to what it would act on now. */
+export const paletteName = (command: Command, notebook: Notebook) =>
+  command.words?.(notebook) ?? command.name;
 const inEditMode = (_: Navigation, { note }: Notebook) =>
   note !== null && !note.view.state.field(readMode);
 
@@ -615,7 +634,30 @@ export const commands: Command[] = [
     name: 'Complete Task',
     icon: SquareCheck,
     when: onOpenTask,
+    words: (notebook) => {
+      const subtask = currentTask(notebook)?.subtask;
+      return subtask && (subtask.open ? 'Complete Subtask' : 'Reopen Subtask');
+    },
     run: (c) => c.tasks!.complete(),
+  },
+  // These three are the Task menu's (spec section 27), with Delete Task.
+  {
+    name: 'Set Due date',
+    icon: Clock,
+    when: onOpenTask,
+    run: (c) => c.tasks!.setDue(),
+  },
+  {
+    name: 'Add Subtask',
+    icon: ListPlus,
+    when: onOpenTask,
+    run: (c) => c.tasks!.addSubtask(),
+  },
+  {
+    name: 'Add Attachment',
+    icon: Paperclip,
+    when: onOpenTask,
+    run: (c) => c.tasks!.addAttachment(),
   },
   {
     // With Shift: Command+Backspace deletes to the start of the line in a Task, as in the Editor.
@@ -623,6 +665,7 @@ export const commands: Command[] = [
     icon: Trash2,
     shortcut: 'Mod+Shift+Backspace',
     when: (_, notebook) => currentTask(notebook) !== null,
+    words: forSubtask('Delete Subtask'),
     run: (c) => c.tasks!.remove(),
   },
   {
@@ -631,6 +674,7 @@ export const commands: Command[] = [
     shortcut: 'Alt+ArrowUp',
     inFields: true,
     when: onOpenTask,
+    words: forSubtask('Move Subtask up'),
     run: (c) => c.tasks!.move(-1),
   },
   {
@@ -639,6 +683,7 @@ export const commands: Command[] = [
     shortcut: 'Alt+ArrowDown',
     inFields: true,
     when: onOpenTask,
+    words: forSubtask('Move Subtask down'),
     run: (c) => c.tasks!.move(1),
   },
   edit('Format: Bold', Bold, format.bold, 'Mod+B'),

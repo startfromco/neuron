@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { addTask, BLANK_TODO, openTasks, readTodo, writeTodo } from '../shared/todo';
-import { openTodos, taskId } from './todos';
+import { addSubtask, addTask, BLANK_TODO, openTasks, readTodo, writeTodo } from '../shared/todo';
+import { openTodos, subtaskId, taskId } from './todos';
 
 const now = new Date(2026, 11, 25, 10, 12);
 const titles = (todos: ReturnType<typeof openTodos>, path: string) =>
@@ -98,6 +98,37 @@ test('an Open todo follows its file when it or its Folder is renamed or moved, a
   todos.closed('House.todo');
   expect(todos.get('House.todo')).toBeUndefined();
   expect(todos.paths()).toEqual(['Home/Errands.todo']);
+});
+
+test('an opening of a Todo stays the same through changes, renames and a file read again, and no other has it', () => {
+  const { todos } = opened();
+  const { opening } = todos.get('Moving.todo')!;
+  // A Conflicted copy: its Tasks have the same ids.
+  todos.loaded('Copy.todo', BLANK_TODO);
+  expect(todos.get('Copy.todo')!.opening).not.toBe(opening);
+
+  add(todos, 'Book the van');
+  todos.undo('Moving.todo');
+  todos.redo('Moving.todo');
+  todos.loaded('Moving.todo', BLANK_TODO);
+  todos.moved('Moving.todo', 'House.todo');
+  expect(todos.get('House.todo')!.opening).toBe(opening);
+
+  todos.closed('House.todo');
+  todos.loaded('House.todo', BLANK_TODO);
+  expect(todos.get('House.todo')!.opening).not.toBe(opening);
+});
+
+test('a new Subtask gets an id no Subtask of its Task has, though another Task may', () => {
+  const { todos } = opened();
+  const one = subtaskId(todos.get('Moving.todo')!.todo, 'a', () => 0.25);
+  todos.change('Moving.todo', (todo) => addTask(addTask(todo, 'A', now, 'a'), 'B', now, 'b'));
+  todos.change('Moving.todo', (todo) => addSubtask(todo, 'a', 'First', one));
+  const { todo } = todos.get('Moving.todo')!;
+  const turns = [0.25, 0.75];
+  expect(subtaskId(todo, 'a', () => turns.shift()!)).not.toBe(one);
+  expect(turns).toEqual([]);
+  expect(subtaskId(todo, 'b', () => 0.25)).toBe(one);
 });
 
 test('a new Task gets an id no Task of its Todo has', () => {

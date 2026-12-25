@@ -18,6 +18,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import type { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
 import { cn } from '@/lib/utils';
 import type { Item } from '../shared/notebook';
@@ -39,19 +40,21 @@ export type Menu = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** The open menu's entries, read once it opens. */
-function Entries({
+/** The open menu's entries, read once it opens. `as` is the row of the menu they are in. */
+export function Entries({
   entries: read,
   held,
   pick,
+  as: MenuItem = ContextMenuItem,
 }: {
   entries: () => MenuEntry[];
   held: boolean;
   pick: (run: () => void) => void;
+  as?: typeof ContextMenuItem | typeof DropdownMenuItem;
 }) {
   const format = useFormatForDisplay();
   return read().map((e, i) => (
-    <ContextMenuItem
+    <MenuItem
       key={e.label}
       data-entry={i}
       // Not the hook's formatter: it drops a Shortcut whose global binding is off while the menu
@@ -66,8 +69,24 @@ function Entries({
           {format(e.hotkey, { separatorToken: '' }) as string}
         </Kbd>
       )}
-    </ContextMenuItem>
+    </MenuItem>
   ));
+}
+
+/**
+ * A key pressed in an open menu of `entries`, heard on its content, which has focus straight after a
+ * right-click, not only once an entry does. Capture, before the highlighted entry takes Enter:
+ * ⌘Enter is a Shortcut, never a pick. An entry's Shortcut picks it as a click would; other keys with
+ * a modifier stop here, still free for the app menu (⌘Q, ⌘H).
+ */
+export function pickByKey(e: KeyboardEvent<HTMLElement>, entries: MenuEntry[]) {
+  const hit = menuKey(e.nativeEvent, entries);
+  if (hit === undefined) return;
+  e.stopPropagation();
+  if (!hit) return;
+  e.preventDefault();
+  const i = entries.indexOf(hit);
+  e.currentTarget.querySelector<HTMLElement>(`[data-entry="${i}"]`)?.click();
 }
 
 /**
@@ -117,20 +136,7 @@ export function RowMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent
-        // On the content, which has focus straight after the right-click, not only once an entry
-        // does. Capture, before the highlighted entry takes Enter: ⌘Enter is a Shortcut, never a
-        // pick. An entry's Shortcut picks it as a click would; other keys with a modifier stop here,
-        // still free for the app menu (⌘Q, ⌘H).
-        onKeyDownCapture={(e: KeyboardEvent<HTMLDivElement>) => {
-          const entries = menu.entries(clicked);
-          const hit = menuKey(e.nativeEvent, entries);
-          if (hit === undefined) return;
-          e.stopPropagation();
-          if (!hit) return;
-          e.preventDefault();
-          const i = entries.indexOf(hit);
-          e.currentTarget.querySelector<HTMLElement>(`[data-entry="${i}"]`)?.click();
-        }}
+        onKeyDownCapture={(e) => pickByKey(e, menu.entries(clicked))}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           picked.current?.();

@@ -55,6 +55,7 @@ import {
   type Command,
   type Copied,
   type Context,
+  paletteName,
   type OpenTaskList,
   type OpenNote,
 } from './commands';
@@ -370,6 +371,9 @@ export function App({ saved }: { saved: Opened }) {
     links,
   } = listing;
   const { resolver } = links;
+  /** Finds the files a Todo's Attachments name; unknown, not missing, until the Notebook's files are read. */
+  const fileFor = (todo: string) => (name: string) =>
+    files === null ? undefined : resolver.file(name, todo);
   /** New Folder: the Folder its row shows in. */
   const [draft, setDraft] = useState<Draft | null>(null);
   const latest = useRef({ nav, tree, split });
@@ -1428,15 +1432,15 @@ export function App({ saved }: { saved: Opened }) {
       return taskLists[split.focus]!.current;
     },
   };
-  const applies = (c: Command) =>
-    !c.when ||
-    c.when(nav, {
-      note: lives[split.focus]!.current,
-      tasks: taskLists[split.focus]!.current,
-      split: split.panes.length > 1,
-      putAway: putAway(showing),
-      notes,
-    });
+  /** What the Commands ask about, read as they are asked. */
+  const notebook = () => ({
+    note: lives[split.focus]!.current,
+    tasks: taskLists[split.focus]!.current,
+    split: split.panes.length > 1,
+    putAway: putAway(showing),
+    notes,
+  });
+  const applies = (c: Command) => !c.when || c.when(nav, notebook());
   // A Command picked in the palette runs once the palette has closed and given focus back, or
   // its focus trap would pull focus away from what the Command focuses (a name field, a Title).
   // One that turns the palette into a choice list runs now, so the palette stays open.
@@ -2062,6 +2066,13 @@ export function App({ saved }: { saved: Opened }) {
                       onCommand={(name) => run(commands.find((c) => c.name === name)!)}
                       shortcutOf={keyOf}
                       menu={{ held, onOpenChange: onMenuOpenChange }}
+                      findFile={fileFor(shows)}
+                      readFiles={loadFiles}
+                      onRefused={(names) =>
+                        setQuiet({
+                          text: `Couldn’t attach ${names.map((name) => `“${name}”`).join(', ')}`,
+                        })
+                      }
                     />
                   )}
                   {shows !== null && !p.search && !p.settings && !isJson(shows) && (
@@ -2114,7 +2125,11 @@ export function App({ saved }: { saved: Opened }) {
                       onMouseDown={keepFocus}
                     >
                       {peeked && isTodo(peeked) && (
-                        <TaskPeek path={peeked} modified={modifiedOf(listing, peeked)} />
+                        <TaskPeek
+                          path={peeked}
+                          modified={modifiedOf(listing, peeked)}
+                          findFile={fileFor(peeked)}
+                        />
                       )}
                       {peeked && !isTodo(peeked) && (
                         <Peek
@@ -2398,8 +2413,14 @@ export function App({ saved }: { saved: Opened }) {
           commands={commands.flatMap((c) =>
             c.name === 'Command palette' || !applies(c)
               ? []
-              : // A Shortcut that does not work here is not shown.
-                [c.keyWhen && !c.keyWhen(nav) ? { ...c, shortcut: undefined } : c],
+              : [
+                  {
+                    ...c,
+                    name: paletteName(c, notebook()),
+                    // A Shortcut that does not work here is not shown.
+                    shortcut: c.keyWhen && !c.keyWhen(nav) ? undefined : c.shortcut,
+                  },
+                ],
           )}
           recent={recent}
           onOpen={(path) => {
