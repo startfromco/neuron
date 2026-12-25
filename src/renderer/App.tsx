@@ -69,7 +69,8 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, warm, type Jump } from './Editor';
-import { TaskList, TaskPeek } from './TaskList';
+import { TaskList } from './TaskList';
+import { TaskPeek } from './TaskPeek';
 import { fileOf, openTodos } from './todos';
 import { BLANK_TODO, readTodo, setBookmark, writeTodo } from '../shared/todo';
 import {

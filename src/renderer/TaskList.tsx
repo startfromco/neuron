@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, GripVertical, Plus } from 'lucide-react';
+import { GripVertical, Plus } from 'lucide-react';
 import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import {
   useCallback,
@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentProps,
   type PointerEvent,
   type RefObject,
 } from 'react';
@@ -25,7 +24,6 @@ import {
   moveSubtask,
   moveTask,
   openTasks,
-  readTodo,
   removeAttachment,
   reopenTask,
   retitleSubtask,
@@ -41,16 +39,20 @@ import {
   EMPTY_TODO,
 } from '../shared/todo';
 import type { FileChanges } from '../shared/changes';
-import { isOverdue, nextTurn } from '../shared/due';
+import { nextTurn } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import { AttachmentChips, type FindFile } from './AttachmentChips';
 import type { autosave } from './autosave';
 import type { OpenTaskList } from './commands';
 import { typeName } from './explorer';
-import { DueChip, DueRow } from './DuePicker';
+import { DueRow } from './DuePicker';
+import { followDrag } from './rowDrag';
 import type { MenuEntry, MenuState } from './RowMenu';
 import { TagRow } from './TagRow';
+import { DraftField, Field } from './TaskField';
 import { DotsMenu, RightClickMenu } from './TaskMenu';
+import { FoldWords, TaskWords } from './TaskPeek';
+import { BLOCK, BOX, FOLD, LEAD, ROW, SUBROW } from './taskRow';
 import { fileOf, subtaskId, taskId, type OpenTodos } from './todos';
 import { Toolbar } from './Toolbar';
 import { Button } from '@/components/ui/button';
@@ -92,25 +94,6 @@ type Props = {
   onRefused: (names: string[]) => void;
 };
 
-/** What a Task takes: its box reaches past the column into the gutter, where the handle sits. */
-const BLOCK = '-mr-2 -ml-7 rounded-row';
-const LINE = 'group/row relative flex items-start gap-2.5 pr-2';
-/** A row of the list, in its block. */
-const ROW = cn(LINE, 'py-1.5 pl-7');
-/** A Subtask's: tighter, and one checkbox and gap further in. */
-const SUBROW = cn(LINE, 'rounded-row py-[3px] pl-[54px]');
-/** Holds a 16px box or icon at the middle of the first line of the text beside it. */
-const LEAD = 'flex h-[1lh] shrink-0 items-center';
-const BOX = 'size-4';
-/** The Completed section's row: 30px, its words at 13px, which a button would take from around it. */
-const FOLD = cn(BLOCK, ROW, 'mt-4 h-[30px] items-center py-0');
-const CHEVRON = {
-  size: 14,
-  strokeWidth: 2,
-  'aria-hidden': true,
-  className: 'mx-px text-pencil',
-} as const;
-
 /** The milliseconds from this moment until a chip worded at `now` reads differently. */
 const untilTurn = (dues: string[], now: Date) => nextTurn(dues, now).getTime() - Date.now();
 
@@ -121,195 +104,6 @@ const untilTurn = (dues: string[], now: Date) => nextTurn(dues, now).getTime() -
 type Place = { task: string; sub?: string; attachment?: string };
 const DRAFT = '';
 const same = (a: Place | null, b: Place) => a?.task === b.task && a.sub === b.sub;
-
-/** How long typing rests before it is kept, as a Note's is. */
-const REST = 1000;
-
-type FieldProps = {
-  /** As the Todo has it. */
-  value: string;
-  /** What was typed, once the field is left or Enter ends the edit; never the value it had. */
-  onCommit: (text: string) => void;
-  /** In Details Enter starts a new line. A title is one line, and Enter ends the edit. */
-  field: 'title' | 'details' | 'subtask';
-  /** Enter ended the edit of a title that was not emptied; left out, the cursor leaves the field. */
-  onEnter?: () => void;
-  /** An emptied field is kept as typed while the window is away, where leaving it is no decision. */
-  required?: boolean;
-  /** What is typed in it already, as it first shows. */
-  carried?: string;
-  /** Set, while it holds typing, to what hands that on with the cursor staying where it is; `letGo` as in `OpenTaskList`. */
-  keeperRef: RefObject<((letGo?: boolean) => void) | null>;
-  label: string;
-  placeholder?: string;
-  className?: string;
-};
-
-/**
- * A title or a Task's Details, edited in place. What is typed is the field's own until the edit
- * ends or the typing rests for a second, so Command+Z in it takes back typing as in any field; the
- * Todo's undo takes over once nothing typed is left. It follows the Todo, but never under the
- * person typing in it.
- */
-function Field({
-  value,
-  onCommit,
-  field,
-  onEnter,
-  required,
-  carried,
-  keeperRef,
-  label,
-  placeholder,
-  className,
-}: FieldProps) {
-  const lines = field === 'details';
-  const [draft, setDraft] = useState<string | null>(carried ?? null);
-  /** `text` as the Todo would have it: a title without the space being typed at its end. */
-  const worded = (text: string) => (lines ? text : text.trim());
-  // Typing already handed on follows the Todo again, as when an undo takes it back.
-  const [was, setWas] = useState(value);
-  if (was !== value) {
-    setWas(value);
-    if (draft !== null && worded(draft) === was) setDraft(null);
-  }
-  const latest = useRef({ draft, value, onCommit });
-  useEffect(() => {
-    latest.current = { draft, value, onCommit };
-  });
-  const idle = useRef<number | undefined>(undefined);
-  /** Takes what is typed out of the field, which shows the Todo again. */
-  const take = () => {
-    window.clearTimeout(idle.current);
-    const { draft } = latest.current;
-    if (draft === null) return null;
-    keeperRef.current = null;
-    latest.current.draft = null;
-    setDraft(null);
-    return draft;
-  };
-  const commit = () => {
-    const { value, onCommit } = latest.current;
-    const draft = take();
-    if (draft !== null && worded(draft) !== value) onCommit(draft);
-  };
-  const keep = (letGo = false) => {
-    const { draft, value, onCommit } = latest.current;
-    if (draft === null) return;
-    // An emptied title is still being typed: emptying it deletes only once the edit ends.
-    if (!lines && !draft.trim()) return letGo ? void take() : undefined;
-    if (letGo || worded(draft) === draft) return commit();
-    // A space at the end is mid-word: what is before it is kept, and the space stays as typed.
-    if (worded(draft) !== value) onCommit(draft);
-  };
-  // A Tab switched or the Todo put away mid-edit: what was typed is kept as if the field were left.
-  useEffect(() => () => commit(), []); // oxlint-disable-line react-hooks/exhaustive-deps -- reads the latest through a ref
-  const dirty = draft !== null && worded(draft) !== value;
-  return (
-    <Textarea
-      className={className}
-      aria-label={label}
-      aria-multiline={lines}
-      placeholder={placeholder}
-      data-field={field}
-      data-stop
-      // Command+Z here is the field's own while it holds typing.
-      data-dirty={dirty || undefined}
-      value={draft ?? value}
-      onChange={(e) => {
-        const typed = lines ? e.currentTarget.value : e.currentTarget.value.replace(/\r?\n/g, ' ');
-        latest.current.draft = typed;
-        setDraft(typed);
-        keeperRef.current = keep;
-        // Saved a second after the last key, as typing in a Note is (spec section 16), so a change
-        // from outside meets it as unsaved.
-        window.clearTimeout(idle.current);
-        idle.current = window.setTimeout(keep, REST);
-      }}
-      onBlur={() => {
-        // Another app came to the front: an emptied Task title is still being typed.
-        if (required && !document.hasFocus() && !latest.current.draft?.trim()) return;
-        commit();
-      }}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        const ends = e.key === 'Escape' || (e.key === 'Enter' && !lines);
-        if (!ends || e.metaKey || e.ctrlKey || e.altKey) return;
-        // Enter and Esc end the edit, keeping what was typed; the next Esc puts the Todo away.
-        e.preventDefault();
-        commit();
-        if (onEnter && e.key === 'Enter' && e.currentTarget.value.trim()) onEnter();
-        else e.currentTarget.blur();
-      }}
-    />
-  );
-}
-
-/**
- * The Subtask being added: a field that takes the cursor, and is no part of the Todo until it ends
- * with something typed. What is typed is in `textRef`, for the Commands that act on it. `onRest` is
- * called a second after the last key. `onEnd` is told that Enter ended it, that the cursor left it, or
- * that it went with the list it was in.
- */
-function DraftField({
-  textRef,
-  onRest,
-  onEnd,
-}: {
-  textRef: RefObject<string>;
-  onRest: () => void;
-  onEnd: (how: 'enter' | 'left' | 'gone') => void;
-}) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  const [typed, setTyped] = useState('');
-  const told = useRef({ onRest, onEnd });
-  useEffect(() => {
-    told.current = { onRest, onEnd };
-  });
-  const idle = useRef<number | undefined>(undefined);
-  /** Starts the wait for the typing to rest anew. */
-  const rest = () => {
-    window.clearTimeout(idle.current);
-    idle.current = window.setTimeout(() => told.current.onRest(), REST);
-  };
-  useEffect(() => {
-    field.current!.focus();
-    return () => {
-      window.clearTimeout(idle.current);
-      told.current.onEnd('gone');
-    };
-  }, []);
-  return (
-    <Textarea
-      ref={field}
-      aria-label="New subtask"
-      aria-multiline={false}
-      placeholder="Subtask"
-      data-field="subtask"
-      data-draft
-      data-stop
-      data-own-undo
-      value={typed}
-      onChange={(e) => {
-        textRef.current = e.currentTarget.value.replace(/\r?\n/g, ' ');
-        setTyped(textRef.current);
-        // A letter being composed is not typed yet, and the field must stay for it.
-        if (!(e.nativeEvent as InputEvent).isComposing) rest();
-      }}
-      onCompositionStart={() => window.clearTimeout(idle.current)}
-      onCompositionEnd={rest}
-      onBlur={() => onEnd('left')}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || (e.key !== 'Escape' && e.key !== 'Enter')) return;
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-        e.preventDefault();
-        // With nothing typed Enter is the way out, as Esc always is.
-        if (e.key === 'Enter' && textRef.current.trim()) onEnd('enter');
-        else e.currentTarget.blur();
-      }}
-    />
-  );
-}
 
 /** The Task list (spec section 27): a Todo's Title, its Tags and its Tasks, in a Pane's column. */
 export function TaskList({
@@ -878,54 +672,13 @@ export function TaskList({
     const boxes = rows.flatMap((row) => row?.getBoundingClientRect() ?? []);
     const from = list.findIndex((entry) => entry.id === (at.sub ?? at.task));
     if (from < 0 || !boxes[from]) return;
-    // The middles of the other rows, stacked as they stand with this one lifted out: they do not
-    // shift as it passes, so a row passed stays passed. Rows differ in height, so they are measured.
-    const middles: number[] = [];
-    let top = boxes[0]!.top;
-    boxes.forEach((box, i) => {
-      if (i === from) return;
-      middles.push(top + box.height / 2);
-      top += box.height;
-    });
-    const grabbed = e.clientY - boxes[from]!.top;
-    const scroller = root.current!;
-    const scrolled = scroller.scrollTop;
-    let to = from;
-    let cancelled = false;
     mark(at);
-    setDrag({ at, to });
-    const move = (ev: globalThis.PointerEvent) => {
-      if (cancelled || ev.pointerId !== e.pointerId) return;
-      // Where the row's top would be under the pointer: it passes a neighbour at that one's middle.
-      const y = ev.clientY - grabbed + (scroller.scrollTop - scrolled);
-      const now = middles.filter((middle) => middle < y).length;
-      if (now === to) return;
-      to = now;
-      setDrag({ at, to });
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape') return;
-      // Esc puts the row back, and is not the Esc that puts the Todo away.
-      ev.preventDefault();
-      ev.stopPropagation();
-      cancelled = true;
-      setDrag(null);
-    };
-    const end = (ev: Event) => {
-      if (ev instanceof globalThis.PointerEvent && ev.pointerId !== e.pointerId) return;
-      window.removeEventListener('pointermove', move, true);
-      window.removeEventListener('pointerup', end, true);
-      window.removeEventListener('pointercancel', end, true);
-      window.removeEventListener('keydown', onKey, true);
-      setDrag(null);
-      // Only a release drops: a cancelled pointer puts the order back.
-      if (ev.type === 'pointerup' && !cancelled && to !== from)
-        change((todo) => moved(todo, at, to));
-    };
-    window.addEventListener('pointermove', move, true);
-    window.addEventListener('pointerup', end, true);
-    window.addEventListener('pointercancel', end, true);
-    window.addEventListener('keydown', onKey, true);
+    followDrag(
+      e,
+      { boxes, from, scroller: root.current! },
+      (to) => setDrag(to === null ? null : { at, to }),
+      (to) => change((todo) => moved(todo, at, to)),
+    );
   };
   /** The Open tasks as they show: mid-drag, with the dragged row where it would land. */
   const listed = drag ? openTasks(moved(todo, drag.at, drag.to)) : open;
@@ -1337,163 +1090,5 @@ export function TaskList({
         />
       )}
     </>
-  );
-}
-
-/**
- * The Peek of a Todo (spec section 27): Search's selected result as its Task list, read-only, the
- * Completed tasks listed too, since a match may be in one. It takes no clicks or keys.
- */
-export function TaskPeek({
-  path,
-  modified,
-  findFile,
-}: {
-  path: string;
-  modified: number | undefined;
-  findFile: FindFile;
-}) {
-  const [read, setRead] = useState<{ path: string; todo: Todo; fault: string | null } | null>(null);
-  useEffect(() => {
-    let current = true;
-    window.neuron.readTodo(path).then(
-      (text) => {
-        const { todo, fault } = readTodo(text);
-        if (current) setRead({ path, todo: todo ?? EMPTY_TODO, fault: fault ?? null });
-      },
-      () => {}, // unreadable: the Peek stays blank, and Enter reports it as usual
-    );
-    return () => {
-      current = false;
-    };
-  }, [path, modified]);
-  // Blank until the Todo selected now is read, never the one before it.
-  const shown = read?.path === path ? read : null;
-  // The chips are worded from the moment the Peek first showed: it is looked at, not lived in.
-  const [now] = useState(() => new Date());
-  const completed = shown ? completedTasks(shown.todo) : [];
-  const rows = (tasks: readonly Task[]) =>
-    tasks.map((task) => <TaskWords key={task.id} task={task} now={now} findFile={findFile} />);
-  return (
-    <div className="pointer-events-none mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
-      <div className="mb-4 text-title font-bold">{titleOf(path)}</div>
-      {shown?.fault === 'unreadable' ? (
-        <p className="text-small text-pencil">This Todo can’t be read</p>
-      ) : (
-        shown && (
-          <>
-            {shown.todo.tags.length > 0 && (
-              <div className="-mt-2.5 mb-6 flex flex-wrap items-baseline gap-2.5 text-small text-pencil">
-                {shown.todo.tags.map((tag) => (
-                  <span key={tag}>#{tag}</span>
-                ))}
-              </div>
-            )}
-            {rows(openTasks(shown.todo))}
-            {completed.length > 0 && (
-              <>
-                <div className={FOLD}>
-                  <FoldWords unfolded count={completed.length} />
-                </div>
-                {rows(completed)}
-              </>
-            )}
-          </>
-        )
-      )}
-    </div>
-  );
-}
-
-/** The Completed section's row: its chevron, its name and how many Tasks it holds. */
-function FoldWords({ unfolded, count }: { unfolded: boolean; count: number }) {
-  return (
-    <>
-      {unfolded ? <ChevronDown {...CHEVRON} /> : <ChevronRight {...CHEVRON} />}
-      <span className="font-ui text-small text-pencil">Completed</span>
-      <span className="font-ui text-small text-graphite tabular-nums">{count}</span>
-    </>
-  );
-}
-
-/**
- * A Task that cannot be edited, as words: a Completed task's title is struck through in muted text,
- * and only its checkbox works, with `onReopen`. Without `menu` nothing in it takes keys, as in the Peek.
- */
-function TaskWords({
-  task,
-  now,
-  findFile,
-  menu,
-  onReopen,
-  ...props
-}: {
-  task: Task;
-  now: Date;
-  findFile: FindFile;
-  menu?: MenuState;
-  onReopen?: () => void;
-} & Omit<ComponentProps<'div'>, 'children' | 'className'>) {
-  const completed = task.completed !== undefined;
-  const words = 'min-w-0 flex-1 break-words whitespace-pre-wrap';
-  return (
-    <div
-      {...props}
-      className={BLOCK}
-      data-task={task.id}
-      data-open-task={completed ? undefined : ''}
-    >
-      <div className={ROW} data-row>
-        <span className={LEAD}>
-          <Checkbox
-            className={BOX}
-            tick={false}
-            checked={completed}
-            disabled={!onReopen}
-            aria-label={onReopen ? `Reopen ${task.title}` : task.title}
-            onCheckedChange={onReopen}
-          />
-        </span>
-        <div className={words}>
-          <div className={cn(completed && 'text-pencil line-through')}>{task.title}</div>
-          {task.details !== undefined && (
-            <div className="text-small leading-normal text-pencil">{task.details}</div>
-          )}
-          {task.due !== undefined && (
-            <DueChip
-              due={task.due}
-              repeat={task.repeat}
-              now={now}
-              overdue={!completed && isOverdue(task.due, now)}
-            />
-          )}
-          {task.attachments && (
-            <AttachmentChips names={task.attachments} findFile={findFile} menu={menu} />
-          )}
-        </div>
-      </div>
-      {task.subtasks?.map(({ id, title, completed: done }) => (
-        <div key={id} className={SUBROW} data-subtask={id}>
-          <span className={LEAD}>
-            <Checkbox
-              className={BOX}
-              tick={false}
-              checked={done !== undefined}
-              disabled
-              aria-label={title}
-            />
-          </span>
-          <div
-            className={cn(
-              words,
-              (completed || done !== undefined) && 'text-pencil',
-              done !== undefined && 'line-through',
-            )}
-          >
-            {title}
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
