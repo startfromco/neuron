@@ -3805,6 +3805,37 @@ const todos: Scenario = {
         },
       );
       await t.check(
+        'a file a Task took as the page was already reloading stays, and one no Task took goes',
+        async () => {
+          const copy = file('.attachment/photo 1.png');
+          writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]));
+          /** Reloads with a copy just made; `last` is what the page does as it goes, the reload under way by then. */
+          const reload = async (last: string) => {
+            await page.evaluate(
+              `window.neuron.chooseAttachments('${move}').then(({ id }) => {
+                window.before = true;
+                addEventListener('pagehide', () => { ${last} });
+              })`,
+            );
+            equal(existsSync(copy), true, 'the copy made');
+            await page.evaluate('location.reload()');
+            await page.until(
+              `!window.before && ${ROWS('Explorer')}.includes('${move}')`,
+              'its row again',
+            );
+          };
+          await reload('void window.neuron.settleAttachments(id, true)');
+          await sleep(300); // time enough for it to be deleted
+          equal(existsSync(copy), true, 'the file a Task took');
+          rmSync(copy);
+          await reload('');
+          await eventually(() => !existsSync(copy), 'the copy no Task took gone');
+          rmSync(choose);
+          await openInExplorer(page, move);
+          await open(['Passport', 'Boxes', 'Water']);
+        },
+      );
+      await t.check(
         'completing a Task leaves its Subtasks as they are, where nothing can change them',
         async () => {
           await page.evaluate(`document.querySelector('[aria-label="Complete Boxes"]').click()`);
@@ -3906,6 +3937,14 @@ const todos: Scenario = {
         );
         await page.key('1', { meta: true });
         await page.until(`${TABS}.length && ${SHOWING}?.endsWith('.todo')`, 'a Todo showing');
+      });
+      await t.check('a file no Task took when Neuron quits leaves no copy behind', async () => {
+        writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]));
+        await page.evaluate(`window.neuron.chooseAttachments('${chores}').then(() => {})`);
+        equal(existsSync(file('.attachment/photo 1.png')), true, 'the copy made');
+        await app.quit();
+        equal(existsSync(file('.attachment/photo 1.png')), false, 'the copy');
+        equal(read(notebook, '.attachment/photo.png'), 'a photo', 'the one a Task has');
       });
     } finally {
       await app.quit();

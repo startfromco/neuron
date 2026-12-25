@@ -1,5 +1,6 @@
+import { EventEmitter } from 'node:events';
 import { expect, test } from 'vitest';
-import { chosenFiles } from './chosen';
+import { chosenFiles, onPageGone } from './chosen';
 import type { Copy } from './notebook';
 
 const copy = (path: string): Copy => ({ path, made: '1' });
@@ -12,12 +13,12 @@ function setUp() {
   const discard = async (copies: readonly Copy[]) => {
     deleted.push(...copies.map(({ path }) => path));
   };
-  const choose = (page = 'one', made = photo) =>
+  const choose = (page = 'one', made = photo, by = discard) =>
     files.choose(
       page,
       async () => ['/photo.png'],
       async () => made,
-      discard,
+      by,
     );
   return { files, deleted, discard, choose };
 }
@@ -90,4 +91,51 @@ test('two choices of one page are settled apart', async () => {
   await files.settle('one', second.id, true);
   await files.gone('one');
   expect(deleted).toEqual(['.attachment/photo.png']);
+});
+
+/** A window's page as Electron tells of it, whose going `files` hears of as page `one`. */
+function setUpPage() {
+  const all = setUp();
+  const contents = new EventEmitter();
+  let going = Promise.resolve();
+  onPageGone(contents, () => (going = all.files.gone('one')));
+  const reloads = () =>
+    contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  return { ...all, contents, reloads, went: () => going };
+}
+
+test('a page that starts to reload, then says a Task took the files, keeps them', async () => {
+  const { files, deleted, choose, contents, reloads, went } = setUpPage();
+  const { id } = (await choose())!;
+  reloads();
+  await files.settle('one', id, true); // the old page still runs: its Todo may name them by now
+  contents.emit('did-navigate');
+  await went();
+  expect(deleted).toEqual([]);
+});
+
+test('a page that reloads or crashes without saying a Task took the files loses their copies', async () => {
+  for (const last of ['did-navigate', 'render-process-gone']) {
+    const { deleted, choose, contents, reloads, went } = setUpPage();
+    await choose();
+    reloads();
+    await went();
+    expect(deleted).toEqual([]); // it can still say so, and the reload may yet come to nothing
+    contents.emit(last);
+    await went();
+    expect(deleted).toEqual(['.attachment/photo.png']);
+  }
+});
+
+test('a page gone while copies are being deleted waits for them, as a quit has no later moment', async () => {
+  const { files, choose } = setUp();
+  let finish = () => {};
+  let done = false;
+  const slow = () => new Promise<void>((ok) => (finish = ok)).then(() => void (done = true));
+  const { id } = (await choose('one', photo, slow))!;
+  const settled = files.settle('one', id, false);
+  const gone = files.gone('one').then(() => done);
+  setTimeout(() => finish());
+  expect(await gone).toBe(true);
+  await settled;
 });

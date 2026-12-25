@@ -6,8 +6,19 @@ import { lightsFrom, STOCK_LIGHTS, type Lights } from '../shared/window';
 // The page's save, run when main closes the window or switches its Notebook; a page with no Notes has nothing to save.
 let save = async () => true;
 let stayed = () => {};
-ipcRenderer.on('app:closing', async () => ipcRenderer.send('app:closed', await save()));
-ipcRenderer.on('app:stayed', () => stayed());
+// Files chosen for a Task while the page saves for the last time are given to it only if the window stays: main
+// deletes the copies of a page that goes, so none may reach a Todo after its last save.
+let staying: Promise<void> | undefined;
+let stay = () => {};
+ipcRenderer.on('app:closing', async () => {
+  staying ??= new Promise((done) => (stay = done));
+  ipcRenderer.send('app:closed', await save());
+});
+ipcRenderer.on('app:stayed', () => {
+  staying = undefined;
+  stay();
+  stayed();
+});
 
 // TypeScript's DOM types have no Window Controls Overlay yet.
 type Overlay = { visible: boolean; getTitlebarAreaRect: () => DOMRect };
@@ -90,7 +101,11 @@ const api: NeuronApi = {
   notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
   files: () => ipcRenderer.invoke('notebook:files'),
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
-  chooseAttachments: (from) => ipcRenderer.invoke('attachment:choose', from),
+  chooseAttachments: async (from) => {
+    const chosen = await ipcRenderer.invoke('attachment:choose', from);
+    await staying;
+    return chosen;
+  },
   settleAttachments: (id, taken) => ipcRenderer.invoke('attachment:settle', id, taken),
   openAttachment: (path) => ipcRenderer.invoke('attachment:open', path),
   reveal: (path) => ipcRenderer.invoke('item:reveal', path),

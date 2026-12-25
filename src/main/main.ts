@@ -33,7 +33,7 @@ import {
   type Work,
 } from '../shared/notebook';
 import { explorerState, stateDir } from './explorer-state';
-import { chosenFiles } from './chosen';
+import { chosenFiles, onPageGone } from './chosen';
 import { copyMoves, copyStore, keeper } from './keep';
 import type { Listings } from '../shared/changes';
 import {
@@ -913,12 +913,8 @@ async function createWindow(notebook: string | null) {
   shown.set(window, notebook);
   watchShown();
   void saveOpen();
-  // A page that reloads or crashes says no more of the files it chose.
   const contents = window.webContents;
-  contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) void chosen.gone(contents);
-  });
-  contents.on('render-process-gone', () => void chosen.gone(contents));
+  onPageGone(contents, () => void chosen.gone(contents));
   // Closing waits for the page to save everything (spec section 16), asks once if a save failed, then saves the window's bounds.
   let closing = false;
   window.on('close', (event) => {
