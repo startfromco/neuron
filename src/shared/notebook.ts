@@ -361,6 +361,8 @@ export type NeuronApi = {
   saveAttachment: (from: string, name: string, bytes: Uint8Array) => Promise<string>;
   /** Asks for files and makes them Attachments for a Task of the Todo at `from`: their names, and those of the files that could not be. Null when cancelled. */
   chooseAttachments: (from: string) => Promise<{ names: string[]; failed: string[] } | null>;
+  /** Deletes the copies made of the files last chosen, which no Task took; the originals stay. */
+  discardAttachments: () => Promise<void>;
   /** Opens a PDF in Preview, by its path inside the Notebook. */
   openAttachment: (path: string) => Promise<void>;
   /** Shows a file or Folder in Finder, selected; a path outside the Notebook is refused. */

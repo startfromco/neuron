@@ -648,6 +648,10 @@ export function TaskList({
     const task = at === undefined ? undefined : taskIn(todos.get(at)!.todo, id);
     const takes = at !== undefined && task !== undefined && task.completed === undefined;
     if (takes) todos.change(at, (todo) => addAttachments(todo, id, chosen.names));
+    else if (chosen.names.length) {
+      await window.neuron.discardAttachments();
+      await readFiles();
+    }
     const refused = takes ? chosen.failed : [...chosen.names, ...chosen.failed];
     if (refused.length) onRefused(refused);
   };

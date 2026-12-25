@@ -28,6 +28,7 @@ import {
   createBlank,
   createNote,
   dataless,
+  discardCopies,
   datalessIn,
   download,
   downloadLimit,
@@ -465,7 +466,7 @@ describe('files chosen as Attachments', () => {
   test('from outside are copied into the attachment folder, numbered on a clash', async () => {
     await put('.attachment/photo.png');
     const files = [await chosen('photo.png', 'new'), await chosen('quote.pdf')];
-    expect(await attachFiles(notebook, 'Home/Moving.todo', files)).toEqual({
+    expect(await attachFiles(notebook, 'Home/Moving.todo', files)).toMatchObject({
       names: ['photo 1.png', 'quote.pdf'],
       failed: [],
     });
@@ -481,8 +482,31 @@ describe('files chosen as Attachments', () => {
     expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
       names: ['photo.png', 'diagram.png'],
       failed: [],
+      copies: [],
     });
     expect((await readFiles(notebook)).toSorted()).toEqual(before);
+  });
+
+  test('no Task took lose the copies made of them, and nothing else', async () => {
+    await put('.attachment/photo.png', 'mine');
+    await put('Work/diagram.png');
+    const { copies } = await attachFiles(notebook, 'Moving.todo', [
+      await chosen('photo.png', 'new'),
+      join(notebook, 'Work/diagram.png'),
+      await chosen('quote.pdf'),
+      await chosen('notes.txt'),
+    ]);
+    // One changed since it was made is somebody's now, and one already gone is no failure.
+    await put('.attachment/quote.pdf', 'signed since');
+    await rm(join(notebook, '.attachment/notes.txt'));
+    await discardCopies(notebook, copies);
+    expect((await readFiles(notebook)).toSorted()).toEqual([
+      '.attachment/photo.png',
+      '.attachment/quote.pdf',
+      'Work/diagram.png',
+    ]);
+    expect(await readFile(join(notebook, '.attachment/photo.png'), 'utf8')).toBe('mine');
+    expect((await readdir(outside)).toSorted()).toEqual(['notes.txt', 'photo.png', 'quote.pdf']);
   });
 
   test('in the Notebook under a name that finds another file get a copy with a name of their own', async () => {
@@ -526,6 +550,7 @@ describe('files chosen as Attachments', () => {
     expect(await attachFiles(notebook, 'Moving.todo', files)).toEqual({
       names: ['photo.png', 'photo.png'],
       failed: [],
+      copies: [],
     });
     expect(await readdir(outside)).toEqual(['photo.png']);
   });

@@ -50,6 +50,8 @@ import {
   itemFile,
   noteFile,
   attachFiles,
+  discardCopies,
+  type Copy,
   readAttachments,
   readFiles,
   readNote,
@@ -589,14 +591,30 @@ ipcMain.handle('attachment:save', async (event, from: unknown, name: unknown, by
   const { attachmentFolder } = await indexOf(notebook).specials();
   return saveAttachment(notebook, from, name, bytes, attachmentFolder);
 });
+/** The copies made of the files each window last chose for a Task, until it says no Task took them. */
+const copied = new WeakMap<WebContents, { notebook: string; copies: Copy[] }>();
 /** Asks for files for a Task of the Todo at `from`, and makes them Attachments; null when cancelled. */
 ipcMain.handle('attachment:choose', async (event, from: unknown) => {
   const notebook = openNotebook(event);
   if (typeof from !== 'string') throw badArguments();
   todoFile(notebook, from); // refuses a path that is not a Todo in this Notebook
   const chosen = await chooseFiles(BrowserWindow.fromWebContents(event.sender)!);
-  if (!chosen) return null;
-  return attachFiles(notebook, from, chosen, await indexOf(notebook).specials());
+  // A window closed or on another Notebook by now has no Task to take them.
+  if (!chosen || event.sender.isDestroyed() || notebookOf(event) !== notebook) return null;
+  const { copies, ...answer } = await attachFiles(
+    notebook,
+    from,
+    chosen,
+    await indexOf(notebook).specials(),
+  );
+  copied.set(event.sender, { notebook, copies });
+  return answer;
+});
+/** No Task took the files the window last chose: the copies made of them go. */
+ipcMain.handle('attachment:discard', async (event) => {
+  const last = copied.get(event.sender);
+  copied.delete(event.sender);
+  if (last) await discardCopies(last.notebook, last.copies);
 });
 ipcMain.on('edit:paste', (event) => event.sender.paste());
 /** Files an Attachment may open as; anything else, which could be a program, is shown in Finder instead. */

@@ -548,17 +548,19 @@ async function newAttachment(
 /**
  * Makes the files at the absolute paths `chosen` Attachments a Task of the Todo at `from` can name.
  * One already in the Notebook stays where it is, as long as its name finds it from there and it is
- * not put away in the Archive or the Trash; any other is copied into the attachment folder. Gives the names, and those of the files that could not be:
- * a Folder, a Note, a Drawing, a Todo, or one that cannot be read.
+ * not put away in the Archive or the Trash; any other is copied into the attachment folder. Gives the
+ * names, those of the files that could not be (a Folder, a Note, a Drawing, a Todo, or one that
+ * cannot be read), and the copies made, for `discardCopies` when no Task takes them.
  */
 export async function attachFiles(
   notebook: string,
   from: string,
   chosen: readonly string[],
   { attachmentFolder: setting, archiveFolder, trashFolder }: Partial<Specials> = {},
-): Promise<{ names: string[]; failed: string[] }> {
+): Promise<{ names: string[]; failed: string[]; copies: Copy[] }> {
   const names: string[] = [];
   const failed: string[] = [];
+  const copies: Copy[] = [];
   const { file } = resolverOf([], { files: await readFiles(notebook, setting) });
   /** The file in the Notebook the name `name` finds, when that is the file `real` and it is not put away. */
   const inPlace = async (name: string, real: string) => {
@@ -575,17 +577,37 @@ export async function attachFiles(
       if (!isAttachmentName(name)) throw new Error(`Not an Attachment name: ${name}`);
       const real = await realpath(path);
       if (!(await stat(real)).isFile()) throw new Error(`Not a file: ${name}`);
-      const at =
-        (await inPlace(name, real)) ??
-        (await newAttachment(notebook, from, name, setting, (to) =>
+      let at = await inPlace(name, real);
+      if (at === null) {
+        at = await newAttachment(notebook, from, name, setting, (to) =>
           copyFile(real, to, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE),
-        ));
+        );
+        copies.push({ path: at, made: await madeOf(join(notebook, at)) });
+      }
       names.push(basename(at)); // as on disk, whose case and accents may be spelled another way
     } catch {
       failed.push(name);
     }
   }
-  return { names, failed };
+  return { names, failed, copies };
+}
+
+/** Which file is at an absolute path and when it was last written: another for a file replaced or changed. */
+async function madeOf(file: string) {
+  const { ino, size, mtimeMs } = await lstat(file);
+  return `${ino} ${size} ${mtimeMs}`;
+}
+
+/** A file `attachFiles` copied into the attachment folder, and which file that was. */
+export type Copy = { path: string; made: string };
+
+/** Deletes `copies`, which no Task took; one changed or replaced since it was made stays. The originals are not touched. */
+export async function discardCopies(notebook: string, copies: readonly Copy[]) {
+  for (const { path, made } of copies) {
+    const file = join(notebook, path);
+    // shortcut: one that cannot be looked at or deleted stays, as every copy did before.
+    if ((await madeOf(file).catch(() => null)) === made) await unlink(file).catch(() => {});
+  }
 }
 
 /** Every file in the Notebook that is not a Note: in its Folders and its attachment folder, by path. */

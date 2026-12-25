@@ -3646,6 +3646,47 @@ const todos: Scenario = {
         },
       );
       await t.check(
+        'files chosen for a Todo closed meanwhile, or a Task completed, leave no copy behind',
+        async () => {
+          const photo = join(support, 'outside/photo.png');
+          const answer = () =>
+            writeFileSync(choose, JSON.stringify([photo, file('.attachment/photo.png')]), {
+              flag: 'r+',
+            });
+          const said = `${NOTICE}.includes('Couldn’t attach “photo 1.png”, “photo.png”')`;
+          const kept = () => {
+            equal(existsSync(file('.attachment/photo 1.png')), false, 'the copy');
+            equal(read(notebook, '.attachment/photo.png'), 'a photo', 'the one in the Notebook');
+            equal(readFileSync(photo, 'utf8'), 'a photo', 'the original');
+          };
+          execFileSync('mkfifo', [choose]);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          renameSync(file(move), join(support, move));
+          await showing(null);
+          answer();
+          await page.until(said, 'the refusal once it is closed');
+          kept();
+          renameSync(join(support, move), file(move));
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('${move}')`, 'its row again');
+          await openInExplorer(page, move);
+          await page.until(`!${said}`, 'the notice gone', 8000);
+          await focusTask('Boxes');
+          await paletteRun(page, 'Add Attachment');
+          await sleep(300);
+          await page.evaluate(`document.querySelector('[aria-label="Complete Boxes"]').click()`);
+          await open(['Passport', 'Water']);
+          answer();
+          await page.until(said, 'the refusal once it is completed');
+          kept();
+          rmSync(choose);
+          await undo();
+          await open(['Passport', 'Boxes', 'Water']);
+        },
+      );
+      await t.check(
         'completing a Task leaves its Subtasks as they are, where nothing can change them',
         async () => {
           await page.evaluate(`document.querySelector('[aria-label="Complete Boxes"]').click()`);
