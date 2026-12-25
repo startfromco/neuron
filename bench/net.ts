@@ -2932,6 +2932,91 @@ const todos: Scenario = {
           rmSync(file(copy));
         },
       );
+      await t.check(
+        'one changed or deleted outside while a field still holds typing loses neither',
+        async () => {
+          const busy = 'Busy.todo';
+          const put = (tasks: object[]) =>
+            writeFileSync(
+              file(busy),
+              `${JSON.stringify({ type: 'neuron-todo', version: 1, tasks }, null, 2)}\n`,
+            );
+          type Steps = { title: string; details?: string; subtasks?: { title: string }[] }[];
+          const said = (path: string) =>
+            (disk(path).tasks as Steps).map((one) =>
+              [one.title, one.details, ...(one.subtasks ?? []).map((s) => s.title)]
+                .filter(Boolean)
+                .join(' / '),
+            );
+          const copies = () =>
+            filesIn(notebook).filter((p) => p.startsWith('Busy (conflicted copy '));
+          /** The file holds what was written outside, and one copy what was typed. */
+          const both = async (theirs: string[], mine: string[]) => {
+            await sleep(2300); // past the typing's own second and a save after it
+            equal(said(busy), theirs, 'the file');
+            equal(copies().map(said), [mine], 'the Conflicted copy');
+            await page.until(
+              `JSON.stringify(${OPEN()}) === ${JSON.stringify(JSON.stringify(theirs.map((words) => words.split(' / ')[0])))}`,
+              'the outside version',
+            );
+            for (const path of copies()) rmSync(file(path));
+          };
+          put([task('a', 'Pack'), task('b', 'Move')]);
+          await away();
+          await page.until(`${ROWS('Explorer')}.includes('${busy}')`, 'its row');
+          await openInExplorer(page, busy);
+          await open(['Pack', 'Move']);
+          await sleep(1000);
+          // The very title being typed in is changed outside.
+          await focusTask('Pack');
+          await page.type(' boxes');
+          put([task('a', 'Pack today'), task('b', 'Move')]);
+          await both(['Pack today', 'Move'], ['Pack boxes', 'Move']);
+          await focusTask('Move');
+          await page.press('Tab', 9);
+          await page.until(`document.activeElement?.dataset.field === 'details'`, 'its Details');
+          await page.type('by noon');
+          put([task('a', 'Pack today'), task('b', 'Move', { details: 'by ten' })]);
+          await both(['Pack today', 'Move / by ten'], ['Pack today', 'Move / by noon']);
+          await focusTask('Pack today');
+          await paletteRun(page, 'Add Subtask');
+          await page.until(`document.activeElement?.matches('[data-draft]')`, 'an empty Subtask');
+          await page.type('Tape');
+          put([task('a', 'Pack now'), task('b', 'Move')]);
+          await both(['Pack now', 'Move'], ['Pack today / Tape', 'Move / by ten']);
+          // A title only emptied is put back, and leaving it takes no Task from the outside version.
+          await page.evaluate(
+            `(() => { const f = [...document.querySelectorAll('.task-list textarea[data-field=title]')].find((f) => f.value === 'Move'); f.focus(); f.select(); })()`,
+          );
+          await page.press('Backspace', 8);
+          put([task('a', 'Pack now'), task('b', 'Move', { details: 'by six' })]);
+          await page.until(
+            `[...document.querySelectorAll('.task-list textarea[data-field=details]')].some((f) => f.value === 'by six')`,
+            'the outside Details',
+          );
+          await page.evaluate(`document.activeElement.blur()`);
+          await sleep(1300);
+          equal(said(busy), ['Pack now', 'Move / by six'], 'the file after an emptied title');
+          equal(copies(), [], 'Conflicted copies');
+          // Deleted outside: the typing keeps the Tab, and its save puts the file back.
+          await focusTask('Pack now');
+          await page.type(' and go');
+          rmSync(file(busy));
+          await eventually(() => existsSync(file(busy)), 'the file back');
+          equal(said(busy), ['Pack now and go', 'Move / by six'], 'the file put back');
+          await showing(busy);
+          equal(
+            await page.evaluate(`document.activeElement?.value`),
+            'Pack now and go',
+            'the field with the cursor',
+          );
+          await page.key('Escape'); // ends the edit
+          await away();
+          rmSync(file(busy));
+          await page.until(`!${ROWS('Explorer')}.includes('${busy}')`, 'its row gone');
+          await openInExplorer(page, chores);
+        },
+      );
       await t.check('the same Todo in both Panes shows a change made in the other', async () => {
         await away();
         await select(page, [chores]);

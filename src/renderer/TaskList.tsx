@@ -134,8 +134,8 @@ type FieldProps = {
   required?: boolean;
   /** What is typed in it already, as it first shows. */
   carried?: string;
-  /** Set, while it holds typing, to what hands that on with the cursor staying where it is. */
-  keeperRef: RefObject<(() => void) | null>;
+  /** Set, while it holds typing, to what hands that on with the cursor staying where it is; `letGo` as in `OpenTaskList`. */
+  keeperRef: RefObject<((letGo?: boolean) => void) | null>;
   label: string;
   placeholder?: string;
   className?: string;
@@ -174,20 +174,27 @@ function Field({
     latest.current = { draft, value, onCommit };
   });
   const idle = useRef<number | undefined>(undefined);
-  const commit = () => {
+  /** Takes what is typed out of the field, which shows the Todo again. */
+  const take = () => {
     window.clearTimeout(idle.current);
-    const { draft, value, onCommit } = latest.current;
-    if (draft === null) return;
+    const { draft } = latest.current;
+    if (draft === null) return null;
     keeperRef.current = null;
     latest.current.draft = null;
     setDraft(null);
-    if (worded(draft) !== value) onCommit(draft);
+    return draft;
   };
-  const keep = () => {
+  const commit = () => {
+    const { value, onCommit } = latest.current;
+    const draft = take();
+    if (draft !== null && worded(draft) !== value) onCommit(draft);
+  };
+  const keep = (letGo = false) => {
     const { draft, value, onCommit } = latest.current;
+    if (draft === null) return;
     // An emptied title is still being typed: emptying it deletes only once the edit ends.
-    if (draft === null || (!lines && !draft.trim())) return;
-    if (worded(draft) === draft) return commit();
+    if (!lines && !draft.trim()) return letGo ? void take() : undefined;
+    if (letGo || worded(draft) === draft) return commit();
     // A space at the end is mid-word: what is before it is kept, and the space stays as typed.
     if (worded(draft) !== value) onCommit(draft);
   };
@@ -446,7 +453,7 @@ export function TaskList({
   /** What a Subtask just kept mid-typing was typed as: its row goes on with that, a space at the end too. */
   const [carried, setCarried] = useState<{ sub: string; text: string } | null>(null);
   /** Hands on what the field being typed in holds; null when none holds anything. */
-  const keeperRef = useRef<(() => void) | null>(null);
+  const keeperRef = useRef<((letGo?: boolean) => void) | null>(null);
   /** The Completed section, folded each time a Todo is opened. */
   const [unfolded, setUnfolded] = useState(false);
   const opening = shown?.opening;
@@ -657,6 +664,10 @@ export function TaskList({
   const actions = {
     present,
     keep: () => (adding ? keepDraft() : keeperRef.current?.()),
+    letGo: () => {
+      keepDraft();
+      keeperRef.current?.(true);
+    },
     complete: () => {
       const at = acting();
       if (at) complete(at);
@@ -717,8 +728,10 @@ export function TaskList({
           ...(at.attachment !== undefined && { attachment: at.attachment }),
         };
       },
+      path,
       readOnly: !can,
       keep: () => latest.current.keep(),
+      letGo: () => latest.current.letGo(),
       complete: () => latest.current.complete(),
       remove: () => latest.current.remove(),
       move: (by) => latest.current.move(by),

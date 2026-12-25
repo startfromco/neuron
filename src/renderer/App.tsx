@@ -112,7 +112,7 @@ import {
 } from './navigation';
 import { created } from './note';
 import { embedsIn, setEmbeds } from './livePreview';
-import { diskChanged, drawingDiskChanged, leftDrawingChanged, updatedNotice } from './outside';
+import { diskChanged, leftDrawingChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
 import { foldersOf } from './palette';
 import { modifiedOf, useListing, wholeReads } from './listing';
@@ -1105,6 +1105,9 @@ export function App({ saved }: { saved: Opened }) {
       else states.set(path, states.get(path)!.update(spec).state);
       saver.opened(path, stateOf(path)!.doc);
     };
+    /** The Task lists showing the Todo at `path`. */
+    const listsOf = (path: string) =>
+      taskLists.flatMap(({ current }) => (current?.path === path ? [current] : []));
     /** Reloads an Open note from disk, keeping unsaved typing as a Conflicted copy. One at a time, so the watcher and a refused save never both keep a copy. */
     let checking = Promise.resolve();
     const check = (path: string) => (checking = checking.then(() => checkOne(path)));
@@ -1120,13 +1123,20 @@ export function App({ saved }: { saved: Opened }) {
         }
         const disk = await read(path).catch(() => null);
         if (disk === null) return;
-        const outcome = drawingDiskChanged(saver, path, disk, false);
-        if (outcome === null) return;
-        if (outcome === 'conflict') {
-          // The disk version keeps the name; what was not saved goes beside it (spec section 27).
-          const copy = await keep(path, saver.unsaved(path)!).catch(() => null);
+        if (saver.text(path) === disk) return; // Neuron's own save, which leaves typing alone
+        // Typing is a field's own until it rests: it is unsaved too, and must not outlive the reload.
+        for (const list of listsOf(path)) list.letGo();
+        // The disk version keeps the name; what was not saved goes beside it (spec section 27), and
+        // again with what was typed while that was being written.
+        let mine = saver.unsaved(path);
+        let kept: string | undefined;
+        while (mine !== undefined && mine !== kept) {
+          const copy = await keep(path, mine).catch(() => null);
           if (copy === null) return; // keep the changes in the Tab rather than lose them
           setConflicted(copy);
+          kept = mine;
+          for (const list of listsOf(path)) list.letGo();
+          mine = saver.unsaved(path);
         }
         // In place: the rows are the Tasks by id, so the cursor stays in the Task it was in.
         todos.loaded(path, disk);
@@ -1166,6 +1176,8 @@ export function App({ saved }: { saved: Opened }) {
     const stop = window.neuron.onOutsideChanges(
       async ({ listing, specials, changed, updated = [], removed, moved, reread }) => {
         if (reread) void refresh(); // another window's action main could not follow
+        // What is being typed in a Todo counts as unsaved from here on, though it has not rested.
+        for (const path of [...updated, ...removed]) for (const list of listsOf(path)) list.keep();
         // Unsaved typing is kept as a Conflicted copy below, which has a notice of its own.
         const said = updated.filter((path) => {
           const state = stateOf(path);
@@ -1208,7 +1220,10 @@ export function App({ saved }: { saved: Opened }) {
           const unsaved = isJson(path)
             ? saver.pending(path)
             : state && saved && !state.doc.eq(saved);
-          if (!unsaved) dispatch({ type: 'closeTab', path });
+          if (unsaved) continue;
+          // A title only emptied goes with its file: left as the Tab closes, it would write that again.
+          for (const list of listsOf(path)) list.letGo();
+          dispatch({ type: 'closeTab', path });
         }
         for (const path of changed) await check(path);
       },
@@ -1217,7 +1232,18 @@ export function App({ saved }: { saved: Opened }) {
       stop();
       changedOnDisk.delete(refused);
     };
-  }, [saver, states, todos, lives, liveOf, changedOnDisk, changeListing, refresh, unwritten]);
+  }, [
+    saver,
+    states,
+    todos,
+    lives,
+    taskLists,
+    liveOf,
+    changedOnDisk,
+    changeListing,
+    refresh,
+    unwritten,
+  ]);
 
   useEffect(() => {
     if (!conflicted) return;

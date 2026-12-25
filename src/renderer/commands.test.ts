@@ -745,8 +745,10 @@ const taskList = (task: ReturnType<OpenTaskList['task']>, readOnly = false) => {
   const did: string[] = [];
   const tasks: OpenTaskList = {
     task: () => task,
+    path: 'Plan.todo',
     readOnly,
     keep: () => void did.push('keep'),
+    letGo: () => void did.push('let go'),
     complete: () => void did.push('complete'),
     remove: () => void did.push('delete'),
     move: (by) => void did.push(`move ${by}`),

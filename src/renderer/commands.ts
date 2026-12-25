@@ -114,6 +114,8 @@ export type OpenNote = {
 
 /** The Task list showing in a Pane (spec section 27). */
 export type OpenTaskList = {
+  /** The Todo it shows. */
+  path: string;
   /**
    * The current Task: the one last focused, Open or Completed; null when none is. `subtask` when it
    * is a Subtask of it that was: the Commands that complete, delete and move act on that instead.
@@ -129,6 +131,11 @@ export type OpenTaskList = {
   readOnly: boolean;
   /** What is being typed joins the Todo, with the cursor staying where it is. */
   keep: () => void;
+  /**
+   * As `keep`, but every field lets go of what is typed in it, a title only emptied too: the Todo is
+   * about to be read again, and nothing typed over the old text may be written over the new.
+   */
+  letGo: () => void;
   /** Completes the current Task. */
   complete: () => void;
   /** Deletes the current Task for good. */
