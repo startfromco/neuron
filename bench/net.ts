@@ -154,7 +154,15 @@ async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) 
 }
 /** One mouse event at a point of the window, the left button down while `buttons` is 1; `clickCount` 2 is a double-click's second press. */
 const mouse = (page: Page, type: string, x: number, y: number, buttons: number, clickCount = 1) =>
-  page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount });
+  page.send('Input.dispatchMouseEvent', {
+    type,
+    x,
+    y,
+    // A move that names a button reaches the page as a drag with it held.
+    button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
+    buttons,
+    clickCount,
+  });
 /** Moves the mouse to a point of the window and clicks there. */
 async function clickAt(page: Page, x: number, y: number) {
   await mouse(page, 'mouseMoved', x, y, 0);
@@ -4120,6 +4128,9 @@ const tabListHeading: Scenario = {
   },
 };
 
+const RIGHT_ICON = `document.querySelector('[aria-label="Show / hide Right sidebar"]')`;
+const AVATAR = `document.querySelector('[role=img][aria-label^="Notebook "]')`;
+
 const sidebarScenario: Scenario = {
   name: 'Left sidebar',
   async run(t) {
@@ -4320,9 +4331,8 @@ const sidebarScenario: Scenario = {
             wrong.push(
               ...(await page.evaluate<string[]>(
                 `(() => {
-                  const boxes = [${PIN}, ...document.querySelectorAll('header button, header span[aria-hidden]')]
-                    .map((el) => ({ name: el.ariaLabel ?? 'the Notebook’s name', r: el.getBoundingClientRect() }))
-                    .filter(({ r }) => r.width > 0)
+                  const boxes = [${PIN}, ...document.querySelectorAll('header button'), ${RIGHT_ICON}, ${AVATAR}]
+                    .map((el) => ({ name: el.ariaLabel, r: el.getBoundingClientRect() }))
                     .sort((a, b) => a.r.left - b.r.left);
                   return boxes.slice(1).flatMap(({ name, r }, i) => boxes[i].r.right > r.left + 1 ? [\`Zoom ${zoom}: \${boxes[i].name} over \${name}\`] : []);
                 })()`,
@@ -4334,6 +4344,332 @@ const sidebarScenario: Scenario = {
           equal(wrong, [], 'what overlaps');
         },
       );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const rightSidebarScenario: Scenario = {
+  name: 'Right sidebar',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      'Sketch.excalidraw': DRAWING,
+      '.neuron/settings.json': JSON.stringify({ avatar: '🌱' }),
+    });
+    let app = await launch({ notebook, support });
+    let { page } = app;
+    type Saved = {
+      showRightSidebar?: boolean;
+      rightSidebarWidth?: number;
+      pinTabs?: boolean;
+      shortcuts?: Record<string, string>;
+    };
+    const settingsFile = join(notebook, '.neuron/settings.json');
+    const saved = () => JSON.parse(readFileSync(settingsFile, 'utf8')) as Saved;
+    const PANEL = `document.querySelector('aside[aria-label="Right sidebar"]')`;
+    const LEFT = `document.querySelector('nav[aria-label="Left sidebar"]')`;
+    const ON_SCREEN = `!${PANEL}.classList.contains('opacity-0')`;
+    const HIDDEN = `!(${ON_SCREEN})`;
+    const FLOATING = `${ON_SCREEN} && ${PANEL}.classList.contains('shadow-float')`;
+    const SHOWN = `${ON_SCREEN} && !${PANEL}.classList.contains('shadow-float')`;
+    const ROW = `[...${PANEL}.querySelectorAll('button')].find((b) => b.textContent === 'Settings')`;
+    type Box = { left: number; right: number; top: number; bottom: number };
+    const box = (element: string) =>
+      page.evaluate<Box>(
+        `(() => { const { left, right, top, bottom } = ${element}.getBoundingClientRect(); return { left, right, top, bottom }; })()`,
+      );
+    const middle = async (element: string) => {
+      const { left, right, top, bottom } = await box(element);
+      return [(left + right) / 2, (top + bottom) / 2] as const;
+    };
+    const move = (x: number, y: number) => mouse(page, 'mouseMoved', x, y, 0);
+    const wide = () => page.evaluate<number>('innerWidth');
+    const clickIcon = async () => clickAt(page, ...(await middle(RIGHT_ICON)));
+    const corner = async () => [await box(RIGHT_ICON), await box(AVATAR)];
+    const save = (changes: object) =>
+      page.evaluate(`window.neuron.saveSettings(${JSON.stringify(changes)}).then(() => undefined)`);
+    /** Hidden, and still so once anything the pointer set off has had time to show it. */
+    const gone = async () => {
+      await page.until(HIDDEN, 'the Right sidebar hidden');
+      await sleep(500);
+      equal(await page.evaluate<boolean>(HIDDEN), true, 'the Right sidebar still hidden');
+    };
+    /** ⌥⌘→, through the window's input. */
+    const shortcut = () => page.press('ArrowRight', 39, { meta: true, alt: true });
+    try {
+      await t.check(
+        'hidden at first, its icon shows it in its own column and hides it again, the corner on the same pixels',
+        async () => {
+          equal(await page.evaluate<boolean>(HIDDEN), true, 'hidden in an existing Notebook');
+          const width = await wide();
+          const at = await corner();
+          equal((await box('document.querySelector("main")')).right, width, 'the Panes’ end');
+          await clickIcon();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          equal((await box('document.querySelector("main")')).right, width - 266, 'the Panes’ end');
+          const { left, right } = await box(PANEL);
+          equal([left, right], [width - 262, width - 4], 'the panel’s edges');
+          equal(await corner(), at, 'the corner while shown');
+          await eventually(() => saved().showRightSidebar === true, 'the Setting');
+          // The pointer is over the panel still: a second click undoes the first.
+          await clickIcon();
+          await gone();
+          await eventually(() => saved().showRightSidebar === false, 'the Setting');
+          await move(width - 2, 300);
+          await page.until(FLOATING, 'the Right sidebar floating');
+          equal(await corner(), at, 'the corner while it floats');
+          await move(400, 300);
+          await gone();
+        },
+      );
+      await t.check(
+        'the right edge floats it over the Panes, the corner keeps it, and it lingers 300 ms',
+        async () => {
+          const width = await wide();
+          await move(400, 300);
+          await move(width - 2, 300);
+          await page.until(FLOATING, 'the Right sidebar floating');
+          equal((await box('document.querySelector("main")')).right, width, 'the Panes stay');
+          await move(width - 100, 300);
+          await move(...(await middle(AVATAR)));
+          await sleep(500);
+          equal(await page.evaluate<boolean>(FLOATING), true, 'kept by the pointer on the Avatar');
+          await page.evaluate(`void (window.net.lingered = new Promise((done) => {
+            const panel = ${PANEL};
+            let left = 0;
+            document.addEventListener('mouseout', () => (left = performance.now()), { capture: true, once: true });
+            new MutationObserver((_, seen) => {
+              if (!panel.classList.contains('opacity-0')) return;
+              seen.disconnect();
+              done(performance.now() - left);
+            }).observe(panel, { attributeFilter: ['class'] });
+          }))`);
+          await move(400, 300);
+          const ms = await page.evaluate<number>('window.net.lingered');
+          if (ms < 290 || ms > 600) throw new Error(`it lingered ${ms.toFixed(0)} ms, not 300`);
+        },
+      );
+      await t.check('text selected to the right edge does not call it up', async () => {
+        await openByPalette(page, 'Note', 'Note.md');
+        const width = await wide();
+        await press(page, 500, 400, width - 2, 400);
+        await sleep(300);
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'hidden during the drag');
+        await mouse(page, 'mouseReleased', width - 2, 400, 0);
+        await move(400, 300);
+        await gone();
+      });
+      await t.check(
+        '⌥⌘→ and the palette show and hide it, with the cursor kept in a Note, and it can be rebound',
+        async () => {
+          await explorer(page);
+          await shortcut();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          await shortcut();
+          await gone();
+          await openByPalette(page, 'Note', 'Note.md');
+          await page.evaluate(`${VIEW}.focus(), ${VIEW}.dispatch({ selection: { anchor: 4 } })`);
+          await shortcut();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          equal(await page.evaluate(`${VIEW}.hasFocus`), true, 'the Note focused');
+          await clickAt(page, (await box(PANEL)).left + 60, 300);
+          equal(await page.evaluate(`${VIEW}.hasFocus`), true, 'the Note focused after a click');
+          equal(
+            await page.evaluate(`${VIEW}.state.selection.main.toJSON()`),
+            { anchor: 4, head: 4 },
+            'the cursor',
+          );
+          await paletteRun(page, 'Show / hide Right sidebar');
+          await gone();
+          await save({ shortcuts: { 'Show / hide Right sidebar': 'Mod+Alt+R' } });
+          await sleep(200);
+          await page.key('r', { meta: true, alt: true });
+          await page.until(SHOWN, 'the Right sidebar shown by its new Shortcut');
+          await page.key('r', { meta: true, alt: true });
+          await gone();
+          await save({ shortcuts: {} });
+        },
+      );
+      await t.check('the Drawing board ends where it starts', async () => {
+        await openByPalette(page, 'Sketch', 'Sketch.excalidraw');
+        await page.until(`document.querySelector('[data-drawing] canvas')`, 'the board');
+        await shortcut();
+        await page.until(SHOWN, 'the Right sidebar shown');
+        const width = await wide();
+        await page.until(
+          `[...document.querySelectorAll('[data-drawing], [data-drawing] canvas')].every((e) => Math.abs(e.getBoundingClientRect().right - ${width - 266}) < 1)`,
+          'the board and its canvas narrower',
+        );
+        await shortcut();
+        await gone();
+        await openByPalette(page, 'Note', 'Note.md');
+      });
+      await t.check('its left edge sets its width, 240px to 400px, and is reset', async () => {
+        await shortcut();
+        await page.until(SHOWN, 'the Right sidebar shown');
+        const inner = `${PANEL}.clientWidth - 16`;
+        const drag = async (by: number) => {
+          const { left } = await box(PANEL);
+          await press(page, left, 300, left + by, 300);
+          await mouse(page, 'mouseReleased', left + by, 300, 0);
+        };
+        await drag(-60);
+        await page.until(`${inner} === 300`, '300px wide');
+        await eventually(() => saved().rightSidebarWidth === 300, 'the Setting');
+        await drag(-300);
+        await eventually(() => saved().rightSidebarWidth === 400, 'no wider than 400px');
+        await drag(300);
+        await eventually(() => saved().rightSidebarWidth === 240, 'no narrower than 240px');
+        await drag(-60);
+        await eventually(() => saved().rightSidebarWidth === 300, 'the Setting');
+        const { left } = await box(PANEL);
+        await clickAt(page, left, 300);
+        for (const type of ['mousePressed', 'mouseReleased'])
+          await page.send('Input.dispatchMouseEvent', {
+            type,
+            x: left,
+            y: 300,
+            button: 'left',
+            buttons: type === 'mousePressed' ? 1 : 0,
+            clickCount: 2,
+          });
+        await page.until(`${inner} === 240`, 'the width reset');
+        await eventually(() => saved().rightSidebarWidth === 240, 'the Setting');
+      });
+      await t.check(
+        'too narrow for both, the Left sidebar narrows to 180px, then the Right one floats, its Setting kept',
+        async () => {
+          const [width, height] = await page.evaluate<number[]>('[outerWidth, outerHeight]');
+          const at = async (w: number) => {
+            await page.evaluate(`window.resizeTo(${w}, ${height})`);
+            await page.until(`innerWidth === ${w}`, `a window ${w}px wide`);
+            // The page hears of it as it draws its next frame.
+            await page.evaluate(
+              `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))`,
+            );
+            const [left, panes] = [await box(LEFT), await box('document.querySelector("main")')];
+            return {
+              left: left.right - left.left - 18,
+              panes: panes.right - panes.left,
+              right: await page.evaluate<boolean>(SHOWN),
+            };
+          };
+          await save({ pinTabs: true });
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
+          await move(500, 300);
+          try {
+            equal(await at(1100), { left: 240, panes: 568, right: true }, 'at 1100px');
+            equal(await at(860), { left: 208, panes: 360, right: true }, 'at 860px');
+            equal(await at(832), { left: 180, panes: 360, right: true }, 'at 832px');
+            equal(await at(831), { left: 240, panes: 565, right: false }, 'at 831px');
+            equal(saved().showRightSidebar, true, 'the Setting');
+            await move(829, 300);
+            await page.until(FLOATING, 'the Right sidebar called up at the edge');
+            await move(500, 300);
+            await gone();
+            // Its Command shows it over the Panes, where it has no column, before it hides it for good.
+            await shortcut();
+            await page.until(FLOATING, 'the Right sidebar shown over the Panes');
+            equal(saved().showRightSidebar, true, 'the Setting');
+            await shortcut();
+            await gone();
+            equal(saved().showRightSidebar, false, 'the Setting');
+            await shortcut();
+            await page.until(FLOATING, 'the Right sidebar shown over the Panes again');
+            equal(await at(1100), { left: 240, panes: 568, right: true }, 'with room again');
+          } finally {
+            await page.evaluate(`window.resizeTo(${width}, ${height})`);
+          }
+        },
+      );
+      await t.check('a shown sidebar covers no Launchbar icon, at any width or Zoom', async () => {
+        const [width, height] = await page.evaluate<number[]>('[outerWidth, outerHeight]');
+        const base = await page.evaluate<number>('devicePixelRatio');
+        const wrong: string[] = [];
+        for (const [pinTabs, showRightSidebar] of [
+          [true, true],
+          [true, false],
+          [false, true],
+        ]) {
+          // Shown with room for it: one shown without floats in over the Launchbar, as it was asked to.
+          await zoomTo(page, 100, base);
+          await page.evaluate(`window.resizeTo(1100, ${height})`);
+          await page.until('innerWidth === 1100', 'a wide window');
+          await save({ pinTabs, showRightSidebar });
+          await move(400, 300);
+          for (const w of [720, 832, 900])
+            for (const zoom of [50, 100, 130, 200]) {
+              await page.evaluate(`window.resizeTo(${w}, ${height})`);
+              await zoomTo(page, zoom, base);
+              const covered = await page.evaluate<string[]>(
+                `[...document.querySelectorAll('header button')].filter((b) => { const g = b.querySelector('svg').getBoundingClientRect(); return [g.left + 1, g.right - 1].some((x) => !b.contains(document.elementFromPoint(x, g.top + 8))); }).map((b) => b.ariaLabel)`,
+              );
+              if (covered.length)
+                wrong.push(
+                  `${w}px, Zoom ${zoom}, ${pinTabs ? 'Left ' : ''}${showRightSidebar ? 'Right' : ''}: ${covered}`,
+                );
+            }
+        }
+        await zoomTo(page, 100, base);
+        await page.evaluate(`window.resizeTo(${width}, ${height})`);
+        equal(wrong, [], 'what is covered');
+      });
+      await t.check('the Avatar is a mark: it names the Notebook and takes no click', async () => {
+        await save({ pinTabs: false, showRightSidebar: false });
+        await gone();
+        equal(
+          await page.evaluate(`[${AVATAR}.ariaLabel, ${AVATAR}.textContent, ${AVATAR}.tagName]`),
+          [`Notebook ${basename(notebook)}`, '🌱', 'SPAN'],
+          'the Avatar',
+        );
+        equal(
+          await page.evaluate(`document.querySelector('header').textContent`),
+          '',
+          'words in the Launchbar',
+        );
+        const focused = `document.activeElement.className`;
+        const before = await page.evaluate(focused);
+        await clickAt(page, ...(await middle(AVATAR)));
+        equal(await page.evaluate(focused), before, 'focus after a click');
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'nothing shown by a click');
+        equal(await page.evaluate(`typeof window.neuron.notebookMenu`), 'undefined', 'its menu');
+      });
+      await t.check(
+        'its Settings row opens Settings and is lit while Settings shows in the focused Pane',
+        async () => {
+          const LIT = `${ROW}.getAttribute('aria-current') === 'page'`;
+          await shortcut();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          equal(await page.evaluate(LIT), false, 'lit before');
+          await clickAt(page, ...(await middle(ROW)));
+          await page.until(LIT, 'the row lit');
+          await page.until(
+            `[...document.querySelectorAll('label span')].some((s) => s.textContent === 'Avatar')`,
+            'the Settings View',
+          );
+          await page.key('Escape');
+          await page.until(`!(${LIT})`, 'the row unlit');
+          await page.evaluate(`${ROW}.focus()`);
+          equal(await page.evaluate(`${ROW}.tabIndex`), 0, 'reached with Tab');
+          await shortcut();
+          await gone();
+          equal(await page.evaluate(`${ROW}.tabIndex`), -1, 'out of Tab’s reach while hidden');
+          equal(
+            await page.evaluate(`${PANEL}.contains(document.activeElement)`),
+            false,
+            'focus left in a hidden sidebar',
+          );
+        },
+      );
+      await t.check('its width and that it is shown are kept over a relaunch', async () => {
+        await save({ showRightSidebar: true, rightSidebarWidth: 300 });
+        await app.quit();
+        app = await launch({ notebook, support });
+        page = app.page;
+        await page.until(`${SHOWN} && ${PANEL}.clientWidth === 316`, 'shown, 300px wide');
+      });
     } finally {
       await app.quit();
     }
@@ -5938,7 +6274,12 @@ const tooltips: Scenario = {
         equal(await tooltip(page, LABELLED('Bookmarks')), 'Bookmarks⌥⌘B', 'the Bookmarks icon');
         equal(await tooltip(page, LABELLED('New Folder')), 'New Folder⇧⌘N', 'the header icon');
         equal(
-          await tooltip(page, `document.querySelector('header button[aria-label^=Notebook]')`),
+          await tooltip(page, LABELLED('Show / hide Right sidebar')),
+          'Show / hide Right sidebar⌥⌘→',
+          'the Right sidebar’s icon',
+        );
+        equal(
+          await tooltip(page, `document.querySelector('[role=img][aria-label^=Notebook]')`),
           basename(notebook),
           'the Avatar',
         );
@@ -6018,6 +6359,7 @@ const scenarios = [
   launchScenario,
   tabListHeading,
   sidebarScenario,
+  rightSidebarScenario,
   lightsScenario,
   smallParts,
   twoWindows,
