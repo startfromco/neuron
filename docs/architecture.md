@@ -52,7 +52,7 @@ Rules that hold the shape together:
 | `keep.ts` | Keeps the whole Notebook on this Mac: downloads every online-only file in the background, and holds a copy of every Note's, Drawing's and Todo's text (SQLite, per Notebook). `note:read`, `drawing:read` and `todo:read` go through it, so an open never waits on cloud sync. |
 | `settings.ts`, `themes.ts` | Read, save and watch `.neuron/settings.json` and `.neuron/themes/*.json`; push changes to the window. `themes.ts` writes two things: one colour of a Theme file the folder lists, and a built-in Theme as a sample where the Save dialog says. Saves of one file wait for each other (`in-turn.ts`). |
 | `replace-file.ts` | Writes a file beside itself, then renames it into place. Every file Neuron replaces whole goes through it. |
-| `registry.ts` | This Mac's list of Registered Notebooks and which were open at quit. |
+| `registry.ts` | This Mac's list of Registered Notebooks, which were open at quit, and the order they were last shown in, which gives the Right sidebar's three. |
 | `explorer-state.ts` | Per-Notebook state kept on this Mac: open Tabs, unfolded Folders, split width, window bounds. |
 | `onboarding.ts` | Surveying a chosen folder (Note count, online-only files, Special folders) and adding it as a Notebook. |
 | `update.ts` | The launch-time check for a newer GitHub Release. Neuron never updates itself. |

@@ -387,6 +387,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Style:** the Left sidebar's panel mirrored: 4px in from the window's top, right and bottom, the same paper, rule border, corners and padding, and the Float shadow while it floats over the Panes.
 - **Icon:** the Left sidebar's icon with its line on the right, in the top right corner: the same size, colours and tooltip. ⌥⌘→ does the same.
 - **Width:** its left edge is the same 9px drag strip; a double-click resets it to 240px.
+- **Notebooks:** first in the panel, under the heading "Notebooks", drawn as the Left sidebar's "Tabs" is: up to three rows drawn as the Places are, each with its Avatar as a 20px circle where a Place has its icon. The one showing is on the highlight in ink, its circle on the found grey so it still shows. Where two share a name, each has its folder after the name in graphite, cut at the front, and its path from the front in a tooltip to the left, so a long one shows its start there and its end in the row. 8px under them "Open Notebook", a bordered button as wide as the panel, in 14px.
 - **Settings:** the one row at the bottom under a 1px rule, drawn as the Left sidebar's Places are, on the highlight in ink while Settings shows in the focused Pane.
 
 ### Tag row
