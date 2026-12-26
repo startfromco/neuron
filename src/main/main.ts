@@ -13,7 +13,7 @@ import {
   type WebContents,
 } from 'electron';
 import { execFile } from 'node:child_process';
-import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readFileSync, watch, type FSWatcher } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -987,6 +987,21 @@ async function createWindow(notebook: string | null) {
   else void window.loadFile(`${__dirname}/../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
 }
 
+/**
+ * Asks on a sheet and gives the button pressed. With NEURON_BENCH, the button named in the file
+ * NEURON_BENCH_ANSWER names stands in for the sheet, which no script can press reliably, and
+ * `neuron:asked` is printed with the question (bench/README.md).
+ */
+function ask(
+  window: BrowserWindow,
+  options: Electron.MessageBoxSyncOptions & { buttons: string[] },
+) {
+  const answer = process.env.NEURON_BENCH && process.env.NEURON_BENCH_ANSWER;
+  if (!answer) return dialog.showMessageBoxSync(window, options);
+  console.log(`neuron:asked ${options.message}`);
+  return options.buttons.indexOf(readFileSync(answer, 'utf8'));
+}
+
 /** Asks the window's page to save everything; resolves false if something could not be saved. */
 function flush(window: BrowserWindow) {
   return new Promise<boolean>((done) => {
@@ -1002,7 +1017,7 @@ function flush(window: BrowserWindow) {
 async function saved(window: BrowserWindow, [doing, anyway]: readonly [string, string]) {
   if (await flush(window)) return true;
   const goOn =
-    dialog.showMessageBoxSync(window, {
+    ask(window, {
       type: 'warning',
       message: 'Some changes could not be saved.',
       detail: `They are still in this window. ${doing} now loses them.`,

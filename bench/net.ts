@@ -5055,6 +5055,155 @@ const scheduledScenario: Scenario = {
   },
 };
 
+const doubleClicks: Scenario = {
+  name: 'Double-clicks on a circle',
+  async run(t) {
+    const day = (days: number) => {
+      const now = new Date();
+      return dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+    };
+    const task = (title: string, days: number, more: object = {}) => ({
+      id: title,
+      title,
+      due: day(days),
+      ...more,
+      created: '2026-01-05T09:00',
+    });
+    const { notebook, support } = await notebookOf({
+      'Errands.todo': JSON.stringify({
+        type: 'neuron-todo',
+        version: 1,
+        tasks: [
+          task('Water', -1, { repeat: { every: 1, unit: 'day' } }),
+          ...['One', 'Two', 'Three', 'Four', 'Five'].map((title, i) => task(title, 5 + i)),
+        ],
+      }),
+      '.neuron/settings.json': JSON.stringify({ showRightSidebar: true }),
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    /** The titles on disk, a Completed one marked. */
+    const written = () =>
+      (JSON.parse(read(notebook, 'Errands.todo')).tasks as Record<string, string>[]).map((one) =>
+        one.completed ? `${one.title} ✓` : one.title!,
+      );
+    const CIRCLE = (within: string, title: string) =>
+      `document.querySelector('${within} [aria-label="Complete ${title}"]')`;
+    const SIDEBAR = 'aside[aria-label="Right sidebar"]';
+    /** The two clicks of a double-click on the circle, the second once `moved` holds: another circle may be there by then. */
+    const doubleClick = async (circle: string, moved: string) => {
+      const [x, y] = await page.until<[number, number]>(
+        `(() => { const r = ${circle}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+        circle,
+      );
+      await clickAt(page, x, y);
+      await page.until(moved, 'the row to go');
+      await mouse(page, 'mousePressed', x, y, 1, 2);
+      await mouse(page, 'mouseReleased', x, y, 0, 2);
+      await sleep(1500); // past autosave
+    };
+    try {
+      await t.check(
+        'in the Right sidebar a double-click completes a repeating Task once, not twice',
+        async () => {
+          const circle = CIRCLE(SIDEBAR, 'Water');
+          await page.until(circle, 'the list');
+          const when = `${circle}.closest('li').querySelector('[data-when]').textContent`;
+          await doubleClick(circle, `${when} !== 'Yesterday'`);
+          equal(written(), ['Water', 'One', 'Two', 'Three', 'Four', 'Five', 'Water ✓'], 'on disk');
+        },
+      );
+      await t.check(
+        'in the Right sidebar a double-click completes one Task, not the next one that slides under it',
+        async () => {
+          const circle = CIRCLE(SIDEBAR, 'One');
+          await doubleClick(circle, `!${circle}`);
+          equal(
+            written().filter((title) => title.endsWith('✓')),
+            ['One ✓', 'Water ✓'],
+            'on disk',
+          );
+        },
+      );
+      await t.check('in the Task list a double-click completes one Task too', async () => {
+        await openByPalette(page, 'Errands', 'Errands.todo');
+        const circle = CIRCLE('.task-list', 'Two');
+        await doubleClick(circle, `!${circle}`);
+        equal(
+          written().filter((title) => title.endsWith('✓')),
+          ['Two ✓', 'One ✓', 'Water ✓'],
+          'on disk',
+        );
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const failedSwitch: Scenario = {
+  name: 'Switch Notebook with a failed save',
+  async run(t) {
+    const one = await notebookOf({
+      'Alpha.md': 'alpha\n',
+      '.neuron/settings.json': JSON.stringify({ showRightSidebar: true }),
+    });
+    const two = await notebookOf({ 'Beta.md': 'beta\n' });
+    const registryFile = join(one.support, 'notebooks.json');
+    writeFileSync(
+      registryFile,
+      JSON.stringify({ notebooks: [one.notebook, two.notebook], open: [one.notebook] }),
+    );
+    const answer = join(temp('answer'), 'button');
+    const app = await launch({ support: one.support, env: { NEURON_BENCH_ANSWER: answer } });
+    const { page } = app;
+    const asked = () =>
+      app.output().split('neuron:asked Some changes could not be saved.').length - 1;
+    const other = basename(two.notebook);
+    try {
+      await page.until(NOTEBOOK_ROW(other), 'the other Notebook’s row');
+      await openByPalette(page, 'Alpha', 'Alpha.md');
+      await cursor(page);
+      chmodSync(one.notebook, 0o555); // no file can be replaced in it
+      await page.type('quokka');
+      await page.key('s', { meta: true });
+      await page.until(`${NOTICE}.includes('Couldn’t save')`, 'the failed save');
+      await t.check(
+        'a click on a row asks first, and Cancel stays with the text as it was',
+        async () => {
+          writeFileSync(answer, 'Cancel');
+          await page.evaluate(`void (window.same = true)`);
+          await clickNotebook(page, other);
+          await eventually(() => asked() === 1, 'the question');
+          await sleep(500);
+          equal(await page.evaluate(`window.same`), true, 'the page as it was');
+          equal(await page.evaluate(SHOWING), 'Alpha.md', 'the Note showing');
+          equal(await page.evaluate(TEXT), 'alpha\nquokka', 'its text');
+          await cursor(page);
+          await page.type('!');
+          equal(await page.evaluate(TEXT), 'alpha\nquokka!', 'its text, typed on');
+          equal(read(one.notebook, 'Alpha.md'), 'alpha\n', 'the file');
+          equal(
+            JSON.parse(readFileSync(registryFile, 'utf8')).lastShown[0],
+            one.notebook,
+            'the Notebook last shown',
+          );
+        },
+      );
+      await t.check('going on switches, asked again', async () => {
+        writeFileSync(answer, 'Switch Anyway');
+        await clickNotebook(page, other);
+        await page.until(`${ROWS('Explorer')}.join() === 'Beta.md'`, 'the other Notebook', 10000);
+        equal(asked(), 2, 'times asked');
+        equal(read(one.notebook, 'Alpha.md'), 'alpha\n', 'the file left');
+      });
+    } finally {
+      chmodSync(one.notebook, 0o755);
+      await app.quit();
+    }
+  },
+};
+
 const smallParts: Scenario = {
   name: 'Notices, Tags and images',
   async run(t) {
@@ -5706,6 +5855,13 @@ const twoWindows: Scenario = {
           await a.until(`${ROWS('Explorer')}.join() === 'Gamma.md'`, 'Gamma alone');
         },
       );
+      await t.check('two windows switching to one Notebook at once: it opens in one', async () => {
+        const to = `void window.neuron.switchNotebook(${JSON.stringify(one.notebook)})`;
+        await Promise.all([a.evaluate(to), b.evaluate(to)]);
+        await sleep(2000);
+        const now = await Promise.all([a, b].map(rootOf));
+        equal(now.filter((root) => root === one.notebook).length, 1, 'windows showing it');
+      });
     } finally {
       await app.quit();
     }
@@ -6942,9 +7098,11 @@ const scenarios = [
   sidebarScenario,
   rightSidebarScenario,
   scheduledScenario,
+  doubleClicks,
   lightsScenario,
   smallParts,
   notebooksScenario,
+  failedSwitch,
   twoWindows,
   oneNotebookTwoWindows,
 ];
