@@ -56,7 +56,7 @@ export type Action =
   /** Command+Shift+P. */
   | { type: 'search' }
   | { type: 'query'; text: string }
-  /** Command+, or the Avatar menu's Settings item; with `themes`, the Themes screen. */
+  /** Command+, or the Right sidebar's Settings row; with `themes`, the Themes screen. */
   | { type: 'settings'; themes?: true }
 
   /** New Note or New Drawing: a Tab for `path`, not yet on disk. */

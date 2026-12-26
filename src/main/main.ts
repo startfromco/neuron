@@ -379,7 +379,7 @@ function watchNotebook(notebook: string) {
   const watcher = watch(notebook, { recursive: true }, (_type, file) => {
     if (file) detector.event(file);
   });
-  watcher.on('error', () => {}); // the folder went away; the Avatar menu shows it missing
+  watcher.on('error', () => {}); // the folder went away; Switch Notebook shows it missing
   return watcher;
 }
 
@@ -847,11 +847,6 @@ ipcMain.handle('notebook:command', (event, command: unknown) => {
   if (command === 'window') return notebookList(window, false);
   if (command === 'remove') return remove(window);
 });
-ipcMain.handle('notebook:menu', (event, at: unknown) => {
-  const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
-  if (typeof x === 'number' && typeof y === 'number')
-    void popup(BrowserWindow.fromWebContents(event.sender)!, { x, y });
-});
 // The bench's look at main's work on the window's Notebook, once its index has settled (bench/README.md).
 if (process.env.NEURON_BENCH)
   ipcMain.handle('bench:work', async (event): Promise<Work> => {
@@ -1090,10 +1085,6 @@ async function add(window: BrowserWindow, choice: Choice) {
   await pick(folder, window, true);
 }
 
-/** Starts Onboarding in the window, or in a new one when none is open. */
-const onboard = (window: BrowserWindow | undefined) =>
-  window ? window.webContents.send('notebook:onboard') : void createWindow(null);
-
 async function remove(window: BrowserWindow | undefined) {
   const notebook = window && shown.get(window);
   if (!window || !notebook) return;
@@ -1121,22 +1112,6 @@ async function notebookItems(from: BrowserWindow | undefined, replace: boolean) 
     checked: from !== undefined && shown.get(from) === notebook,
     click: () => void pick(notebook, from, replace),
   }));
-}
-
-/** The Avatar's menu (spec section 7): the Registered Notebooks, add a Notebook, Settings. */
-async function popup(window: BrowserWindow, at: { x: number; y: number }) {
-  const menu = Menu.buildFromTemplate([
-    ...(await notebookItems(window, true)),
-    { type: 'separator' },
-    { label: 'Add Notebook…', click: () => onboard(window) },
-    { type: 'separator' },
-    {
-      label: 'Settings',
-      enabled: !!shown.get(window),
-      click: () => window.webContents.send('settings:open'),
-    },
-  ]);
-  menu.popup({ window, ...at });
 }
 
 /** Switch Notebook and Open Notebook in new window: the Registered Notebooks, near the Launchbar's right end. */

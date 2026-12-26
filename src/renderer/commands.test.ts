@@ -68,6 +68,7 @@ function perform(
   let opening = false;
   let folding: boolean | undefined;
   let todo = false;
+  let rightToggled = false;
   const context: Context = {
     nav: w.panes[w.focus]!,
     dispatch: (a) => (w = reducePanes(w, a)),
@@ -96,6 +97,7 @@ function perform(
     emptyTrash: () => (emptying = true),
     zoom: () => {},
     toggleLeftSidebar: () => {},
+    toggleRightSidebar: () => (rightToggled = true),
     resetLaunchbarOrder: () => {},
     checkForUpdates: () => (checking = true),
   };
@@ -122,6 +124,7 @@ function perform(
     adding,
     moving,
     bookmarked,
+    rightToggled,
     copied,
     checking,
     revealing,
@@ -465,13 +468,19 @@ test('a shortcuts entry saved before Favourites became Bookmarks still applies',
   expect(shortcutOf(list, 'Toggle Bookmark')).toBe('Mod+J');
 });
 
-test('Show / hide Left sidebar has ⌥⌘←, keeps an entry saved as Pin / unpin Tab list, and leaves ⌥⌘→ free', () => {
+test('Show / hide Left sidebar has ⌥⌘← and keeps an entry saved as Pin / unpin Tab list', () => {
   const name = 'Show / hide Left sidebar';
   expect(shortcutOf(rebind(commands, {}), name)).toBe('Mod+Alt+ArrowLeft');
   expect(shortcutOf(rebind(commands, { 'Pin / unpin Tab list': 'Mod+J' }), name)).toBe('Mod+J');
   expect(commands.some((c) => c.name === 'Pin / unpin Tab list')).toBe(false);
-  // Kept for a Right sidebar.
-  expect(commands.some((c) => c.shortcut === 'Mod+Alt+ArrowRight')).toBe(false);
+});
+
+test('Show / hide Right sidebar has ⌥⌘→, works on the Drawing board, and can be rebound', () => {
+  const name = 'Show / hide Right sidebar';
+  expect(shortcutOf(rebind(commands, {}), name)).toBe('Mod+Alt+ArrowRight');
+  expect(shortcutOf(rebind(commands, { [name]: 'Mod+J' }), name)).toBe('Mod+J');
+  expect(commands.find((c) => c.name === name)?.board).toBe('neuron');
+  expect(perform(name, threeTabs)?.rightToggled).toBe(true);
 });
 
 test('editing a Shortcut in Settings drops the entries saved under its old names', () => {

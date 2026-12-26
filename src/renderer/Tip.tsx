@@ -14,12 +14,16 @@ type Props = {
   /** The button's Shortcut, when it has one that works right now; VoiceOver reads it from the button at any time. */
   hotkey?: RegisterableHotkeyChord;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  /** Which edge of the button it lines up with; its middle by default. */
+  align?: 'end';
+  /** How far from the button it hangs, in pixels, when not the usual 6. */
+  sideOffset?: number;
   /** The button. */
   children: ReactElement;
 };
 
 /** The tooltip of an icon-only button (DESIGN.md "Tooltip"): its name, then its Shortcut. */
-export function Tip({ label, hotkey, side = 'bottom', children }: Props) {
+export function Tip({ label, hotkey, side = 'bottom', align, sideOffset, children }: Props) {
   const format = useFormatForDisplay();
   const formatAria = useFormatForAria();
   const [open, setOpen] = useState(false);
@@ -44,7 +48,7 @@ export function Tip({ label, hotkey, side = 'bottom', children }: Props) {
       <TooltipTrigger asChild aria-keyshortcuts={hotkey && formatAria(hotkey)}>
         {children}
       </TooltipTrigger>
-      <TooltipContent side={side}>
+      <TooltipContent side={side} align={align} sideOffset={sideOffset}>
         <span className="truncate">{label}</span>
         {hotkey && <Kbd aria-hidden>{format(hotkey, { separatorToken: '' }) as string}</Kbd>}
       </TooltipContent>

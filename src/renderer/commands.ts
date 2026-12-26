@@ -204,6 +204,8 @@ export type Context = {
   zoom: (step: -1 | 0 | 1) => void;
   /** Shows the Left sidebar beside the Panes, or hides it. */
   toggleLeftSidebar: () => void;
+  /** Shows the Right sidebar beside the Panes, or hides it. */
+  toggleRightSidebar: () => void;
   /** Puts the Launchbar order back to the default. */
   resetLaunchbarOrder: () => void;
   /** Opens Onboarding: choose a folder, see its Special folders, pick a Theme. */
@@ -771,12 +773,19 @@ export const commands: Command[] = [
   { name: 'Zoom out', icon: ZoomOut, shortcut: 'Mod+-', run: (c) => c.zoom(-1) },
   { name: 'Reset zoom', icon: RotateCcw, shortcut: 'Mod+0', run: (c) => c.zoom(0) },
   {
-    // A Right sidebar is to take ⌥⌘→. Not ⇧⌘← and ⇧⌘→: they select to the ends of a line.
+    // Not ⇧⌘←, nor ⇧⌘→ for the Right one: they select to the ends of a line.
     name: 'Show / hide Left sidebar',
     icon: PanelLeft,
     board: 'neuron',
     shortcut: 'Mod+Alt+ArrowLeft',
     run: (c) => c.toggleLeftSidebar(),
+  },
+  {
+    name: 'Show / hide Right sidebar',
+    icon: PanelRight,
+    board: 'neuron',
+    shortcut: 'Mod+Alt+ArrowRight',
+    run: (c) => c.toggleRightSidebar(),
   },
   { name: 'Reset Launchbar order', icon: ListRestart, run: (c) => c.resetLaunchbarOrder() },
   { name: 'Themes', icon: Palette, run: (c) => c.dispatch({ type: 'settings', themes: true }) },

@@ -21,6 +21,8 @@ const defaults = {
   quickFontSize: false,
   pinTabs: false,
   tabListWidth: 240,
+  showRightSidebar: false,
+  rightSidebarWidth: 240,
   zoom: 100,
   editorWidth: 680,
   avatar: '',
@@ -185,6 +187,21 @@ test('the Left sidebar is 240px wide unless the file gives 180 to 400, else it i
       settings: defaults,
       problem: null,
       ignored: ['tabListWidth'],
+    });
+});
+
+test('the Right sidebar is hidden and 240px wide unless the file shows it or gives 240 to 400', () => {
+  const file = JSON.stringify({ showRightSidebar: true, rightSidebarWidth: 312 });
+  expect(readSettings(file)).toEqual({
+    settings: { ...defaults, showRightSidebar: true, rightSidebarWidth: 312 },
+    problem: null,
+    ignored: [],
+  });
+  for (const rightSidebarWidth of [239, 401, '300', null])
+    expect(readSettings(JSON.stringify({ rightSidebarWidth, showRightSidebar: 'yes' }))).toEqual({
+      settings: defaults,
+      problem: null,
+      ignored: ['showRightSidebar', 'rightSidebarWidth'],
     });
 });
 

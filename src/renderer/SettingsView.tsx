@@ -533,6 +533,13 @@ export function SettingsView({
                 problem={problemOf('tabListWidth')}
                 onCommit={number('tabListWidth')}
               />
+              <Field
+                id="rightSidebarWidth"
+                label="Right sidebar width (px)"
+                value={s.rightSidebarWidth}
+                problem={problemOf('rightSidebarWidth')}
+                onCommit={number('rightSidebarWidth')}
+              />
             </>,
           )}
           {section(

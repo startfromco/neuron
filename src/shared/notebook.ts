@@ -349,12 +349,8 @@ export type NeuronApi = {
   chooseFolder: () => Promise<Survey | null>;
   /** Onboarding's last step: writes the choice into the chosen folder, registers it and opens it in this window. */
   addNotebook: (choice: Choice) => Promise<void>;
-  /** Runs `start` when Add Notebook is chosen from a menu. Returns a function that stops it. */
-  onOnboard: (start: () => void) => () => void;
   /** Switch Notebook and Open Notebook in new window list the Registered Notebooks; Remove Notebook asks, then forgets this one. */
   notebookCommand: (command: 'switch' | 'window' | 'remove') => Promise<void>;
-  /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
-  notebookMenu: (at: { x: number; y: number }) => Promise<void>;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
   files: () => Promise<Files | null>;
   /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`: its path, and what that changed among the files. */
@@ -399,8 +395,6 @@ export type NeuronApi = {
   saveThemeSample: (builtIn: string) => Promise<void>;
   /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
   onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
-  /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
-  onOpenSettings: (open: () => void) => () => void;
 };
 
 /** Wrap the matched words in a search hit's `title` and `excerpt`. */

@@ -25,6 +25,10 @@ export type Settings = {
   pinTabs: boolean;
   /** The Left sidebar's width, in pixels, floating and shown; set by dragging its right edge. */
   tabListWidth: number;
+  /** The Right sidebar is shown. */
+  showRightSidebar: boolean;
+  /** The Right sidebar's width, in pixels, floating and shown; set by dragging its left edge. */
+  rightSidebarWidth: number;
   /** The Zoom, in percent. */
   zoom: number;
   /** The Editor's column width, in pixels. */
@@ -62,6 +66,8 @@ export const DEFAULTS: Settings = {
   quickFontSize: false,
   pinTabs: false,
   tabListWidth: 240,
+  showRightSidebar: false,
+  rightSidebarWidth: 240,
   zoom: 100,
   editorWidth: 680,
   avatar: '',
@@ -95,6 +101,8 @@ export const iconOrder = (order: readonly unknown[], known: readonly string[]): 
 export const ZOOM = { min: 50, max: 200, step: 10 };
 /** The Left sidebar's width range, in pixels. */
 export const LEFT_SIDEBAR_WIDTH = { min: 180, max: 400 };
+/** The Right sidebar's, in pixels: never too narrow for a whole calendar. */
+export const RIGHT_SIDEBAR_WIDTH = { min: 240, max: 400 };
 /** The Font size slider's range, in pixels; the file itself takes 8 to 48. */
 export const FONT_SIZE = { min: 10, max: 30 };
 
@@ -169,6 +177,8 @@ const checks: { [K in keyof Settings]: Check } = {
   quickFontSize: (v) => typeof v === 'boolean',
   pinTabs: (v) => typeof v === 'boolean',
   tabListWidth: size(LEFT_SIDEBAR_WIDTH.min, LEFT_SIDEBAR_WIDTH.max),
+  showRightSidebar: (v) => typeof v === 'boolean',
+  rightSidebarWidth: size(RIGHT_SIDEBAR_WIDTH.min, RIGHT_SIDEBAR_WIDTH.max),
   zoom: size(ZOOM.min, ZOOM.max),
   editorWidth: size(320, 2000),
   avatar: isAvatar,
@@ -196,6 +206,8 @@ export const TAKES: { [K in keyof Settings]: string } = {
   quickFontSize: 'On or off',
   pinTabs: 'On or off',
   tabListWidth: `${LEFT_SIDEBAR_WIDTH.min} to ${LEFT_SIDEBAR_WIDTH.max}`,
+  showRightSidebar: 'On or off',
+  rightSidebarWidth: `${RIGHT_SIDEBAR_WIDTH.min} to ${RIGHT_SIDEBAR_WIDTH.max}`,
   zoom: `${ZOOM.min} to ${ZOOM.max}`,
   editorWidth: '320 to 2000',
   avatar: 'One or two characters, or an emoji',

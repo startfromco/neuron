@@ -15,7 +15,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -57,7 +56,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
 import { autosave } from './autosave';
-import { dropIndex, moveIcon } from './launchbar';
+import { dropIndex, launchbarRoom, moveIcon } from './launchbar';
 import {
   commands as defaults,
   iconOf,
@@ -89,15 +88,19 @@ import { fileIcon } from './rowIcon';
 import { Item, ItemDescription } from '@/components/ui/item';
 import { column, empty, Explorer } from './ExplorerView';
 import { Bookmarks } from './BookmarksView';
+import { commandHold, isDrag } from './sidebar';
 import {
-  commandHold,
-  HOLD,
-  isDrag,
-  PANES_MIN,
-  LEFT_SIDEBAR_CHROME,
-  widthAfterDrag,
-  widthToSave,
-} from './leftSidebar';
+  ICON,
+  keepFocus,
+  PlaceRow,
+  SidebarEdge,
+  SidebarIcon,
+  SidebarPanel,
+  trackDrag,
+  useSidebars,
+  useWindowWidth,
+} from './SidebarPanel';
+import { CORNER, RightCorner, RightSidebar } from './RightSidebar';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { textHash } from '../shared/hash';
 import { findQuery } from '../shared/search-query';
@@ -182,30 +185,11 @@ const ignore = () => {};
 /** The Setting "Switch theme" chooses in the palette. */
 type Look = 'theme';
 
-// Left sidebar and Launchbar clicks leave focus in the Pane.
-const keepFocus = (e: MouseEvent) => e.preventDefault();
-
-// Every icon is Lucide's, at one size and weight.
-const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 /**
  * The Left sidebar icon's place, in points, as a fourth traffic light: its drawing (1.5px into the 16px icon, in the middle
  * of the 28px button) starts 9 points past the green light, the lights' own gap, and its middle is level with theirs.
  */
 const pinPlace = (lights: Lights) => ({ left: lights.right + 9 - 7.5, top: lights.middle - 14 });
-/**
- * The Launchbar's room, in the page's pixels: its icons stay centred, 16px apart, and close up in a
- * window too narrow for that, so they never run under the Left sidebar icon or the Avatar. The
- * Notebook's name takes what is left beside them, and goes when that is under 40px.
- */
-const launchbarRoom = (icons: number, lights: Lights, zoom: number) => {
-  const side = ((pinPlace(lights).left + 28) * 100) / zoom;
-  const group = icons * 40 + 1; // 40px buttons and the divider, without the gaps between them
-  const name = `(100vw - ${group}px - ${icons} * var(--launchbar-gap)) / 2 - 52px`; // the Avatar, its margin and 8px each side
-  return {
-    '--launchbar-gap': `clamp(0px, (100vw - ${2 * side + group}px) / ${icons}, 16px)`,
-    '--launchbar-name': `clamp(0px, (${name} - 40px) * 999, min(160px, ${name}))`,
-  } as CSSProperties;
-};
 /** The Left sidebar's top padding, in the page's pixels: its content starts 4 points below the lights, or 40px
  * down. */
 const sidebarTop = (lights: Lights, zoom: number) =>
@@ -213,7 +197,7 @@ const sidebarTop = (lights: Lights, zoom: number) =>
   Math.max(40, ((lights.bottom + 4) * 100) / zoom - 5);
 // A Launchbar icon, ink with a bar over it while its View is on; the window cannot be dragged by it.
 const BAR =
-  'relative text-graphite [-webkit-app-region:no-drag] aria-pressed:bg-transparent aria-pressed:after:absolute aria-pressed:after:inset-x-3 aria-pressed:after:-top-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-lit';
+  'relative px-(--launchbar-pad) text-graphite [-webkit-app-region:no-drag] aria-pressed:bg-transparent aria-pressed:after:absolute aria-pressed:after:inset-x-(--launchbar-pad) aria-pressed:after:-top-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-lit';
 // `save-notice` stays as the bench's hook. A quiet line on the window's own colour, so the Note under it never shows through the words.
 const NOTICE =
   'save-notice pointer-events-auto box-border max-w-full rounded-row bg-paper px-2 py-0.5 text-center text-label text-error-ink [overflow-wrap:anywhere]';
@@ -248,25 +232,6 @@ const heard = ({ notebook, archive, trash }: Listings) => {
   trashRead.heard(trash);
 };
 const clampWidth = (w: number) => Math.min(0.75, Math.max(0.25, w));
-/** Follows a drag begun on `e`'s element, the pointer held to it: `move` hears each move, `end` the release. */
-function trackDrag(
-  e: PointerEvent<HTMLElement>,
-  move: (ev: globalThis.PointerEvent) => void,
-  end: () => void,
-) {
-  e.preventDefault();
-  const strip = e.currentTarget;
-  strip.setPointerCapture(e.pointerId);
-  strip.addEventListener('pointermove', move);
-  strip.addEventListener(
-    'lostpointercapture',
-    () => {
-      strip.removeEventListener('pointermove', move);
-      end();
-    },
-    { once: true },
-  );
-}
 
 /** The Commands that, run from the Explorer's Row menu, first show a row to name, and what that row makes. */
 const DRAFTED: Record<string, Draft['kind']> = {
@@ -279,7 +244,7 @@ type IconKind = 'viewIcons' | 'actionIcons';
 /** The divider's flex `order`: the View icons take the places before it, the Action icons those after. */
 const DIVIDER = 100;
 
-/** The window: Launchbar, Left sidebar, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
+/** The window: Launchbar, the two sidebars, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 /** The Folder New Folder, New Note from the Explorer header, and both kinds from the Row menu, start in: the selection's, or the Note showing's (spec section 13). */
 function newPlace(tree: Folder, nav: Navigation) {
   return placeOf(tree, nav.selected, nav.active === null ? null : nav.tabs[nav.active]!);
@@ -304,11 +269,6 @@ export function App({ saved }: { saved: Opened }) {
     // Closing calls the hold off, so no hint shows under a ⌘ still down.
     if (!open) holdRef.current?.off();
   }, []);
-  // Hidden, the Left sidebar floats in while the pointer is at the left edge or over it.
-  const [hover, setHover] = useState(false);
-  /** The Left sidebar's width while its edge is dragged; it stays shown until the drag ends, then the Setting takes over. */
-  const [draggingWidth, setDraggingWidth] = useState<number | null>(null);
-  const latestDrag = useRef(0);
   /** A Launchbar icon pressed: its kind, its name and the place it would drop at, from the press to its release. */
   const [iconDrag, setIconDrag] = useState<{
     kind: IconKind;
@@ -324,8 +284,6 @@ export function App({ saved }: { saved: Opened }) {
   const [, iconSaved] = useReducer((n: number) => n + 1, 0);
   /** Whether the last press on a Launchbar icon dragged it: then its release's click, even after Escape, runs nothing. */
   const dragMoved = useRef(false);
-  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const sidebarRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const hold = commandHold(setHeld);
     holdRef.current = hold;
@@ -484,25 +442,6 @@ export function App({ saved }: { saved: Opened }) {
   const [fold, setFold] = useState<{ pane: number; open: boolean } | null>(null);
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
-  // Showing it ends what the pointer called up, so hiding it, by whatever means, hides the Left sidebar even
-  // with the pointer on it or its icon.
-  const [wasShown, setWasShown] = useState(settings.pinTabs);
-  if (wasShown !== settings.pinTabs) {
-    setWasShown(settings.pinTabs);
-    setHover(false);
-  }
-  const overSidebar = {
-    onMouseEnter: () => {
-      clearTimeout(leaving.current);
-      // Shown already: counted then, the pointer would keep it floating once hidden.
-      if (!settings.pinTabs) setHover(true);
-    },
-    onMouseLeave: () => {
-      leaving.current = setTimeout(() => setHover(false), HOLD);
-    },
-    // It never takes focus: not from its heading or the empty space under the Tabs either.
-    onMouseDown: keepFocus,
-  };
   /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
   const putAway = (path: string | null) =>
     [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
@@ -540,7 +479,6 @@ export function App({ saved }: { saved: Opened }) {
     setPreview({});
   };
 
-  useEffect(() => window.neuron.onOpenSettings(() => dispatch({ type: 'settings' })), []);
   const [onboarding, addNotebook, stopOnboarding] = useOnboarding();
   // The launch check's answer, once main has it; a failed or offline check leaves it null.
   const [update, setUpdate] = useState<string | null>(null);
@@ -629,6 +567,7 @@ export function App({ saved }: { saved: Opened }) {
     },
     [requests, applySettings, savingSettings],
   );
+  const { left, right } = useSidebars(settings, saveSettings);
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
   useLayoutEffect(() => {
@@ -1517,7 +1456,8 @@ export function App({ saved }: { saved: Opened }) {
       if (path != null) withFile(path, (path) => setPalette({ move: [path] }));
     },
     zoom: (step) => void saveSettings((s) => ({ zoom: zoomed(s.zoom, step) })),
-    toggleLeftSidebar: () => void saveSettings((s) => ({ pinTabs: !s.pinTabs })),
+    toggleLeftSidebar: left.toggle,
+    toggleRightSidebar: right.toggle,
     resetLaunchbarOrder: () =>
       void saveSettings({ viewIcons: DEFAULTS.viewIcons, actionIcons: DEFAULTS.actionIcons }),
     addNotebook,
@@ -1592,16 +1532,11 @@ export function App({ saved }: { saved: Opened }) {
       })),
   });
   /** While ⌘ is held: a key-cap badge under a Launchbar button with the Shortcut of the Command `name`. */
-  const hint = (name: string, align: 'centre' | 'right' = 'centre') => {
+  const hint = (name: string) => {
     const shortcut = hinting && keyOf(name);
     return (
       shortcut && (
-        <Kbd
-          aria-hidden
-          className={`absolute top-full mt-1 ${
-            align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'
-          } shadow-float`}
-        >
+        <Kbd aria-hidden className="absolute top-full mt-1 left-1/2 -translate-x-1/2 shadow-float">
           {format(shortcut, { separatorToken: '' }) as string}
         </Kbd>
       )
@@ -1860,41 +1795,15 @@ export function App({ saved }: { saved: Opened }) {
     window.addEventListener('pointercancel', end, true);
   };
 
-  /** Drag the Left sidebar's right edge to set its width; the Setting is saved when the drag ends. */
-  const resizeSidebar = (e: PointerEvent<HTMLDivElement>) => {
-    // From the width it shows, which shown in a narrow window is less than the Setting. Whole
-    // pixels, as a drag ends on, so one that comes back to where it started saves nothing.
-    const from = Math.round(parseFloat(getComputedStyle(e.currentTarget.parentElement!).width));
-    const drag = ++latestDrag.current;
-    const done = () => drag === latestDrag.current && setDraggingWidth(null);
-    let last = from;
-    let dragged = false;
-    setDraggingWidth(from);
-    trackDrag(
-      e,
-      (ev) => {
-        // A click, as each half of a double-click is, may jitter a pixel or two: that is no drag.
-        dragged ||= isDrag(ev.clientX - e.clientX);
-        if (dragged) setDraggingWidth((last = widthAfterDrag(from, ev.clientX - e.clientX)));
-      },
-      () => {
-        if (!dragged || last === from) return done();
-        // Held until the save lands, so the list does not flick back to the old width; a newer
-        // drag's width is its own to let go.
-        void saveSettings((s) => ({
-          tabListWidth: widthToSave(s.tabListWidth, from, last),
-        })).finally(done);
-      },
-    );
-  };
-  const sidebarWidth = draggingWidth ?? settings.tabListWidth;
-  // A shown Left sidebar takes its own column: what sits beside it starts LEFT_SIDEBAR_CHROME past its width.
-  // In a narrow window, or at a high Zoom, it shows narrower so the Panes keep PANES_MIN; floating, it
-  // always shows at its width.
-  const sidebarShown = settings.pinTabs
-    ? `max(0px, min(${sidebarWidth}px, 100vw - ${LEFT_SIDEBAR_CHROME + PANES_MIN}px))`
-    : `${sidebarWidth}px`;
-  const panesLeft = settings.pinTabs ? 'left-(--panes-left)' : 'left-0';
+  const windowWidth = useWindowWidth();
+  const iconPlace = pinPlace(lights);
+  /** Keeps the Launchbar's icons clear of the corners' icons, or of a shown sidebar, which reaches 4px short of what is beside it. */
+  const launchbar = launchbarRoom(
+    settings.viewIcons.length + settings.actionIcons.length,
+    windowWidth,
+    Math.max(((iconPlace.left + 28) * 100) / settings.zoom, left.beside - 4),
+    Math.max(CORNER, right.beside - 4),
+  );
 
   return (
     <div
@@ -1903,8 +1812,8 @@ export function App({ saved }: { saved: Opened }) {
         {
           '--text-size': `${settings.textSize}px`,
           '--editor-width': `${settings.editorWidth}px`,
-          '--left-sidebar-width': sidebarShown,
-          '--panes-left': `calc(var(--left-sidebar-width) + ${LEFT_SIDEBAR_CHROME}px)`,
+          '--panes-left': `${left.beside}px`,
+          '--panes-right': `${right.beside}px`,
         } as CSSProperties
       }
     >
@@ -1912,11 +1821,16 @@ export function App({ saved }: { saved: Opened }) {
       {/* Above the page, so the Shortcut hints can hang below it. */}
       <header
         className="relative z-20 flex justify-center items-center gap-(--launchbar-gap) [-webkit-app-region:drag]"
-        style={launchbarRoom(
-          settings.viewIcons.length + settings.actionIcons.length,
-          lights,
-          settings.zoom,
-        )}
+        style={
+          {
+            boxSizing: 'border-box',
+            '--launchbar-gap': `${launchbar.gap}px`,
+            '--launchbar-pad': `${launchbar.pad}px`,
+            // Padding on one side moves the middle by half of it.
+            paddingLeft: Math.max(0, 2 * launchbar.shift),
+            paddingRight: Math.max(0, -2 * launchbar.shift),
+          } as CSSProperties
+        }
         inert={!!palette}
       >
         {(['viewIcons', 'actionIcons'] as const).map((kind) => {
@@ -1964,34 +1878,10 @@ export function App({ saved }: { saved: Opened }) {
             </Fragment>
           );
         })}
-        {/* Out of the row's flow, so the icons stay centred in the window. */}
-        <div className="absolute right-3 flex items-center gap-2">
-          <span className="max-w-(--launchbar-name) truncate text-small text-pencil" aria-hidden>
-            {saved.name}
-          </span>
-          <Tip label={saved.name}>
-            <Button
-              type="button"
-              // The Notebook's Avatar: a monochrome circle at the Launchbar's right end, as tall as the icons.
-              className="relative size-6 rounded-full bg-highlight text-pencil text-label font-[600] [-webkit-app-region:no-drag]"
-              aria-label={`Notebook ${saved.name}`}
-              aria-keyshortcuts={formatAria(keyOf('Switch Notebook'))}
-              tabIndex={-1}
-              onMouseDown={keepFocus}
-              onClick={(e) => {
-                const { left, bottom } = e.currentTarget.getBoundingClientRect();
-                void window.neuron.notebookMenu({ x: Math.round(left), y: Math.round(bottom + 4) });
-              }}
-            >
-              {settings.avatar || Array.from(saved.name)[0]?.toUpperCase()}
-              {hint('Switch Notebook', 'right')}
-            </Button>
-          </Tip>
-        </div>
       </header>
-      {/* Below the Launchbar: the Panes, and the Left sidebar floating over their left edge when called up, or beside them when shown. */}
+      {/* Below the Launchbar: the Panes, and each sidebar floating over their edge when called up, or beside them when shown. */}
       <div className="relative flex min-h-0" inert={!!palette}>
-        <main className={`flex-1 flex min-w-0 ${settings.pinTabs ? 'ml-(--panes-left)' : ''}`}>
+        <main className="flex-1 flex min-w-0 ml-(--panes-left) mr-(--panes-right)">
           {split.panes.map((p, i) => {
             const focused = i === split.focus;
             const shows = showingIn(p);
@@ -2285,9 +2175,9 @@ export function App({ saved }: { saved: Opened }) {
             );
           })}
         </main>
-        {/* The Drawing board fills the window below the Launchbar, right of a shown Left sidebar, over the one Pane (spec section 26). */}
+        {/* The Drawing board fills the window below the Launchbar, between the shown sidebars, over the one Pane (spec section 26). */}
         {drawing !== null && (
-          <div className={`absolute inset-y-0 right-0 ${panesLeft} bg-paper`}>
+          <div className="absolute inset-y-0 left-(--panes-left) right-(--panes-right) bg-paper">
             <Suspense fallback={null}>
               <DrawingBoard
                 key={drawing}
@@ -2310,9 +2200,7 @@ export function App({ saved }: { saved: Opened }) {
           </div>
         )}
         {/* One live region, always there, so VoiceOver reads each notice as it appears. One line under another, so two at once never print over each other; the strip lets clicks through beside them. */}
-        <output
-          className={`notices pointer-events-none absolute right-0 bottom-2.5 ${panesLeft} flex flex-col items-center gap-1 px-4`}
-        >
+        <output className="notices pointer-events-none absolute left-(--panes-left) right-(--panes-right) bottom-2.5 flex flex-col items-center gap-1 px-4">
           {loaded.problem && !failed && (
             <span className={NOTICE}>
               {loaded.problem === 'invalid'
@@ -2359,61 +2247,25 @@ export function App({ saved }: { saved: Opened }) {
             </span>
           )}
         </output>
-        {/* The left edge: the pointer here calls up the Left sidebar. */}
-        <div
-          className="absolute inset-y-0 left-0 w-2"
-          onMouseEnter={(e) => {
-            // Only a pointer that moves here calls it up. One that came from the Left sidebar, which overlaps the edge,
-            // is over a floating one still or had it hidden from under it; one that came from the body had what
-            // covered the edge, as the palette does, close under it.
-            const from = e.relatedTarget;
-            if (from instanceof Node && sidebarRef.current?.contains(from))
-              clearTimeout(leaving.current);
-            else if (e.nativeEvent.relatedTarget !== document.body) overSidebar.onMouseEnter();
-          }}
-          onMouseLeave={overSidebar.onMouseLeave}
+        <SidebarEdge bar={left} />
+        {/* Shows and hides the Left sidebar: one icon beside the traffic lights, shown whether the Left sidebar is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. It lies over the Left sidebar but outside it. */}
+        <SidebarIcon
+          bar={left}
+          name="Show / hide Left sidebar"
+          hotkey={keyOf('Show / hide Left sidebar')}
+          onPress={() => run(commands.find((c) => c.name === 'Show / hide Left sidebar')!)}
+          className="fixed z-40"
+          style={{ zoom: 100 / settings.zoom, ...iconPlace }}
+          {...left.over}
         />
-        {/* Shows and hides the Left sidebar: one icon beside the traffic lights, shown whether the Left sidebar is or not, placed from where the window says they are. The lights do not follow the Zoom, so the icon is drawn against it and keeps its place and size beside them. */}
-        <Tip label="Show / hide Left sidebar" hotkey={keyOf('Show / hide Left sidebar')}>
-          <Toggle
-            size="icon"
-            className="fixed z-40 text-graphite hover:text-ink aria-pressed:bg-transparent aria-pressed:text-graphite aria-pressed:hover:text-ink [-webkit-app-region:no-drag]"
-            style={{ zoom: 100 / settings.zoom, ...pinPlace(lights) }}
-            aria-label="Show / hide Left sidebar"
-            pressed={settings.pinTabs}
-            tabIndex={-1}
-            onMouseDown={keepFocus}
-            // It lies over the Left sidebar but outside it: the pointer on it keeps a floating one shown, and does not call up a hidden one.
-            onMouseEnter={() => clearTimeout(leaving.current)}
-            onMouseLeave={overSidebar.onMouseLeave}
-            onPressedChange={() =>
-              run(commands.find((c) => c.name === 'Show / hide Left sidebar')!)
-            }
-          >
-            {createElement(iconOf('Show / hide Left sidebar'), ICON)}
-          </Toggle>
-        </Tip>
-        <nav
-          ref={sidebarRef}
-          // Hidden by opacity, not unmounted, so VoiceOver can still reach the Tabs.
-          // A panel 4px in from the window's top, left and bottom, in the window's own paper with a 1px rule and 8px
-          // corners, over the Launchbar: the traffic lights sit inside it and its content starts below them, at a small
-          // Zoom too (4 points below the lights, which keep their size whatever the Zoom). Floating, the Float shadow too.
-          className={`fixed top-1 bottom-1 left-1 z-30 w-(--left-sidebar-width) px-2 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${settings.pinTabs ? '' : 'shadow-float'} ${
-            hover || draggingWidth !== null || settings.pinTabs
-              ? ''
-              : 'opacity-0 pointer-events-none'
-          }`}
+        <SidebarPanel
+          bar={left}
+          as="nav"
+          label="Left sidebar"
+          // The traffic lights sit inside it and its content starts below them, at a small Zoom too (4 points
+          // below the lights, which keep their size whatever the Zoom).
           style={{ paddingTop: sidebarTop(lights, settings.zoom) }}
-          aria-label="Left sidebar"
-          {...overSidebar}
         >
-          {/* The right edge, dragged to set the width as the line between Panes is; a double-click resets it. */}
-          <div
-            className="absolute inset-y-0 -right-[5px] z-10 w-[9px] cursor-col-resize touch-none"
-            onPointerDown={resizeSidebar}
-            onDoubleClick={() => saveSettings({ tabListWidth: DEFAULTS.tabListWidth })}
-          />
           {/* The Tab list's heading, its left edge in line with the numbers. It stays put, and shows with no Tab
               open too, so the first Tab does not move the list. */}
           <h2
@@ -2454,7 +2306,7 @@ export function App({ saved }: { saved: Opened }) {
                       onMouseDown={keepFocus}
                       onClick={() => {
                         dispatch({ type: 'switchTo', n });
-                        setHover(false);
+                        left.hide();
                       }}
                     >
                       {/* While ⌘ is held, the number becomes its Shortcut, in a fixed width so the Title stays put. */}
@@ -2499,29 +2351,33 @@ export function App({ saved }: { saved: Opened }) {
             <p className="grow shrink-0 m-0 px-1 py-[3px] truncate text-graphite">Nothing open</p>
           )}
           <Separator className="my-2" />
-          {PLACES.map(([view, name, Icon]) => (
-            <Button
+          {PLACES.map(([view, name, icon]) => (
+            <PlaceRow
               key={view}
-              className={`w-full justify-start gap-2 px-1 py-[3px] text-left rounded-row ${
-                nav.base === view
-                  ? 'bg-highlight text-ink'
-                  : 'group/place text-pencil hover:bg-code-paper hover:text-ink'
-              }`}
+              icon={icon}
+              name={name}
+              lit={nav.base === view}
               tabIndex={-1}
-              aria-current={nav.base === view ? 'page' : undefined}
-              onMouseDown={keepFocus}
               onClick={() => {
                 dispatch({ type: 'icon', view });
-                setHover(false);
+                left.hide();
               }}
-            >
-              <span className="w-6 shrink-0 flex text-graphite group-hover/place:text-ink">
-                <Icon {...ICON} />
-              </span>
-              {name}
-            </Button>
+            />
           ))}
-        </nav>
+        </SidebarPanel>
+        <SidebarEdge bar={right} />
+        <RightSidebar
+          bar={right}
+          settingsShowing={nav.settings !== null}
+          onSettings={() => run(commands.find((c) => c.name === 'Settings')!)}
+        />
+        <RightCorner
+          bar={right}
+          hotkey={keyOf('Show / hide Right sidebar')}
+          onToggle={() => run(commands.find((c) => c.name === 'Show / hide Right sidebar')!)}
+          notebook={saved.name}
+          avatar={settings.avatar}
+        />
       </div>
       {onboarding && <Onboarding onTheme={setOnboardingTheme} onClose={stopOnboarding} />}
       {palette && (
@@ -2630,12 +2486,11 @@ export function App({ saved }: { saved: Opened }) {
   );
 }
 
-/** Whether Onboarding's overlay is open. The Add Notebook Command and the menu open it. */
+/** Whether Onboarding's overlay is open. The Add Notebook Command opens it. */
 function useOnboarding(open = false) {
   const [onboarding, setOnboarding] = useState(open);
   const start = useCallback(() => setOnboarding(true), []);
   const stop = useCallback(() => setOnboarding(false), []);
-  useEffect(() => window.neuron.onOnboard(start), [start]);
   return [onboarding, start, stop] as const;
 }
 
