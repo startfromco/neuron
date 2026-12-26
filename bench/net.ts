@@ -170,6 +170,14 @@ async function clickAt(page: Page, x: number, y: number) {
   await mouse(page, 'mousePressed', x, y, 1);
   await mouse(page, 'mouseReleased', x, y, 0);
 }
+/** Clicks what `element` finds with the pointer. */
+async function pointAndClick(page: Page, element: string) {
+  const [x, y] = await page.until<[number, number]>(
+    `(() => { const r = ${element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+    element,
+  );
+  await clickAt(page, x, y);
+}
 /** A drag from one point to another, the button still held at the end. */
 async function press(page: Page, x0: number, y0: number, x1: number, y1: number) {
   await mouse(page, 'mouseMoved', x0, y0, 0);
@@ -4129,6 +4137,8 @@ const tabListHeading: Scenario = {
   },
 };
 
+const RIGHT_SIDEBAR = 'aside[aria-label="Right sidebar"]';
+const RIGHT_PANEL = `document.querySelector('${RIGHT_SIDEBAR}')`;
 const RIGHT_ICON = `document.querySelector('[aria-label="Show / hide Right sidebar"]')`;
 const AVATAR = `document.querySelector('[role=img][aria-label^="Notebook "]')`;
 
@@ -4369,13 +4379,12 @@ const rightSidebarScenario: Scenario = {
     };
     const settingsFile = join(notebook, '.neuron/settings.json');
     const saved = () => JSON.parse(readFileSync(settingsFile, 'utf8')) as Saved;
-    const PANEL = `document.querySelector('aside[aria-label="Right sidebar"]')`;
     const LEFT = `document.querySelector('nav[aria-label="Left sidebar"]')`;
-    const ON_SCREEN = `!${PANEL}.classList.contains('opacity-0')`;
+    const ON_SCREEN = `!${RIGHT_PANEL}.classList.contains('opacity-0')`;
     const HIDDEN = `!(${ON_SCREEN})`;
-    const FLOATING = `${ON_SCREEN} && ${PANEL}.classList.contains('shadow-float')`;
-    const SHOWN = `${ON_SCREEN} && !${PANEL}.classList.contains('shadow-float')`;
-    const ROW = `[...${PANEL}.querySelectorAll('button')].find((b) => b.textContent === 'Settings')`;
+    const FLOATING = `${ON_SCREEN} && ${RIGHT_PANEL}.classList.contains('shadow-float')`;
+    const SHOWN = `${ON_SCREEN} && !${RIGHT_PANEL}.classList.contains('shadow-float')`;
+    const ROW = `[...${RIGHT_PANEL}.querySelectorAll('button')].find((b) => b.textContent === 'Settings')`;
     type Box = { left: number; right: number; top: number; bottom: number };
     const box = (element: string) =>
       page.evaluate<Box>(
@@ -4410,7 +4419,7 @@ const rightSidebarScenario: Scenario = {
           await clickIcon();
           await page.until(SHOWN, 'the Right sidebar shown');
           equal((await box('document.querySelector("main")')).right, width - 266, 'the Panes’ end');
-          const { left, right } = await box(PANEL);
+          const { left, right } = await box(RIGHT_PANEL);
           equal([left, right], [width - 262, width - 4], 'the panel’s edges');
           equal(await corner(), at, 'the corner while shown');
           await eventually(() => saved().showRightSidebar === true, 'the Setting');
@@ -4438,7 +4447,7 @@ const rightSidebarScenario: Scenario = {
           await sleep(500);
           equal(await page.evaluate<boolean>(FLOATING), true, 'kept by the pointer on the Avatar');
           await page.evaluate(`void (window.net.lingered = new Promise((done) => {
-            const panel = ${PANEL};
+            const panel = ${RIGHT_PANEL};
             let left = 0;
             document.addEventListener('mouseout', () => (left = performance.now()), { capture: true, once: true });
             new MutationObserver((_, seen) => {
@@ -4475,7 +4484,7 @@ const rightSidebarScenario: Scenario = {
           await shortcut();
           await page.until(SHOWN, 'the Right sidebar shown');
           equal(await page.evaluate(`${VIEW}.hasFocus`), true, 'the Note focused');
-          await clickAt(page, (await box(PANEL)).left + 60, 300);
+          await clickAt(page, (await box(RIGHT_PANEL)).left + 60, 300);
           equal(await page.evaluate(`${VIEW}.hasFocus`), true, 'the Note focused after a click');
           equal(
             await page.evaluate(`${VIEW}.state.selection.main.toJSON()`),
@@ -4510,9 +4519,9 @@ const rightSidebarScenario: Scenario = {
       await t.check('its left edge sets its width, 240px to 400px, and is reset', async () => {
         await shortcut();
         await page.until(SHOWN, 'the Right sidebar shown');
-        const inner = `${PANEL}.clientWidth - 16`;
+        const inner = `${RIGHT_PANEL}.clientWidth - 16`;
         const drag = async (by: number) => {
-          const { left } = await box(PANEL);
+          const { left } = await box(RIGHT_PANEL);
           await press(page, left, 300, left + by, 300);
           await mouse(page, 'mouseReleased', left + by, 300, 0);
         };
@@ -4525,7 +4534,7 @@ const rightSidebarScenario: Scenario = {
         await eventually(() => saved().rightSidebarWidth === 240, 'no narrower than 240px');
         await drag(-60);
         await eventually(() => saved().rightSidebarWidth === 300, 'the Setting');
-        const { left } = await box(PANEL);
+        const { left } = await box(RIGHT_PANEL);
         await clickAt(page, left, 300);
         for (const type of ['mousePressed', 'mouseReleased'])
           await page.send('Input.dispatchMouseEvent', {
@@ -4658,7 +4667,7 @@ const rightSidebarScenario: Scenario = {
           await gone();
           equal(await page.evaluate(`${ROW}.tabIndex`), -1, 'out of Tab’s reach while hidden');
           equal(
-            await page.evaluate(`${PANEL}.contains(document.activeElement)`),
+            await page.evaluate(`${RIGHT_PANEL}.contains(document.activeElement)`),
             false,
             'focus left in a hidden sidebar',
           );
@@ -4669,7 +4678,7 @@ const rightSidebarScenario: Scenario = {
         await app.quit();
         app = await launch({ notebook, support });
         page = app.page;
-        await page.until(`${SHOWN} && ${PANEL}.clientWidth === 316`, 'shown, 300px wide');
+        await page.until(`${SHOWN} && ${RIGHT_PANEL}.clientWidth === 316`, 'shown, 300px wide');
       });
     } finally {
       await app.quit();
@@ -4724,8 +4733,7 @@ const scheduledScenario: Scenario = {
     /** The Tasks of a Todo's file, a Completed one marked. */
     const written = (path: string) =>
       disk(path).tasks.map((one) => (one.completed ? `${one.title} ✓` : one.title!));
-    const PANEL = `document.querySelector('aside[aria-label="Right sidebar"]')`;
-    const LIST = `[...${PANEL}.querySelectorAll('li')].map((row) => row.querySelector('button:not([role])').firstChild.textContent)`;
+    const LIST = `[...${RIGHT_PANEL}.querySelectorAll('li')].map((row) => row.querySelector('button:not([role])').firstChild.textContent)`;
     const rows = (expected: string[], what = expected.join(', ') || 'nothing') =>
       page.until(
         `JSON.stringify(${LIST}) === ${JSON.stringify(JSON.stringify(expected))}`,
@@ -4733,32 +4741,31 @@ const scheduledScenario: Scenario = {
       );
     const heading = (text: string) =>
       page.until(
-        `${PANEL}.querySelector('#scheduled-heading').textContent === ${JSON.stringify(text)}`,
+        `${RIGHT_PANEL}.querySelector('#scheduled-heading').textContent === ${JSON.stringify(text)}`,
         text,
       );
-    const CIRCLE = (title: string) => `${PANEL}.querySelector('[aria-label="Complete ${title}"]')`;
+    const CIRCLE = (title: string) =>
+      `${RIGHT_PANEL}.querySelector('[aria-label="Complete ${title}"]')`;
     const ROW = (title: string) =>
       `${CIRCLE(title)}.closest('li').querySelector('button:not([role])')`;
     /** A day of the month showing, not one of those either side of it. */
     const DAY = (due: string) =>
-      `${PANEL}.querySelector('[data-day="${due}"]:not([data-outside]) button')`;
+      `${RIGHT_PANEL}.querySelector('[data-day="${due}"]:not([data-outside]) button')`;
     const DOTTED = (due: string) => `getComputedStyle(${DAY(due)}, '::after').content !== 'none'`;
-    const click = async (element: string) => {
-      const [x, y] = await page.evaluate<[number, number]>(
-        `(() => { const r = ${element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
-      );
-      await clickAt(page, x, y);
-    };
+    const click = (element: string) => pointAndClick(page, element);
     /** Pages the calendar to the month `due` is in, from today's. */
     const pageTo = async (due: string) => {
       if (due.slice(0, 7) !== day(0).slice(0, 7))
-        await click(`${PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
+        await click(`${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
       await page.until(DAY(due), `${due} in the calendar`);
     };
     /** ⌥⌘→, and the sidebar shown or hidden by it. */
     const toggle = async (shown: boolean) => {
       await page.press('ArrowRight', 39, { meta: true, alt: true });
-      await page.until(`${PANEL}.classList.contains('opacity-0') === ${!shown}`, 'the sidebar');
+      await page.until(
+        `${RIGHT_PANEL}.classList.contains('opacity-0') === ${!shown}`,
+        'the sidebar',
+      );
     };
     const open = async (path: string) => {
       await openByPalette(page, basename(path, '.todo'), path);
@@ -4774,7 +4781,7 @@ const scheduledScenario: Scenario = {
           await rows(FIRST);
           equal(
             await page.evaluate(
-              `[...${PANEL}.querySelectorAll('[data-when]')].slice(0, 4).map((w) => [w.textContent, getComputedStyle(w).fontWeight])`,
+              `[...${RIGHT_PANEL}.querySelectorAll('[data-when]')].slice(0, 4).map((w) => [w.textContent, getComputedStyle(w).fontWeight])`,
             ),
             [
               ['Yesterday', '600'],
@@ -4805,13 +4812,15 @@ const scheduledScenario: Scenario = {
           await cursor(page);
           await page.until(`document.activeElement?.closest('.cm-editor')`, 'the cursor in it');
           const height = () =>
-            page.evaluate<number>(`${PANEL}.querySelector('table').getBoundingClientRect().height`);
+            page.evaluate<number>(
+              `${RIGHT_PANEL}.querySelector('table').getBoundingClientRect().height`,
+            );
           const tall = await height();
           await pageTo(day(3));
           await click(DAY(day(3)));
           await rows(['Books']);
           equal(
-            await page.evaluate(`${PANEL}.querySelector('[data-when]').textContent`),
+            await page.evaluate(`${RIGHT_PANEL}.querySelector('[data-when]').textContent`),
             '10:00',
             'its time only',
           );
@@ -4820,9 +4829,9 @@ const scheduledScenario: Scenario = {
           await rows(FIRST);
           await pageTo(day(5));
           await click(DAY(day(5)));
-          await page.until(`${PANEL}.textContent.includes('Nothing due')`, 'Nothing due');
+          await page.until(`${RIGHT_PANEL}.textContent.includes('Nothing due')`, 'Nothing due');
           for (let i = 0; i < 12; i++) {
-            await click(`${PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
+            await click(`${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
             equal(await height(), tall, 'the calendar’s height');
           }
           equal(
@@ -4963,7 +4972,7 @@ const scheduledScenario: Scenario = {
         'from the keyboard: Tab goes from the calendar to each circle and row, and completing goes on to the next',
         async () => {
           await page.evaluate(
-            `${PANEL}.querySelector('[aria-label="Go to the Next Month"]').focus()`,
+            `${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]').focus()`,
           );
           const stops: string[] = [];
           for (let i = 0; i < 4; i++) {
@@ -5013,7 +5022,7 @@ const scheduledScenario: Scenario = {
           6000,
         );
         await page.until(
-          `${PANEL}.querySelector('[data-today]').dataset.day === '${day(1)}'`,
+          `${RIGHT_PANEL}.querySelector('[data-today]').dataset.day === '${day(1)}'`,
           'the calendar’s today',
         );
       });
@@ -5025,7 +5034,7 @@ const scheduledScenario: Scenario = {
             todo(Array.from({ length: 40 }, (_, i) => task(`m${i}`, `Many ${i}`, day(4)))),
           );
           await page.until(`${LIST}.length > 40`, 'a long list');
-          const SCROLLS = `[...${PANEL}.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === 'auto').map((e) => e.tagName)`;
+          const SCROLLS = `[...${RIGHT_PANEL}.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === 'auto').map((e) => e.tagName)`;
           const size = (height: number) =>
             page.send('Emulation.setDeviceMetricsOverride', {
               width: 1100,
@@ -5038,10 +5047,10 @@ const scheduledScenario: Scenario = {
           await size(400);
           await page.until(
             `(() => {
-            const last = [...${PANEL}.querySelectorAll('li')].at(-1);
+            const last = [...${RIGHT_PANEL}.querySelectorAll('li')].at(-1);
             last.scrollIntoView();
             const row = last.getBoundingClientRect();
-            const settings = [...${PANEL}.querySelectorAll('button')].at(-1).getBoundingClientRect();
+            const settings = [...${RIGHT_PANEL}.querySelectorAll('button')].at(-1).getBoundingClientRect();
             return row.bottom <= settings.top && settings.bottom <= innerHeight;
           })()`,
             'the last row above Settings',
@@ -5089,7 +5098,6 @@ const doubleClicks: Scenario = {
       );
     const CIRCLE = (within: string, title: string) =>
       `document.querySelector('${within} [aria-label="Complete ${title}"]')`;
-    const SIDEBAR = 'aside[aria-label="Right sidebar"]';
     /** The two clicks of a double-click on the circle, the second once `moved` holds: another circle may be there by then. */
     const doubleClick = async (circle: string, moved: string) => {
       const [x, y] = await page.until<[number, number]>(
@@ -5106,7 +5114,7 @@ const doubleClicks: Scenario = {
       await t.check(
         'in the Right sidebar a double-click completes a repeating Task once, not twice',
         async () => {
-          const circle = CIRCLE(SIDEBAR, 'Water');
+          const circle = CIRCLE(RIGHT_SIDEBAR, 'Water');
           await page.until(circle, 'the list');
           const when = `${circle}.closest('li').querySelector('[data-when]').textContent`;
           await doubleClick(circle, `${when} !== 'Yesterday'`);
@@ -5116,7 +5124,7 @@ const doubleClicks: Scenario = {
       await t.check(
         'in the Right sidebar a double-click completes one Task, not the next one that slides under it',
         async () => {
-          const circle = CIRCLE(SIDEBAR, 'One');
+          const circle = CIRCLE(RIGHT_SIDEBAR, 'One');
           await doubleClick(circle, `!${circle}`);
           equal(
             written().filter((title) => title.endsWith('✓')),
@@ -5574,7 +5582,6 @@ function osascript(script: string, js = false) {
   }
 }
 
-const RIGHT_PANEL = `document.querySelector('aside[aria-label="Right sidebar"]')`;
 /** The Right sidebar's rows of Notebooks, by the name VoiceOver reads. */
 const NOTEBOOKS = `[...${RIGHT_PANEL}.querySelectorAll('section[aria-labelledby=notebooks-heading] button[aria-label]')].map((b) => b.ariaLabel)`;
 const NOTEBOOK_ROW = (label: string) =>
@@ -5588,14 +5595,6 @@ async function showNotebooks(page: Page) {
     `!${RIGHT_PANEL}.classList.contains('opacity-0') && !${RIGHT_PANEL}.classList.contains('shadow-float')`,
     'the Right sidebar shown',
   );
-}
-/** Clicks what `element` finds with the pointer. */
-async function pointAndClick(page: Page, element: string) {
-  const [x, y] = await page.until<[number, number]>(
-    `(() => { const r = ${element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
-    element,
-  );
-  await clickAt(page, x, y);
 }
 const clickNotebook = (page: Page, label: string) => pointAndClick(page, NOTEBOOK_ROW(label));
 
