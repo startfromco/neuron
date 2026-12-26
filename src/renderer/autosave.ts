@@ -27,6 +27,8 @@ export function autosave(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve(true);
   let failed = false;
+  /** The write under way: until it lands, its file may hold either text. */
+  let writing: { path: string; doc: Doc } | undefined;
 
   async function writeAll() {
     let ok = true;
@@ -35,6 +37,7 @@ export function autosave(
       try {
         let at = path;
         if (!was || !same(doc, was)) {
+          writing = { path, doc };
           const written = await write(path, doc.toString(), was?.toString());
           if (written === false) {
             onChangedOnDisk(path);
@@ -47,6 +50,8 @@ export function autosave(
         if (unsaved.get(at) === doc) unsaved.delete(at);
       } catch {
         ok = false;
+      } finally {
+        writing = undefined;
       }
     }
     if (failed !== !ok) onFailed((failed = !ok));
@@ -68,12 +73,13 @@ export function autosave(
         map.delete(path);
         map.set(now, doc);
       }
+    if (writing) writing.path = movedPath(writing.path, from, to);
   }
 
-  /** Whether there are changes not yet written. */
+  /** Whether there are changes not yet written: against what is being written now, if anything is, as an undo made meanwhile is one. */
   function pending(path: string) {
     const doc = unsaved.get(path);
-    const was = onDisk.get(path);
+    const was = writing?.path === path && doc !== writing.doc ? writing.doc : onDisk.get(path);
     return !!doc && !(was && same(doc, was));
   }
 

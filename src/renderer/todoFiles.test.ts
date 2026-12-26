@@ -182,3 +182,28 @@ test('a load no longer wanted holds nothing', async () => {
   await loadTodo(files(), PATH, () => false);
   expect(todos.get(PATH)).toBeUndefined();
 });
+
+test.each(['before', 'after'])(
+  'an undo made while a save is running is kept when the Todo is closed and opened again: its file read %s the save writes it',
+  async (when) => {
+    await show();
+    todos.change(PATH, (todo) => addTask(todo, 'Mistake', now, 'm'));
+    let land = () => {};
+    const landing = new Promise<void>((go) => (land = go));
+    const before = disk.get(PATH)!;
+    whileWriting = () => landing;
+    const saving = saver.save();
+    await Promise.resolve();
+    todos.undo(PATH);
+    if (when === 'after') disk.set(PATH, fileWith({ id: 'm', title: 'Mistake', created }, twine));
+    todos.closed(PATH);
+    await show();
+    expect(todos.text(PATH)).toBe(before);
+    disk.set(PATH, before);
+    land();
+    await saving;
+    await saver.save();
+    expect(disk.get(PATH)).toBe(before);
+    expect(refused).toEqual([]);
+  },
+);
