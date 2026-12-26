@@ -36,6 +36,7 @@ test("Neuron's keys run Neuron's Command", () => {
     key('Tab', { ctrl: true }),
     key('Tab', { ctrl: true, shift: true }),
     key('ArrowLeft', { meta: true, alt: true }),
+    key('ArrowRight', { meta: true, alt: true }),
   ])
     expect(boardKey(e, all, nothing)).toHaveProperty('run');
   expect(boardKey(key('3', { meta: true }), all, nothing)).toHaveProperty('name', 'Go to Tab 3');

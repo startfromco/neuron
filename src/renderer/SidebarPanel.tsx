@@ -170,8 +170,8 @@ function useSidebar({
         if (from instanceof Element && !e.currentTarget.contains(from)) cameFrom.current = from;
       },
     },
-    /** For what lies over the panel but outside it, as its icon does: the pointer there keeps a floating one shown, and does not call up a hidden one. */
-    over: { onMouseEnter: stay, onMouseLeave },
+    /** For what lies over the panel but outside it, as its icon does: the pointer there keeps a floating one shown, and does not call up a hidden one. A click there takes no focus. */
+    over: { onMouseEnter: stay, onMouseLeave, onMouseDown: keepFocus },
     /** For the strip at the window's edge that calls it up. */
     edge: {
       onMouseEnter: (e: MouseEvent) => {
@@ -281,6 +281,7 @@ export function SidebarIcon({
   style?: CSSProperties;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
+  onMouseDown?: (e: MouseEvent) => void;
 }) {
   return (
     <Tip label={name} hotkey={hotkey}>
