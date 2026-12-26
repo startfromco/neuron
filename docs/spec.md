@@ -227,13 +227,15 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - The newest opened Tab is at the top, as Tab 1, and the numbers run down the list. Showing a Tab already in the list does not move it. Tabs close up when one is closed, and a Note reopened after its Tab closed gets a new Tab at the top. Next Tab (⌃Tab) moves down the list, toward older Tabs, and Previous Tab up; both wrap round.
 - Past the most Tabs kept open (`maxTabs`, default 20), the bottom Tab, the oldest opened, closes, however recently it was shown ([#153](https://github.com/startfromco/neuron/issues/153)). A Tab showing in either Pane and a new Note not yet written are never closed this way: the next one up closes instead. Lowering the Setting closes from the bottom at once.
 
-**Right sidebar** ([#233](https://github.com/startfromco/neuron/issues/233)). The Left sidebar's mirror at the window's right edge, on the same rules: the same panel, the same pointer edge and 300 ms linger, and a click in it never takes focus. From the top it holds a calendar and the Notebook's Scheduled tasks (section 27); Settings sits at its bottom under a rule.
+**Right sidebar** ([#233](https://github.com/startfromco/neuron/issues/233)). The Left sidebar's mirror at the window's right edge, on the same rules: the same panel, the same pointer edge and 300 ms linger, and a click in it never takes focus. From the top it holds the Notebooks, a calendar and the Notebook's Scheduled tasks (section 27); Settings sits at its bottom under a rule.
 
 - The sidebar icon just before the Avatar, or the Show / hide Right sidebar Command (Option+Command+Right), shows it until hidden the same way. The icon and the Avatar stay on the same pixels whether it is hidden, floating or shown. The Notebook's Settings remember it (`showRightSidebar`, off by default).
 - Hidden, the pointer at the window's right edge floats it over the Panes; not while the mouse button is held, as when text is selected toward that edge.
 - Shown, it takes its own column: the Panes, the Split and the Drawing board end where it starts.
 - Dragging its left edge sets its width, from 240px to 400px, floating and shown alike, and in its column no wider than leaves the Panes 360px; a double-click on the edge resets it to 240px. The Notebook's Settings remember the width (`rightSidebarWidth`), and the Settings View edits it.
 - It never shows narrower than its width. In a window too narrow for both sidebars and 360px of Panes, the Left one narrows to 180px first; then the Right one floats, its Setting unchanged, and takes its column again when there is room. While it has no column its Command, when it is not on screen, floats it in, until the pointer has been over it and left or the Command hides it.
+- Its Notebooks are the one showing, on the highlight, then the two shown last before it, each with its Avatar and name. One whose folder is missing is left out and the next takes its place. Notebooks not seen shown since Neuron began to keep the order come last, in the order they were added. Those that share a name with another Registered Notebook show their folders too.
+- A click on one does what picking it in Switch Notebook does (section 17); on the one showing it does nothing. "Open Notebook" under them runs that Command. Tab reaches them while the Right sidebar is on screen.
 - **Calendar.** The Due picker's calendar: weeks from Monday, always six of them, so it keeps one height. Today is filled, and a dot marks each day of the month with a Scheduled task; the days of the months either side show no dot. A click on a day lists only what is due that day, under its date ("Monday 28 December"), and a click on it again brings the whole list back under "Upcoming". The day and month picked live in the window only: they are forgotten when the sidebar hides, the Notebook changes or the window closes.
 - **Scheduled tasks.** Every Scheduled task outside the Archive and the Trash, by day, then by time, those without a time last in their day, then by their Todo's Title and its order. A row shows the Task title, when it is due ("Yesterday", "Today, 16:00", "Mon 28 Dec", with the year when it is another one) and its Todo's Title; in a picked day's list the time only. An Overdue one, by the Task list's rule, has its day in semibold. "Nothing due" stands in for an empty list.
 - A click on a row's circle completes the Task as its Task list does, a Repeat included, whether its Todo is open or not. In an Open todo it is one more change to it, to undo there, and what is being typed is kept first; one not open is read, changed and saved. A file that changed meanwhile is never written over (section 16). A Todo that failed the check has its circles faded, and they do nothing.
@@ -461,7 +463,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Notes: Move, Restore, Close other Tabs, Copy Code block.
 - Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
 - Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
-- Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
+- Notebook: Open Notebook (once Add Notebook; a Shortcut set under that name still works), Remove Notebook, Open Notebook in new window.
 - Look: Switch theme, Themes.
 - App: Check for updates.
 
@@ -618,6 +620,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 
 - One Notebook per window. Switch Notebook replaces the Notebook in the current window; a separate Command opens it in a new window.
 - A Notebook is open in at most one window, so picking an open one brings its window forward.
+- This Mac keeps the order Notebooks were last shown in, over restarts, for the Right sidebar's three (section 7). Switch Notebook lists every Registered Notebook, in the order they were added.
 - Launch reopens the windows open at quit.
 - A Notebook whose folder is missing stays listed, marked missing. Picking it offers locate or remove. Locating keeps its remembered state.
 

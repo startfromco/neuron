@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type CSSProperties,
   type MouseEvent,
   type PointerEvent,
@@ -303,6 +304,28 @@ export function SidebarIcon({
   );
 }
 
+/** A row of a sidebar: a 24px slot for its `mark`, then its words. `lit` while it is the one showing. */
+export function SidebarRow({
+  mark,
+  lit,
+  children,
+  ...props
+}: { mark: ReactNode; lit: boolean } & Omit<ComponentProps<typeof Button>, 'className'>) {
+  return (
+    <Button
+      className={`w-full justify-start gap-2 px-1 py-[3px] text-left rounded-row ${
+        lit ? 'bg-highlight text-ink' : 'group/place text-pencil hover:bg-code-paper hover:text-ink'
+      }`}
+      aria-current={lit ? 'page' : undefined}
+      onMouseDown={keepFocus}
+      {...props}
+    >
+      <span className="w-6 shrink-0 flex text-graphite group-hover/place:text-ink">{mark}</span>
+      {children}
+    </Button>
+  );
+}
+
 /** A row at a sidebar's bottom that shows a View: Attachments, Archive and Trash on the left, Settings on the right. `lit` while its View shows. */
 export function PlaceRow({
   icon: Icon,
@@ -318,19 +341,8 @@ export function PlaceRow({
   onClick: () => void;
 }) {
   return (
-    <Button
-      className={`w-full justify-start gap-2 px-1 py-[3px] text-left rounded-row ${
-        lit ? 'bg-highlight text-ink' : 'group/place text-pencil hover:bg-code-paper hover:text-ink'
-      }`}
-      tabIndex={tabIndex}
-      aria-current={lit ? 'page' : undefined}
-      onMouseDown={keepFocus}
-      onClick={onClick}
-    >
-      <span className="w-6 shrink-0 flex text-graphite group-hover/place:text-ink">
-        <Icon {...ICON} />
-      </span>
+    <SidebarRow mark={<Icon {...ICON} />} lit={lit} tabIndex={tabIndex} onClick={onClick}>
       {name}
-    </Button>
+    </SidebarRow>
   );
 }

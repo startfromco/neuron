@@ -445,7 +445,7 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Show Archive',
     'Show Trash',
     'Empty Trash',
-    'Add Notebook',
+    'Open Notebook',
     'Remove Notebook',
     'Open Notebook in new window',
     'Switch theme',
@@ -565,8 +565,13 @@ test('Rename on Bookmarks waits for a Note to show: its rows cannot be renamed i
   expect(perform('Rename', { ...bookmarks, active: 1 })?.renamed).toBe(true);
 });
 
-test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
-  expect(perform('Add Notebook', showingB)?.adding).toBe(true);
+test('Open Notebook starts Onboarding from the palette, wherever the window is', () => {
+  expect(perform('Open Notebook', showingB)?.adding).toBe(true);
+});
+
+test('Open Notebook keeps an entry saved while it was Add Notebook', () => {
+  expect(shortcutOf(rebind(commands, { 'Add Notebook': 'Mod+J' }), 'Open Notebook')).toBe('Mod+J');
+  expect(commands.some((c) => c.name === 'Add Notebook')).toBe(false);
 });
 
 test('Archive acts on the selected row or the Note that shows, and Show Archive opens the Archive View', () => {

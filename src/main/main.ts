@@ -29,6 +29,7 @@ import {
   type Made,
   type Moved,
   type OutsideChanges,
+  type RecentNotebook,
   type Survey,
   type Work,
 } from '../shared/notebook';
@@ -73,7 +74,7 @@ import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/set
 import { builtInLabel, isBuiltIn } from '../shared/theme';
 import { isThemeEdit } from '../shared/themeFile';
 import { TRAFFIC_LIGHTS } from '../shared/window';
-import { confirm, survey } from './onboarding';
+import { confirm, settingsIn, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { toOthers, toOthersUnfollowed } from './others';
 import { firstCanvas, notebookThemes } from './themes';
@@ -841,6 +842,21 @@ ipcMain.handle('notebook:add', async (event, choice: unknown) => {
     throw new Error('Not a choice Onboarding offers');
   await add(BrowserWindow.fromWebContents(event.sender)!, { special, theme, copy } as Choice);
 });
+ipcMain.handle('notebook:recent', async (event): Promise<RecentNotebook[]> => {
+  const notebook = notebookOf(event);
+  if (!notebook) return [];
+  return Promise.all(
+    (await notebooks.lastShown(notebook)).map(async (n) => ({
+      ...n,
+      avatar: (await settingsIn(n.path)).avatar,
+    })),
+  );
+});
+ipcMain.handle('notebook:switch', async (event, notebook: unknown) => {
+  const { notebooks: list } = await notebooks.load();
+  if (typeof notebook !== 'string' || !list.includes(notebook)) throw badArguments();
+  await pick(notebook, BrowserWindow.fromWebContents(event.sender)!, true);
+});
 ipcMain.handle('notebook:command', (event, command: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
   if (command === 'switch') return notebookList(window, true);
@@ -869,6 +885,12 @@ ipcMain.handle('update:check', () => (update = checkForUpdate()));
 
 const saveOpen = () =>
   notebooks.setOpen([...shown.values()].filter((notebook) => notebook !== null));
+
+/** Keeps that windows show these now, and tells every window, whose Right sidebars list the last shown. */
+const showed = (list: string[]) => notebooks.showed(list).then(tellRecent);
+function tellRecent() {
+  for (const window of shown.keys()) window.webContents.send('notebook:recent-changed');
+}
 
 async function saveBounds(window: BrowserWindow) {
   const notebook = shown.get(window);
@@ -976,8 +998,27 @@ async function saved(window: BrowserWindow, [doing, anyway]: readonly [string, s
   return goOn;
 }
 
-/** Shows another Notebook (or the add step) in this window; false when a failed save made the user stay. */
+/** The windows on their way to another Notebook. */
+const switching = new Set<BrowserWindow>();
+/**
+ * Shows another Notebook (or the add step) in this window; false when a failed save made the user stay,
+ * or when it is switching already, as on a second press of a row before the first is done.
+ */
 async function show(
+  window: BrowserWindow,
+  notebook: string | null,
+  leaving?: readonly [string, string],
+) {
+  if (switching.has(window)) return false;
+  switching.add(window);
+  try {
+    return await replace(window, notebook, leaving);
+  } finally {
+    switching.delete(window);
+  }
+}
+
+async function replace(
   window: BrowserWindow,
   notebook: string | null,
   leaving: readonly [string, string] = ['Switching', 'Switch Anyway'],
@@ -996,6 +1037,7 @@ async function show(
   // Before the page is drawn again: the Notebook's own canvas (Carbon's for the add step), never the last one's.
   window.setBackgroundColor(canvas);
   void saveOpen();
+  if (notebook) void showed([notebook]);
   window.webContents.reload();
   return true;
 }
@@ -1003,10 +1045,18 @@ async function show(
 /** Switch Notebook (in `window`) or Open Notebook in new window (no `window`). */
 async function pick(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
   const open = [...shown].find(([, n]) => n === notebook)?.[0];
-  if (open) return open.focus(); // a Notebook is open in at most one window
+  if (open) {
+    // A Notebook is open in at most one window.
+    if (open.isMinimized()) open.restore();
+    open.focus();
+    return showed([notebook]);
+  }
   if (!existsSync(notebook)) return missing(notebook, from, replace);
   if (replace && from) await show(from, notebook);
-  else await createWindow(notebook);
+  else {
+    await createWindow(notebook);
+    await showed([notebook]);
+  }
 }
 
 async function missing(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
@@ -1020,12 +1070,13 @@ async function missing(notebook: string, from: BrowserWindow | undefined, replac
   const { response } = await (from
     ? dialog.showMessageBox(from, options)
     : dialog.showMessageBox(options));
-  if (response === 1) return notebooks.remove(notebook);
+  if (response === 1) return notebooks.remove(notebook).then(tellRecent);
   if (response !== 0) return;
   const folder = await chooseFolder(from, 'Locate');
   if (!folder) return;
   closeIndex(notebook);
   await notebooks.locate(notebook, folder);
+  tellRecent();
   await pick(folder, from, replace);
 }
 
@@ -1075,7 +1126,7 @@ async function choose(window: BrowserWindow): Promise<Survey | null> {
   );
 }
 
-/** Add Notebook: writes the choice into the surveyed folder, registers it and opens it. */
+/** Onboarding's last step: writes the choice into the surveyed folder, registers it and opens it. */
 async function add(window: BrowserWindow, choice: Choice) {
   const folder = surveyed.get(window);
   if (!folder) throw new Error('No folder chosen');
@@ -1101,6 +1152,7 @@ async function remove(window: BrowserWindow | undefined) {
   if (!(await show(window, null, ['Removing', 'Remove Anyway']))) return;
   closeIndex(notebook);
   await notebooks.remove(notebook);
+  tellRecent();
 }
 
 async function notebookItems(from: BrowserWindow | undefined, replace: boolean) {
@@ -1124,14 +1176,17 @@ async function openAtLaunch() {
   if (arg) {
     const notebook = resolve(arg);
     await notebooks.add(notebook);
+    await notebooks.showed([notebook]);
     return createWindow(notebook);
   }
   const { notebooks: list, open } = await notebooks.load();
   const reopen = open.filter((n) => list.includes(n) && existsSync(n));
   if (reopen.length === 0) {
     const first = list.find((n) => existsSync(n));
+    if (first) await notebooks.showed([first]);
     return createWindow(first ?? null); // nothing registered: the add-a-Notebook step
   }
+  await notebooks.showed(reopen);
   for (const notebook of reopen) await createWindow(notebook);
 }
 

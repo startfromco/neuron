@@ -4732,7 +4732,7 @@ const scheduledScenario: Scenario = {
         `the list: ${what}`,
       );
     const heading = (text: string) =>
-      page.until(`${PANEL}.querySelector('h2').textContent === ${JSON.stringify(text)}`, text);
+      page.until(`${PANEL}.querySelector('#scheduled-heading').textContent === ${JSON.stringify(text)}`, text);
     const CIRCLE = (title: string) => `${PANEL}.querySelector('[aria-label="Complete ${title}"]')`;
     const ROW = (title: string) =>
       `${CIRCLE(title)}.closest('li').querySelector('button:not([role])')`;
@@ -5422,6 +5422,221 @@ function osascript(script: string, js = false) {
   }
 }
 
+const RIGHT_PANEL = `document.querySelector('aside[aria-label="Right sidebar"]')`;
+/** The Right sidebar's rows of Notebooks, by the name VoiceOver reads. */
+const NOTEBOOKS = `[...${RIGHT_PANEL}.querySelectorAll('section[aria-labelledby=notebooks-heading] button[aria-label]')].map((b) => b.ariaLabel)`;
+const NOTEBOOK_ROW = (label: string) =>
+  `[...${RIGHT_PANEL}.querySelectorAll('button')].find((b) => b.ariaLabel === ${JSON.stringify(label)})`;
+/** Shows the Right sidebar in its column. */
+async function showNotebooks(page: Page) {
+  await page.evaluate(
+    `window.neuron.saveSettings({ showRightSidebar: true }).then(() => undefined)`,
+  );
+  await page.until(
+    `!${RIGHT_PANEL}.classList.contains('opacity-0') && !${RIGHT_PANEL}.classList.contains('shadow-float')`,
+    'the Right sidebar shown',
+  );
+}
+/** Clicks what `element` finds with the pointer. */
+async function pointAndClick(page: Page, element: string) {
+  const [x, y] = await page.until<[number, number]>(
+    `(() => { const r = ${element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+    element,
+  );
+  await clickAt(page, x, y);
+}
+const clickNotebook = (page: Page, label: string) => pointAndClick(page, NOTEBOOK_ROW(label));
+
+const notebooksScenario: Scenario = {
+  name: 'Notebooks',
+  async run(t) {
+    const folders = temp('notebooks');
+    const support = temp('support');
+    const shown = JSON.stringify({ showRightSidebar: true });
+    const make = async (path: string, settings = shown) => {
+      const notebook = join(folders, path);
+      await writeNotebook(notebook, {
+        [`In ${basename(path)}.md`]: 'text\n',
+        '.neuron/settings.json': settings,
+      });
+      return notebook;
+    };
+    const fieldnotes = await make('Fieldnotes');
+    const studio = await make(
+      'Studio',
+      JSON.stringify({
+        showRightSidebar: true,
+        avatar: '🌱',
+        shortcuts: { 'Add Notebook': 'Mod+J' },
+      }),
+    );
+    const recipes = await make('Recipes');
+    const garden = await make('Garden');
+    const otherStudio = await make('Old/Studio');
+    const registryFile = join(support, 'notebooks.json');
+    // As an earlier Neuron wrote it: no order kept.
+    writeFileSync(
+      registryFile,
+      JSON.stringify({ notebooks: [fieldnotes, studio, recipes, garden], open: [fieldnotes] }),
+    );
+    const onDisk = () =>
+      JSON.parse(readFileSync(registryFile, 'utf8')) as { notebooks: string[]; recent: string[] };
+    let app = await launch({ support });
+    let { page } = app;
+    const listed = (labels: string[], on = page) =>
+      on.until(
+        `JSON.stringify(${NOTEBOOKS}) === ${JSON.stringify(JSON.stringify(labels))}`,
+        `the rows ${labels.join(', ')}`,
+      );
+    const shows = (name: string) =>
+      page.until(`${ROWS('Explorer')}.join() === 'In ${name}.md'`, `${name} showing`, 10000);
+    try {
+      await t.check(
+        'a registry file from an earlier Neuron lists three, the one showing first and lit, each with its Avatar',
+        async () => {
+          await listed(['Fieldnotes', 'Studio', 'Recipes']);
+          equal(
+            await page.evaluate(
+              `[...${RIGHT_PANEL}.querySelectorAll('section button[aria-label]')].map((b) => [b.querySelector('span span').textContent, b.getAttribute('aria-current')])`,
+            ),
+            [
+              ['F', 'page'],
+              ['🌱', null],
+              ['R', null],
+            ],
+            'the Avatars and the lit row',
+          );
+        },
+      );
+      await t.check('a click on a row switches, and the one left comes next', async () => {
+        await clickNotebook(page, 'Recipes');
+        await shows('Recipes');
+        await listed(['Recipes', 'Fieldnotes', 'Studio']);
+      });
+      await t.check('a double-click on a row switches once', async () => {
+        const [x, y] = await page.evaluate<[number, number]>(
+          `(() => { const r = ${NOTEBOOK_ROW('Fieldnotes')}.getBoundingClientRect(); return [r.x + 60, r.y + 10]; })()`,
+        );
+        for (const clickCount of [1, 2])
+          for (const type of ['mousePressed', 'mouseReleased'])
+            await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+        await shows('Fieldnotes');
+        await sleep(500);
+        await shows('Fieldnotes');
+        await listed(['Fieldnotes', 'Recipes', 'Studio']);
+      });
+      await t.check('a click on the lit row does nothing', async () => {
+        await page.evaluate(`void (window.same = true)`);
+        const before = readFileSync(registryFile, 'utf8');
+        await clickNotebook(page, 'Fieldnotes');
+        await sleep(500);
+        equal(await page.evaluate(`window.same`), true, 'the page as it was');
+        equal(readFileSync(registryFile, 'utf8'), before, 'the registry');
+      });
+      await t.check(
+        'one whose folder is missing is left out, the next in its place, and is back with its folder',
+        async () => {
+          const away = join(folders, 'Away');
+          const again = () => page.evaluate(`void window.dispatchEvent(new Event('focus'))`);
+          renameSync(recipes, away);
+          await again();
+          await listed(['Fieldnotes', 'Studio', 'Garden']);
+          renameSync(away, recipes);
+          await again();
+          await listed(['Fieldnotes', 'Recipes', 'Studio']);
+        },
+      );
+      await t.check('the order is kept over a relaunch', async () => {
+        await app.quit();
+        app = await launch({ support });
+        page = app.page;
+        await listed(['Fieldnotes', 'Recipes', 'Studio']);
+      });
+      await t.check(
+        'Tab reaches the rows and Open Notebook, and Enter on a row switches',
+        async () => {
+          await page.evaluate(`${NOTEBOOK_ROW('Fieldnotes')}.focus()`);
+          const focused = `document.activeElement.ariaLabel ?? document.activeElement.textContent`;
+          const reached = [];
+          for (let i = 0; i < 3; i++) {
+            await page.press('Tab', 9);
+            reached.push(await page.evaluate(focused));
+          }
+          equal(reached, ['Recipes', 'Studio', 'Open Notebook'], 'what Tab reached');
+          await page.evaluate(`${NOTEBOOK_ROW('Studio')}.focus()`);
+          await page.press('Enter', 13);
+          await shows('Studio');
+        },
+      );
+      await t.check(
+        'Open Notebook opens Onboarding, as a Shortcut set for Add Notebook does',
+        async () => {
+          const OPEN = `document.querySelector('.onboarding, [role=dialog]') !== null`;
+          await pointAndClick(
+            page,
+            `[...${RIGHT_PANEL}.querySelectorAll('button')].find((b) => b.textContent === 'Open Notebook')`,
+          );
+          await page.until(OPEN, 'Onboarding');
+          await page.key('Escape');
+          await page.until(`!(${OPEN})`, 'Onboarding closed');
+          await page.key('j', { meta: true });
+          await page.until(OPEN, 'Onboarding by the Shortcut');
+          await page.key('Escape');
+          await page.until(`!(${OPEN})`, 'Onboarding closed again');
+        },
+      );
+      await app.quit();
+      writeFileSync(
+        registryFile,
+        JSON.stringify({
+          notebooks: [fieldnotes, studio, recipes, garden, otherStudio],
+          open: [studio, garden],
+          recent: [garden, otherStudio, studio, fieldnotes],
+        }),
+      );
+      app = await launch({ support });
+      const windows = await app.pages(2);
+      const named = async (name: string) => {
+        for (const w of windows)
+          if (await w.until(`${ROWS('Explorer')}[0]`).then((row) => row === `In ${name}.md`))
+            return w;
+        throw new Error(`no window on ${name}`);
+      };
+      page = await named('Studio');
+      const other = await named('Garden');
+      const [here, there] = [`Studio — ${studio}`, `Studio — ${otherStudio}`];
+      await t.check('two of the same name are told apart by their folders', async () => {
+        await listed([here, 'Garden', there]);
+        const words = await page.evaluate<string[]>(
+          `[...${RIGHT_PANEL}.querySelectorAll('section button[aria-label^=Studio] bdi')].map((b) => b.textContent)`,
+        );
+        equal(words, [dirname(studio), dirname(otherStudio)], 'the folders shown');
+      });
+      await t.check(
+        'a click on one open in another window brings that window forward and leaves this one',
+        async () => {
+          await page.evaluate(`void (window.same = true)`);
+          await other.evaluate(`void (window.same = true)`);
+          await clickNotebook(page, there); // so Garden is no longer the last shown
+          await page.until(`window.same === undefined && ${NOTEBOOKS}.length === 3`, 'the switch');
+          await listed([there, 'Garden', here]);
+          // The other window's rows follow what this one shows.
+          await listed(['Garden', there, here], other);
+          await page.evaluate(`void (window.same = true)`);
+          await clickNotebook(page, 'Garden');
+          await eventually(() => onDisk().recent[0] === garden, 'Garden the last shown');
+          await listed([there, 'Garden', here]);
+          equal(await page.evaluate(`window.same`), true, 'this window as it was');
+          equal(await other.evaluate(`window.same`), true, 'the other window as it was');
+          equal((await app.pages(2)).length, 2, 'windows');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const twoWindows: Scenario = {
   name: 'Two windows',
   async run(t) {
@@ -5475,24 +5690,8 @@ const twoWindows: Scenario = {
       await t.check(
         'switching Notebook in a window shows only the new Notebook’s Notes',
         async () => {
-          // Switch Notebook offers only a native menu, reached through Accessibility. macOS lets a
-          // background session neither bring the app forward nor reach the menu, so there it is skipped (#178).
-          osascript(
-            `ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${app.pid}).activateWithOptions(3)`,
-            true,
-          );
-          const app_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
-          if (osascript(`${app_} to get frontmost`) !== 'true')
-            skip(
-              'the app cannot be brought forward here, so its native Switch Notebook menu cannot be driven',
-            );
-          await a.evaluate(`window.focus()`);
-          await a.key('o', { meta: true });
-          const label = basename(three.notebook);
-          let clicked = null;
-          for (let i = 0; i < 40 && clicked === null; i++, await sleep(100))
-            clicked = osascript(`${app_} to click menu item ${JSON.stringify(label)} of menu 1`);
-          if (clicked === null) throw new Error(`no menu item ${label} to click`);
+          await showNotebooks(a);
+          await clickNotebook(a, basename(three.notebook));
           await a.until(
             `window.neuron.files().then((f) => f.root === ${JSON.stringify(three.notebook)})`,
             'the third Notebook shown',
@@ -6739,6 +6938,7 @@ const scenarios = [
   scheduledScenario,
   lightsScenario,
   smallParts,
+  notebooksScenario,
   twoWindows,
   oneNotebookTwoWindows,
 ];

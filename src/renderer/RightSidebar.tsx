@@ -3,17 +3,26 @@ import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import { Separator } from '@/components/ui/separator';
 import type { ComponentProps } from 'react';
 import { iconOf } from './commands';
+import { Avatar, Notebooks } from './Notebooks';
 import { SidebarSchedule } from './SidebarSchedule';
 import { PlaceRow, SidebarIcon, SidebarPanel, type Sidebar } from './SidebarPanel';
 import { Tip } from './Tip';
 
 export function RightSidebar({
   bar,
+  notebook,
+  avatar,
+  onOpenNotebook,
   schedule,
   settingsShowing,
   onSettings,
 }: {
   bar: Sidebar;
+  /** The Notebook's name. */
+  notebook: string;
+  /** The Avatar Setting; empty shows the name's first letter. */
+  avatar: string;
+  onOpenNotebook: () => void;
   /** What the calendar and the Scheduled tasks show and do. */
   schedule: Omit<ComponentProps<typeof SidebarSchedule>, 'visible'>;
   /** Settings is the View in the focused Pane. */
@@ -22,9 +31,10 @@ export function RightSidebar({
 }) {
   return (
     <SidebarPanel bar={bar} as="aside" label="Right sidebar">
-      {/* From the top: the Notebooks (#246), then the calendar and the Scheduled tasks. Their list alone
+      {/* From the top: the Notebooks, then the calendar and the Scheduled tasks. Their list alone
           scrolls, but in a window too short to show a row of it. Room at the sides for a focus ring. */}
       <div className="-mx-1 px-1 flex-1 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto">
+        <Notebooks bar={bar} notebook={notebook} avatar={avatar} onOpen={onOpenNotebook} />
         <SidebarSchedule visible={bar.visible} {...schedule} />
       </div>
       <Separator className="my-2" />
@@ -74,14 +84,14 @@ export function RightCorner({
       <SidebarIcon bar={bar} name="Show / hide Right sidebar" hotkey={hotkey} onPress={onToggle} />
       {/* A mark, not a button: it names the Notebook. Its tooltip ends where it does. */}
       <Tip label={notebook} align="end" sideOffset={4}>
-        <span
+        <Avatar
+          name={notebook}
+          avatar={avatar}
+          className="size-6 bg-highlight"
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- letters drawn as a picture; there is no image file
           role="img"
           aria-label={`Notebook ${notebook}`}
-          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-highlight text-pencil text-label font-[600] select-none"
-        >
-          {avatar || Array.from(notebook)[0]?.toUpperCase()}
-        </span>
+        />
       </Tip>
     </div>
   );

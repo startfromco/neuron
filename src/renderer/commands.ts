@@ -803,7 +803,7 @@ export const commands: Command[] = [
     shortcut: 'Mod+O',
     run: () => void window.neuron.notebookCommand('switch'),
   },
-  { name: 'Add Notebook', icon: BookPlus, run: (c) => c.addNotebook() },
+  { name: 'Open Notebook', icon: BookPlus, run: (c) => c.addNotebook() },
   {
     name: 'Remove Notebook',
     icon: BookMinus,
@@ -836,6 +836,7 @@ const renamed: Record<string, string> = {
   Favourites: 'Bookmarks',
   'Favourite / unfavourite': 'Toggle Bookmark',
   'Pin / unpin Tab list': 'Show / hide Left sidebar',
+  'Add Notebook': 'Open Notebook',
 };
 
 /**
