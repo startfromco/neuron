@@ -144,7 +144,8 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON b
 - **Themes**: the Themes screen opened from the palette, a colour shown while it is dragged and saved once, when it rests, with everything else in the Theme file kept, a hex value typed, a change by another app shown, a refused save said and the file’s colour back, a colour picked just before Esc or quitting saved, a value that is no colour refused, a role taken out, a faint colour named under its row, plain names and no code name on screen, the list on screen named where a file has both, a newer, broken or missing file with no colour rows, and each built-in Theme’s colours, locked.
 - **Theme samples**: a built-in Theme saved from the Themes screen in a Notebook with no themes folder yet, through the Mac's Save dialog (the Mac unlocked): cancelled, refused under a built-in Theme's name, and saved, offered at once, also where the themes folder is a link, and a colour of it changed; and nothing but a built-in Theme saved.
 - **Launch**: a rename straight after a first open, Tabs, unfolded Folders and the Selection, a Note changed while closed, a rename straight after launch, and a Link added while closed rewritten by it.
-- **Two windows**: two Notebooks in two windows, and switching Notebook.
+- **Notebooks**: the Right sidebar's rows from a registry file an earlier Neuron wrote, the one showing lit and each with its Avatar; a switch from a row, by a double-click once, and by the keyboard; the lit row doing nothing; a missing folder left out and back; the order kept over a relaunch; Open Notebook by its button and by a Shortcut set for Add Notebook; two of the same name told apart; and one open in another window left there.
+- **Two windows**: two Notebooks in two windows, and switching Notebook from a row of the Right sidebar.
 - **Command palette**: its footer inside the smallest window with the last row still reached, and Command+Enter on a Note opening it in place of a Drawing.
 - **Tooltips**: each icon's name and Shortcut as rebound, a disabled icon's too, no macOS hover label left, one Esc putting a Note away under a tooltip, and none during a drag.
 - **Quick capture**: New Note from the Launchbar, its Shortcut and the palette at the root whatever is selected or showing, and from above the list in the selected Folder; the lit icon; a Launchbar order saved before New Note was in it; a new Note opening with its Title selected, and leaving the Explorer when deleted outside.
@@ -167,7 +168,7 @@ Each check prints one of these:
 - `pass`.
 - `FAIL` with the reason.
 - `known` with an open issue: a bug the app has today. It is listed but not counted. If it passes, it turns into a FAIL, so its mark gets removed.
-- `skip` with the reason: the check cannot run where the net runs, as when macOS will not bring the app forward for its native Switch Notebook menu (#178). It is never counted as a pass.
+- `skip` with the reason: the check cannot run where the net runs, as when Accessibility cannot reach a native dialog. It is never counted as a pass.
 
 The times the app takes to show an outside change are printed under their checks. A check fails at 2 s; the promise is about a second. The net launches its own instances, each with its own support folder, and quits each one; a Neuron already running is left alone.
 
