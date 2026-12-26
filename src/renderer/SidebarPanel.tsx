@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import {
   createElement,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -134,6 +135,7 @@ function useSidebar({
     else (document.activeElement as HTMLElement).blur();
   }, [visible]);
 
+  const hide = useCallback(() => setUp(false), []);
   const stay = () => clearTimeout(leaving.current);
   const onMouseEnter = () => {
     stay();
@@ -152,7 +154,7 @@ function useSidebar({
     width,
     /** Where what sits beside it starts, from the window's edge: past its column, if it has one. */
     beside: column ? width + SIDEBAR_CHROME : 0,
-    hide: () => setUp(false),
+    hide,
     /** What its Command does: one that has no room and is not on screen floats in, its Setting as it is. */
     toggle: () => {
       if (shown && !visible) setUp(true);

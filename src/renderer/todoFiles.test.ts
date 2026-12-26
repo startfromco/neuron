@@ -117,28 +117,23 @@ test('a file changed outside before the write is never written over: the change 
   expect(taskIn(readTodo(saver.unsaved(PATH)!).todo!, 'a')!.completed).toBeDefined();
 });
 
-test('a Todo opened while its Task is being completed shows the Task completed, whichever comes first', async () => {
-  for (const when of ['reading', 'writing']) {
-    disk.set(PATH, fileWith(twine, books));
+test.each(['reading', 'writing'])(
+  'a Todo opened while its Task is being completed shows it completed: while %s',
+  async (when) => {
     let shown: Promise<void> | undefined;
     const opens = () => void (shown = show());
     if (when === 'reading') whileReading = opens;
     else whileWriting = opens;
     await complete('a');
     await shown;
-    expect(taskIn(todos.get(PATH)!.todo, 'a')!.completed, when).toBeDefined();
+    expect(taskIn(todos.get(PATH)!.todo, 'a')!.completed).toBeDefined();
     // And the next change there keeps it.
     todos.change(PATH, (todo) => addTask(todo, 'More', now, 'm'));
     await saver.save();
-    expect(refused, when).toEqual([]);
-    expect(
-      onDisk().tasks.map((task) => task.title),
-      when,
-    ).toEqual(['More', 'Books', 'Twine']);
-    open.clear();
-    todos.closed(PATH);
-  }
-});
+    expect(refused).toEqual([]);
+    expect(onDisk().tasks.map((task) => task.title)).toEqual(['More', 'Books', 'Twine']);
+  },
+);
 
 test('a completion whose save failed is kept, shown when its Todo opens, and written by the next save', async () => {
   failing = true;

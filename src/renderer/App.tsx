@@ -70,8 +70,9 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, warm, type Jump } from './Editor';
-import { TaskList } from './TaskList';
+import { TaskList, type Aimed } from './TaskList';
 import { TaskPeek } from './TaskPeek';
+import { completeFrom } from './todoFiles';
 import { fileOf, openTodos } from './todos';
 import { BLANK_TODO, readTodo, setBookmark, writeTodo } from '../shared/todo';
 import {
@@ -101,6 +102,7 @@ import {
   useWindowWidth,
 } from './SidebarPanel';
 import { CORNER, RightCorner, RightSidebar } from './RightSidebar';
+import { scheduledTasks } from './scheduledTasks';
 import { isBookmarked, toggleBookmark } from '../shared/frontmatter';
 import { textHash } from '../shared/hash';
 import { findQuery } from '../shared/search-query';
@@ -347,6 +349,17 @@ export function App({ saved }: { saved: Opened }) {
   /** The Open todos (spec section 27): what each Task list shows, and its undo. */
   // oxlint-disable-next-line react/refs -- a change comes from an event, never while rendering
   const [todos] = useState(() => openTodos((path, text) => editedTodo.current?.(path, text)));
+  /** The Notebook's Scheduled tasks, for the Right sidebar; they follow the index and the Open todos. */
+  const [scheduled] = useState(() =>
+    scheduledTasks({ todos, saver, read: window.neuron.scheduled }),
+  );
+  useEffect(() => {
+    scheduled.load();
+    return window.neuron.onSearchChanged(scheduled.load);
+  }, [scheduled]);
+  /** The Task a row of the Right sidebar was clicked for, until its Task list has given it the focus. */
+  const [aimed, setAimed] = useState<Aimed | null>(null);
+  const onAimed = useCallback(() => setAimed(null), []);
   /** Each Pane's Task list while it shows one, for the Task Commands. */
   const [taskLists] = useState((): RefObject<OpenTaskList | null>[] => [createRef(), createRef()]);
   /** Each Pane's Note and its view; the same Note may show in both. */
@@ -568,6 +581,28 @@ export function App({ saved }: { saved: Opened }) {
     [requests, applySettings, savingSettings],
   );
   const { left, right } = useSidebars(settings, saveSettings);
+  /** A click on a row of the Right sidebar: its Todo opens, with that Task focused. */
+  const { hide: hideRight } = right;
+  const openTask = useCallback(
+    (path: string, task: string) => {
+      setAimed({ path, task });
+      dispatch({ type: 'open', path });
+      hideRight();
+    },
+    [hideRight],
+  );
+  /** A circle of the Right sidebar: completes the Task as its Task list's does, its Todo open or not. */
+  const completeFromSidebar = useCallback(
+    async (path: string, task: string) => {
+      // What is being typed in it goes into the Todo first, as a press on the Task list's own circle leaves the field.
+      for (const { current } of taskLists) if (current?.path === path) current.keep();
+      const isOpen = (at: string) => latest.current.nav.tabs.includes(at);
+      const read = window.neuron.readTodo;
+      if (!(await completeFrom({ todos, saver, read, isOpen }, path, task, new Date())))
+        setQuiet({ text: `Couldn’t complete that Task in ${titleOf(path)}` });
+    },
+    [todos, saver, taskLists],
+  );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
   useLayoutEffect(() => {
@@ -1138,8 +1173,9 @@ export function App({ saved }: { saved: Opened }) {
           for (const list of listsOf(path)) list.letGo();
           mine = saver.unsaved(path);
         }
-        // In place: the rows are the Tasks by id, so the cursor stays in the Task it was in.
-        todos.loaded(path, disk);
+        // In place: the rows are the Tasks by id, so the cursor stays in the Task it was in. One let go
+        // meanwhile, as after a Task of it was completed from the Right sidebar, is not held again.
+        if (todos.get(path)) todos.loaded(path, disk);
         saver.opened(path, fileOf(disk));
         return;
       }
@@ -2059,6 +2095,8 @@ export function App({ saved }: { saved: Opened }) {
                       onUnreadable={onUnreadable}
                       onTitle={onTodoTitle}
                       listRef={taskLists[i]!}
+                      aimed={focused ? aimed : null}
+                      onAimed={onAimed}
                       onCommand={(name) => run(commands.find((c) => c.name === name)!)}
                       shortcutOf={keyOf}
                       menu={{ held, onOpenChange: onMenuOpenChange }}
@@ -2368,6 +2406,13 @@ export function App({ saved }: { saved: Opened }) {
         <SidebarEdge bar={right} />
         <RightSidebar
           bar={right}
+          schedule={{
+            tasks: scheduled,
+            archiveFolder: settings.archiveFolder,
+            trashFolder: settings.trashFolder,
+            onOpen: openTask,
+            onComplete: completeFromSidebar,
+          }}
           settingsShowing={nav.settings !== null}
           onSettings={() => run(commands.find((c) => c.name === 'Settings')!)}
         />

@@ -1,24 +1,32 @@
 /** The Right sidebar (GLOSSARY.md, spec section 7) and the window's top right corner, which lies over it. */
 import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import { Separator } from '@/components/ui/separator';
+import type { ComponentProps } from 'react';
 import { iconOf } from './commands';
+import { SidebarSchedule } from './SidebarSchedule';
 import { PlaceRow, SidebarIcon, SidebarPanel, type Sidebar } from './SidebarPanel';
 import { Tip } from './Tip';
 
 export function RightSidebar({
   bar,
+  schedule,
   settingsShowing,
   onSettings,
 }: {
   bar: Sidebar;
+  /** What the calendar and the Scheduled tasks show and do. */
+  schedule: Omit<ComponentProps<typeof SidebarSchedule>, 'visible'>;
   /** Settings is the View in the focused Pane. */
   settingsShowing: boolean;
   onSettings: () => void;
 }) {
   return (
     <SidebarPanel bar={bar} as="aside" label="Right sidebar">
-      {/* From the top: the Notebooks (#246), then the calendar and the Scheduled tasks (#247), whose list alone scrolls. */}
-      <div className="flex-1 min-h-0 flex flex-col" />
+      {/* From the top: the Notebooks (#246), then the calendar and the Scheduled tasks. Their list alone
+          scrolls, but in a window too short to show a row of it. Room at the sides for a focus ring. */}
+      <div className="-mx-1 px-1 flex-1 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto">
+        <SidebarSchedule visible={bar.visible} {...schedule} />
+      </div>
       <Separator className="my-2" />
       <PlaceRow
         icon={iconOf('Settings')}
