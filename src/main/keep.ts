@@ -372,8 +372,10 @@ export function keeper(
      * The text of the Note or Drawing at `path`, for opening it. Never waits on the cloud unless
      * Neuron has not had the text yet: then its download goes ahead of every other, and the open
      * waits through each try that fails (offline, most likely) until the file is here or gone.
+     * With `wait` false it fails then instead, and for a copy older than its file too: a text to
+     * change is what the file holds now.
      */
-    async read(path: string): Promise<string> {
+    async read(path: string, wait = true): Promise<string> {
       const turn = begin(path);
       const since = shifts;
       const stamp = await disk.stat(path);
@@ -393,10 +395,9 @@ export function keeper(
       }
       if (closed) throw new Error(`Not downloaded: ${path}`);
       const kept = copies.get(path);
-      if (kept) {
-        void download(path, true);
-        return kept.text;
-      }
+      if (!wait || kept) void download(path, true);
+      if (kept && (wait || same(kept, stamp))) return kept.text;
+      if (!wait) throw new Error(`Not downloaded: ${path}`);
       while (!(await download(path, true))) {
         // A try that failed is not an unreadable Note: only one that is gone ends the wait.
         if (closed || (await disk.stat(path).catch(() => undefined)) === null)
@@ -433,8 +434,8 @@ export function keeper(
 
     /** Whether Neuron has a copy of the text at `path`, to open or read in place of an online-only file. */
     has: (path: string) => copies.stamp(path) !== undefined,
-    /** The kept copy of the text at `path`, if any. Unlike `read`, it asks for nothing. */
-    kept: (path: string) => copies.get(path)?.text,
+    /** The kept copy of the text at `path` and the date its file had with it, if any. Unlike `read`, it asks for nothing. */
+    kept: (path: string): { modified: number; text: string } | undefined => copies.get(path),
 
     /**
      * Brings the copies in line with the Notebook as just read. `items` are its Notes and Drawings,

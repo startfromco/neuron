@@ -21,7 +21,7 @@ import { readTodo, scheduledIn, searchTextOf, type Scheduled } from '../shared/t
 import { contentHash } from './watch';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
-const SCHEMA = 7;
+const SCHEMA = 8;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
@@ -111,14 +111,15 @@ type Kept = {
 function keptOf(path: string, text: string): Kept {
   if (isTodo(path)) {
     // Links resolve to a Todo; it holds none, and a Tag typed in a Task is not a Tag (spec section 27).
-    const { todo } = readTodo(text);
+    const read = readTodo(text);
+    const { todo } = read;
     return {
       body: todo ? searchTextOf(todo) : '',
       tags: todo ? [...todo.tags] : [],
       typed: [],
       bookmark: todo?.bookmark === true,
       links: [],
-      scheduled: todo ? scheduledIn(todo) : [],
+      scheduled: scheduledIn(read),
     };
   }
   const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends
@@ -133,15 +134,19 @@ function keptOf(path: string, text: string): Kept {
   };
 }
 
+/** Neuron's own copy of a file's text, and the modified date the file had with it (`keep.ts`). */
+export type KeptCopy = { modified: number; text: string };
+
 /**
  * The Search index of one Notebook: a disposable SQLite FTS5 database at `file`, rebuilt from the
  * Notes and Todos whenever it is missing or broken. Writes run in short steps so main is never held up for long.
- * Every Note it reads, it reads through `read`.
+ * Every Note it reads, it reads through `read`; `kept` gives the kept copy of one it may not read.
  */
 export function searchIndex(
   file: string,
   notebook: string,
   read: (path: string) => Promise<string> = (path) => readFile(join(notebook, path), 'utf8'),
+  kept: (path: string) => KeptCopy | undefined = () => undefined,
 ) {
   const db = open(file);
   const upsert = db.prepare(
@@ -348,7 +353,8 @@ export function searchIndex(
     async sync(tree: Folder, onProgress?: () => void, since = version) {
       const newer = (path: string) => (writtenAt.get(path) ?? 0) > since;
       // An online-only Note is never read, which would wait on the cloud: it stays as indexed until
-      // its download arrives (spec section 16).
+      // its download arrives (spec section 16). A Todo not indexed, or behind the copy Neuron keeps
+      // of it, is indexed from that copy, so the Right sidebar lists what is known of it.
       const notes = searchedItemsIn(tree);
       const known = new Map(
         (
@@ -362,6 +368,14 @@ export function searchIndex(
       write(() => {
         for (const path of known.keys()) if (!live.has(path) && !newer(path)) drop(path);
       });
+      const copies = notes.flatMap(({ path, modified, online }) => {
+        const at = known.get(path);
+        if (!online || !isTodo(path) || at === modified || newer(path)) return [];
+        const copy = kept(path);
+        return copy && (at === undefined || copy.modified === modified) ? [{ path, ...copy }] : [];
+      });
+      if (copies.length)
+        write(() => copies.forEach((copy) => put(copy.path, copy.modified, copy.text)));
       const stale = notes.filter(
         (note) => !note.online && known.get(note.path) !== note.modified && !newer(note.path),
       );

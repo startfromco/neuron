@@ -77,14 +77,14 @@ export function timeOf(typed: string): string | null | undefined {
   return hour > 23 || minute > 59 ? undefined : `${pad(hour)}:${pad(minute)}`;
 }
 
-/** Midnight at the start of a Due date's day. */
-const startOf = (due: string) => {
+/** Midnight at the start of a Due date's day, on the wall clock. */
+export const dateOf = (due: string) => {
   const { y, m, d } = partsOf(due)!;
   return new Date(y, m - 1, d);
 };
 /** The whole days from `now`'s day to the Due date's: 1 for tomorrow, -1 for yesterday. */
-const daysFrom = (due: string, now: Date) =>
-  Math.round((Date.UTC(...ymd(startOf(due))) - Date.UTC(...ymd(now))) / DAY);
+export const daysFrom = (due: string, now: Date) =>
+  Math.round((Date.UTC(...ymd(dateOf(due))) - Date.UTC(...ymd(now))) / DAY);
 const ymd = (date: Date) => [date.getFullYear(), date.getMonth(), date.getDate()] as const;
 
 /** The moment a Task with this Due date becomes Overdue: the end of its day, or its time. */
@@ -117,7 +117,7 @@ export function chipOf(due: string, now: Date): string {
   if (days === 1) return 'Tomorrow';
   if (days === -1) return 'Yesterday';
   const far = Math.abs(days);
-  const months = monthsBetween(startOf(due), new Date(...ymd(now)));
+  const months = monthsBetween(dateOf(due), new Date(...ymd(now)));
   const words =
     far < 7
       ? count(far, 'day')
@@ -156,7 +156,7 @@ const MONTH_NAMES = [
 const weekdayOf = (date: Date) => (date.getDay() + 6) % 7;
 
 /** The weekday a Due date falls on. */
-export const weekdayOfDue = (due: string): Weekday => WEEKDAYS[weekdayOf(startOf(due))]!;
+export const weekdayOfDue = (due: string): Weekday => WEEKDAYS[weekdayOf(dateOf(due))]!;
 
 /** What the picker's Repeat choice shows for a Repeat: none, its unit when it is every one of them and nothing more, else Custom. */
 export const repeatChoice = (repeat: Repeat | undefined): 'none' | Unit | 'custom' =>
@@ -181,12 +181,21 @@ export function repeatWords(repeat: Repeat): string {
   return `${rule} on ${listed}`;
 }
 
+/**
+ * A Due date's day in words, "Monday 28 December 2026", or "Mon 28 Dec 2026" when `short`; without its
+ * year when that is the one `now` is in.
+ */
+export function dayWords(due: string, { short, now }: { short?: boolean; now?: Date } = {}) {
+  const date = dateOf(due);
+  const name = (word: string) => (short ? word.slice(0, 3) : word);
+  const day = `${name(WEEKDAY_NAMES[weekdayOf(date)]!)} ${date.getDate()} ${name(MONTH_NAMES[date.getMonth()]!)}`;
+  return date.getFullYear() === now?.getFullYear() ? day : `${day} ${date.getFullYear()}`;
+}
+
 /** The chip's tooltip: the full date, its time when it has one, and its Repeat in words. */
 export function fullDateOf(due: string, repeat?: Repeat): string {
-  const date = startOf(due);
   const time = dueTime(due);
-  const day = `${WEEKDAY_NAMES[weekdayOf(date)]} ${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
-  return `${day}${time === null ? '' : ` at ${time}`}${repeat ? `, ${repeatWords(repeat)}` : ''}`;
+  return `${dayWords(due)}${time === null ? '' : ` at ${time}`}${repeat ? `, ${repeatWords(repeat)}` : ''}`;
 }
 
 /**
@@ -196,7 +205,7 @@ export function fullDateOf(due: string, repeat?: Repeat): string {
  * day is kept.
  */
 export function nextDue(due: string, repeat: Repeat, now: Date): string {
-  const from = startOf(due);
+  const from = dateOf(due);
   const today = new Date(...ymd(now));
   const after = (date: Date) => date > from && date > today;
   const every = Math.max(1, Math.floor(repeat.every));

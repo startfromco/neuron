@@ -95,7 +95,7 @@ async function answers(of: NotebookIndex, words: string[]) {
     ),
     bookmarks: of.bookmarks().sort(),
     tags: of.tags().sort(),
-    scheduled: await of.scheduled(),
+    scheduled: (await of.scheduled()).tasks,
   };
 }
 
@@ -574,7 +574,7 @@ test('a Todo is listed, searched by its Tasks, tagged, linked to and never linke
   expect(index.linksTo(['Moving.todo'])).toEqual(['Inbox.md']);
   // A Link typed in a Task is text: a Todo links nowhere.
   expect(index.linksTo(['Plan.md'])).toEqual(['Inbox.md']);
-  expect(await index.scheduled()).toEqual({
+  expect((await index.scheduled()).tasks).toEqual({
     'Moving.todo': [
       { id: 't0', title: 'Book the harbour van', due: '2026-12-28' },
       { id: 't1', title: 'See [[Plan]]', due: '2026-12-28' },
@@ -613,7 +613,7 @@ test('a saved, renamed, moved, archived, trashed, restored or bookmarked Todo le
   await index.moved([renamed]);
   expect(renamed.to).toBe('House.todo');
   expect(await readFile(join(notebook, 'Inbox.md'), 'utf8')).toBe('See [[House.todo]].');
-  expect(Object.keys(await index.scheduled())).toEqual(['House.todo', 'Work/Errands.todo']);
+  expect(Object.keys((await index.scheduled()).tasks)).toEqual(['House.todo', 'Work/Errands.todo']);
   await agreesWithDisk(words);
   await index.moved([await renamed.undo()]);
   await agreesWithDisk(words);
@@ -630,7 +630,7 @@ test('a saved, renamed, moved, archived, trashed, restored or bookmarked Todo le
   expect((await index.search('ferry', 0, true)).hits.map((hit) => hit.path)).toEqual([
     '.archive/Moving.todo',
   ]);
-  expect(await index.scheduled()).toEqual({}); // an archived Todo's Tasks are not Scheduled tasks
+  expect((await index.scheduled()).tasks).toEqual({}); // an archived Todo's Tasks are not Scheduled tasks
   await agreesWithDisk(words);
   await index.moved(await archived.undo());
   await agreesWithDisk(words);
@@ -642,7 +642,7 @@ test('a saved, renamed, moved, archived, trashed, restored or bookmarked Todo le
     stamp(now),
   );
   expect(await found('ferry')).toEqual([]);
-  expect(await index.scheduled()).toEqual({});
+  expect((await index.scheduled()).tasks).toEqual({});
   await agreesWithDisk(words);
   const restored = await batch(['.trash/Moving.todo'], (p) => restore(notebook, p, '.trash'));
   await index.moved(restored.moved);
@@ -692,7 +692,7 @@ test('a Todo changed outside reaches Search and the Scheduled tasks, and counts 
   const outside = await outsideChange(['Moving.todo']);
   expect(outside?.updated).toEqual(['Moving.todo']);
   expect(await found('ferry')).toEqual(['Moving.todo']);
-  expect(await index.scheduled()).toEqual({
+  expect((await index.scheduled()).tasks).toEqual({
     'Moving.todo': [{ id: 't0', title: 'Book the ferry', due: '2027-01-04' }],
   });
 });
@@ -2004,4 +2004,53 @@ test('a Note or Folder removed outside after a reconcile’s walk, before its pa
   expect(index.resolver().paths).toEqual(['Inbox.md']);
   expect(index.linksTo(['Inbox.md'])).toEqual([]);
   await agreesWithDisk(['harbour']);
+});
+
+test('the Scheduled tasks say whether they are all: not before the files are read, and then every window is told', async () => {
+  await put({ 'Moving.todo': todoFile(['Book the van'], {}, '2026-12-28'), 'Plan.md': 'Plan.' });
+  const told: boolean[] = [];
+  const answers: Promise<unknown>[] = [];
+  open({
+    searchChanged: () =>
+      void answers.push(index.scheduled().then(({ complete }) => told.push(complete))),
+  });
+  expect(await index.scheduled()).toEqual({ tasks: {}, complete: false });
+  await index.reconcile();
+  await index.settled();
+  await Promise.all(answers);
+  expect(told.at(-1)).toBe(true);
+  expect(await index.scheduled()).toEqual({
+    tasks: { 'Moving.todo': [{ id: 't0', title: 'Book the van', due: '2026-12-28' }] },
+    complete: true,
+  });
+});
+
+test('an online-only Todo new to the index gives its Scheduled tasks from its kept copy, and without one they are not all', async () => {
+  await put({
+    'Kept.todo': todoFile(['Changed since'], {}, '2026-12-29'),
+    'Never.todo': todoFile(['Unknown'], {}, '2026-12-30'),
+  });
+  const online = ['Kept.todo', 'Never.todo'];
+  const copy = { modified: 1, text: todoFile(['As kept'], {}, '2026-12-28') };
+  const kept = (path: string) => (path === 'Kept.todo' ? copy : undefined);
+  open({ walk: walkWith(online), kept });
+  await index.reconcile();
+  await index.settled();
+  expect(reads).toEqual([]);
+  expect(await index.scheduled()).toEqual({
+    tasks: { 'Kept.todo': [{ id: 't0', title: 'As kept', due: '2026-12-28' }] },
+    complete: false,
+  });
+
+  // Their downloads arrive.
+  online.length = 0;
+  await index.reconcile();
+  await index.settled();
+  expect(await index.scheduled()).toEqual({
+    tasks: {
+      'Kept.todo': [{ id: 't0', title: 'Changed since', due: '2026-12-29' }],
+      'Never.todo': [{ id: 't0', title: 'Unknown', due: '2026-12-30' }],
+    },
+    complete: true,
+  });
 });

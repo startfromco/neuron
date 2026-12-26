@@ -27,6 +27,11 @@ export function autosave(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve(true);
   let failed = false;
+  /** The write under way: until it lands, its file may hold either text. */
+  let writing: { path: string; doc: Doc } | undefined;
+  /** The files being read to be changed (`follow`), and how many `exclusive` runs have ended. */
+  const followed = new Set<{ path: string }>();
+  let runs = 0;
 
   async function writeAll() {
     let ok = true;
@@ -35,6 +40,7 @@ export function autosave(
       try {
         let at = path;
         if (!was || !same(doc, was)) {
+          writing = { path, doc };
           const written = await write(path, doc.toString(), was?.toString());
           if (written === false) {
             onChangedOnDisk(path);
@@ -47,6 +53,8 @@ export function autosave(
         if (unsaved.get(at) === doc) unsaved.delete(at);
       } catch {
         ok = false;
+      } finally {
+        writing = undefined;
       }
     }
     if (failed !== !ok) onFailed((failed = !ok));
@@ -68,12 +76,14 @@ export function autosave(
         map.delete(path);
         map.set(now, doc);
       }
+    if (writing) writing.path = movedPath(writing.path, from, to);
+    for (const file of followed) file.path = movedPath(file.path, from, to);
   }
 
-  /** Whether there are changes not yet written. */
+  /** Whether there are changes not yet written: against what is being written now, if anything is, as an undo made meanwhile is one. */
   function pending(path: string) {
     const doc = unsaved.get(path);
-    const was = onDisk.get(path);
+    const was = writing?.path === path && doc !== writing.doc ? writing.doc : onDisk.get(path);
     return !!doc && !(was && same(doc, was));
   }
 
@@ -94,6 +104,8 @@ export function autosave(
     unsaved(path: string) {
       return pending(path) ? unsaved.get(path)!.toString() : undefined;
     },
+    /** The paths with changes not yet written. */
+    pendingPaths: () => [...unsaved.keys()].filter(pending),
     /** A Drawing was left (spec section 26): once nothing of it is unsaved, its scene is let go. */
     left(path: string) {
       if (!unsaved.has(path)) onDisk.delete(path);
@@ -107,12 +119,30 @@ export function autosave(
     save,
     /** Saves now, then runs `run` with no save in between: a rename cannot race a write to the old path. */
     exclusive<T>(run: () => Promise<T>): Promise<T> {
-      const done = save().then(run);
+      const done = save()
+        .then(run)
+        .finally(() => runs++);
       queue = done.then(
         () => true,
         () => true,
       );
       return done;
+    },
+    /**
+     * Follows the file at `path` from before it is read until `end`: `path` is where it is by now, and
+     * `changed` whether Neuron may have written or moved it since, so that what was read is old.
+     */
+    follow(path: string) {
+      const file = { path };
+      followed.add(file);
+      const [was, ran] = [onDisk.get(path), runs];
+      return {
+        get path() {
+          return file.path;
+        },
+        changed: () => file.path !== path || runs !== ran || onDisk.get(path) !== was,
+        end: () => void followed.delete(file),
+      };
     },
     moved,
   };

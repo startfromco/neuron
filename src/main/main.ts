@@ -13,7 +13,7 @@ import {
   type WebContents,
 } from 'electron';
 import { execFile } from 'node:child_process';
-import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readFileSync, watch, type FSWatcher } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -65,6 +65,7 @@ import {
   writeConflictedCopy,
   writeNote,
 } from './notebook';
+import { listedNotebooks } from './listed';
 import { labels, registry } from './registry';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { actions, type Action } from './acting';
@@ -73,7 +74,7 @@ import { accepts, DEFAULTS, specialProblems, type Settings } from '../shared/set
 import { builtInLabel, isBuiltIn } from '../shared/theme';
 import { isThemeEdit } from '../shared/themeFile';
 import { TRAFFIC_LIGHTS } from '../shared/window';
-import { confirm, survey } from './onboarding';
+import { confirm, settingsIn, survey } from './onboarding';
 import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { toOthers, toOthersUnfollowed } from './others';
 import { firstCanvas, notebookThemes } from './themes';
@@ -141,6 +142,7 @@ const indexOf = (notebook: string) => {
         (isJson(path) ? readJson : readNote)(notebook, path).finally(() =>
           worked(notebook, 'reads'),
         ),
+      kept: (path) => keeperOf(notebook).kept(path),
       walk: (hidden, path) =>
         readTree(notebook, hidden, path).finally(() => worked(notebook, 'walks')),
       searchChanged: () => searchChanged(notebook),
@@ -379,7 +381,7 @@ function watchNotebook(notebook: string) {
   const watcher = watch(notebook, { recursive: true }, (_type, file) => {
     if (file) detector.event(file);
   });
-  watcher.on('error', () => {}); // the folder went away; the Avatar menu shows it missing
+  watcher.on('error', () => {}); // the folder went away; Switch Notebook shows it missing
   return watcher;
 }
 
@@ -526,11 +528,11 @@ const saveJson =
     );
   };
 ipcMain.handle('drawing:write', saveJson(drawingFile));
-ipcMain.handle('todo:read', (event, path: unknown) => {
+ipcMain.handle('todo:read', (event, path: unknown, wait: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string') throw badArguments();
   todoFile(notebook, path); // refuses a path that is not a Todo in this Notebook
-  return keeperOf(notebook).read(path);
+  return keeperOf(notebook).read(path, wait !== false);
 });
 ipcMain.handle('todo:write', saveJson(todoFile));
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {
@@ -694,7 +696,7 @@ ipcMain.handle('bookmarks:list', (event) => {
 });
 ipcMain.handle('todo:scheduled', (event) => {
   const notebook = notebookOf(event);
-  return notebook ? indexOf(notebook).scheduled() : {};
+  return notebook ? indexOf(notebook).scheduled() : { tasks: {}, complete: false };
 });
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = openNotebook(event);
@@ -841,23 +843,35 @@ ipcMain.handle('notebook:add', async (event, choice: unknown) => {
     throw new Error('Not a choice Onboarding offers');
   await add(BrowserWindow.fromWebContents(event.sender)!, { special, theme, copy } as Choice);
 });
+ipcMain.handle('notebook:listed', (event) => {
+  const notebook = notebookOf(event);
+  return notebook ? listed.list(notebook) : [];
+});
+ipcMain.on('notebook:look', () => void listed.look());
+ipcMain.handle('notebook:switch', async (event, notebook: unknown) => {
+  const { notebooks: list } = await notebooks.load();
+  if (typeof notebook !== 'string' || !list.includes(notebook)) throw badArguments();
+  await pick(notebook, BrowserWindow.fromWebContents(event.sender)!, true);
+});
 ipcMain.handle('notebook:command', (event, command: unknown) => {
   const window = BrowserWindow.fromWebContents(event.sender)!;
   if (command === 'switch') return notebookList(window, true);
   if (command === 'window') return notebookList(window, false);
   if (command === 'remove') return remove(window);
 });
-ipcMain.handle('notebook:menu', (event, at: unknown) => {
-  const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown };
-  if (typeof x === 'number' && typeof y === 'number')
-    void popup(BrowserWindow.fromWebContents(event.sender)!, { x, y });
-});
-// The bench's look at main's work on the window's Notebook, once its index has settled (bench/README.md).
+// The bench's look at main's work on every Notebook, once the index of the window's has settled (bench/README.md).
 if (process.env.NEURON_BENCH)
   ipcMain.handle('bench:work', async (event): Promise<Work> => {
     const notebook = openNotebook(event);
     await indexes.get(notebook)?.settled();
-    return work.get(notebook) ?? noWork();
+    const sum = noWork();
+    for (const { reads, walks, listings, at } of work.values()) {
+      sum.reads += reads;
+      sum.walks += walks;
+      sum.listings += listings;
+      sum.at = Math.max(sum.at, at);
+    }
+    return sum;
   });
 ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
@@ -875,9 +889,41 @@ ipcMain.handle('update:check', () => (update = checkForUpdate()));
 const saveOpen = () =>
   notebooks.setOpen([...shown.values()].filter((notebook) => notebook !== null));
 
+/** Keeps that windows show these now, and tells every window, whose Right sidebars list the last shown. */
+const showed = (list: string[]) => notebooks.showed(list).then(registryChanged);
+const tellListed = () => {
+  for (const window of shown.keys()) window.webContents.send('notebook:listed-changed');
+};
+const listed = listedNotebooks({
+  notebooks,
+  avatarOf: (notebook) =>
+    settingsIn(notebook)
+      .then(({ avatar }) => avatar)
+      .finally(() => worked(notebook, 'reads')),
+  changed: tellListed,
+});
+/** The registry's Notebooks or their order changed: every window lists them anew, and one new to it is looked at. */
+function registryChanged() {
+  tellListed();
+  void listed.look();
+}
+
 async function saveBounds(window: BrowserWindow) {
   const notebook = shown.get(window);
   if (notebook) await explorerState(support, notebook).saveBounds(window.getNormalBounds());
+}
+
+/**
+ * With NEURON_BENCH, the window takes the mouse events the harness sends and none of the Mac's pointer,
+ * which over a window, moving or not, would call a sidebar up or keep it from leaving (bench/README.md).
+ * Its presses go to the window below; its moves, which still come, count no clicks, as the harness's do.
+ */
+function ignorePointer(window: BrowserWindow) {
+  window.setIgnoreMouseEvents(true);
+  window.webContents.on('before-mouse-event', (event, { type, clickCount }) => {
+    if (type === 'mouseEnter' || type === 'mouseLeave' || (type === 'mouseMove' && !clickCount))
+      event.preventDefault();
+  });
 }
 
 async function createWindow(notebook: string | null) {
@@ -902,6 +948,7 @@ async function createWindow(notebook: string | null) {
     titleBarOverlay: true,
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
+  if (process.env.NEURON_BENCH) ignorePointer(window);
   window.webContents.setZoomMode('isolated'); // Zoom is a Notebook's Setting, so one window's never reaches another
   // Electron leaves the spelling menu to the app; no misspelled word, no menu.
   window.webContents.on('context-menu', (_event, { misspelledWord, dictionarySuggestions }) => {
@@ -954,6 +1001,21 @@ async function createWindow(notebook: string | null) {
   else void window.loadFile(`${__dirname}/../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`);
 }
 
+/**
+ * Asks on a sheet and gives the button pressed. With NEURON_BENCH, the button named in the file
+ * NEURON_BENCH_ANSWER names stands in for the sheet, which no script can press reliably, and
+ * `neuron:asked` is printed with the question (bench/README.md).
+ */
+function ask(
+  window: BrowserWindow,
+  options: Electron.MessageBoxSyncOptions & { buttons: string[] },
+) {
+  const answer = process.env.NEURON_BENCH && process.env.NEURON_BENCH_ANSWER;
+  if (!answer) return dialog.showMessageBoxSync(window, options);
+  console.log(`neuron:asked ${options.message}`);
+  return options.buttons.indexOf(readFileSync(answer, 'utf8'));
+}
+
 /** Asks the window's page to save everything; resolves false if something could not be saved. */
 function flush(window: BrowserWindow) {
   return new Promise<boolean>((done) => {
@@ -969,7 +1031,7 @@ function flush(window: BrowserWindow) {
 async function saved(window: BrowserWindow, [doing, anyway]: readonly [string, string]) {
   if (await flush(window)) return true;
   const goOn =
-    dialog.showMessageBoxSync(window, {
+    ask(window, {
       type: 'warning',
       message: 'Some changes could not be saved.',
       detail: `They are still in this window. ${doing} now loses them.`,
@@ -981,8 +1043,30 @@ async function saved(window: BrowserWindow, [doing, anyway]: readonly [string, s
   return goOn;
 }
 
-/** Shows another Notebook (or the add step) in this window; false when a failed save made the user stay. */
+/** The windows on their way to another Notebook, and which; null for the add step. */
+const switching = new Map<BrowserWindow, string | null>();
+/** The Notebooks a new window is being made for. */
+const opening = new Set<string>();
+/**
+ * Shows another Notebook (or the add step) in this window; false when a failed save made the user stay,
+ * or when it is switching already, as on a second press of a row before the first is done.
+ */
 async function show(
+  window: BrowserWindow,
+  notebook: string | null,
+  leaving?: readonly [string, string],
+) {
+  if (switching.has(window)) return false;
+  switching.set(window, notebook);
+  try {
+    return await turnTo(window, notebook, leaving);
+  } finally {
+    switching.delete(window);
+  }
+}
+
+/** What `show` does once the window is free to: saves the page, then draws it again with `notebook`. */
+async function turnTo(
   window: BrowserWindow,
   notebook: string | null,
   leaving: readonly [string, string] = ['Switching', 'Switch Anyway'],
@@ -1001,17 +1085,30 @@ async function show(
   // Before the page is drawn again: the Notebook's own canvas (Carbon's for the add step), never the last one's.
   window.setBackgroundColor(canvas);
   void saveOpen();
+  if (notebook) void showed([notebook]);
   window.webContents.reload();
   return true;
 }
 
 /** Switch Notebook (in `window`) or Open Notebook in new window (no `window`). */
 async function pick(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
+  // A Notebook is open in at most one window, one still on its way to it included.
+  if (opening.has(notebook)) return;
+  const coming = [...switching].find(([, n]) => n === notebook)?.[0];
+  if (coming) return coming.focus();
   const open = [...shown].find(([, n]) => n === notebook)?.[0];
-  if (open) return open.focus(); // a Notebook is open in at most one window
+  if (open) {
+    if (open.isMinimized()) open.restore();
+    open.focus();
+    return showed([notebook]);
+  }
   if (!existsSync(notebook)) return missing(notebook, from, replace);
   if (replace && from) await show(from, notebook);
-  else await createWindow(notebook);
+  else {
+    opening.add(notebook);
+    await createWindow(notebook).finally(() => opening.delete(notebook));
+    await showed([notebook]);
+  }
 }
 
 async function missing(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
@@ -1025,12 +1122,13 @@ async function missing(notebook: string, from: BrowserWindow | undefined, replac
   const { response } = await (from
     ? dialog.showMessageBox(from, options)
     : dialog.showMessageBox(options));
-  if (response === 1) return notebooks.remove(notebook);
+  if (response === 1) return notebooks.remove(notebook).then(registryChanged);
   if (response !== 0) return;
   const folder = await chooseFolder(from, 'Locate');
   if (!folder) return;
   closeIndex(notebook);
   await notebooks.locate(notebook, folder);
+  registryChanged();
   await pick(folder, from, replace);
 }
 
@@ -1080,7 +1178,7 @@ async function choose(window: BrowserWindow): Promise<Survey | null> {
   );
 }
 
-/** Add Notebook: writes the choice into the surveyed folder, registers it and opens it. */
+/** Onboarding's last step: writes the choice into the surveyed folder, registers it and opens it. */
 async function add(window: BrowserWindow, choice: Choice) {
   const folder = surveyed.get(window);
   if (!folder) throw new Error('No folder chosen');
@@ -1089,10 +1187,6 @@ async function add(window: BrowserWindow, choice: Choice) {
   await notebooks.add(folder);
   await pick(folder, window, true);
 }
-
-/** Starts Onboarding in the window, or in a new one when none is open. */
-const onboard = (window: BrowserWindow | undefined) =>
-  window ? window.webContents.send('notebook:onboard') : void createWindow(null);
 
 async function remove(window: BrowserWindow | undefined) {
   const notebook = window && shown.get(window);
@@ -1110,6 +1204,7 @@ async function remove(window: BrowserWindow | undefined) {
   if (!(await show(window, null, ['Removing', 'Remove Anyway']))) return;
   closeIndex(notebook);
   await notebooks.remove(notebook);
+  registryChanged();
 }
 
 async function notebookItems(from: BrowserWindow | undefined, replace: boolean) {
@@ -1123,22 +1218,6 @@ async function notebookItems(from: BrowserWindow | undefined, replace: boolean) 
   }));
 }
 
-/** The Avatar's menu (spec section 7): the Registered Notebooks, add a Notebook, Settings. */
-async function popup(window: BrowserWindow, at: { x: number; y: number }) {
-  const menu = Menu.buildFromTemplate([
-    ...(await notebookItems(window, true)),
-    { type: 'separator' },
-    { label: 'Add Notebook…', click: () => onboard(window) },
-    { type: 'separator' },
-    {
-      label: 'Settings',
-      enabled: !!shown.get(window),
-      click: () => window.webContents.send('settings:open'),
-    },
-  ]);
-  menu.popup({ window, ...at });
-}
-
 /** Switch Notebook and Open Notebook in new window: the Registered Notebooks, near the Launchbar's right end. */
 async function notebookList(window: BrowserWindow, replace: boolean) {
   const menu = Menu.buildFromTemplate(await notebookItems(window, replace));
@@ -1146,17 +1225,21 @@ async function notebookList(window: BrowserWindow, replace: boolean) {
 }
 
 async function openAtLaunch() {
+  void listed.look();
   if (arg) {
     const notebook = resolve(arg);
     await notebooks.add(notebook);
+    await notebooks.showed([notebook]);
     return createWindow(notebook);
   }
   const { notebooks: list, open } = await notebooks.load();
   const reopen = open.filter((n) => list.includes(n) && existsSync(n));
   if (reopen.length === 0) {
     const first = list.find((n) => existsSync(n));
+    if (first) await notebooks.showed([first]);
     return createWindow(first ?? null); // nothing registered: the add-a-Notebook step
   }
+  await notebooks.showed(reopen);
   for (const notebook of reopen) await createWindow(notebook);
 }
 

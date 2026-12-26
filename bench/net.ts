@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
+import { dayOf } from '../src/shared/due.ts';
 import type { Work } from '../src/shared/notebook.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
@@ -154,12 +155,28 @@ async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) 
 }
 /** One mouse event at a point of the window, the left button down while `buttons` is 1; `clickCount` 2 is a double-click's second press. */
 const mouse = (page: Page, type: string, x: number, y: number, buttons: number, clickCount = 1) =>
-  page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount });
+  page.send('Input.dispatchMouseEvent', {
+    type,
+    x,
+    y,
+    // A move that names a button reaches the page as a drag with it held.
+    button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
+    buttons,
+    clickCount,
+  });
 /** Moves the mouse to a point of the window and clicks there. */
 async function clickAt(page: Page, x: number, y: number) {
   await mouse(page, 'mouseMoved', x, y, 0);
   await mouse(page, 'mousePressed', x, y, 1);
   await mouse(page, 'mouseReleased', x, y, 0);
+}
+/** Clicks what `element` finds with the pointer. */
+async function pointAndClick(page: Page, element: string) {
+  const [x, y] = await page.until<[number, number]>(
+    `(() => { const r = ${element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+    element,
+  );
+  await clickAt(page, x, y);
 }
 /** A drag from one point to another, the button still held at the end. */
 async function press(page: Page, x0: number, y0: number, x1: number, y1: number) {
@@ -4120,6 +4137,11 @@ const tabListHeading: Scenario = {
   },
 };
 
+const RIGHT_SIDEBAR = 'aside[aria-label="Right sidebar"]';
+const RIGHT_PANEL = `document.querySelector('${RIGHT_SIDEBAR}')`;
+const RIGHT_ICON = `document.querySelector('[aria-label="Show / hide Right sidebar"]')`;
+const AVATAR = `document.querySelector('[role=img][aria-label^="Notebook "]')`;
+
 const sidebarScenario: Scenario = {
   name: 'Left sidebar',
   async run(t) {
@@ -4320,9 +4342,8 @@ const sidebarScenario: Scenario = {
             wrong.push(
               ...(await page.evaluate<string[]>(
                 `(() => {
-                  const boxes = [${PIN}, ...document.querySelectorAll('header button, header span[aria-hidden]')]
-                    .map((el) => ({ name: el.ariaLabel ?? 'the Notebook’s name', r: el.getBoundingClientRect() }))
-                    .filter(({ r }) => r.width > 0)
+                  const boxes = [${PIN}, ...document.querySelectorAll('header button'), ${RIGHT_ICON}, ${AVATAR}]
+                    .map((el) => ({ name: el.ariaLabel, r: el.getBoundingClientRect() }))
                     .sort((a, b) => a.r.left - b.r.left);
                   return boxes.slice(1).flatMap(({ name, r }, i) => boxes[i].r.right > r.left + 1 ? [\`Zoom ${zoom}: \${boxes[i].name} over \${name}\`] : []);
                 })()`,
@@ -4335,6 +4356,857 @@ const sidebarScenario: Scenario = {
         },
       );
     } finally {
+      await app.quit();
+    }
+  },
+};
+
+const rightSidebarScenario: Scenario = {
+  name: 'Right sidebar',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      'Sketch.excalidraw': DRAWING,
+      '.neuron/settings.json': JSON.stringify({ avatar: '🌱' }),
+    });
+    let app = await launch({ notebook, support });
+    let { page } = app;
+    type Saved = {
+      showRightSidebar?: boolean;
+      rightSidebarWidth?: number;
+      pinTabs?: boolean;
+      shortcuts?: Record<string, string>;
+    };
+    const settingsFile = join(notebook, '.neuron/settings.json');
+    const saved = () => JSON.parse(readFileSync(settingsFile, 'utf8')) as Saved;
+    const LEFT = `document.querySelector('nav[aria-label="Left sidebar"]')`;
+    const ON_SCREEN = `!${RIGHT_PANEL}.classList.contains('opacity-0')`;
+    const HIDDEN = `!(${ON_SCREEN})`;
+    const FLOATING = `${ON_SCREEN} && ${RIGHT_PANEL}.classList.contains('shadow-float')`;
+    const SHOWN = `${ON_SCREEN} && !${RIGHT_PANEL}.classList.contains('shadow-float')`;
+    const ROW = `[...${RIGHT_PANEL}.querySelectorAll('button')].find((b) => b.textContent === 'Settings')`;
+    type Box = { left: number; right: number; top: number; bottom: number };
+    const box = (element: string) =>
+      page.evaluate<Box>(
+        `(() => { const { left, right, top, bottom } = ${element}.getBoundingClientRect(); return { left, right, top, bottom }; })()`,
+      );
+    const middle = async (element: string) => {
+      const { left, right, top, bottom } = await box(element);
+      return [(left + right) / 2, (top + bottom) / 2] as const;
+    };
+    const move = (x: number, y: number) => mouse(page, 'mouseMoved', x, y, 0);
+    const wide = () => page.evaluate<number>('innerWidth');
+    const clickIcon = async () => clickAt(page, ...(await middle(RIGHT_ICON)));
+    const corner = async () => [await box(RIGHT_ICON), await box(AVATAR)];
+    const save = (changes: object) =>
+      page.evaluate(`window.neuron.saveSettings(${JSON.stringify(changes)}).then(() => undefined)`);
+    /** Hidden, and still so once anything the pointer set off has had time to show it. */
+    const gone = async () => {
+      await page.until(HIDDEN, 'the Right sidebar hidden');
+      await sleep(500);
+      equal(await page.evaluate<boolean>(HIDDEN), true, 'the Right sidebar still hidden');
+    };
+    /** ⌥⌘→, through the window's input. */
+    const shortcut = () => page.press('ArrowRight', 39, { meta: true, alt: true });
+    try {
+      await t.check(
+        'hidden at first, its icon shows it in its own column and hides it again, the corner on the same pixels',
+        async () => {
+          equal(await page.evaluate<boolean>(HIDDEN), true, 'hidden in an existing Notebook');
+          const width = await wide();
+          const at = await corner();
+          equal((await box('document.querySelector("main")')).right, width, 'the Panes’ end');
+          await clickIcon();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          equal((await box('document.querySelector("main")')).right, width - 266, 'the Panes’ end');
+          const { left, right } = await box(RIGHT_PANEL);
+          equal([left, right], [width - 262, width - 4], 'the panel’s edges');
+          equal(await corner(), at, 'the corner while shown');
+          await eventually(() => saved().showRightSidebar === true, 'the Setting');
+          // The pointer is over the panel still: a second click undoes the first.
+          await clickIcon();
+          await gone();
+          await eventually(() => saved().showRightSidebar === false, 'the Setting');
+          await move(width - 2, 300);
+          await page.until(FLOATING, 'the Right sidebar floating');
+          equal(await corner(), at, 'the corner while it floats');
+          await move(400, 300);
+          await gone();
+        },
+      );
+      await t.check(
+        'the right edge floats it over the Panes, the corner keeps it, and it lingers 300 ms',
+        async () => {
+          const width = await wide();
+          await move(400, 300);
+          await move(width - 2, 300);
+          await page.until(FLOATING, 'the Right sidebar floating');
+          equal((await box('document.querySelector("main")')).right, width, 'the Panes stay');
+          await move(width - 100, 300);
+          await move(...(await middle(AVATAR)));
+          await sleep(500);
+          equal(await page.evaluate<boolean>(FLOATING), true, 'kept by the pointer on the Avatar');
+          await page.evaluate(`void (window.net.lingered = new Promise((done) => {
+            const panel = ${RIGHT_PANEL};
+            let left = 0;
+            document.addEventListener('mouseout', () => (left = performance.now()), { capture: true, once: true });
+            new MutationObserver((_, seen) => {
+              if (!panel.classList.contains('opacity-0')) return;
+              seen.disconnect();
+              done(performance.now() - left);
+            }).observe(panel, { attributeFilter: ['class'] });
+          }))`);
+          await move(400, 300);
+          const ms = await page.evaluate<number>('window.net.lingered');
+          if (ms < 290 || ms > 600) throw new Error(`it lingered ${ms.toFixed(0)} ms, not 300`);
+        },
+      );
+      await t.check('text selected to the right edge does not call it up', async () => {
+        await openByPalette(page, 'Note', 'Note.md');
+        const width = await wide();
+        await press(page, 500, 400, width - 2, 400);
+        await sleep(300);
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'hidden during the drag');
+        await mouse(page, 'mouseReleased', width - 2, 400, 0);
+        await move(400, 300);
+        await gone();
+      });
+      await t.check(
+        '⌥⌘→ and the palette show and hide it, with the cursor kept in a Note, and it can be rebound',
+        async () => {
+          await explorer(page);
+          await shortcut();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          await shortcut();
+          await gone();
+          await openByPalette(page, 'Note', 'Note.md');
+          await page.evaluate(`${VIEW}.focus(), ${VIEW}.dispatch({ selection: { anchor: 4 } })`);
+          await shortcut();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          equal(await page.evaluate(`${VIEW}.hasFocus`), true, 'the Note focused');
+          await clickAt(page, (await box(RIGHT_PANEL)).left + 60, 300);
+          equal(await page.evaluate(`${VIEW}.hasFocus`), true, 'the Note focused after a click');
+          equal(
+            await page.evaluate(`${VIEW}.state.selection.main.toJSON()`),
+            { anchor: 4, head: 4 },
+            'the cursor',
+          );
+          await paletteRun(page, 'Show / hide Right sidebar');
+          await gone();
+          await save({ shortcuts: { 'Show / hide Right sidebar': 'Mod+Alt+R' } });
+          await sleep(200);
+          await page.key('r', { meta: true, alt: true });
+          await page.until(SHOWN, 'the Right sidebar shown by its new Shortcut');
+          await page.key('r', { meta: true, alt: true });
+          await gone();
+          await save({ shortcuts: {} });
+        },
+      );
+      await t.check('the Drawing board ends where it starts', async () => {
+        await openByPalette(page, 'Sketch', 'Sketch.excalidraw');
+        await page.until(`document.querySelector('[data-drawing] canvas')`, 'the board');
+        await shortcut();
+        await page.until(SHOWN, 'the Right sidebar shown');
+        const width = await wide();
+        await page.until(
+          `[...document.querySelectorAll('[data-drawing], [data-drawing] canvas')].every((e) => Math.abs(e.getBoundingClientRect().right - ${width - 266}) < 1)`,
+          'the board and its canvas narrower',
+        );
+        await shortcut();
+        await gone();
+        await openByPalette(page, 'Note', 'Note.md');
+      });
+      await t.check('its left edge sets its width, 240px to 400px, and is reset', async () => {
+        await shortcut();
+        await page.until(SHOWN, 'the Right sidebar shown');
+        const inner = `${RIGHT_PANEL}.clientWidth - 16`;
+        const drag = async (by: number) => {
+          const { left } = await box(RIGHT_PANEL);
+          await press(page, left, 300, left + by, 300);
+          await mouse(page, 'mouseReleased', left + by, 300, 0);
+        };
+        await drag(-60);
+        await page.until(`${inner} === 300`, '300px wide');
+        await eventually(() => saved().rightSidebarWidth === 300, 'the Setting');
+        await drag(-300);
+        await eventually(() => saved().rightSidebarWidth === 400, 'no wider than 400px');
+        await drag(300);
+        await eventually(() => saved().rightSidebarWidth === 240, 'no narrower than 240px');
+        await drag(-60);
+        await eventually(() => saved().rightSidebarWidth === 300, 'the Setting');
+        const { left } = await box(RIGHT_PANEL);
+        await clickAt(page, left, 300);
+        for (const type of ['mousePressed', 'mouseReleased'])
+          await page.send('Input.dispatchMouseEvent', {
+            type,
+            x: left,
+            y: 300,
+            button: 'left',
+            buttons: type === 'mousePressed' ? 1 : 0,
+            clickCount: 2,
+          });
+        await page.until(`${inner} === 240`, 'the width reset');
+        await eventually(() => saved().rightSidebarWidth === 240, 'the Setting');
+      });
+      await t.check(
+        'too narrow for both, the Left sidebar narrows to 180px, then the Right one floats, its Setting kept',
+        async () => {
+          const [width, height] = await page.evaluate<number[]>('[outerWidth, outerHeight]');
+          const at = async (w: number) => {
+            await page.evaluate(`window.resizeTo(${w}, ${height})`);
+            await page.until(`innerWidth === ${w}`, `a window ${w}px wide`);
+            // The page hears of it as it draws its next frame.
+            await page.evaluate(
+              `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))`,
+            );
+            const [left, panes] = [await box(LEFT), await box('document.querySelector("main")')];
+            return {
+              left: left.right - left.left - 18,
+              panes: panes.right - panes.left,
+              right: await page.evaluate<boolean>(SHOWN),
+            };
+          };
+          await save({ pinTabs: true });
+          await page.until(SIDEBAR_SHOWN, 'the Left sidebar shown');
+          await move(500, 300);
+          try {
+            equal(await at(1100), { left: 240, panes: 568, right: true }, 'at 1100px');
+            equal(await at(860), { left: 208, panes: 360, right: true }, 'at 860px');
+            equal(await at(832), { left: 180, panes: 360, right: true }, 'at 832px');
+            equal(await at(831), { left: 240, panes: 565, right: false }, 'at 831px');
+            equal(saved().showRightSidebar, true, 'the Setting');
+            await move(829, 300);
+            await page.until(FLOATING, 'the Right sidebar called up at the edge');
+            await move(500, 300);
+            await gone();
+            // Its Command shows it over the Panes, where it has no column, before it hides it for good.
+            await shortcut();
+            await page.until(FLOATING, 'the Right sidebar shown over the Panes');
+            equal(saved().showRightSidebar, true, 'the Setting');
+            await shortcut();
+            await gone();
+            equal(saved().showRightSidebar, false, 'the Setting');
+            await shortcut();
+            await page.until(FLOATING, 'the Right sidebar shown over the Panes again');
+            equal(await at(1100), { left: 240, panes: 568, right: true }, 'with room again');
+          } finally {
+            await page.evaluate(`window.resizeTo(${width}, ${height})`);
+          }
+        },
+      );
+      await t.check('a shown sidebar covers no Launchbar icon, at any width or Zoom', async () => {
+        const [width, height] = await page.evaluate<number[]>('[outerWidth, outerHeight]');
+        const base = await page.evaluate<number>('devicePixelRatio');
+        const wrong: string[] = [];
+        for (const [pinTabs, showRightSidebar] of [
+          [true, true],
+          [true, false],
+          [false, true],
+        ]) {
+          // Shown with room for it: one shown without floats in over the Launchbar, as it was asked to.
+          await zoomTo(page, 100, base);
+          await page.evaluate(`window.resizeTo(1100, ${height})`);
+          await page.until('innerWidth === 1100', 'a wide window');
+          await save({ pinTabs, showRightSidebar });
+          await move(400, 300);
+          for (const w of [720, 832, 900])
+            for (const zoom of [50, 100, 130, 200]) {
+              await page.evaluate(`window.resizeTo(${w}, ${height})`);
+              await zoomTo(page, zoom, base);
+              const covered = await page.evaluate<string[]>(
+                `[...document.querySelectorAll('header button')].filter((b) => { const g = b.querySelector('svg').getBoundingClientRect(); return [g.left + 1, g.right - 1].some((x) => !b.contains(document.elementFromPoint(x, g.top + 8))); }).map((b) => b.ariaLabel)`,
+              );
+              if (covered.length)
+                wrong.push(
+                  `${w}px, Zoom ${zoom}, ${pinTabs ? 'Left ' : ''}${showRightSidebar ? 'Right' : ''}: ${covered}`,
+                );
+            }
+        }
+        await zoomTo(page, 100, base);
+        await page.evaluate(`window.resizeTo(${width}, ${height})`);
+        equal(wrong, [], 'what is covered');
+      });
+      await t.check('the Avatar is a mark: it names the Notebook and takes no click', async () => {
+        await save({ pinTabs: false, showRightSidebar: false });
+        await gone();
+        equal(
+          await page.evaluate(`[${AVATAR}.ariaLabel, ${AVATAR}.textContent, ${AVATAR}.tagName]`),
+          [`Notebook ${basename(notebook)}`, '🌱', 'SPAN'],
+          'the Avatar',
+        );
+        equal(
+          await page.evaluate(`document.querySelector('header').textContent`),
+          '',
+          'words in the Launchbar',
+        );
+        const focused = `document.activeElement.className`;
+        const before = await page.evaluate(focused);
+        await clickAt(page, ...(await middle(AVATAR)));
+        equal(await page.evaluate(focused), before, 'focus after a click');
+        equal(await page.evaluate<boolean>(HIDDEN), true, 'nothing shown by a click');
+        equal(await page.evaluate(`typeof window.neuron.notebookMenu`), 'undefined', 'its menu');
+      });
+      await t.check(
+        'its Settings row opens Settings and is lit while Settings shows in the focused Pane',
+        async () => {
+          const LIT = `${ROW}.getAttribute('aria-current') === 'page'`;
+          await shortcut();
+          await page.until(SHOWN, 'the Right sidebar shown');
+          equal(await page.evaluate(LIT), false, 'lit before');
+          await clickAt(page, ...(await middle(ROW)));
+          await page.until(LIT, 'the row lit');
+          await page.until(
+            `[...document.querySelectorAll('label span')].some((s) => s.textContent === 'Avatar')`,
+            'the Settings View',
+          );
+          await page.key('Escape');
+          await page.until(`!(${LIT})`, 'the row unlit');
+          await page.evaluate(`${ROW}.focus()`);
+          equal(await page.evaluate(`${ROW}.tabIndex`), 0, 'reached with Tab');
+          await shortcut();
+          await gone();
+          equal(await page.evaluate(`${ROW}.tabIndex`), -1, 'out of Tab’s reach while hidden');
+          equal(
+            await page.evaluate(`${RIGHT_PANEL}.contains(document.activeElement)`),
+            false,
+            'focus left in a hidden sidebar',
+          );
+        },
+      );
+      await t.check('its width and that it is shown are kept over a relaunch', async () => {
+        await save({ showRightSidebar: true, rightSidebarWidth: 300 });
+        await app.quit();
+        app = await launch({ notebook, support });
+        page = app.page;
+        await page.until(`${SHOWN} && ${RIGHT_PANEL}.clientWidth === 316`, 'shown, 300px wide');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const scheduledScenario: Scenario = {
+  name: 'Scheduled tasks',
+  async run(t) {
+    /** The day `days` from today, as a Todo's file writes it, at `time` when given. */
+    const day = (days: number, time?: string) => {
+      const now = new Date();
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+      return dayOf(date) + (time ? `T${time}` : '');
+    };
+    const todo = (tasks: object[], more: object = {}) =>
+      `${JSON.stringify({ type: 'neuron-todo', version: 1, ...more, tasks }, null, 2)}\n`;
+    const task = (id: string, title: string, due?: string, more: object = {}) => ({
+      id,
+      title,
+      ...(due ? { due } : {}),
+      ...more,
+      created: '2026-01-05T09:00',
+    });
+    const LATER = JSON.stringify({
+      type: 'neuron-todo',
+      version: 2,
+      tasks: [{ id: 'l', title: 'Later', due: day(9) }],
+    });
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      'Garden.todo': todo([task('g', 'Potatoes', day(-1)), task('h', 'Mulch')], {
+        tags: ['home'],
+        bookmark: true,
+      }),
+      'Home/Errands.todo': todo([
+        task('any', 'Any time', day(0)),
+        task('late', 'Late', day(0, '23:59')),
+        task('books', 'Books', day(3, '10:00')),
+      ]),
+      'Home/Water.todo': todo([
+        task('w', 'Water', day(1, '09:00'), { repeat: { every: 1, unit: 'day' } }),
+      ]),
+      'Later.todo': LATER,
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const file = (path: string) => join(notebook, path);
+    type Disk = { tags?: string[]; bookmark?: boolean; tasks: Record<string, string>[] };
+    const disk = (path: string) => JSON.parse(read(notebook, path)) as Disk;
+    /** The Tasks of a Todo's file, a Completed one marked. */
+    const written = (path: string) =>
+      disk(path).tasks.map((one) => (one.completed ? `${one.title} ✓` : one.title!));
+    const LIST = `[...${RIGHT_PANEL}.querySelectorAll('li')].map((row) => row.querySelector('button:not([role])').firstChild.textContent)`;
+    const rows = (expected: string[], what = expected.join(', ') || 'nothing') =>
+      page.until(
+        `JSON.stringify(${LIST}) === ${JSON.stringify(JSON.stringify(expected))}`,
+        `the list: ${what}`,
+      );
+    const heading = (text: string) =>
+      page.until(
+        `${RIGHT_PANEL}.querySelector('#scheduled-heading').textContent === ${JSON.stringify(text)}`,
+        text,
+      );
+    const CIRCLE = (title: string) =>
+      `${RIGHT_PANEL}.querySelector('[aria-label="Complete ${title}"]')`;
+    const ROW = (title: string) =>
+      `${CIRCLE(title)}.closest('li').querySelector('button:not([role])')`;
+    /** A day of the month showing, not one of those either side of it. */
+    const DAY = (due: string) =>
+      `${RIGHT_PANEL}.querySelector('[data-day="${due}"]:not([data-outside]) button')`;
+    const DOTTED = (due: string) => `getComputedStyle(${DAY(due)}, '::after').content !== 'none'`;
+    const click = (element: string) => pointAndClick(page, element);
+    /** Pages the calendar to the month `due` is in, from today's. */
+    const pageTo = async (due: string) => {
+      if (due.slice(0, 7) !== day(0).slice(0, 7))
+        await click(`${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
+      await page.until(DAY(due), `${due} in the calendar`);
+    };
+    /** ⌥⌘→, and the sidebar shown or hidden by it. */
+    const toggle = async (shown: boolean) => {
+      await page.press('ArrowRight', 39, { meta: true, alt: true });
+      await page.until(
+        `${RIGHT_PANEL}.classList.contains('opacity-0') === ${!shown}`,
+        'the sidebar',
+      );
+    };
+    const open = async (path: string) => {
+      await openByPalette(page, basename(path, '.todo'), path);
+      await page.until(`document.querySelector('.task-list textarea')`, `${path} drawn`);
+    };
+    const FIRST = ['Potatoes', 'Late', 'Any time', 'Water', 'Books', 'Later'];
+    try {
+      await t.check(
+        'every Scheduled task is listed by day and time, an Overdue one in semibold, with a dot on its day',
+        async () => {
+          await toggle(true);
+          await heading('Upcoming');
+          await rows(FIRST);
+          equal(
+            await page.evaluate(
+              `[...${RIGHT_PANEL}.querySelectorAll('[data-when]')].slice(0, 4).map((w) => [w.textContent, getComputedStyle(w).fontWeight])`,
+            ),
+            [
+              ['Yesterday', '600'],
+              ['Today, 23:59', '400'],
+              ['Today', '400'],
+              ['Tomorrow, 09:00', '400'],
+            ],
+            'when each is due',
+          );
+          equal(await page.evaluate(DOTTED(day(0))), true, 'today’s dot');
+          equal(
+            await page.evaluate(
+              `${ROW('Potatoes')}.getAttribute('aria-label').includes('Overdue')`,
+            ),
+            true,
+            'Overdue said',
+          );
+          equal(await page.evaluate(`${CIRCLE('Later')}.disabled`), true, 'a locked Todo’s circle');
+          await click(CIRCLE('Later'));
+          await sleep(300);
+          equal(read(notebook, 'Later.todo'), LATER, 'the locked file');
+        },
+      );
+      await t.check(
+        'a day picked lists that day alone until it is clicked again, and is forgotten when the sidebar hides; focus stays in the Note',
+        async () => {
+          await openByPalette(page, 'Note', 'Note.md');
+          await cursor(page);
+          await page.until(`document.activeElement?.closest('.cm-editor')`, 'the cursor in it');
+          const height = () =>
+            page.evaluate<number>(
+              `${RIGHT_PANEL}.querySelector('table').getBoundingClientRect().height`,
+            );
+          const tall = await height();
+          await pageTo(day(3));
+          await click(DAY(day(3)));
+          await rows(['Books']);
+          equal(
+            await page.evaluate(`${RIGHT_PANEL}.querySelector('[data-when]').textContent`),
+            '10:00',
+            'its time only',
+          );
+          await click(DAY(day(3)));
+          await heading('Upcoming');
+          await rows(FIRST);
+          await pageTo(day(5));
+          await click(DAY(day(5)));
+          await page.until(`${RIGHT_PANEL}.textContent.includes('Nothing due')`, 'Nothing due');
+          for (let i = 0; i < 12; i++) {
+            await click(`${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
+            equal(await height(), tall, 'the calendar’s height');
+          }
+          equal(
+            await page.evaluate(`!!document.activeElement?.closest('.cm-editor')`),
+            true,
+            'the cursor still in the Note',
+          );
+          await toggle(false);
+          await toggle(true);
+          await heading('Upcoming');
+          await page.until(DAY(day(0)), 'this month');
+        },
+      );
+      await t.check(
+        'a circle completes a Task of a Todo that is not open, in its file alone',
+        async () => {
+          await pageTo(day(-1)).catch(() => {}); // yesterday may be in the month before
+          await click(CIRCLE('Potatoes'));
+          await rows(FIRST.slice(1));
+          await eventually(
+            () => equalTo(written('Garden.todo'), ['Mulch', 'Potatoes ✓']),
+            'the file',
+          );
+          const { tags, bookmark } = disk('Garden.todo');
+          equal([tags, bookmark], [['home'], true], 'the rest of the file');
+          equal(await page.evaluate(TABS), ['Note'], 'the Tabs');
+          equal(await page.evaluate(`!!${DAY(day(-1))} && ${DOTTED(day(-1))}`), false, 'its dot');
+        },
+      );
+      await t.check(
+        'a repeating Task moves to its next Due date and leaves a Completed copy',
+        async () => {
+          await click(CIRCLE('Water'));
+          await page.until(
+            `${ROW('Water')}.querySelector('[data-when]').textContent !== 'Tomorrow, 09:00'`,
+            'its next day',
+          );
+          await eventually(
+            () => equalTo(written('Home/Water.todo'), ['Water', 'Water ✓']),
+            'the copy on disk',
+          );
+          equal(disk('Home/Water.todo').tasks[0]!.due, day(2, '09:00'), 'its Due date');
+        },
+      );
+      await t.check('a click on a row opens its Todo with that Task focused', async () => {
+        await click(ROW('Books'));
+        await page.until(`${SHOWING} === 'Home/Errands.todo'`, 'its Todo');
+        const FOCUSED = `document.activeElement?.matches('.task-list textarea') && document.activeElement.value`;
+        await page.until(`${FOCUSED} === 'Books'`, 'the cursor in Books');
+        await click(ROW('Any time'));
+        await page.until(`${FOCUSED} === 'Any time'`, 'the cursor in Any time');
+        // Opened again by its Tab, no Task is asked for any more.
+        await openByPalette(page, 'Note', 'Note.md');
+        await open('Home/Errands.todo');
+        await sleep(200);
+        equal(await page.evaluate(FOCUSED), false, 'the cursor in a Task');
+      });
+      await t.check(
+        'in an Open todo it keeps what is typed and not saved, in the field too, and can be undone',
+        async () => {
+          const titleOf = (value: string) =>
+            `[...document.querySelectorAll('.task-list textarea[data-field=title]')].find((f) => f.value === '${value}')`;
+          await page.evaluate(`${titleOf('Books')}.focus()`);
+          await page.press('End', 35);
+          await page.type(' back');
+          await click(CIRCLE('Late'));
+          await rows(['Any time', 'Water', 'Books back', 'Later']);
+          await eventually(
+            () => equalTo(written('Home/Errands.todo'), ['Any time', 'Books back', 'Late ✓']),
+            'both on disk',
+          );
+          equal(
+            filesIn(notebook).filter((path) => path.includes('conflicted')),
+            [],
+            'Conflicted copies',
+          );
+          await page.evaluate(`document.activeElement.blur()`);
+          await page.key('z', { meta: true });
+          await rows(['Late', 'Any time', 'Water', 'Books back', 'Later']);
+          await eventually(
+            () => equalTo(written('Home/Errands.todo'), ['Any time', 'Late', 'Books back']),
+            'the undo on disk',
+          );
+        },
+      );
+      await t.check(
+        'a Todo open in the other Pane keeps its unsaved change, and shows the Task completed',
+        async () => {
+          await paletteRun(page, 'Split');
+          await page.until(`document.querySelectorAll('[data-pane]').length === 2`, 'two Panes');
+          await page.until(`document.querySelector('.task-list')`, 'the Todo in one');
+          const ADD = `document.querySelector('.task-list input[aria-label="Add a task"]')`;
+          await click(ADD); // its Pane takes the focus
+          await page.type('Unsaved');
+          await page.key('Enter');
+          await paletteRun(page, 'Switch Pane');
+          await page.until(
+            `!document.activeElement?.closest('.task-list')`,
+            'the other Pane focused',
+          );
+          await click(CIRCLE('Late'));
+          await eventually(
+            () =>
+              equalTo(written('Home/Errands.todo'), [
+                'Unsaved',
+                'Any time',
+                'Books back',
+                'Late ✓',
+              ]),
+            'both on disk',
+          );
+          await page.until(
+            `[...document.querySelectorAll('.task-list [data-open-task] textarea[data-field=title]')].map((f) => f.value).join() === 'Unsaved,Any time,Books back'`,
+            'the Task list',
+          );
+          await paletteRun(page, 'Split');
+        },
+      );
+      await t.check(
+        'it follows an outside change, a Todo archived and brought back, and one deleted',
+        async () => {
+          const LEFT = ['Any time', 'Water', 'Books back', 'Later'];
+          await rows(LEFT);
+          writeFileSync(file('Garden.todo'), todo([task('s', 'Seeds', day(2))]));
+          await rows(['Any time', 'Water', 'Seeds', 'Books back', 'Later']);
+          await openByPalette(page, 'Note', 'Note.md');
+          await page.key('Escape');
+          await select(page, ['Garden.todo']);
+          await paletteRun(page, 'Archive');
+          await rows(LEFT, 'without the archived Todo’s');
+          await undo(page);
+          await rows(['Any time', 'Water', 'Seeds', 'Books back', 'Later']);
+          rmSync(file('Garden.todo'));
+          await rows(LEFT, 'without the deleted Todo’s');
+        },
+      );
+      await t.check(
+        'from the keyboard: Tab goes from the calendar to each circle and row, and completing goes on to the next',
+        async () => {
+          await page.evaluate(
+            `${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]').focus()`,
+          );
+          const stops: string[] = [];
+          for (let i = 0; i < 4; i++) {
+            await page.press('Tab', 9);
+            stops.push(
+              await page.evaluate<string>(`document.activeElement.getAttribute('aria-label')`),
+            );
+          }
+          equal(stops[0]!.startsWith('Today, '), true, `today, not ${stops[0]}`);
+          equal(stops[1], 'Complete Any time', 'the first circle');
+          equal(stops[2]!.startsWith('Any time, due '), true, 'the first row');
+          equal(stops[3], 'Complete Water', 'the second circle');
+          await page.evaluate(`${CIRCLE('Any time')}.focus()`);
+          await page.evaluate(`document.activeElement.click()`);
+          await rows(['Water', 'Books back', 'Later']);
+          await page.until(
+            `document.activeElement === ${CIRCLE('Water')}`,
+            'the next circle focused',
+          );
+          await page.evaluate(`${DAY(day(0))}.focus()`);
+          await page.press('ArrowRight', 39);
+          await page.until(
+            `document.activeElement.closest('[data-day]')?.dataset.day === '${day(1)}'`,
+            'the next day focused',
+          );
+        },
+      );
+      await t.check('today and Overdue move on at midnight by themselves', async () => {
+        // The window's clock, set to 2 s before midnight.
+        await page.evaluate(`void (() => {
+          const Real = Date;
+          const now = new Real();
+          const ahead = new Real(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - 2000 - now.getTime();
+          window.Date = class extends Real {
+            constructor(...at) { if (at.length) super(...at); else super(Real.now() + ahead); }
+            static now() { return Real.now() + ahead; }
+          };
+        })()`);
+        writeFileSync(file('Garden.todo'), todo([task('n', 'Tonight', day(0))]));
+        await page.until(
+          `${ROW('Tonight')}.querySelector('[data-when]').textContent === 'Today'`,
+          'due today',
+        );
+        await page.until(
+          `${ROW('Tonight')}.querySelector('[data-when]').textContent === 'Yesterday'`,
+          'due yesterday',
+          6000,
+        );
+        await page.until(
+          `${RIGHT_PANEL}.querySelector('[data-today]').dataset.day === '${day(1)}'`,
+          'the calendar’s today',
+        );
+      });
+      await t.check(
+        'only the list scrolls, and in the shortest window all is in reach',
+        async () => {
+          writeFileSync(
+            file('Garden.todo'),
+            todo(Array.from({ length: 40 }, (_, i) => task(`m${i}`, `Many ${i}`, day(4)))),
+          );
+          await page.until(`${LIST}.length > 40`, 'a long list');
+          const SCROLLS = `[...${RIGHT_PANEL}.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === 'auto').map((e) => e.tagName)`;
+          const size = (height: number) =>
+            page.send('Emulation.setDeviceMetricsOverride', {
+              width: 1100,
+              height,
+              deviceScaleFactor: 0,
+              mobile: false,
+            });
+          await size(800);
+          await page.until(`JSON.stringify(${SCROLLS}) === '["UL"]'`, 'the list alone scrolling');
+          await size(400);
+          await page.until(
+            `(() => {
+            const last = [...${RIGHT_PANEL}.querySelectorAll('li')].at(-1);
+            last.scrollIntoView();
+            const row = last.getBoundingClientRect();
+            const settings = [...${RIGHT_PANEL}.querySelectorAll('button')].at(-1).getBoundingClientRect();
+            return row.bottom <= settings.top && settings.bottom <= innerHeight;
+          })()`,
+            'the last row above Settings',
+          );
+          await page.send('Emulation.clearDeviceMetricsOverride');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const doubleClicks: Scenario = {
+  name: 'Double-clicks on a circle',
+  async run(t) {
+    const day = (days: number) => {
+      const now = new Date();
+      return dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+    };
+    const task = (title: string, days: number, more: object = {}) => ({
+      id: title,
+      title,
+      due: day(days),
+      ...more,
+      created: '2026-01-05T09:00',
+    });
+    const { notebook, support } = await notebookOf({
+      'Errands.todo': JSON.stringify({
+        type: 'neuron-todo',
+        version: 1,
+        tasks: [
+          task('Water', -1, { repeat: { every: 1, unit: 'day' } }),
+          ...['One', 'Two', 'Three', 'Four', 'Five'].map((title, i) => task(title, 5 + i)),
+        ],
+      }),
+      '.neuron/settings.json': JSON.stringify({ showRightSidebar: true }),
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    /** The titles on disk, a Completed one marked. */
+    const written = () =>
+      (JSON.parse(read(notebook, 'Errands.todo')).tasks as Record<string, string>[]).map((one) =>
+        one.completed ? `${one.title} ✓` : one.title!,
+      );
+    const CIRCLE = (within: string, title: string) =>
+      `document.querySelector('${within} [aria-label="Complete ${title}"]')`;
+    /** The two clicks of a double-click on the circle, the second once `moved` holds: another circle may be there by then. */
+    const doubleClick = async (circle: string, moved: string) => {
+      const [x, y] = await page.until<[number, number]>(
+        `(() => { const r = ${circle}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+        circle,
+      );
+      await clickAt(page, x, y);
+      await page.until(moved, 'the row to go');
+      await mouse(page, 'mousePressed', x, y, 1, 2);
+      await mouse(page, 'mouseReleased', x, y, 0, 2);
+      await sleep(1500); // past autosave
+    };
+    try {
+      await t.check(
+        'in the Right sidebar a double-click completes a repeating Task once, not twice',
+        async () => {
+          const circle = CIRCLE(RIGHT_SIDEBAR, 'Water');
+          await page.until(circle, 'the list');
+          const when = `${circle}.closest('li').querySelector('[data-when]').textContent`;
+          await doubleClick(circle, `${when} !== 'Yesterday'`);
+          equal(written(), ['Water', 'One', 'Two', 'Three', 'Four', 'Five', 'Water ✓'], 'on disk');
+        },
+      );
+      await t.check(
+        'in the Right sidebar a double-click completes one Task, not the next one that slides under it',
+        async () => {
+          const circle = CIRCLE(RIGHT_SIDEBAR, 'One');
+          await doubleClick(circle, `!${circle}`);
+          equal(
+            written().filter((title) => title.endsWith('✓')),
+            ['One ✓', 'Water ✓'],
+            'on disk',
+          );
+        },
+      );
+      await t.check('in the Task list a double-click completes one Task too', async () => {
+        await openByPalette(page, 'Errands', 'Errands.todo');
+        const circle = CIRCLE('.task-list', 'Two');
+        await doubleClick(circle, `!${circle}`);
+        equal(
+          written().filter((title) => title.endsWith('✓')),
+          ['Two ✓', 'One ✓', 'Water ✓'],
+          'on disk',
+        );
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
+const failedSwitch: Scenario = {
+  name: 'Switch Notebook with a failed save',
+  async run(t) {
+    const one = await notebookOf({
+      'Alpha.md': 'alpha\n',
+      '.neuron/settings.json': JSON.stringify({ showRightSidebar: true }),
+    });
+    const two = await notebookOf({ 'Beta.md': 'beta\n' });
+    const registryFile = join(one.support, 'notebooks.json');
+    writeFileSync(
+      registryFile,
+      JSON.stringify({ notebooks: [one.notebook, two.notebook], open: [one.notebook] }),
+    );
+    const answer = join(temp('answer'), 'button');
+    const app = await launch({ support: one.support, env: { NEURON_BENCH_ANSWER: answer } });
+    const { page } = app;
+    const asked = () =>
+      app.output().split('neuron:asked Some changes could not be saved.').length - 1;
+    const other = basename(two.notebook);
+    try {
+      await page.until(NOTEBOOK_ROW(other), 'the other Notebook’s row');
+      await openByPalette(page, 'Alpha', 'Alpha.md');
+      await cursor(page);
+      chmodSync(one.notebook, 0o555); // no file can be replaced in it
+      await page.type('quokka');
+      await page.key('s', { meta: true });
+      await page.until(`${NOTICE}.includes('Couldn’t save')`, 'the failed save');
+      await t.check(
+        'a click on a row asks first, and Cancel stays with the text as it was',
+        async () => {
+          writeFileSync(answer, 'Cancel');
+          await page.evaluate(`void (window.same = true)`);
+          await clickNotebook(page, other);
+          await eventually(() => asked() === 1, 'the question');
+          await sleep(500);
+          equal(await page.evaluate(`window.same`), true, 'the page as it was');
+          equal(await page.evaluate(SHOWING), 'Alpha.md', 'the Note showing');
+          equal(await page.evaluate(TEXT), 'alpha\nquokka', 'its text');
+          await cursor(page);
+          await page.type('!');
+          equal(await page.evaluate(TEXT), 'alpha\nquokka!', 'its text, typed on');
+          equal(read(one.notebook, 'Alpha.md'), 'alpha\n', 'the file');
+          equal(
+            JSON.parse(readFileSync(registryFile, 'utf8')).lastShown[0],
+            one.notebook,
+            'the Notebook last shown',
+          );
+        },
+      );
+      await t.check('going on switches, asked again', async () => {
+        writeFileSync(answer, 'Switch Anyway');
+        await clickNotebook(page, other);
+        await page.until(`${ROWS('Explorer')}.join() === 'Beta.md'`, 'the other Notebook', 10000);
+        equal(asked(), 2, 'times asked');
+        equal(read(one.notebook, 'Alpha.md'), 'alpha\n', 'the file left');
+      });
+    } finally {
+      chmodSync(one.notebook, 0o755);
       await app.quit();
     }
   },
@@ -4710,6 +5582,215 @@ function osascript(script: string, js = false) {
   }
 }
 
+/** The Right sidebar's rows of Notebooks, by the name VoiceOver reads. */
+const NOTEBOOKS = `[...${RIGHT_PANEL}.querySelectorAll('section[aria-labelledby=notebooks-heading] button[aria-label]')].map((b) => b.ariaLabel)`;
+const NOTEBOOK_ROW = (label: string) =>
+  `[...${RIGHT_PANEL}.querySelectorAll('button')].find((b) => b.ariaLabel === ${JSON.stringify(label)})`;
+/** Shows the Right sidebar in its column. */
+async function showNotebooks(page: Page) {
+  await page.evaluate(
+    `window.neuron.saveSettings({ showRightSidebar: true }).then(() => undefined)`,
+  );
+  await page.until(
+    `!${RIGHT_PANEL}.classList.contains('opacity-0') && !${RIGHT_PANEL}.classList.contains('shadow-float')`,
+    'the Right sidebar shown',
+  );
+}
+const clickNotebook = (page: Page, label: string) => pointAndClick(page, NOTEBOOK_ROW(label));
+
+const notebooksScenario: Scenario = {
+  name: 'Notebooks',
+  async run(t) {
+    const folders = temp('notebooks');
+    const support = temp('support');
+    const shown = JSON.stringify({ showRightSidebar: true });
+    const make = async (path: string, settings = shown) => {
+      const notebook = join(folders, path);
+      await writeNotebook(notebook, {
+        [`In ${basename(path)}.md`]: 'text\n',
+        '.neuron/settings.json': settings,
+      });
+      return notebook;
+    };
+    const fieldnotes = await make('Fieldnotes');
+    const studio = await make(
+      'Studio',
+      JSON.stringify({
+        showRightSidebar: true,
+        avatar: '🌱',
+        shortcuts: { 'Add Notebook': 'Mod+J' },
+      }),
+    );
+    const recipes = await make('Recipes');
+    const garden = await make('Garden');
+    const otherStudio = await make('Old/Studio');
+    const registryFile = join(support, 'notebooks.json');
+    // As an earlier Neuron wrote it: no order kept.
+    writeFileSync(
+      registryFile,
+      JSON.stringify({ notebooks: [fieldnotes, studio, recipes, garden], open: [fieldnotes] }),
+    );
+    const onDisk = () =>
+      JSON.parse(readFileSync(registryFile, 'utf8')) as {
+        notebooks: string[];
+        lastShown: string[];
+      };
+    let app = await launch({ support });
+    let { page } = app;
+    const listed = (labels: string[], on = page) =>
+      on.until(
+        `JSON.stringify(${NOTEBOOKS}) === ${JSON.stringify(JSON.stringify(labels))}`,
+        `the rows ${labels.join(', ')}`,
+      );
+    const shows = (name: string) =>
+      page.until(`${ROWS('Explorer')}.join() === 'In ${name}.md'`, `${name} showing`, 10000);
+    try {
+      await t.check(
+        'a registry file from an earlier Neuron lists three, the one showing first and lit, each with its Avatar',
+        async () => {
+          await listed(['Fieldnotes', 'Studio', 'Recipes']);
+          equal(
+            await page.evaluate(
+              `[...${RIGHT_PANEL}.querySelectorAll('section button[aria-label]')].map((b) => [b.querySelector('span span').textContent, b.getAttribute('aria-current')])`,
+            ),
+            [
+              ['F', 'page'],
+              ['🌱', null],
+              ['R', null],
+            ],
+            'the Avatars and the lit row',
+          );
+        },
+      );
+      await t.check('a click on a row switches, and the one left comes next', async () => {
+        await clickNotebook(page, 'Recipes');
+        await shows('Recipes');
+        await listed(['Recipes', 'Fieldnotes', 'Studio']);
+      });
+      await t.check('a double-click on a row switches once', async () => {
+        const [x, y] = await page.evaluate<[number, number]>(
+          `(() => { const r = ${NOTEBOOK_ROW('Fieldnotes')}.getBoundingClientRect(); return [r.x + 60, r.y + 10]; })()`,
+        );
+        for (const clickCount of [1, 2])
+          for (const type of ['mousePressed', 'mouseReleased'])
+            await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+        await shows('Fieldnotes');
+        await sleep(500);
+        await shows('Fieldnotes');
+        await listed(['Fieldnotes', 'Recipes', 'Studio']);
+      });
+      await t.check('a click on the lit row does nothing', async () => {
+        await page.evaluate(`void (window.same = true)`);
+        const before = readFileSync(registryFile, 'utf8');
+        await clickNotebook(page, 'Fieldnotes');
+        await sleep(500);
+        equal(await page.evaluate(`window.same`), true, 'the page as it was');
+        equal(readFileSync(registryFile, 'utf8'), before, 'the registry');
+      });
+      await t.check(
+        'one whose folder is missing is left out, the next in its place, and is back with its folder',
+        async () => {
+          const away = join(folders, 'Away');
+          const again = () => page.evaluate(`void window.dispatchEvent(new Event('focus'))`);
+          renameSync(recipes, away);
+          await again();
+          await listed(['Fieldnotes', 'Studio', 'Garden']);
+          renameSync(away, recipes);
+          await again();
+          await listed(['Fieldnotes', 'Recipes', 'Studio']);
+        },
+      );
+      await t.check('the order is kept over a relaunch', async () => {
+        await app.quit();
+        app = await launch({ support });
+        page = app.page;
+        await listed(['Fieldnotes', 'Recipes', 'Studio']);
+      });
+      await t.check(
+        'Tab reaches the rows and Open Notebook, and Enter on a row switches',
+        async () => {
+          await page.evaluate(`${NOTEBOOK_ROW('Fieldnotes')}.focus()`);
+          const focused = `document.activeElement.ariaLabel ?? document.activeElement.textContent`;
+          const reached = [];
+          for (let i = 0; i < 3; i++) {
+            await page.press('Tab', 9);
+            reached.push(await page.evaluate(focused));
+          }
+          equal(reached, ['Recipes', 'Studio', 'Open Notebook'], 'what Tab reached');
+          await page.evaluate(`${NOTEBOOK_ROW('Studio')}.focus()`);
+          await page.press('Enter', 13);
+          await shows('Studio');
+        },
+      );
+      await t.check(
+        'Open Notebook opens Onboarding, as a Shortcut set for Add Notebook does',
+        async () => {
+          const OPEN = `document.querySelector('.onboarding, [role=dialog]') !== null`;
+          await pointAndClick(
+            page,
+            `[...${RIGHT_PANEL}.querySelectorAll('button')].find((b) => b.textContent === 'Open Notebook')`,
+          );
+          await page.until(OPEN, 'Onboarding');
+          await page.key('Escape');
+          await page.until(`!(${OPEN})`, 'Onboarding closed');
+          await page.key('j', { meta: true });
+          await page.until(OPEN, 'Onboarding by the Shortcut');
+          await page.key('Escape');
+          await page.until(`!(${OPEN})`, 'Onboarding closed again');
+        },
+      );
+      await app.quit();
+      writeFileSync(
+        registryFile,
+        JSON.stringify({
+          notebooks: [fieldnotes, studio, recipes, garden, otherStudio],
+          open: [studio, garden],
+          lastShown: [garden, otherStudio, studio, fieldnotes],
+        }),
+      );
+      app = await launch({ support });
+      const windows = await app.pages(2);
+      const named = async (name: string) => {
+        for (const w of windows)
+          if (await w.until(`${ROWS('Explorer')}[0]`).then((row) => row === `In ${name}.md`))
+            return w;
+        throw new Error(`no window on ${name}`);
+      };
+      page = await named('Studio');
+      const other = await named('Garden');
+      const [here, there] = [`Studio — ${studio}`, `Studio — ${otherStudio}`];
+      await t.check('two of the same name are told apart by their folders', async () => {
+        await listed([here, 'Garden', there]);
+        const words = await page.evaluate<string[]>(
+          `[...${RIGHT_PANEL}.querySelectorAll('section button[aria-label^=Studio] bdi')].map((b) => b.textContent)`,
+        );
+        equal(words, [dirname(studio), dirname(otherStudio)], 'the folders shown');
+      });
+      await t.check(
+        'a click on one open in another window brings that window forward and leaves this one',
+        async () => {
+          await page.evaluate(`void (window.same = true)`);
+          await other.evaluate(`void (window.same = true)`);
+          await clickNotebook(page, there); // so Garden is no longer the last shown
+          await page.until(`window.same === undefined && ${NOTEBOOKS}.length === 3`, 'the switch');
+          await listed([there, 'Garden', here]);
+          // The other window's rows follow what this one shows.
+          await listed(['Garden', there, here], other);
+          await page.evaluate(`void (window.same = true)`);
+          await clickNotebook(page, 'Garden');
+          await eventually(() => onDisk().lastShown[0] === garden, 'Garden the last shown');
+          await listed([there, 'Garden', here]);
+          equal(await page.evaluate(`window.same`), true, 'this window as it was');
+          equal(await other.evaluate(`window.same`), true, 'the other window as it was');
+          equal((await app.pages(2)).length, 2, 'windows');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const twoWindows: Scenario = {
   name: 'Two windows',
   async run(t) {
@@ -4763,24 +5844,8 @@ const twoWindows: Scenario = {
       await t.check(
         'switching Notebook in a window shows only the new Notebook’s Notes',
         async () => {
-          // Switch Notebook offers only a native menu, reached through Accessibility. macOS lets a
-          // background session neither bring the app forward nor reach the menu, so there it is skipped (#178).
-          osascript(
-            `ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${app.pid}).activateWithOptions(3)`,
-            true,
-          );
-          const app_ = `tell application "System Events" to tell (first process whose unix id is ${app.pid})`;
-          if (osascript(`${app_} to get frontmost`) !== 'true')
-            skip(
-              'the app cannot be brought forward here, so its native Switch Notebook menu cannot be driven',
-            );
-          await a.evaluate(`window.focus()`);
-          await a.key('o', { meta: true });
-          const label = basename(three.notebook);
-          let clicked = null;
-          for (let i = 0; i < 40 && clicked === null; i++, await sleep(100))
-            clicked = osascript(`${app_} to click menu item ${JSON.stringify(label)} of menu 1`);
-          if (clicked === null) throw new Error(`no menu item ${label} to click`);
+          await showNotebooks(a);
+          await clickNotebook(a, basename(three.notebook));
           await a.until(
             `window.neuron.files().then((f) => f.root === ${JSON.stringify(three.notebook)})`,
             'the third Notebook shown',
@@ -4789,6 +5854,13 @@ const twoWindows: Scenario = {
           await a.until(`${ROWS('Explorer')}.join() === 'Gamma.md'`, 'Gamma alone');
         },
       );
+      await t.check('two windows switching to one Notebook at once: it opens in one', async () => {
+        const to = `void window.neuron.switchNotebook(${JSON.stringify(one.notebook)})`;
+        await Promise.all([a.evaluate(to), b.evaluate(to)]);
+        await sleep(2000);
+        const now = await Promise.all([a, b].map(rootOf));
+        equal(now.filter((root) => root === one.notebook).length, 1, 'windows showing it');
+      });
     } finally {
       await app.quit();
     }
@@ -5938,7 +7010,12 @@ const tooltips: Scenario = {
         equal(await tooltip(page, LABELLED('Bookmarks')), 'Bookmarks⌥⌘B', 'the Bookmarks icon');
         equal(await tooltip(page, LABELLED('New Folder')), 'New Folder⇧⌘N', 'the header icon');
         equal(
-          await tooltip(page, `document.querySelector('header button[aria-label^=Notebook]')`),
+          await tooltip(page, LABELLED('Show / hide Right sidebar')),
+          'Show / hide Right sidebar⌥⌘→',
+          'the Right sidebar’s icon',
+        );
+        equal(
+          await tooltip(page, `document.querySelector('[role=img][aria-label^=Notebook]')`),
           basename(notebook),
           'the Avatar',
         );
@@ -6018,8 +7095,13 @@ const scenarios = [
   launchScenario,
   tabListHeading,
   sidebarScenario,
+  rightSidebarScenario,
+  scheduledScenario,
+  doubleClicks,
   lightsScenario,
   smallParts,
+  notebooksScenario,
+  failedSwitch,
   twoWindows,
   oneNotebookTwoWindows,
 ];

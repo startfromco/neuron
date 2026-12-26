@@ -377,7 +377,7 @@ test('the Scheduled tasks are the Open tasks with a Due date', () => {
     'z9',
     {},
   );
-  expect(scheduledIn(todo)).toEqual([
+  expect(scheduledIn({ todo })).toEqual([
     {
       id: 'k3f9x2',
       title: 'Renew passport',

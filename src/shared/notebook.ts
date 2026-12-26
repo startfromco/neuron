@@ -1,7 +1,7 @@
 import type { FileChanges, ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
 import type { ThemeEdit } from './themeFile';
-import type { Scheduled } from './todo';
+import type { ScheduledTodos } from './todo';
 import type { Lights } from './window';
 
 /** The extension each kind of file ends with. */
@@ -176,6 +176,17 @@ export type Opened = ExplorerState & {
   themes: Record<string, string>;
 };
 
+/** A row of the Right sidebar's Notebooks. */
+export type ListedNotebook = {
+  path: string;
+  /** Its folder's name. */
+  name: string;
+  /** The name, with the path when another Registered Notebook shares it, as the Switch Notebook menu has it. */
+  label: string;
+  /** Its Avatar Setting; empty shows the name's first letter. */
+  avatar: string;
+};
+
 /** What a rename did: the Note or Folder at `from` is at `to`. Move, Archive and Trash reuse it. */
 export type Moved = {
   from: string;
@@ -247,7 +258,7 @@ export type Survey = {
   notebooks: ({ path: string; label: string } & Pick<Survey, 'special' | 'theme' | 'themeFile'>)[];
 };
 
-/** What Add Notebook writes: the Special folder names, the Theme, and the Registered Notebook whose Settings to copy, if any. */
+/** What Onboarding writes: the Special folder names, the Theme, and the Registered Notebook whose Settings to copy, if any. */
 export type Choice = {
   special: Survey['special'];
   theme: Settings['theme'];
@@ -256,7 +267,7 @@ export type Choice = {
 
 /** The work main did on a Notebook since launch, as the bench counts it (NEURON_BENCH only). */
 export type Work = {
-  /** Notes and Drawings read by the Notebook index. */
+  /** Files read by the Notebook index, and settings files read for the Right sidebar’s Notebooks. */
   reads: number;
   /** Walks of the Notebook or one of its Folders by the index. */
   walks: number;
@@ -289,12 +300,14 @@ export type NeuronApi = {
   writeDrawing: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** A Todo's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
   readTodo: (path: string) => Promise<string>;
+  /** The text the Todo's file holds, to change it; rejects at once, and has it downloaded, when that is not on this Mac. */
+  todoAtHand: (path: string) => Promise<string>;
   /** Makes a Todo at `path`, as `createDrawing` makes a Drawing: an empty one, or with `text` the first write of a New Todo. */
   createTodo: (path: string, text?: string) => Promise<Made>;
   /** Replaces a Todo's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
   writeTodo: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** The Scheduled tasks of every Todo outside the Archive and the Trash, by path, as the Search index knows them. */
-  scheduled: () => Promise<Record<string, Scheduled[]>>;
+  scheduled: () => Promise<ScheduledTodos>;
   /** The best 50 Notes and Todos for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Notebook's Tags, lower-cased and once each, as the Search index knows them. */
@@ -349,12 +362,16 @@ export type NeuronApi = {
   chooseFolder: () => Promise<Survey | null>;
   /** Onboarding's last step: writes the choice into the chosen folder, registers it and opens it in this window. */
   addNotebook: (choice: Choice) => Promise<void>;
-  /** Runs `start` when Add Notebook is chosen from a menu. Returns a function that stops it. */
-  onOnboard: (start: () => void) => () => void;
   /** Switch Notebook and Open Notebook in new window list the Registered Notebooks; Remove Notebook asks, then forgets this one. */
   notebookCommand: (command: 'switch' | 'window' | 'remove') => Promise<void>;
-  /** Opens the Avatar's menu with its top-left corner at `at`, in window coordinates. */
-  notebookMenu: (at: { x: number; y: number }) => Promise<void>;
+  /** The Right sidebar's Notebooks: this window's, then the two shown last before it whose folders are there. */
+  listedNotebooks: () => Promise<ListedNotebook[]>;
+  /** Has main look at the folders and Avatars of those rows again; `onListedNotebooks` tells what changed. */
+  lookAtNotebooks: () => void;
+  /** What picking the Registered Notebook at `path` in the Switch Notebook menu does. */
+  switchNotebook: (path: string) => Promise<void>;
+  /** Runs `listener` when `listedNotebooks` may answer something new. Returns a function that stops it. */
+  onListedNotebooks: (listener: () => void) => () => void;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
   files: () => Promise<Files | null>;
   /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`: its path, and what that changed among the files. */
@@ -399,8 +416,6 @@ export type NeuronApi = {
   saveThemeSample: (builtIn: string) => Promise<void>;
   /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
   onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
-  /** Runs `open` when the Avatar menu's Settings item is chosen. Returns a function that stops it. */
-  onOpenSettings: (open: () => void) => () => void;
 };
 
 /** Wrap the matched words in a search hit's `title` and `excerpt`. */

@@ -11,7 +11,7 @@ Sections 1 to 19 are the **v1 core**; section 26 adds Drawings to it and section
 Every build decision is judged against these.
 
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (section 3).
-- **Calm and monochrome.** Greys only. No sidebar, no toolbar, no banners, and only three right-click menus: the Row menu, the Task menu with its Subtask's and Attachment's (section 27), and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
+- **Calm and monochrome.** Greys only. No sidebar but the Left and the Right one, both hidden until asked for, no toolbar, no banners, and only three right-click menus: the Row menu, the Task menu with its Subtask's and Attachment's (section 27), and the Editor's spelling suggestions; no prompts except Empty Trash and quitting with a failed save.
 - **Keyboard native.** Every action is a Command in the Command palette. Most have a Shortcut.
 - **One centred column.** The Explorer, the Editor and Search share it. One shows at a time. The Explorer's column is as wide as the Editor's, so the two line up in a split. The Drawing board is the one exception: it fills the window (section 26).
 - **Plain files.** Everything the user owns is a file in the Notebook folder. Neuron changes only the lines it owns.
@@ -57,6 +57,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | Move a Selection of 1,000 Notes as one batch, every Link and Search result following, to the Explorer redrawn | 1 s |
 | Archive, Trash or Restore a Selection of 1,000 Notes as one batch, every Link and Search result following | 1 s each |
 | Change a Setting that does not affect the listing, from the save to main settled; no Note read | 50 ms |
+| Show the Right sidebar in the test Notebook with 1,000 Scheduled tasks, from the keydown to its list laid out; no file read | 50 ms |
 | Memory with the test Notebook, 10 Open notes and one Drawing showing, as Activity Monitor shows it (a ceiling) | 300 MB |
 | First Drawing of a session: keydown to the canvas drawn and ready, Excalidraw's code loaded included | 400 ms |
 | Open a Drawing, or switch to its Tab, with Excalidraw already loaded | 100 ms |
@@ -196,7 +197,7 @@ From [Links and Obsidian compatibility](https://github.com/startfromco/neuron/is
 
 From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended by [Search experience](https://github.com/startfromco/neuron/issues/26).
 
-**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, New Drawing with its "shapes" icon, section 26, and New Todo with its "list-todo" icon, section 27), with the active one lit. The Notebook's Avatar on the right opens a small menu: the Registered Notebooks, add a Notebook, Settings.
+**Launchbar.** Traffic lights on the left. Centred, the View icons (Explorer, Bookmarks, Search), a divider, and the Action icons (New Note, New Drawing with its "shapes" icon, section 26, and New Todo with its "list-todo" icon, section 27), with the active one lit. On the right the Right sidebar's icon, then the Notebook's Avatar: a mark, not a button, that names the Notebook in its tooltip and to VoiceOver. The icons stay centred in the window; where a shown sidebar would cover them they move over, and close up when they no longer fit.
 
 **Launchbar order** ([#189](https://github.com/startfromco/neuron/issues/189)).
 
@@ -216,22 +217,40 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 
 - Hidden, the pointer at the window's left edge floats it over the Panes. It stays while the pointer is over it, and hides 300 ms after the pointer leaves or when a Tab is clicked.
 - It never takes focus, and floating it never moves the Panes. It shows even with no Open notes.
-- The sidebar icon beside the traffic lights, or the Show / hide Left sidebar Command (Option+Command+Left), shows it until hidden the same way; hiding is at once, even with the pointer over it or the icon. The Notebook's Settings remember it (`pinTabs`, a name from when showing it was pinning the Tab list; off by default). Option+Command+Right is kept for a Right sidebar.
+- The sidebar icon beside the traffic lights, or the Show / hide Left sidebar Command (Option+Command+Left), shows it until hidden the same way; hiding is at once, even with the pointer over it or the icon. The Notebook's Settings remember it (`pinTabs`, a name from when showing it was pinning the Tab list; off by default).
 - Under a rule at its bottom are Attachments, Archive and Trash. Clicking one shows that View in the focused Pane, and the row of the showing View is on the highlight; Esc returns to the Explorer. They have no Shortcuts; the palette has Show Attachments, Show Archive and Show Trash.
 - Attachments lists the files in the attachment folder (the Setting, default `.attachment`), Folders unfolding. Opening one opens a PDF in Preview, an image, text, audio or video file in its default app, and shows anything else in Finder. It is view-only. With no attachment folder it says "No Attachments. Paste or drop a file into a Note to add one." and nothing is made on disk.
 - An empty or missing Archive or Trash says "Nothing in the Archive" or "The Trash is empty" the same way, centred at the top of the column.
 - A sheet box, 240px wide by default: number, the icon of the file's kind, then Title in dim text. The active Tab is in full ink on the highlight. The close control shows on hover only.
 - Dragging its right edge sets its width, from 180px to 400px, floating and shown alike; a double-click on the edge resets it to 240px. A floating one stays shown until the drag ends. The Notebook's Settings remember the width (`tabListWidth`), and the Settings View edits it ([#154](https://github.com/startfromco/neuron/issues/154)).
-- Shown, the Panes, the Split and the Drawing board start right of it at whatever width it has. In a window too narrow for that, it shows narrower so the Panes keep at least 360px, and grows back as the window widens; the Setting is unchanged.
+- Shown, the Panes, the Split and the Drawing board start right of it at whatever width it has. In a window too narrow for that, it shows narrower so the Panes keep at least 360px, and grows back as the window widens; the Setting is unchanged. Beside a shown Right sidebar it narrows to 180px, and then the Right one gives way.
 - The newest opened Tab is at the top, as Tab 1, and the numbers run down the list. Showing a Tab already in the list does not move it. Tabs close up when one is closed, and a Note reopened after its Tab closed gets a new Tab at the top. Next Tab (⌃Tab) moves down the list, toward older Tabs, and Previous Tab up; both wrap round.
 - Past the most Tabs kept open (`maxTabs`, default 20), the bottom Tab, the oldest opened, closes, however recently it was shown ([#153](https://github.com/startfromco/neuron/issues/153)). A Tab showing in either Pane and a new Note not yet written are never closed this way: the next one up closes instead. Lowering the Setting closes from the bottom at once.
 
-**Tooltips.** Every icon-only button of the window (the Launchbar, the Explorer header, the Toolbar, a code block's copy icon, the sidebar icon beside the traffic lights, the reset icons in Settings) names itself in a tooltip, with its Shortcut as bound in the Notebook's Settings when that works right now. The Avatar's says the Notebook's name. A tooltip never takes focus, and any key puts it away and still does what it does: one Esc puts a Note away with a tooltip showing.
+**Right sidebar** ([#233](https://github.com/startfromco/neuron/issues/233)). The Left sidebar's mirror at the window's right edge, on the same rules: the same panel, the same pointer edge and 300 ms linger, and a click in it never takes focus. From the top it holds the Notebooks, a calendar and the Notebook's Scheduled tasks (section 27); Settings sits at its bottom under a rule.
+
+- The sidebar icon just before the Avatar, or the Show / hide Right sidebar Command (Option+Command+Right), shows it until hidden the same way. The icon and the Avatar stay on the same pixels whether it is hidden, floating or shown. The Notebook's Settings remember it (`showRightSidebar`, off by default).
+- Hidden, the pointer at the window's right edge floats it over the Panes; not while the mouse button is held, as when text is selected toward that edge.
+- Shown, it takes its own column: the Panes, the Split and the Drawing board end where it starts.
+- Dragging its left edge sets its width, from 240px to 400px, floating and shown alike, and in its column no wider than leaves the Panes 360px; a double-click on the edge resets it to 240px. The Notebook's Settings remember the width (`rightSidebarWidth`), and the Settings View edits it.
+- In its column it never shows narrower than its width. In a window too narrow for both sidebars and 360px of Panes, the Left one narrows to 180px first; then the Right one floats, its Setting unchanged, and takes its column again when there is room. While it has no column its Command, when it is not on screen, floats it in, until the pointer has been over it and left or the Command hides it. Floating, it shows narrower only where the window itself has less room than its width, as at a high Zoom.
+- Its Notebooks are the one showing, on the highlight, then the two shown last before it, each with its Avatar and name. One whose folder is missing is left out and the next takes its place. Notebooks not seen shown since Neuron began to keep the order come last, in the order they were added. Those that share a name with another Registered Notebook show their folders too. Neuron looks at the folders and their Avatars at launch, when the window comes to the front and when the list of Notebooks changes, never as the sidebar shows; one whose drive does not answer is left out until it does, and holds back no other.
+- A click on one does what picking it in Switch Notebook does (section 17); on the one showing it does nothing. "Open Notebook" under them runs that Command. Tab reaches them while the Right sidebar is on screen.
+- **Calendar.** The Due picker's calendar: weeks from Monday, always six of them, so it keeps one height. Today is filled, and a dot marks each day of the month with a Scheduled task; the days of the months either side show no dot. A click on a day lists only what is due that day, under its date ("Monday 28 December"), and a click on it again brings the whole list back under "Upcoming". The day and month picked live in the window only: they are forgotten when the sidebar hides, the Notebook changes or the window closes.
+- **Scheduled tasks.** Every Scheduled task outside the Archive and the Trash, by day, then by time, those without a time last in their day, then by their Todo's Title and its order. A row shows the Task title, when it is due ("Yesterday", "Today, 16:00", "Mon 28 Dec", with the year when it is another one) and its Todo's Title; in a picked day's list the time only. An Overdue one, by the Task list's rule, has its day in semibold. "Nothing due" stands in for an empty list, once every Todo has been read; until then the list shows what is known so far, with no loading line. An online-only Todo counts as Neuron's copy of it has it, and one Neuron has no copy of yet as not read.
+- A click on a row's circle completes the Task as its Task list does, a Repeat included, whether its Todo is open or not. In an Open todo it is one more change to it, to undo there, and what is being typed is kept first; one not open is read, changed and saved. A file that changed meanwhile is never written over (section 16). One whose text is not at hand, as an online-only Todo Neuron has no current copy of, is left as it is, and a notice says the Task could not be completed; no other save waits for it. A Todo that failed the check has its circles faded, and they do nothing.
+- A double-click completes one Task: its second click does nothing, whatever is under the pointer by then, here and in the Task list.
+- A click anywhere else on a row opens the Todo in the focused Pane with that Task focused.
+- The list, the dots and today follow every edit in the window at once, before it is saved, and outside changes, archive and restore, a Due time passing and midnight.
+- Only the list scrolls; in a window too short to show a row of it, all above Settings scrolls. Tab goes from the months' arrows to the calendar, where the arrow keys move from day to day, then to each circle and row. VoiceOver hears each day with how many Scheduled tasks it has, and each row with its full date and whether it is Overdue.
+- Settings opens Settings in the focused Pane, and its row is on the highlight while Settings shows there. Tab reaches it while the Right sidebar is on screen.
+
+**Tooltips.** Every icon-only button of the window (the Launchbar, the Explorer header, the Toolbar, a code block's copy icon, the two sidebar icons, the reset icons in Settings) names itself in a tooltip, with its Shortcut as bound in the Notebook's Settings when that works right now. The Avatar's says the Notebook's name. A tooltip never takes focus, and any key puts it away and still does what it does: one Esc puts a Note away with a tooltip showing.
 
 **Shortcut hints.** Holding ⌘ alone for 300 ms shows the Shortcut of everything on screen that has one, and letting go hides them. Another key or a mouse press first calls it off, so a Shortcut or a ⌘-click never flashes them; Go to Tab 1 to 9 still works while they show. The hold does not call up a hidden Left sidebar.
 
-- With the Left sidebar on screen, Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Explorer, Bookmarks and Search icons and the Avatar (Switch Notebook) each show a key cap below them.
-- With a Row menu open, the hold shows the Shortcuts of that menu's entries only: the Launchbar icons, the Avatar and the Tabs show no caps. A hold already showing when the menu opens shows its caps at once. Closing the menu calls the hold off until ⌘ is let go and held again.
+- With the Left sidebar on screen, Tabs 1 to 9 show ⌘1 to ⌘9 in place of their number. The Launchbar's icons each show a key cap below them.
+- With a Row menu open, the hold shows the Shortcuts of that menu's entries only: the Launchbar icons and the Tabs show no caps. A hold already showing when the menu opens shows its caps at once. Closing the menu calls the hold off until ⌘ is let go and held again.
 - A hint shows the Shortcut as bound in the Notebook's Settings, and only when it works right now.
 - The crosses on Tabs get none.
 - VoiceOver reads each Shortcut from its button at any time, without the hold.
@@ -418,6 +437,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 | Split (add or close a Pane) | Command+\ |
 | Switch Pane | Command+Shift+\ |
 | Show / hide Left sidebar | Option+Command+Left |
+| Show / hide Right sidebar | Option+Command+Right |
 | Open (the selected row, as Enter does; used by the Row menu) | none |
 | Open in other Pane | Command+Enter (Explorer, Search, palette) |
 | Complete Task | none (Command+Enter in the Task list, a key of the list, section 27) |
@@ -444,7 +464,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Notes: Move, Restore, Close other Tabs, Copy Code block.
 - Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
 - Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
-- Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
+- Notebook: Open Notebook (once Add Notebook; a Shortcut set under that name still works), Remove Notebook, Open Notebook in new window.
 - Look: Switch theme, Themes.
 - App: Check for updates.
 
@@ -455,7 +475,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Trash has no Shortcut inside the Editor, because Command+Backspace there deletes to the start of the line.
 - Every Command has a fixed name. `.neuron/settings.json` takes a `shortcuts` entry mapping Command names to keys, and v1 honours it when edited by hand.
 - Esc, arrows and Enter are fixed. If two Commands land on one key, the override wins and the other loses its key.
-- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived, and "Favourites" and "Favourite / unfavourite" became "Bookmarks" and "Toggle Bookmark", and "Pin / unpin Tab list" became "Show / hide Left sidebar"; a `shortcuts` entry under an old name still applies. An entry under the name now wins over one under the old name, unless it is one the Shortcut rules ignore. Changing or clearing that Shortcut in Settings drops the old-name entry; nothing else rewrites it.
+- "Put away Note" and "Close Note" were renamed "Put away" and "Close" when Drawings arrived, and "Favourites" and "Favourite / unfavourite" became "Bookmarks" and "Toggle Bookmark", and "Pin / unpin Tab list" became "Show / hide Left sidebar", and "Add Notebook" became "Open Notebook"; a `shortcuts` entry under an old name still applies. An entry under the name now wins over one under the old name, unless it is one the Shortcut rules ignore. Changing or clearing that Shortcut in Settings drops the old-name entry; nothing else rewrites it.
 - On the Drawing board, which keys are Neuron's and which Excalidraw's, and which Commands apply, are in section 26.
 
 ## 13. Everyday flows
@@ -601,6 +621,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 
 - One Notebook per window. Switch Notebook replaces the Notebook in the current window; a separate Command opens it in a new window.
 - A Notebook is open in at most one window, so picking an open one brings its window forward.
+- This Mac keeps the order Notebooks were last shown in, over restarts, for the Right sidebar's three (section 7). Switch Notebook lists every Registered Notebook, in the order they were added.
 - Launch reopens the windows open at quit.
 - A Notebook whose folder is missing stays listed, marked missing. Picking it offers locate or remove. Locating keeps its remembered state.
 
@@ -612,7 +633,7 @@ Then the Explorer opens. No tour, no sample Notes. The Avatar is left to Setting
 **Settings.**
 
 - Every Setting is per Notebook. There are no app-wide Settings. A new Notebook starts from Neuron's defaults.
-- The Settings: `theme`, the Interface font, Text font and Monospace font, Font size, quick font size adjustment, Zoom, editor width, Avatar, the attachment, archive and trash folder names, `trashRetentionDays`, `shortcuts`, and a `version` number reserved for later changes to the file's shape. Key names not written here in code form are left to the build.
+- The Settings: `theme`, the Interface font, Text font and Monospace font, Font size, quick font size adjustment, Zoom, editor width, Avatar, whether each sidebar is shown and its width, the attachment, archive and trash folder names, `trashRetentionDays`, `shortcuts`, and a `version` number reserved for later changes to the file's shape. Key names not written here in code form are left to the build.
 - The three fonts are picked from the fonts installed on the Mac, or typed. Unset, the Interface font and the Monospace font are the Mac's own, and the Text font follows the Interface font. A font the Mac does not have stays in the file; Neuron shows the default in its place and marks the row "not installed".
 - Font size is 10 to 30 px on its slider (the file takes 8 to 48). Quick font size adjustment, off by default, lets Ctrl+scroll and pinch over a Note change it.
 - Zoom draws the whole window larger or smaller, 50% to 200% in steps of 10: Zoom in (Command+=), Zoom out (Command+-) and Reset zoom (Command+0). On the Drawing board those keys stay Excalidraw's.
@@ -752,7 +773,7 @@ Not in v1 and not promised for the later tier.
 - Image avatars; app-wide Settings; custom CSS in Themes.
 - Bundling one Folder or one Note; exporting a Folder or Notebook to PDF.
 - For Drawings: Search inside them; Embeds of them; Bookmarks and Tags; Excalidraw's export, libraries and collaboration; Links from a Drawing; the markdown link form to one ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76)).
-- For Todos: a Right sidebar of Scheduled tasks (a follow-up) and reminders ([#228](https://github.com/startfromco/neuron/issues/228)); Tags on a single Task; markdown, Links and Embeds in Details; merging two versions of a Todo; Repeat rules such as "the last Friday"; an end date for a Repeat; reordering by touch.
+- For Todos: reminders ([#228](https://github.com/startfromco/neuron/issues/228)); Tags on a single Task; markdown, Links and Embeds in Details; merging two versions of a Todo; Repeat rules such as "the last Friday"; an end date for a Repeat; reordering by touch.
 
 ## 22. Where tickets disagreed
 
@@ -948,7 +969,7 @@ From [Map: Drawing board](https://github.com/startfromco/neuron/issues/76) and i
 
 **Keys** ([Keys on the Drawing board](https://github.com/startfromco/neuron/issues/84), [Toolbar: keep the mode and Bookmark icons](https://github.com/startfromco/neuron/issues/138)). Keys that move around the window are Neuron's; keys that edit the drawing are Excalidraw's. Neuron catches its own keys before Excalidraw sees them.
 
-- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Option+Command+Left (the Left sidebar), Command+1 to 9, Control+Tab and Control+Shift+Tab.
+- Neuron's: Command+P, Command+Shift+P, Command+O, Command+S, Command+Shift+E, Command+Shift+D, Command+,, Command+W, Command+N, Command+Shift+N, Option+Command+N, Option+Command+C (Copy Path, in place of Excalidraw's Copy styles, which stays in its right-click menu), Command+Shift+R, Command+Shift+A, Option+Command+Left and Option+Command+Right (the sidebars), Command+1 to 9, Control+Tab and Control+Shift+Tab.
 - Excalidraw's: Command+Z and Command+Shift+Z, Command+F (find in the Drawing), Command+K (a web link on a shape), Command+D, Command+A, the clipboard keys, Command+Shift+V, Command+G, arrows, zoom keys, Command+Enter, its single-key tools, and `?` for its help.
 - Dead: Command+Shift+S, Command+Backspace, Command+\, Command+Shift+\ and Command+E.
 - Esc goes to Excalidraw while it has something to cancel (a selection, a shape or text in progress, a tool other than selection, a menu or dialog); otherwise it puts the Drawing away.
@@ -1092,6 +1113,6 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 
 **Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane and the Tab Commands. Open in other Pane works on a Todo's row in the Explorer and Bookmarks as on a Note's. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Set Due date, Add Subtask, Add Attachment, Remove Attachment, Delete Task, Move Task up and Move Task down.
 
-**Ready for what follows.** The Notebook index keeps, for every Todo outside the Archive and the Trash, its Scheduled tasks: the Todo's path and each Task's `id`, Task title, `due` and `repeat`, kept up to date by the same saves and outside changes that feed Search. A Right sidebar listing them, and reminders, can then be built without changing the file and without reading a file when they show.
+**Scheduled tasks across Todos.** The Notebook index keeps, for every Todo outside the Archive and the Trash, its Scheduled tasks: the Todo's path and each Task's `id`, Task title, `due` and `repeat`, and whether the file failed the check, kept up to date by the same saves and outside changes that feed Search. The Right sidebar lists them (section 7) and reads no file to show; reminders can be built on them without changing the file.
 
 **Controls.** The checkbox, the chips, the picker, the menus and the fold are shadcn components restyled to `DESIGN.md`; the calendar is the shadcn Calendar, which adds `react-day-picker`. The screens are drawn in the Paper file before they are built.

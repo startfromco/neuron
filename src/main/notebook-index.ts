@@ -18,10 +18,11 @@ import {
   type Leaf,
   type SearchResults,
 } from '../shared/notebook';
+import type { ScheduledTodos } from '../shared/todo';
 import { specialFolders, specialsDiffer, specialsOf, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
 import { dataless, readTree } from './notebook';
-import { searchIndex } from './search';
+import { searchIndex, type KeptCopy } from './search';
 import { contentHash, ONLINE_ONLY, watched, type Changes } from './watch';
 
 export type NotebookIndexOptions = {
@@ -33,6 +34,8 @@ export type NotebookIndexOptions = {
   settings: () => Promise<Specials>;
   /** A Note's or Drawing's text, rejecting as `readFile` does. Every file the index reads, it reads here. */
   read?: (path: string) => Promise<string>;
+  /** Neuron's own copy of the Todo at `path`, if any, for one that is online-only. */
+  kept?: (path: string) => KeptCopy | undefined;
   /** Walks the Folder `path` ('' the Notebook) as `readTree` does, leaving out `hidden` at the root. */
   walk?: (hidden: string[], path?: string) => Promise<Folder>;
   /** When the file at `path` last changed, as `stat` gives it; null when there is none. Never reads it. */
@@ -92,6 +95,7 @@ export function notebookIndex({
   database,
   settings,
   read = (path) => readFile(join(notebook, path), 'utf8'),
+  kept,
   walk = (hidden, path) => readTree(notebook, hidden, path),
   modifiedOf = (path) =>
     stat(join(notebook, path)).then(
@@ -105,7 +109,7 @@ export function notebookIndex({
   const links = linkIndex();
   /** Saves whose Search write waits until just after main has answered: path to what was written. */
   const unsearched = new Map<string, { modified: number; text: string; trashed: boolean }>();
-  const store = searchIndex(database, notebook, read);
+  const store = searchIndex(database, notebook, read, kept);
   /** Writes the saves still waiting into Search, so nothing that asks Search finds it behind. */
   function searched() {
     if (!unsearched.size) return;
@@ -163,6 +167,8 @@ export function notebookIndex({
   let last: string | undefined;
   /** Whether a reconcile has brought the Link index in line since the index opened. */
   let linksIn = false;
+  /** Whether a reconcile has brought Search in line since the index opened. */
+  let searchIn = false;
   /** Callers of `linked`, let go once no reconcile walks or runs. */
   const awaiting: (() => void)[] = [];
   /** Neuron's own actions begun, those under way, and callers of `actions().done`, let go once none is. */
@@ -435,6 +441,10 @@ export function notebookIndex({
               since,
             )
             .then(() => {
+              if (!searchIn) {
+                searchIn = true;
+                searchChanged(); // `scheduled` is complete now
+              }
               indexed();
               return search.links();
             })
@@ -929,11 +939,18 @@ export function notebookIndex({
     /**
      * The Scheduled tasks of each Todo in the Notebook that has any, by path: what a list of them
      * across Todos reads, with no file read (spec section 27). Todos in the Archive and the Trash
-     * are left out.
+     * are left out. `complete` once every Todo is in: not while the first reconcile is still reading,
+     * nor while one is online-only that Neuron has never read.
      */
-    async scheduled() {
-      const { archiveFolder } = await specialsNow();
-      return search.scheduled(archiveFolder);
+    async scheduled(): Promise<ScheduledTodos> {
+      const specials = await specialsNow();
+      const listed = listedIn(specials);
+      const unread = (path: string) =>
+        kindOf(path) === 'todo' && listed(path) && search.hashOf(path) === undefined;
+      return {
+        tasks: search.scheduled(specials.archiveFolder),
+        complete: searchIn && ![...onlineOnly].some(unread),
+      };
     },
 
     /** The Notebook's Tags, lower-cased, once each. */

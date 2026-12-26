@@ -39,7 +39,6 @@ import {
   EMPTY_TODO,
 } from '../shared/todo';
 import type { FileChanges } from '../shared/changes';
-import { nextTurn } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import { AttachmentChips, type FindFile } from './AttachmentChips';
 import type { autosave } from './autosave';
@@ -53,14 +52,19 @@ import { DraftField, Field } from './TaskField';
 import { DotsMenu, RightClickMenu } from './TaskMenu';
 import { FoldWords, TaskWords } from './TaskPeek';
 import { BLOCK, BOX, FOLD, LEAD, ROW, SUBROW } from './taskRow';
-import { fileOf, subtaskId, taskId, type OpenTodos } from './todos';
+import { loadTodo } from './todoFiles';
+import { subtaskId, taskId, type OpenTodos } from './todos';
 import { Toolbar } from './Toolbar';
+import { useNow } from './useNow';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+
+/** A Task by the path of its Todo and its id. */
+export type Aimed = { path: string; task: string };
 
 type Props = {
   path: string;
@@ -79,6 +83,10 @@ type Props = {
   onTitle: (path: string, title: string) => string | void;
   /** This Task list while it shows, for the Task Commands. */
   listRef: RefObject<OpenTaskList | null>;
+  /** The Task of a Todo a row of the Right sidebar asked for; it takes the focus once it shows here. */
+  aimed?: Aimed | null;
+  /** The aimed Task was given the focus, or is not here. */
+  onAimed: () => void;
   /** Runs the Command `name`. */
   onCommand: (name: string) => void;
   /** The Shortcut of the Command `name`, when it has one that works. */
@@ -93,9 +101,6 @@ type Props = {
   /** The files that could not be made Attachments, by name. */
   onRefused: (names: string[]) => void;
 };
-
-/** The milliseconds from this moment until a chip worded at `now` reads differently. */
-const untilTurn = (dues: string[], now: Date) => nextTurn(dues, now).getTime() - Date.now();
 
 /**
  * A Task, or a Subtask of it; `DRAFT` is the one being added, which has no id yet. `attachment` when
@@ -116,6 +121,8 @@ export function TaskList({
   onUnreadable,
   onTitle,
   listRef,
+  aimed = null,
+  onAimed,
   onCommand,
   shortcutOf,
   menu,
@@ -143,12 +150,7 @@ export function TaskList({
     if (todos.get(path)) return;
     if (unwritten) return todos.loaded(path, BLANK_TODO);
     let current = true;
-    window.neuron.readTodo(path).then(
-      (text) => {
-        if (!current || todos.get(path)) return;
-        todos.loaded(path, text);
-        saver.opened(path, fileOf(text));
-      },
+    loadTodo({ todos, saver, read: window.neuron.readTodo }, path, () => current).catch(
       () => current && onUnreadable(path),
     );
     return () => {
@@ -158,20 +160,8 @@ export function TaskList({
   // Switching Tab, Esc, closing the Tab: saved at once.
   useEffect(() => () => void saver.save(), [saver]);
 
-  // The chips change by themselves as time passes: at midnight, and when a due time arrives. The
-  // Mac may have slept past either, so the window coming back to the front counts too.
-  const [now, setNow] = useState(() => new Date());
-  const dues = open.flatMap((task) => task.due ?? []).join(' ');
-  useEffect(() => {
-    const tick = () => setNow(new Date());
-    // A timer set for longer than a day would only drift; the next turn is never further off.
-    const timer = setTimeout(tick, untilTurn(dues ? dues.split(' ') : [], now));
-    window.addEventListener('focus', tick);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('focus', tick);
-    };
-  }, [dues, now]);
+  // The chips change by themselves as time passes.
+  const now = useNow(open.flatMap((task) => task.due ?? []));
 
   // A file put in the Notebook or taken out of it in Finder is noticed as the Todo opens and as the
   // window comes back to the front: main watches Notes, Drawings and Todos, not every other file.
@@ -567,6 +557,20 @@ export function TaskList({
     if (unwritten) title.current?.select();
     else root.current!.focus();
   }, [focused, unwritten, path]);
+
+  // The Todo may still be read: its Task takes the focus once its row is there.
+  const hits = aimed?.path === path && shown !== undefined;
+  const aimAt = useEffectEvent(() => {
+    const at = { task: aimed!.task };
+    const row = rowOf(at);
+    if (row?.querySelector('textarea')) focusRow(at);
+    // In a Todo that cannot change nothing of the row takes the cursor: it is brought into view.
+    else row?.scrollIntoView({ block: 'nearest' });
+    onAimed();
+  });
+  useEffect(() => {
+    if (hits) aimAt();
+  }, [hits, aimed]);
 
   /** The fields Up and Down move between, top to bottom: "Add a task", then each Task's title and the Details it has. */
   const stops = () =>

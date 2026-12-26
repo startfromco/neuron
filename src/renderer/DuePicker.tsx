@@ -1,6 +1,7 @@
 import { Clock, Repeat as RepeatIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import {
+  dateOf,
   dayOf,
   dueAt,
   dueDay,
@@ -47,12 +48,6 @@ const CHOICES = [
   ['year', 'Yearly'],
   ['custom', 'Custom'],
 ] as const;
-
-/** Midnight of a day as the file writes it, on the wall clock. */
-const dateOf = (day: string) => {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(y!, m! - 1, d);
-};
 
 /** The words of a due chip, and the repeat icon of a Task that comes back. */
 function ChipWords({ due, repeat, now }: Schedule & { due: string; now: Date }) {

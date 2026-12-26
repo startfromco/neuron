@@ -45,6 +45,7 @@ const api: NeuronApi = {
   createDrawing: (path, text) => ipcRenderer.invoke('drawing:create', path, text),
   writeDrawing: (path, text, expected) => ipcRenderer.invoke('drawing:write', path, text, expected),
   readTodo: (path) => ipcRenderer.invoke('todo:read', path),
+  todoAtHand: (path) => ipcRenderer.invoke('todo:read', path, false),
   createTodo: (path, text) => ipcRenderer.invoke('todo:create', path, text),
   writeTodo: (path, text, expected) => ipcRenderer.invoke('todo:write', path, text, expected),
   scheduled: () => ipcRenderer.invoke('todo:scheduled'),
@@ -92,13 +93,15 @@ const api: NeuronApi = {
   },
   chooseFolder: () => ipcRenderer.invoke('notebook:choose'),
   addNotebook: (choice) => ipcRenderer.invoke('notebook:add', choice),
-  onOnboard: (start) => {
-    const listener = () => start();
-    ipcRenderer.on('notebook:onboard', listener);
-    return () => void ipcRenderer.off('notebook:onboard', listener);
-  },
   notebookCommand: (command) => ipcRenderer.invoke('notebook:command', command),
-  notebookMenu: (at) => ipcRenderer.invoke('notebook:menu', at),
+  listedNotebooks: () => ipcRenderer.invoke('notebook:listed'),
+  lookAtNotebooks: () => ipcRenderer.send('notebook:look'),
+  switchNotebook: (path) => ipcRenderer.invoke('notebook:switch', path),
+  onListedNotebooks: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on('notebook:listed-changed', handler);
+    return () => void ipcRenderer.off('notebook:listed-changed', handler);
+  },
   files: () => ipcRenderer.invoke('notebook:files'),
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
   chooseAttachments: async (from) => {
@@ -129,11 +132,6 @@ const api: NeuronApi = {
     const listener = (_event: unknown, themes: Record<string, string>) => changed(themes);
     ipcRenderer.on('themes:changed', listener);
     return () => void ipcRenderer.off('themes:changed', listener);
-  },
-  onOpenSettings: (open) => {
-    const listener = () => open();
-    ipcRenderer.on('settings:open', listener);
-    return () => void ipcRenderer.off('settings:open', listener);
   },
 };
 

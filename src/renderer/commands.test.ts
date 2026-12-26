@@ -68,6 +68,7 @@ function perform(
   let opening = false;
   let folding: boolean | undefined;
   let todo = false;
+  let rightToggled = false;
   const context: Context = {
     nav: w.panes[w.focus]!,
     dispatch: (a) => (w = reducePanes(w, a)),
@@ -96,6 +97,7 @@ function perform(
     emptyTrash: () => (emptying = true),
     zoom: () => {},
     toggleLeftSidebar: () => {},
+    toggleRightSidebar: () => (rightToggled = true),
     resetLaunchbarOrder: () => {},
     checkForUpdates: () => (checking = true),
   };
@@ -122,6 +124,7 @@ function perform(
     adding,
     moving,
     bookmarked,
+    rightToggled,
     copied,
     checking,
     revealing,
@@ -442,7 +445,7 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Show Archive',
     'Show Trash',
     'Empty Trash',
-    'Add Notebook',
+    'Open Notebook',
     'Remove Notebook',
     'Open Notebook in new window',
     'Switch theme',
@@ -465,13 +468,19 @@ test('a shortcuts entry saved before Favourites became Bookmarks still applies',
   expect(shortcutOf(list, 'Toggle Bookmark')).toBe('Mod+J');
 });
 
-test('Show / hide Left sidebar has ⌥⌘←, keeps an entry saved as Pin / unpin Tab list, and leaves ⌥⌘→ free', () => {
+test('Show / hide Left sidebar has ⌥⌘← and keeps an entry saved as Pin / unpin Tab list', () => {
   const name = 'Show / hide Left sidebar';
   expect(shortcutOf(rebind(commands, {}), name)).toBe('Mod+Alt+ArrowLeft');
   expect(shortcutOf(rebind(commands, { 'Pin / unpin Tab list': 'Mod+J' }), name)).toBe('Mod+J');
   expect(commands.some((c) => c.name === 'Pin / unpin Tab list')).toBe(false);
-  // Kept for a Right sidebar.
-  expect(commands.some((c) => c.shortcut === 'Mod+Alt+ArrowRight')).toBe(false);
+});
+
+test('Show / hide Right sidebar has ⌥⌘→, works on the Drawing board, and can be rebound', () => {
+  const name = 'Show / hide Right sidebar';
+  expect(shortcutOf(rebind(commands, {}), name)).toBe('Mod+Alt+ArrowRight');
+  expect(shortcutOf(rebind(commands, { [name]: 'Mod+J' }), name)).toBe('Mod+J');
+  expect(commands.find((c) => c.name === name)?.board).toBe('neuron');
+  expect(perform(name, threeTabs)?.rightToggled).toBe(true);
 });
 
 test('editing a Shortcut in Settings drops the entries saved under its old names', () => {
@@ -556,8 +565,13 @@ test('Rename on Bookmarks waits for a Note to show: its rows cannot be renamed i
   expect(perform('Rename', { ...bookmarks, active: 1 })?.renamed).toBe(true);
 });
 
-test('Add Notebook starts Onboarding from the palette, wherever the window is', () => {
-  expect(perform('Add Notebook', showingB)?.adding).toBe(true);
+test('Open Notebook starts Onboarding from the palette, wherever the window is', () => {
+  expect(perform('Open Notebook', showingB)?.adding).toBe(true);
+});
+
+test('Open Notebook keeps an entry saved while it was Add Notebook', () => {
+  expect(shortcutOf(rebind(commands, { 'Add Notebook': 'Mod+J' }), 'Open Notebook')).toBe('Mod+J');
+  expect(commands.some((c) => c.name === 'Add Notebook')).toBe(false);
 });
 
 test('Archive acts on the selected row or the Note that shows, and Show Archive opens the Archive View', () => {
