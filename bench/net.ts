@@ -4732,7 +4732,10 @@ const scheduledScenario: Scenario = {
         `the list: ${what}`,
       );
     const heading = (text: string) =>
-      page.until(`${PANEL}.querySelector('#scheduled-heading').textContent === ${JSON.stringify(text)}`, text);
+      page.until(
+        `${PANEL}.querySelector('#scheduled-heading').textContent === ${JSON.stringify(text)}`,
+        text,
+      );
     const CIRCLE = (title: string) => `${PANEL}.querySelector('[aria-label="Complete ${title}"]')`;
     const ROW = (title: string) =>
       `${CIRCLE(title)}.closest('li').querySelector('button:not([role])')`;
