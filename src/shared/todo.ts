@@ -553,6 +553,12 @@ export type Scheduled = Pick<Task, 'id' | 'title' | 'due' | 'repeat'> & {
   locked?: true;
 };
 
+/** The Scheduled tasks of each Todo that has any, by its path, and whether every Todo has been read for them. */
+export type ScheduledTodos = {
+  tasks: Record<string, readonly Scheduled[]>;
+  complete: boolean;
+};
+
 /** The Scheduled tasks of a Todo as read: its Open tasks with a Due date, in their order. */
 export const scheduledIn = ({ todo = EMPTY_TODO, fault }: Pick<TodoRead, 'todo' | 'fault'>) =>
   openTasks(todo).flatMap(({ id, title, due, repeat }): Scheduled[] =>

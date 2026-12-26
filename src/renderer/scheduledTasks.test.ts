@@ -18,6 +18,7 @@ const fileWith = (...tasks: Task[]) => writeTodo({ tags: [], bookmark: false, ta
 function shown(index: Record<string, Scheduled[]>) {
   const answers: (() => void)[] = [];
   let fails = false;
+  let complete = true;
   const todos = openTodos((path, text) => saver.edited(path, fileOf(text)));
   const saver = autosave(
     async () => {
@@ -28,8 +29,8 @@ function shown(index: Record<string, Scheduled[]>) {
     () => {},
   );
   const read = () => {
-    const now = structuredClone(index);
-    return new Promise<typeof index>((go) => answers.push(() => go(now)));
+    const now = { tasks: structuredClone(index), complete };
+    return new Promise<typeof now>((go) => answers.push(() => go(now)));
   };
   const list = scheduledTasks({ todos, saver, read });
   let told = 0;
@@ -49,9 +50,13 @@ function shown(index: Record<string, Scheduled[]>) {
     },
     told: () => told,
     fail: () => (fails = true),
+    /** Main has read every Todo, or not yet. */
+    completes: (all: boolean) => (complete = all),
     ids: () =>
       list.get() &&
-      Object.fromEntries(Object.entries(list.get()!).map(([p, all]) => [p, all.map((t) => t.id)])),
+      Object.fromEntries(
+        Object.entries(list.get()!.tasks).map(([p, all]) => [p, all.map((t) => t.id)]),
+      ),
   };
 }
 const due = (id: string) => ({ id, title: id, due: '2026-12-28' });
@@ -129,5 +134,18 @@ test('an Open todo that failed its check has its Tasks marked', async () => {
   const later = fileWith(task('a', '2026-12-28')).replace('"version": 1', '"version": 2');
   expect(readTodo(later).fault).toBe('locked');
   w.todos.loaded(PATH, later);
-  expect(w.list.get()).toEqual({ [PATH]: [{ ...due('a'), locked: true }] });
+  expect(w.list.get()!.tasks).toEqual({ [PATH]: [{ ...due('a'), locked: true }] });
+});
+
+test('it says once main has read every Todo, though nothing more is listed then', async () => {
+  const w = shown({});
+  w.completes(false);
+  w.list.load();
+  await w.answer();
+  expect(w.list.get()).toEqual({ tasks: {}, complete: false });
+  w.completes(true);
+  w.list.load();
+  await w.answer();
+  expect(w.list.get()).toEqual({ tasks: {}, complete: true });
+  expect(w.told()).toBe(2);
 });

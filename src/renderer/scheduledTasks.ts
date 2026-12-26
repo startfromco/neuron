@@ -3,11 +3,9 @@
  * has, and over it each Open todo as it shows, so a change here is listed before it is saved.
  */
 import { isTodo } from '../shared/notebook';
-import { readTodo, scheduledIn, type Scheduled } from '../shared/todo';
+import { readTodo, scheduledIn, type ScheduledTodos } from '../shared/todo';
 import type { autosave } from './autosave';
 import type { OpenTodos } from './todos';
-
-type ByTodo = Readonly<Record<string, readonly Scheduled[]>>;
 
 export function scheduledTasks({
   todos,
@@ -16,11 +14,11 @@ export function scheduledTasks({
 }: {
   todos: OpenTodos;
   saver: ReturnType<typeof autosave>;
-  /** The Scheduled tasks of each Todo by path, as the Notebook index has them. */
-  read: () => Promise<Record<string, Scheduled[]>>;
+  /** The Scheduled tasks of the Todos, as the Notebook index has them. */
+  read: () => Promise<ScheduledTodos>;
 }) {
-  let indexed: Record<string, Scheduled[]> | null = null;
-  let shown: ByTodo | null = null;
+  let indexed: ScheduledTodos | null = null;
+  let shown: ScheduledTodos | null = null;
   let key = '';
   const listeners = new Set<() => void>();
   /** Reads of the index asked for so far, and the latest one shown. */
@@ -29,7 +27,7 @@ export function scheduledTasks({
 
   function show() {
     if (!indexed) return;
-    const next: Record<string, Scheduled[]> = { ...indexed };
+    const next: ScheduledTodos['tasks'] = { ...indexed.tasks };
     // One closed with changes the saver still holds, as after a save that failed: the file is behind.
     for (const path of saver.pendingPaths())
       if (isTodo(path)) next[path] = scheduledIn(readTodo(saver.unsaved(path)!));
@@ -39,9 +37,9 @@ export function scheduledTasks({
     }
     for (const [path, tasks] of Object.entries(next)) if (!tasks.length) delete next[path];
     const nextKey = JSON.stringify(next);
-    if (shown && nextKey === key) return;
+    if (shown && nextKey === key && shown.complete === indexed.complete) return;
     key = nextKey;
-    shown = next;
+    shown = { tasks: next, complete: indexed.complete };
     for (const listener of listeners) listener();
   }
 
@@ -60,7 +58,7 @@ export function scheduledTasks({
   }
 
   todos.watch((path, was) => {
-    if (indexed && was !== path) delete indexed[was];
+    if (indexed && was !== path) delete indexed.tasks[was];
     // Let go: what it held stays listed until the index, asked now, has what was saved of it.
     if (todos.get(path)) show();
     else load();
@@ -68,7 +66,7 @@ export function scheduledTasks({
 
   return {
     load,
-    /** By the path of their Todo; null until the index has answered once. The same object until it changes. */
+    /** Null until the index has answered once. The same object until it changes. */
     get: () => shown,
     subscribe(listener: () => void) {
       listeners.add(listener);

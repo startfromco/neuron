@@ -434,8 +434,8 @@ export function keeper(
 
     /** Whether Neuron has a copy of the text at `path`, to open or read in place of an online-only file. */
     has: (path: string) => copies.stamp(path) !== undefined,
-    /** The kept copy of the text at `path`, if any. Unlike `read`, it asks for nothing. */
-    kept: (path: string) => copies.get(path)?.text,
+    /** The kept copy of the text at `path` and the date its file had with it, if any. Unlike `read`, it asks for nothing. */
+    kept: (path: string): { modified: number; text: string } | undefined => copies.get(path),
 
     /**
      * Brings the copies in line with the Notebook as just read. `items` are its Notes and Drawings,

@@ -142,6 +142,7 @@ const indexOf = (notebook: string) => {
         (isJson(path) ? readJson : readNote)(notebook, path).finally(() =>
           worked(notebook, 'reads'),
         ),
+      kept: (path) => keeperOf(notebook).kept(path),
       walk: (hidden, path) =>
         readTree(notebook, hidden, path).finally(() => worked(notebook, 'walks')),
       searchChanged: () => searchChanged(notebook),
@@ -695,7 +696,7 @@ ipcMain.handle('bookmarks:list', (event) => {
 });
 ipcMain.handle('todo:scheduled', (event) => {
   const notebook = notebookOf(event);
-  return notebook ? indexOf(notebook).scheduled() : {};
+  return notebook ? indexOf(notebook).scheduled() : { tasks: {}, complete: false };
 });
 ipcMain.handle('note:create', async (event, folder: unknown, title: unknown, text: unknown) => {
   const notebook = openNotebook(event);

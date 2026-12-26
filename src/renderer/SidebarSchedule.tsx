@@ -43,15 +43,15 @@ export const SidebarSchedule = memo(function SidebarSchedule({
   onOpen,
   onComplete,
 }: Props) {
-  const byTodo = useSyncExternalStore(tasks.subscribe, tasks.get);
+  const known = useSyncExternalStore(tasks.subscribe, tasks.get);
   const all = useMemo(
     () =>
-      byTodo
-        ? listOf(byTodo).filter(
+      known
+        ? listOf(known.tasks).filter(
             ({ todo }) => ![archiveFolder, trashFolder].some((f) => isIn(f, todo)),
           )
         : NONE,
-    [byTodo, archiveFolder, trashFolder],
+    [known, archiveFolder, trashFolder],
   );
   const now = useNow(useMemo(() => all.map((row) => row.due), [all]));
   const [day, setDay] = useState<string | null>(null);
@@ -140,8 +140,8 @@ export const SidebarSchedule = memo(function SidebarSchedule({
             ))}
           </ul>
         ) : (
-          // Not before the index has answered: until then nothing is known to be due or not.
-          byTodo && <p className="m-0 px-1 py-[3px] text-graphite">Nothing due</p>
+          // Not before every Todo is read: until then something may be due still.
+          known?.complete && <p className="m-0 px-1 py-[3px] text-graphite">Nothing due</p>
         )}
       </div>
     </>

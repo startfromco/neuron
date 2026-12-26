@@ -1,7 +1,7 @@
 import type { FileChanges, ListingChanges, Listings } from './changes';
 import type { Loaded, Settings } from './settings';
 import type { ThemeEdit } from './themeFile';
-import type { Scheduled } from './todo';
+import type { ScheduledTodos } from './todo';
 import type { Lights } from './window';
 
 /** The extension each kind of file ends with. */
@@ -307,7 +307,7 @@ export type NeuronApi = {
   /** Replaces a Todo's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
   writeTodo: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** The Scheduled tasks of every Todo outside the Archive and the Trash, by path, as the Search index knows them. */
-  scheduled: () => Promise<Record<string, Scheduled[]>>;
+  scheduled: () => Promise<ScheduledTodos>;
   /** The best 50 Notes and Todos for what was typed in Search, from `offset`; with `archived`, those in the Archive. */
   search: (query: string, offset: number, archived?: boolean) => Promise<SearchResults>;
   /** The Notebook's Tags, lower-cased and once each, as the Search index knows them. */

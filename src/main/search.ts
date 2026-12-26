@@ -134,15 +134,19 @@ function keptOf(path: string, text: string): Kept {
   };
 }
 
+/** Neuron's own copy of a file's text, and the modified date the file had with it (`keep.ts`). */
+export type KeptCopy = { modified: number; text: string };
+
 /**
  * The Search index of one Notebook: a disposable SQLite FTS5 database at `file`, rebuilt from the
  * Notes and Todos whenever it is missing or broken. Writes run in short steps so main is never held up for long.
- * Every Note it reads, it reads through `read`.
+ * Every Note it reads, it reads through `read`; `kept` gives the kept copy of one it may not read.
  */
 export function searchIndex(
   file: string,
   notebook: string,
   read: (path: string) => Promise<string> = (path) => readFile(join(notebook, path), 'utf8'),
+  kept: (path: string) => KeptCopy | undefined = () => undefined,
 ) {
   const db = open(file);
   const upsert = db.prepare(
@@ -349,7 +353,8 @@ export function searchIndex(
     async sync(tree: Folder, onProgress?: () => void, since = version) {
       const newer = (path: string) => (writtenAt.get(path) ?? 0) > since;
       // An online-only Note is never read, which would wait on the cloud: it stays as indexed until
-      // its download arrives (spec section 16).
+      // its download arrives (spec section 16). A Todo not indexed, or behind the copy Neuron keeps
+      // of it, is indexed from that copy, so the Right sidebar lists what is known of it.
       const notes = searchedItemsIn(tree);
       const known = new Map(
         (
@@ -363,6 +368,14 @@ export function searchIndex(
       write(() => {
         for (const path of known.keys()) if (!live.has(path) && !newer(path)) drop(path);
       });
+      const copies = notes.flatMap(({ path, modified, online }) => {
+        const at = known.get(path);
+        if (!online || !isTodo(path) || at === modified || newer(path)) return [];
+        const copy = kept(path);
+        return copy && (at === undefined || copy.modified === modified) ? [{ path, ...copy }] : [];
+      });
+      if (copies.length)
+        write(() => copies.forEach((copy) => put(copy.path, copy.modified, copy.text)));
       const stale = notes.filter(
         (note) => !note.online && known.get(note.path) !== note.modified && !newer(note.path),
       );
