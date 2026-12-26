@@ -1014,8 +1014,10 @@ async function saved(window: BrowserWindow, [doing, anyway]: readonly [string, s
   return goOn;
 }
 
-/** The windows on their way to another Notebook. */
-const switching = new Set<BrowserWindow>();
+/** The windows on their way to another Notebook, and which; null for the add step. */
+const switching = new Map<BrowserWindow, string | null>();
+/** The Notebooks a new window is being made for. */
+const opening = new Set<string>();
 /**
  * Shows another Notebook (or the add step) in this window; false when a failed save made the user stay,
  * or when it is switching already, as on a second press of a row before the first is done.
@@ -1026,7 +1028,7 @@ async function show(
   leaving?: readonly [string, string],
 ) {
   if (switching.has(window)) return false;
-  switching.add(window);
+  switching.set(window, notebook);
   try {
     return await replace(window, notebook, leaving);
   } finally {
@@ -1060,9 +1062,12 @@ async function replace(
 
 /** Switch Notebook (in `window`) or Open Notebook in new window (no `window`). */
 async function pick(notebook: string, from: BrowserWindow | undefined, replace: boolean) {
+  // A Notebook is open in at most one window, one still on its way to it included.
+  if (opening.has(notebook)) return;
+  const coming = [...switching].find(([, n]) => n === notebook)?.[0];
+  if (coming) return coming.focus();
   const open = [...shown].find(([, n]) => n === notebook)?.[0];
   if (open) {
-    // A Notebook is open in at most one window.
     if (open.isMinimized()) open.restore();
     open.focus();
     return showed([notebook]);
@@ -1070,7 +1075,8 @@ async function pick(notebook: string, from: BrowserWindow | undefined, replace: 
   if (!existsSync(notebook)) return missing(notebook, from, replace);
   if (replace && from) await show(from, notebook);
   else {
-    await createWindow(notebook);
+    opening.add(notebook);
+    await createWindow(notebook).finally(() => opening.delete(notebook));
     await showed([notebook]);
   }
 }
