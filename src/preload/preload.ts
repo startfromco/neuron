@@ -93,6 +93,13 @@ const api: NeuronApi = {
   chooseFolder: () => ipcRenderer.invoke('notebook:choose'),
   addNotebook: (choice) => ipcRenderer.invoke('notebook:add', choice),
   notebookCommand: (command) => ipcRenderer.invoke('notebook:command', command),
+  recentNotebooks: () => ipcRenderer.invoke('notebook:recent'),
+  switchNotebook: (path) => ipcRenderer.invoke('notebook:switch', path),
+  onRecentNotebooks: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on('notebook:recent-changed', handler);
+    return () => void ipcRenderer.off('notebook:recent-changed', handler);
+  },
   files: () => ipcRenderer.invoke('notebook:files'),
   saveAttachment: (from, name, bytes) => ipcRenderer.invoke('attachment:save', from, name, bytes),
   chooseAttachments: async (from) => {

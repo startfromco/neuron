@@ -66,7 +66,7 @@ export async function survey(
 }
 
 /**
- * Add Notebook: writes the chosen Special folder names and Theme, over every Setting but the
+ * Onboarding's last step: writes the chosen Special folder names and Theme, over every Setting but the
  * Avatar of the Notebook at `copy` (its Theme file too), and adds the Special folders. The folder's
  * own Avatar is kept.
  */

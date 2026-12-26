@@ -2368,6 +2368,9 @@ export function App({ saved }: { saved: Opened }) {
         <SidebarEdge bar={right} />
         <RightSidebar
           bar={right}
+          notebook={saved.name}
+          avatar={settings.avatar}
+          onOpenNotebook={() => run(commands.find((c) => c.name === 'Open Notebook')!)}
           settingsShowing={nav.settings !== null}
           onSettings={() => run(commands.find((c) => c.name === 'Settings')!)}
         />

@@ -176,6 +176,17 @@ export type Opened = ExplorerState & {
   themes: Record<string, string>;
 };
 
+/** A row of the Right sidebar's Notebooks. */
+export type RecentNotebook = {
+  path: string;
+  /** Its folder's name. */
+  name: string;
+  /** The name, with the path when another Registered Notebook shares it, as the Switch Notebook menu has it. */
+  label: string;
+  /** Its Avatar Setting; empty shows the name's first letter. */
+  avatar: string;
+};
+
 /** What a rename did: the Note or Folder at `from` is at `to`. Move, Archive and Trash reuse it. */
 export type Moved = {
   from: string;
@@ -247,7 +258,7 @@ export type Survey = {
   notebooks: ({ path: string; label: string } & Pick<Survey, 'special' | 'theme' | 'themeFile'>)[];
 };
 
-/** What Add Notebook writes: the Special folder names, the Theme, and the Registered Notebook whose Settings to copy, if any. */
+/** What Onboarding writes: the Special folder names, the Theme, and the Registered Notebook whose Settings to copy, if any. */
 export type Choice = {
   special: Survey['special'];
   theme: Settings['theme'];
@@ -351,6 +362,12 @@ export type NeuronApi = {
   addNotebook: (choice: Choice) => Promise<void>;
   /** Switch Notebook and Open Notebook in new window list the Registered Notebooks; Remove Notebook asks, then forgets this one. */
   notebookCommand: (command: 'switch' | 'window' | 'remove') => Promise<void>;
+  /** The Right sidebar's Notebooks: this window's, then the two shown last before it whose folders are there. */
+  recentNotebooks: () => Promise<RecentNotebook[]>;
+  /** What picking the Registered Notebook at `path` in the Switch Notebook menu does. */
+  switchNotebook: (path: string) => Promise<void>;
+  /** Runs `listener` when `recentNotebooks` may answer something new. Returns a function that stops it. */
+  onRecentNotebooks: (listener: () => void) => () => void;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
   files: () => Promise<Files | null>;
   /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`: its path, and what that changed among the files. */
