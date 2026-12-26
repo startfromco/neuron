@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
-import { addTask, readTodo, taskIn, writeTodo, type Task } from '../shared/todo';
+import { addTask, readTodo, setBookmark, taskIn, writeTodo, type Task } from '../shared/todo';
 import { autosave } from './autosave';
-import { completeFrom, loadTodo } from './todoFiles';
+import { changeTodo, completeFrom, loadTodo } from './todoFiles';
 import { fileOf, openTodos } from './todos';
 
 const now = new Date(2026, 11, 25, 10, 12);
@@ -59,8 +59,9 @@ async function show(path = PATH) {
   open.add(path);
   await loadTodo(files(), path);
 }
-const complete = (id: string, path = PATH) =>
-  completeFrom({ ...files(), isOpen: (p) => open.has(p) }, path, id, now);
+/** Completes the Task `id` from its row in the Right sidebar, which says it is due as the file does unless `due` says otherwise. */
+const complete = (id: string, path = PATH, due = id === 'a' ? twine.due! : books.due!) =>
+  completeFrom({ ...files(), isOpen: (p) => open.has(p) }, path, { id, due }, now);
 const onDisk = (path = PATH) => readTodo(disk.get(path)!).todo!;
 
 test('a Task of a Todo not open is completed in its file, and the rest of the file is kept', async () => {
@@ -207,3 +208,82 @@ test.each(['before', 'after'])(
     expect(refused).toEqual([]);
   },
 );
+
+test('a read that never ends holds up no save of another Todo', async () => {
+  disk.set('Other.todo', fileWith(books));
+  whileReading = () => new Promise(() => {});
+  void complete('a');
+  await show('Other.todo');
+  todos.change('Other.todo', (todo) => addTask(todo, 'More', now, 'm'));
+  const saved = await Promise.race([
+    saver.save(),
+    new Promise((late) => setTimeout(() => late('held up'), 50)),
+  ]);
+  expect(saved).toBe(true);
+  expect(onDisk('Other.todo').tasks.map((task) => task.title)).toEqual(['More', 'Books']);
+});
+
+test('a Todo Neuron rewrote while it was read is read again, so nothing of the rewrite is lost', async () => {
+  // As Bookmarking a Selection does: main writes the file, and the window hears of it once done.
+  whileReading = () =>
+    void saver.exclusive(async () => {
+      disk.set(PATH, writeTodo({ ...onDisk(), bookmark: false }));
+    });
+  expect(await complete('a')).toBe(true);
+  expect(refused).toEqual([]);
+  expect(onDisk().bookmark).toBe(false);
+  expect(taskIn(onDisk(), 'a')!.completed).toBeDefined();
+});
+
+test('a Todo renamed while it was read is completed at its new place, never written back at the old one', async () => {
+  whileReading = async () => {
+    await saver.exclusive(async () => {
+      disk.set('House.todo', disk.get(PATH)!);
+      disk.delete(PATH);
+      saver.moved(PATH, 'House.todo');
+    });
+  };
+  expect(await complete('a')).toBe(true);
+  expect([...disk.keys()]).toEqual(['House.todo']);
+  expect(taskIn(onDisk('House.todo'), 'a')!.completed).toBeDefined();
+});
+
+test.each([
+  ['a Task', undefined],
+  ['a repeating Task', { every: 1, unit: 'day' } as const],
+])(
+  'a second press on a row still showing %s just completed changes nothing more and says it is done',
+  async (_, repeat) => {
+    disk.set(PATH, fileWith({ ...twine, ...(repeat && { repeat }) }));
+    expect(await Promise.all([complete('a'), complete('a')])).toEqual([true, true]);
+    const once = disk.get(PATH);
+    expect(onDisk().tasks.filter((task) => task.completed)).toHaveLength(1);
+    expect(await complete('a')).toBe(true);
+    expect(disk.get(PATH)).toBe(once);
+  },
+);
+
+test('a repeating Task’s row, once it shows the next Due date, completes it again', async () => {
+  disk.set(PATH, fileWith({ ...twine, repeat: { every: 1, unit: 'day' } }));
+  await complete('a');
+  expect(await complete('a', PATH, '2026-12-26T16:00')).toBe(true);
+  expect(onDisk().tasks[0]!.due).toBe('2026-12-27T16:00');
+});
+
+test('a Task whose Due date was changed elsewhere is completed all the same', async () => {
+  expect(await complete('a', PATH, '2026-12-20')).toBe(true);
+  expect(taskIn(onDisk(), 'a')!.completed).toBeDefined();
+});
+
+test('any other change to a Todo not open takes in changes still to be saved', async () => {
+  failing = true;
+  await complete('a');
+  failing = false;
+  const isOpen = (path: string) => open.has(path);
+  const after = await changeTodo({ ...files(), isOpen }, PATH, (todo) => setBookmark(todo, false));
+  expect(after?.bookmark).toBe(false);
+  expect(onDisk().bookmark).toBe(false);
+  expect(taskIn(onDisk(), 'a')!.completed).toBeDefined();
+  expect(todos.paths()).toEqual([]);
+  expect(await changeTodo({ ...files(), isOpen }, 'Gone.todo', (todo) => todo)).toBeUndefined();
+});

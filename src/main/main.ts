@@ -527,11 +527,11 @@ const saveJson =
     );
   };
 ipcMain.handle('drawing:write', saveJson(drawingFile));
-ipcMain.handle('todo:read', (event, path: unknown) => {
+ipcMain.handle('todo:read', (event, path: unknown, wait: unknown) => {
   const notebook = openNotebook(event);
   if (typeof path !== 'string') throw badArguments();
   todoFile(notebook, path); // refuses a path that is not a Todo in this Notebook
-  return keeperOf(notebook).read(path);
+  return keeperOf(notebook).read(path, wait !== false);
 });
 ipcMain.handle('todo:write', saveJson(todoFile));
 ipcMain.handle('note:write', async (event, path: unknown, text: unknown, expected: unknown) => {

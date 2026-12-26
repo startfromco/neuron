@@ -491,3 +491,23 @@ test('where every file looks online-only, a Note still opens, and from its copy 
   expect(await read).toBe('Steps.');
   expect(copies.get('Plan.md')?.text).toBe('Steps.');
 });
+
+test('a read that may not wait gives the text at hand, or says there is none and fetches it', async () => {
+  put('Here.todo', 'here');
+  expect(await keep.read('Here.todo', false)).toBe('here');
+  put('Kept.todo', 'kept');
+  await keep.read('Kept.todo');
+  evict('Kept.todo');
+  expect(await keep.read('Kept.todo', false)).toBe('kept');
+  // Changed on another Mac since its copy was taken: what it holds now is not here.
+  put('Behind.todo', 'before');
+  await keep.read('Behind.todo');
+  evict('Behind.todo', 'after', 2);
+  await expect(keep.read('Behind.todo', false)).rejects.toThrow('Not downloaded');
+  put('Never.todo', 'never here');
+  online.add('Never.todo');
+  await expect(keep.read('Never.todo', false)).rejects.toThrow('Not downloaded');
+  expect([...fetching.keys()]).toEqual(['Kept.todo', 'Behind.todo', 'Never.todo']);
+  await arrive('Never.todo');
+  expect(await keep.read('Never.todo', false)).toBe('never here');
+});

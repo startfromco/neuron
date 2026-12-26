@@ -45,6 +45,7 @@ const api: NeuronApi = {
   createDrawing: (path, text) => ipcRenderer.invoke('drawing:create', path, text),
   writeDrawing: (path, text, expected) => ipcRenderer.invoke('drawing:write', path, text, expected),
   readTodo: (path) => ipcRenderer.invoke('todo:read', path),
+  todoAtHand: (path) => ipcRenderer.invoke('todo:read', path, false),
   createTodo: (path, text) => ipcRenderer.invoke('todo:create', path, text),
   writeTodo: (path, text, expected) => ipcRenderer.invoke('todo:write', path, text, expected),
   scheduled: () => ipcRenderer.invoke('todo:scheduled'),

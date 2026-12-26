@@ -72,9 +72,9 @@ import {
 import { Editor, warm, type Jump } from './Editor';
 import { TaskList, type Aimed } from './TaskList';
 import { TaskPeek } from './TaskPeek';
-import { completeFrom } from './todoFiles';
+import { changeTodo, completeFrom } from './todoFiles';
 import { fileOf, openTodos } from './todos';
-import { BLANK_TODO, readTodo, setBookmark, writeTodo } from '../shared/todo';
+import { BLANK_TODO, readTodo, setBookmark } from '../shared/todo';
 import {
   itemCount,
   placeOf,
@@ -591,17 +591,27 @@ export function App({ saved }: { saved: Opened }) {
     },
     [hideRight],
   );
+  /** Changes to Todos that may not be open, under way: a window that closes waits for them. */
+  const [changing] = useState(() => new Set<Promise<unknown>>());
+  /** Runs `change` with all it takes to change a Todo that may not be open. */
+  const changingTodo = useCallback(
+    <T,>(change: (files: Parameters<typeof changeTodo>[0]) => Promise<T>) => {
+      const isOpen = (at: string) => latest.current.nav.tabs.includes(at);
+      const done = change({ todos, saver, read: window.neuron.todoAtHand, isOpen });
+      changing.add(done);
+      return done.finally(() => changing.delete(done));
+    },
+    [todos, saver, changing],
+  );
   /** A circle of the Right sidebar: completes the Task as its Task list's does, its Todo open or not. */
   const completeFromSidebar = useCallback(
-    async (path: string, task: string) => {
+    async (path: string, task: { id: string; due: string }) => {
       // What is being typed in it goes into the Todo first, as a press on the Task list's own circle leaves the field.
       for (const { current } of taskLists) if (current?.path === path) current.keep();
-      const isOpen = (at: string) => latest.current.nav.tabs.includes(at);
-      const read = window.neuron.readTodo;
-      if (!(await completeFrom({ todos, saver, read, isOpen }, path, task, new Date())))
+      if (!(await changingTodo((files) => completeFrom(files, path, task, new Date()))))
         setQuiet({ text: `Couldn’t complete that Task in ${titleOf(path)}` });
     },
-    [todos, saver, taskLists],
+    [changingTodo, taskLists],
   );
 
   // The fonts sit on the page, not the window's grid, so the palette and other overlays get them too.
@@ -1109,7 +1119,7 @@ export function App({ saved }: { saved: Opened }) {
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
       const refused = savingSettings.refused();
-      await Promise.all([...writing.values(), themeColours.close()]);
+      await Promise.all([...writing.values(), ...changing, themeColours.close()]);
       await saver.save(); // a new Drawing's first write gives it a Tab to restore
       const written = tabs.filter((t) => !unwritten.has(t)).map((t) => landed.get(t) ?? t);
       await window.neuron.saveTabs({ tabs: written, selected });
@@ -1129,7 +1139,7 @@ export function App({ saved }: { saved: Opened }) {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing, landed, themeColours, savingSettings]);
+  }, [saver, unwritten, writing, landed, changing, themeColours, savingSettings]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
@@ -1338,31 +1348,14 @@ export function App({ saved }: { saved: Opened }) {
     }
   };
 
-  /** Toggle Bookmark on a Todo (spec section 27): its file's `bookmark`, through the Open todo when it is one. */
+  /** Toggle Bookmark on a Todo (spec section 27): its file's `bookmark`, Open or not. */
   const bookmarkTodo = async (path: string) => {
     if (unwritten.has(path) || putAway(path)) return; // a New Todo has no file yet to list
-    let on: boolean;
-    const open = todos.get(path);
-    if (open) {
-      if (!todos.change(path, (todo) => setBookmark(todo, !todo.bookmark)))
-        return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
-      on = !open.todo.bookmark;
-    } else {
-      try {
-        const text = await window.neuron.readTodo(path);
-        const read = readTodo(text);
-        // A file that failed its check is never written to.
-        if (read.fault) throw new Error('not a Todo Neuron can change');
-        on = !read.todo.bookmark;
-        const written = writeTodo(setBookmark(read.todo, on));
-        const modified = await window.neuron.writeTodo(path, written, await textHash(text));
-        if (modified === false) throw new Error('changed on disk');
-        changeListing({ type: 'saved', path, modified });
-      } catch {
-        return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
-      }
-    }
-    changeListing({ type: 'bookmarked', paths: [path], on });
+    const after = await changingTodo((files) =>
+      changeTodo(files, path, (todo) => setBookmark(todo, !todo.bookmark)),
+    );
+    if (!after) return setQuiet({ text: `Couldn’t change the Bookmark on ${titleOf(path)}` });
+    changeListing({ type: 'bookmarked', paths: [path], on: after.bookmark });
   };
 
   /** Command+D (spec section 13): the Note that shows, else the selected Note in the base View. The list follows at once. */

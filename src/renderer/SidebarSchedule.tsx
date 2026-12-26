@@ -31,7 +31,7 @@ type Props = {
   /** The sidebar is on screen. Hidden, it forgets the day and month picked, and Tab passes it by. */
   visible: boolean;
   onOpen: (todo: string, task: string) => void;
-  onComplete: (todo: string, task: string) => void;
+  onComplete: (todo: string, task: { id: string; due: string }) => void;
 };
 
 // Its parent renders with every change to the window, and this can be a long list.
@@ -88,7 +88,7 @@ export const SidebarSchedule = memo(function SidebarSchedule({
     const own = document.activeElement?.closest('[data-key]');
     if (own && list.current?.contains(own))
       wanted.current = { key: keyOf(row), next: next && keyOf(next) };
-    onComplete(row.todo, row.id);
+    onComplete(row.todo, row);
   };
 
   const heading = headingOf(day, now);

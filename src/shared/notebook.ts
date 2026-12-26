@@ -300,6 +300,8 @@ export type NeuronApi = {
   writeDrawing: (path: string, text: string, expected?: string) => Promise<number | false>;
   /** A Todo's JSON text, by its path inside the Notebook. Only reads: opening never rewrites it. */
   readTodo: (path: string) => Promise<string>;
+  /** The text the Todo's file holds, to change it; rejects at once, and has it downloaded, when that is not on this Mac. */
+  todoAtHand: (path: string) => Promise<string>;
   /** Makes a Todo at `path`, as `createDrawing` makes a Drawing: an empty one, or with `text` the first write of a New Todo. */
   createTodo: (path: string, text?: string) => Promise<Made>;
   /** Replaces a Todo's file with `text` in one step; with `expected`, a `textHash`, as `writeNote` does. */
