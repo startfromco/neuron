@@ -50,6 +50,7 @@ function SelectContent({
   position = 'popper',
   align = 'end',
   sideOffset = 4,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
@@ -63,6 +64,11 @@ function SelectContent({
           'z-50 box-border w-(--radix-select-trigger-width) max-h-[min(280px,var(--radix-select-content-available-height))] overflow-hidden border border-rule rounded-float bg-sheet text-ink shadow-float outline-none',
           className,
         )}
+        // The open list's keys are its own: React hands them up through the portal, so Enter would also press Onboarding's Continue and Esc close it.
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          onKeyDown?.(e);
+        }}
         {...props}
       >
         <SelectPrimitive.Viewport className="p-1.5">{children}</SelectPrimitive.Viewport>

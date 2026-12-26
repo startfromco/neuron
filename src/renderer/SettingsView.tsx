@@ -77,7 +77,9 @@ export const COLUMN = 'mx-auto my-0 max-w-[520px] px-4 pt-6 pb-[40vh]';
 export const TITLE = 'mt-0 mx-0 mb-4 text-title';
 // A row's control column: 240px, like a Settings field, so the right edges line up.
 const SLOT = 'flex w-60 items-center gap-2';
-export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
+// The control keeps its width and the label wraps, so the fields stay even in a narrow Pane.
+export const ROW =
+  'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule [&>:not(:first-child)]:shrink-0';
 
 /** Why a row's value is not the one typed or found, said in error ink under the row. */
 export function Problem(props: { id: string; message: string | null }) {

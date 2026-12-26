@@ -89,7 +89,7 @@ export function Onboarding({
     else if (
       e.key === 'Enter' &&
       !blocked &&
-      !(e.target as HTMLElement).closest('ol, select, [data-own-enter]')
+      !(e.target as HTMLElement).closest('ol, [data-slot=select-trigger], [data-own-enter]')
     )
       next();
     else return;
