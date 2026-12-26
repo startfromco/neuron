@@ -206,7 +206,7 @@ components:
 
 Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is an entry or the rule that separates entries; there is nothing else. The person and their agents write in the same book, so the book never decorates itself, never shouts, and never pretends to know more than the files on disk. Calm here is a discipline, not a mood: fewer things on screen, each at full size, each earning its place.
 
-The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with the View icons, a divider, the Action icons and an avatar, and a Left sidebar with the numbered Tab list, hidden until shown or called up at the left edge. There is no banner; the only right-click menus are the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
+The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with the View icons, a divider, the Action icons, a sidebar icon and an avatar, a Left sidebar with the numbered Tab list and a Right sidebar, each hidden until shown or called up at its edge. There is no banner; the only right-click menus are the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
 Colour never carries meaning. The palette is one ramp of greys in five built-in Themes (Carbon, Pencil, Sapphire, Neon and Paper), plain in three, cast indigo in Sapphire and cast navy in Neon, and every text role clears 4.5 to 1 on every background it sits on. Neon alone adds colour on top of its greys, a lime on every edge, on links and on what is lit, and six colours in code, and never relies on it. Themes may change the thirteen roles, light the edges of fields through an optional one, and colour code through six more, and nothing else; type, size and column width are separate Settings.
 
@@ -290,7 +290,7 @@ Only Neon has these. Each meets 4.5 to 1 on every background it sits on. Under a
 
 The window is a grid: a 40px top bar over the body. The body holds one Pane, or two Panes side by side in a Split with an 11px drag strip carrying a 1px rule. In a Split, a 48px by 2px bar with round ends, centred at the top of the focused Pane in ink (the `accent` role), is all that marks focus; the other Pane stays in full ink to read.
 
-Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default), so the two line up in a Split, Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Left sidebar, called up by the pointer at the left edge, floats over the left edge the whole window height, 4px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Shown, it takes its own column at that width: the Panes and the Drawing board start 4px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and its content starts 40px down: the Tab list's heading 4px lower, then the Tabs.
+Inside a Pane, content is one centred column with a 16px side gutter: Editor and Explorer at the Editor width (680px default), so the two line up in a Split, Search at 600px, Settings at 520px. The Editor page has 24px above and 40vh below, so the last line can sit mid-screen. The Left sidebar, called up by the pointer at the left edge, floats over the left edge the whole window height, 4px in from the top, left and bottom, 240px wide by default (180px to 400px, set by dragging its right edge), and never pushes the column. Shown, it takes its own column at that width: the Panes and the Drawing board start 4px right of it and share the width that remains, and in a narrow window it shows narrower so the Panes keep at least 360px. It covers the top bar's left end, so the traffic lights sit inside it and its content starts 40px down: the Tab list's heading 4px lower, then the Tabs. The Right sidebar is its mirror at the right edge, 240px to 400px wide, set by dragging its left edge, its content 40px down. It never shows narrower than its width: with both shown in a narrow window the Left one narrows to 180px first, then the Right one floats.
 
 Spacing comes from a small fixed set: 4px (hair), 8px (tight), 10px (between items in a row), 16px (gutter) and 24px (page). Rows are 30px tall in the Explorer and 31px in the palette (28px for its small Search row). The window keeps a minimum of 720 by 400.
 
@@ -303,7 +303,7 @@ Flat by default. The page and the top bar are one surface in one colour. Depth e
 ### Shadow Vocabulary
 
 - **Palette** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.16)`): the Command palette and Onboarding, the two modal surfaces.
-- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, the Left sidebar while it floats, the Row menu and the Shortcut hints.
+- **Float** (`box-shadow: 0 2px 12px rgb(0 0 0 / 8%)`): Search in Note, the small field at a Pane's top right, a sidebar while it floats, the Row menu and the Shortcut hints.
 
 ### Named Rules
 
@@ -321,13 +321,13 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Buttons
 
-- **Character:** icons and plain words in the chrome (top bar, Toolbar, Left sidebar); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only, outside Neon.
+- **Character:** icons and plain words in the chrome (top bar, Toolbar, sidebars); real buttons where a person must decide (dialogs, Onboarding, empty states). Greys only, outside Neon.
 - **Filled (the default action):** ink fill (the `accent` role, so lime in Neon), paper text, 6px corners, 28px tall, 0 14px padding, weight 500. One per surface at most. Hover steps the fill toward pencil; disabled is 40% opacity, never a different colour.
 - **Bordered (other actions):** no fill, 1px graphite edge, ink text, same size and corners. Hover fills with code paper.
-- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room, and closer only in a window too narrow for that, where they would run under the Left sidebar icon or the Avatar; the Notebook's name shortens first, and goes under 40px. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons, the top bar's quick capture: New Note, lit while a Note shows, New Drawing, lit while a Drawing shows, and New Todo, lit while a Todo shows (New Folder is in the Explorer header, not the top bar). Every icon has a tooltip.
+- **Top bar:** icon buttons in graphite, 6px corners, 4px by 12px padding, 16px apart so their Shortcut hints have room, centred in the window. Where a shown sidebar or the corners' icons would cover them they move over, and only in a window too narrow for that do they come closer. The current View is lit: a 2px ink bar, full radius, inset 12px, 4px above the icon. View icons first (by default Explorer, Bookmarks, Search), then a 16px rule divider, then the Action icons, the top bar's quick capture: New Note, lit while a Note shows, New Drawing, lit while a Drawing shows, and New Todo, lit while a Todo shows (New Folder is in the Explorer header, not the top bar). Every icon has a tooltip.
 - **Launchbar order:** an icon dragged sideways moves among the icons of its kind and never past the divider. It is drawn in ink while dragged; the others jump to their new places as the pointer passes each one's middle. No ghost, no insertion line, no motion. The Settings View's Launchbar section sets the same order with a place select per icon.
-- **Notebook name:** 13px pencil, left of the Avatar, 8px apart, cut with an ellipsis past 160px.
-- **Shortcut hints:** while ⌘ is held, each top-bar icon and the Avatar hang a key cap 4px below them (with a Row menu open, only the menu's rows show caps): the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under an icon, right-aligned under the Avatar so it stays in the window. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
+- **Top right corner:** the Right sidebar's icon in its 28px square, 6px from the window's top, then 8px, then the Avatar, a 24px circle on the highlight with its letter in Label pencil, 12px from the window's right edge. Both stay on the same pixels whether the Right sidebar is hidden, floating or shown, when they sit inside it. The Avatar is a mark, not a button: nothing changes under the pointer but its tooltip.
+- **Shortcut hints:** while ⌘ is held, each View and Action icon hangs a key cap 4px below it (with a Row menu open, only the menu's rows show caps): the Shortcut in 12px ink on sheet, 1px rule border, 4px corners, the Float shadow. Centred under its icon. Only a Shortcut that works right now gets one. Hidden from VoiceOver, which reads the Shortcut from the button at any time.
 - **Text buttons:** "Undo" in a notice and similar inline actions are plain words, underlined, in the surrounding colour. Never use one for the main action of a dialog.
 - **Focus:** a 2px ink ring, 1px out, on every control reached by keyboard.
 
@@ -353,7 +353,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Tooltip
 
-- **Where:** every icon-only button of the Launchbar, the Explorer header, the Toolbar and a code block, the sidebar icon beside the traffic lights, and the reset icons in Settings. The Avatar's says the Notebook's name. No macOS hover labels.
+- **Where:** every icon-only button of the Launchbar, the Explorer header, the Toolbar and a code block, the two sidebar icons, and the reset icons in Settings. The Avatar's says the Notebook's name, 4px below it with their right edges in line. No macOS hover labels.
 - **Style:** a small sheet box 6px from its button, 1px rule border, 6px corners, the Float shadow, at least 28px tall: the name in 12px ink, then the Shortcut as a key cap when it has one that works right now. Below its button; left of the Toolbar's column, and above the Explorer header's icons and a code block's, clear of what is under them. It keeps 8px from the window's edges.
 - **Shown:** once the pointer has rested 0.4s, or at once on the next icon along; also when the keyboard focuses the button. Any key, press or leaving the button puts it away at once. None shows during a drag. It never takes focus or the pointer. No motion.
 
@@ -381,6 +381,13 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Hints:** while ⌘ is held, Tabs 1 to 9 show their Shortcut (⌘1 to ⌘9) in ink in place of the number. The number sits in a fixed 24px so the Title never moves.
 - **Close:** a cross that appears on hover; still reachable by VoiceOver.
 - **Places:** Attachments, Archive and Trash pinned at the bottom under a 1px rule, each a graphite 16px icon and a 13px name in pencil; the one showing is on the highlight in ink. Under the pointer a row goes to the code paper fill, name and icon in ink. The Tabs scroll above them.
+
+### Right sidebar
+
+- **Style:** the Left sidebar's panel mirrored: 4px in from the window's top, right and bottom, the same paper, rule border, corners and padding, and the Float shadow while it floats over the Panes.
+- **Icon:** the Left sidebar's icon with its line on the right, in the top right corner: the same size, colours and tooltip. ⌥⌘→ does the same.
+- **Width:** its left edge is the same 9px drag strip; a double-click resets it to 240px.
+- **Settings:** the one row at the bottom under a 1px rule, drawn as the Left sidebar's Places are, on the highlight in ink while Settings shows in the focused Pane.
 
 ### Tag row
 
@@ -430,7 +437,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Don't:
 
 - **Don't** use hue to say anything in a built-in Theme: no blue links, no red errors, no coloured badges.
-- **Don't** add another sidebar, a toolbar or banner, or a right-click menu beyond the three there are: the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions on a misspelled word.
+- **Don't** add a sidebar beyond the Left and the Right one, a toolbar or banner, or a right-click menu beyond the three there are: the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions on a misspelled word.
 - **Don't** put shadows or boxes on anything that is part of the page, but for the Alert's 1px edge.
 - **Don't** use rule-coloured edges on fields that can be changed; they are too faint to find.
 - **Don't** hand-roll a control or ship a bare native widget where a shadcn component exists or can be added.
