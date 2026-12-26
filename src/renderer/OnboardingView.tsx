@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
 import { DEFAULTS, sameFolder, specialProblems } from '../shared/settings';
 import { themeChoices, themeOf, type Theme } from '../shared/theme';
+import { ChoiceField } from './ChoiceField';
 import { COLUMN, ROW, TITLE } from './SettingsView';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Toggle } from '@/components/ui/toggle';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
@@ -83,7 +83,7 @@ export function Onboarding({
     else if (
       e.key === 'Enter' &&
       !blocked &&
-      !(e.target as HTMLElement).closest('ol, select, [data-own-enter]')
+      !(e.target as HTMLElement).closest('ol, [data-slot=select-trigger], [data-own-enter]')
     )
       next();
     else return;
@@ -169,25 +169,23 @@ export function Onboarding({
                   </p>
                 )}
                 {survey.notebooks.length > 0 && (
-                  <Label className={ROW}>
-                    <span>Copy Settings from</span>
-                    <NativeSelect
-                      value={copy ?? ''}
-                      onChange={(e) => {
-                        const path = e.currentTarget.value || null;
+                  <div className={ROW}>
+                    <ChoiceField
+                      label="Copy Settings from"
+                      // A path is never `none`: each starts at the Mac's root.
+                      value={copy ?? 'none'}
+                      options={[
+                        { value: 'none', label: 'None' },
+                        ...survey.notebooks.map((n) => ({ value: n.path, label: n.label })),
+                      ]}
+                      onChoose={(value) => {
+                        const path = value === 'none' ? null : value;
                         // None goes back to the folder's own.
                         setCopy(path);
                         prefill(survey.notebooks.find((n) => n.path === path) ?? survey);
                       }}
-                    >
-                      <option value="">None</option>
-                      {survey.notebooks.map((n) => (
-                        <option key={n.path} value={n.path}>
-                          {n.label}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Label>
+                    />
+                  </div>
                 )}
                 <Collapsible open={showFolders} onOpenChange={setFolders}>
                   <CollapsibleTrigger asChild>

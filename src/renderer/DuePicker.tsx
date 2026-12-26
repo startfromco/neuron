@@ -15,15 +15,14 @@ import {
   WEEKDAYS,
   weekdayOfDue,
   type Repeat,
-  type Unit,
 } from '../shared/due';
 import { MAX_EVERY } from '../shared/todo';
+import { ChoiceField } from './ChoiceField';
 import { Tip } from './Tip';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Toggle } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
@@ -231,29 +230,21 @@ function Picker({ due, repeat, now, onChange }: Props) {
           />
         </div>
         <div className={row}>
-          <Label className="grow" htmlFor={`${ids}repeat`}>
-            Repeat
-          </Label>
-          <NativeSelect
-            id={`${ids}repeat`}
+          <ChoiceField
+            label="Repeat"
+            labelClassName="grow"
             className={field}
             disabled={day === null}
             value={shown}
-            onChange={(e) => {
-              const picked = e.currentTarget.value as (typeof CHOICES)[number][0];
+            options={CHOICES.map(([value, label]) => ({ value, label }))}
+            onChoose={(picked) => {
               setCustom(picked === 'custom');
               if (picked === 'none') return setRepeat(undefined);
               // Custom starts from the Repeat there is, or from every week on the Due date's weekday.
               if (picked === 'custom') return setRepeat(repeat ?? { every: 1, unit: 'week' });
               setRepeat({ every: 1, unit: picked });
             }}
-          >
-            {CHOICES.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </NativeSelect>
+          />
         </div>
         {shown === 'custom' && repeat && due && (
           <>
@@ -280,20 +271,13 @@ function Picker({ due, repeat, now, onChange }: Props) {
                   e.currentTarget.blur();
                 }}
               />
-              <NativeSelect
-                className={field}
+              <ChoiceField
                 aria-label="Unit"
+                className={field}
                 value={repeat.unit}
-                onChange={(e) =>
-                  setRepeat({ every: repeat.every, unit: e.currentTarget.value as Unit })
-                }
-              >
-                {UNITS.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {unit}s
-                  </option>
-                ))}
-              </NativeSelect>
+                options={UNITS.map((unit) => ({ value: unit, label: `${unit}s` }))}
+                onChoose={(unit) => setRepeat({ every: repeat.every, unit })}
+              />
             </div>
             {repeat.unit === 'week' && (
               <fieldset
