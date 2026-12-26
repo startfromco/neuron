@@ -177,7 +177,7 @@ export type Opened = ExplorerState & {
 };
 
 /** A row of the Right sidebar's Notebooks. */
-export type RecentNotebook = {
+export type ListedNotebook = {
   path: string;
   /** Its folder's name. */
   name: string;
@@ -267,7 +267,7 @@ export type Choice = {
 
 /** The work main did on a Notebook since launch, as the bench counts it (NEURON_BENCH only). */
 export type Work = {
-  /** Notes and Drawings read by the Notebook index. */
+  /** Files read by the Notebook index, and settings files read for the Right sidebar’s Notebooks. */
   reads: number;
   /** Walks of the Notebook or one of its Folders by the index. */
   walks: number;
@@ -365,11 +365,13 @@ export type NeuronApi = {
   /** Switch Notebook and Open Notebook in new window list the Registered Notebooks; Remove Notebook asks, then forgets this one. */
   notebookCommand: (command: 'switch' | 'window' | 'remove') => Promise<void>;
   /** The Right sidebar's Notebooks: this window's, then the two shown last before it whose folders are there. */
-  recentNotebooks: () => Promise<RecentNotebook[]>;
+  listedNotebooks: () => Promise<ListedNotebook[]>;
+  /** Has main look at the folders and Avatars of those rows again; `onListedNotebooks` tells what changed. */
+  lookAtNotebooks: () => void;
   /** What picking the Registered Notebook at `path` in the Switch Notebook menu does. */
   switchNotebook: (path: string) => Promise<void>;
-  /** Runs `listener` when `recentNotebooks` may answer something new. Returns a function that stops it. */
-  onRecentNotebooks: (listener: () => void) => () => void;
+  /** Runs `listener` when `listedNotebooks` may answer something new. Returns a function that stops it. */
+  onListedNotebooks: (listener: () => void) => () => void;
   /** The Notebook folder and every file in it that is not a Note (Attachments), by path. */
   files: () => Promise<Files | null>;
   /** Saves a pasted or dropped file into the attachment folder, for the Note at `from`: its path, and what that changed among the files. */

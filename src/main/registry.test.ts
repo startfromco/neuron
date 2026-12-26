@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +17,7 @@ afterEach(async () => {
 });
 
 test('starts with no Registered Notebooks', async () => {
-  expect(await registry(support).load()).toEqual({ notebooks: [], open: [], recent: [] });
+  expect(await registry(support).load()).toEqual({ notebooks: [], open: [], lastShown: [] });
 });
 
 test('remembers added Notebooks once each, in order, and which were open', async () => {
@@ -29,7 +30,7 @@ test('remembers added Notebooks once each, in order, and which were open', async
   expect(await registry(support).load()).toEqual({
     notebooks: ['/Users/me/Notes', '/Users/me/Work'],
     open: ['/Users/me/Work'],
-    recent: [],
+    lastShown: [],
   });
 });
 
@@ -46,7 +47,7 @@ test('removing a Notebook forgets it and its remembered state', async () => {
   expect(await registry(support).load()).toEqual({
     notebooks: ['/Users/me/Work'],
     open: [],
-    recent: [],
+    lastShown: [],
   });
   expect((await explorerState(support, '/Users/me/Notes').load()).unfolded).toEqual([]);
   expect((await explorerState(support, '/Users/me/Work').load()).unfolded).toEqual(['Clients']);
@@ -94,7 +95,7 @@ async function registered(...names: string[]) {
   return { list, paths };
 }
 const namesOf = async (list: ReturnType<typeof registry>, showing: string) =>
-  (await list.lastShown(showing)).map((n) => n.name);
+  (await list.listed(showing, existsSync)).map((n) => n.name);
 
 test('lists the Notebook showing, then the two shown last before it, also after a restart', async () => {
   const { list, paths } = await registered('A', 'B', 'C', 'D');
@@ -123,13 +124,13 @@ test('reopening several windows at launch keeps the order they were last shown i
 test('a registry file from an earlier version loads, its Notebooks listed in the order they were added', async () => {
   const { paths } = await registered('A', 'B', 'C', 'D');
   const [a, , c] = paths as [string, string, string];
-  for (const recent of [undefined, 'broken', [7, null]]) {
+  for (const lastShown of [undefined, 'broken', [7, null]]) {
     await writeFile(
       join(support, 'notebooks.json'),
-      JSON.stringify({ notebooks: paths, open: [c], recent }),
+      JSON.stringify({ notebooks: paths, open: [c], lastShown }),
     );
     const list = registry(support);
-    expect(await list.load()).toEqual({ notebooks: paths, open: [c], recent: [] });
+    expect(await list.load()).toEqual({ notebooks: paths, open: [c], lastShown: [] });
     expect(await namesOf(list, c)).toEqual(['C', 'A', 'B']);
     await list.showed([c]);
     await list.showed([a]);
@@ -169,7 +170,7 @@ test('a Notebook located at the folder of another Registered one is listed once'
 test('listed Notebooks with the same name carry the label the Switch Notebook menu gives them', async () => {
   const { list, paths } = await registered('Notes', 'Work', 'Old/Notes');
   for (const path of paths) await list.showed([path]);
-  expect(await list.lastShown(paths[2]!)).toEqual([
+  expect(await list.listed(paths[2]!, existsSync)).toEqual([
     { path: paths[2], name: 'Notes', label: `Notes — ${paths[2]}` },
     { path: paths[1], name: 'Work', label: 'Work' },
     { path: paths[0], name: 'Notes', label: `Notes — ${paths[0]}` },

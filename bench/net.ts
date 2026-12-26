@@ -5483,7 +5483,10 @@ const notebooksScenario: Scenario = {
       JSON.stringify({ notebooks: [fieldnotes, studio, recipes, garden], open: [fieldnotes] }),
     );
     const onDisk = () =>
-      JSON.parse(readFileSync(registryFile, 'utf8')) as { notebooks: string[]; recent: string[] };
+      JSON.parse(readFileSync(registryFile, 'utf8')) as {
+        notebooks: string[];
+        lastShown: string[];
+      };
     let app = await launch({ support });
     let { page } = app;
     const listed = (labels: string[], on = page) =>
@@ -5594,7 +5597,7 @@ const notebooksScenario: Scenario = {
         JSON.stringify({
           notebooks: [fieldnotes, studio, recipes, garden, otherStudio],
           open: [studio, garden],
-          recent: [garden, otherStudio, studio, fieldnotes],
+          lastShown: [garden, otherStudio, studio, fieldnotes],
         }),
       );
       app = await launch({ support });
@@ -5627,7 +5630,7 @@ const notebooksScenario: Scenario = {
           await listed(['Garden', there, here], other);
           await page.evaluate(`void (window.same = true)`);
           await clickNotebook(page, 'Garden');
-          await eventually(() => onDisk().recent[0] === garden, 'Garden the last shown');
+          await eventually(() => onDisk().lastShown[0] === garden, 'Garden the last shown');
           await listed([there, 'Garden', here]);
           equal(await page.evaluate(`window.same`), true, 'this window as it was');
           equal(await other.evaluate(`window.same`), true, 'the other window as it was');

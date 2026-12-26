@@ -947,6 +947,7 @@ const SHOW_SIDEBARS = (rows: number) => `(async () => {
   };
   const listed = () => document.querySelectorAll(panel.ArrowRight + ' li').length === ${rows};
   await until(listed);
+  await until(() => document.querySelectorAll(panel.ArrowRight + ' section button[aria-label]').length === 3);
   const pause = () => new Promise((done) => setTimeout(done, 100)); // the Setting saved, and its answer drawn
   const work = async () => {
     const { reads, walks, listings } = await window.neuron.benchWork();
@@ -979,8 +980,8 @@ const DUE_EACH = 10;
 
 /**
  * Shows the Right sidebar in a copy of the test Notebook with 1,000 Scheduled tasks spread over 100
- * Todos and 200 days, and the Left one as the baseline. FAILs if showing them read a file, walked
- * the Notebook or sent a listing.
+ * Todos and 200 days, two other Notebooks listed above them, and the Left one as the baseline.
+ * FAILs if showing them read a file of any of the three, walked one or sent a listing.
  */
 async function timeRightSidebar(run: Run) {
   const notebook = mkdtempSync(join(tmpdir(), 'neuron-sidebar-'));
@@ -1007,7 +1008,9 @@ async function timeRightSidebar(run: Run) {
   }
   // Both hidden at first, whatever the copied settings file says.
   rmSync(join(notebook, '.neuron'), { recursive: true, force: true });
+  const others = ['one', 'two'].map(() => mkdtempSync(join(tmpdir(), 'neuron-sidebar-other-')));
   try {
+    for (const other of others) await launch({ ...run, notebook: other });
     await launch({ ...run, notebook }, 'settled');
     const { left, right, work } = (await inPage(
       { ...run, notebook },

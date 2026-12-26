@@ -29,7 +29,6 @@ import {
   type Made,
   type Moved,
   type OutsideChanges,
-  type RecentNotebook,
   type Survey,
   type Work,
 } from '../shared/notebook';
@@ -66,6 +65,7 @@ import {
   writeConflictedCopy,
   writeNote,
 } from './notebook';
+import { listedNotebooks } from './listed';
 import { labels, registry } from './registry';
 import { batch, bookmarkAll, mirror, moveAll, rename } from './rename';
 import { actions, type Action } from './acting';
@@ -843,16 +843,11 @@ ipcMain.handle('notebook:add', async (event, choice: unknown) => {
     throw new Error('Not a choice Onboarding offers');
   await add(BrowserWindow.fromWebContents(event.sender)!, { special, theme, copy } as Choice);
 });
-ipcMain.handle('notebook:recent', async (event): Promise<RecentNotebook[]> => {
+ipcMain.handle('notebook:listed', (event) => {
   const notebook = notebookOf(event);
-  if (!notebook) return [];
-  return Promise.all(
-    (await notebooks.lastShown(notebook)).map(async (n) => ({
-      ...n,
-      avatar: (await settingsIn(n.path)).avatar,
-    })),
-  );
+  return notebook ? listed.list(notebook) : [];
 });
+ipcMain.on('notebook:look', () => void listed.look());
 ipcMain.handle('notebook:switch', async (event, notebook: unknown) => {
   const { notebooks: list } = await notebooks.load();
   if (typeof notebook !== 'string' || !list.includes(notebook)) throw badArguments();
@@ -864,12 +859,19 @@ ipcMain.handle('notebook:command', (event, command: unknown) => {
   if (command === 'window') return notebookList(window, false);
   if (command === 'remove') return remove(window);
 });
-// The bench's look at main's work on the window's Notebook, once its index has settled (bench/README.md).
+// The bench's look at main's work on every Notebook, once the index of the window's has settled (bench/README.md).
 if (process.env.NEURON_BENCH)
   ipcMain.handle('bench:work', async (event): Promise<Work> => {
     const notebook = openNotebook(event);
     await indexes.get(notebook)?.settled();
-    return work.get(notebook) ?? noWork();
+    const sum = noWork();
+    for (const { reads, walks, listings, at } of work.values()) {
+      sum.reads += reads;
+      sum.walks += walks;
+      sum.listings += listings;
+      sum.at = Math.max(sum.at, at);
+    }
+    return sum;
   });
 ipcMain.once('app:usable', () => {
   if (process.env.NEURON_BENCH)
@@ -888,9 +890,22 @@ const saveOpen = () =>
   notebooks.setOpen([...shown.values()].filter((notebook) => notebook !== null));
 
 /** Keeps that windows show these now, and tells every window, whose Right sidebars list the last shown. */
-const showed = (list: string[]) => notebooks.showed(list).then(tellRecent);
-function tellRecent() {
-  for (const window of shown.keys()) window.webContents.send('notebook:recent-changed');
+const showed = (list: string[]) => notebooks.showed(list).then(registryChanged);
+const tellListed = () => {
+  for (const window of shown.keys()) window.webContents.send('notebook:listed-changed');
+};
+const listed = listedNotebooks({
+  notebooks,
+  avatarOf: (notebook) =>
+    settingsIn(notebook)
+      .then(({ avatar }) => avatar)
+      .finally(() => worked(notebook, 'reads')),
+  changed: tellListed,
+});
+/** The registry's Notebooks or their order changed: every window lists them anew, and one new to it is looked at. */
+function registryChanged() {
+  tellListed();
+  void listed.look();
 }
 
 async function saveBounds(window: BrowserWindow) {
@@ -1071,13 +1086,13 @@ async function missing(notebook: string, from: BrowserWindow | undefined, replac
   const { response } = await (from
     ? dialog.showMessageBox(from, options)
     : dialog.showMessageBox(options));
-  if (response === 1) return notebooks.remove(notebook).then(tellRecent);
+  if (response === 1) return notebooks.remove(notebook).then(registryChanged);
   if (response !== 0) return;
   const folder = await chooseFolder(from, 'Locate');
   if (!folder) return;
   closeIndex(notebook);
   await notebooks.locate(notebook, folder);
-  tellRecent();
+  registryChanged();
   await pick(folder, from, replace);
 }
 
@@ -1153,7 +1168,7 @@ async function remove(window: BrowserWindow | undefined) {
   if (!(await show(window, null, ['Removing', 'Remove Anyway']))) return;
   closeIndex(notebook);
   await notebooks.remove(notebook);
-  tellRecent();
+  registryChanged();
 }
 
 async function notebookItems(from: BrowserWindow | undefined, replace: boolean) {
@@ -1174,6 +1189,7 @@ async function notebookList(window: BrowserWindow, replace: boolean) {
 }
 
 async function openAtLaunch() {
+  void listed.look();
   if (arg) {
     const notebook = resolve(arg);
     await notebooks.add(notebook);

@@ -1,7 +1,7 @@
 /** The Notebooks at the top of the Right sidebar (spec section 7), and the Avatar their rows and the corner draw. */
-import { useEffect, useSyncExternalStore, type ComponentProps } from 'react';
+import { useSyncExternalStore, type ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
-import type { RecentNotebook } from '../shared/notebook';
+import type { ListedNotebook } from '../shared/notebook';
 import { keepFocus, SidebarRow, type Sidebar } from './SidebarPanel';
 import { Tip } from './Tip';
 
@@ -20,16 +20,16 @@ export const Avatar = ({
   </span>
 );
 
-// The list main last gave, kept while a newer one is read, so nothing waits and no row flickers.
-let recent: RecentNotebook[] = [];
+// The list main last gave, kept while a newer one is asked for, so nothing waits and no row flickers.
+let listed: ListedNotebook[] = [];
 let asked = 0;
 const listeners = new Set<() => void>();
 const refresh = () => {
   const ask = ++asked;
-  void window.neuron.recentNotebooks().then(
+  void window.neuron.listedNotebooks().then(
     (list) => {
       if (ask !== asked) return; // a newer one is on its way
-      recent = list;
+      listed = list;
       for (const changed of listeners) changed();
     },
     () => {}, // the list as it was
@@ -37,15 +37,17 @@ const refresh = () => {
 };
 // Asked for as the page loads, so the rows are there with the page's first frame.
 refresh();
+const look = () => window.neuron.lookAtNotebooks();
 function subscribe(changed: () => void) {
   listeners.add(changed);
-  const stop = window.neuron.onRecentNotebooks(refresh);
-  // A drive may have come or gone, or an Avatar changed, while the window was behind.
-  window.addEventListener('focus', refresh);
+  const stop = window.neuron.onListedNotebooks(refresh);
+  // A drive may have come or gone, or an Avatar changed, while the window was behind. Never as the
+  // sidebar shows, which reads nothing.
+  window.addEventListener('focus', look);
   return () => {
     listeners.delete(changed);
     stop();
-    window.removeEventListener('focus', refresh);
+    window.removeEventListener('focus', look);
   };
 }
 
@@ -63,12 +65,9 @@ export function Notebooks({
   /** Runs Open Notebook. */
   onOpen: () => void;
 }) {
-  const listed = useSyncExternalStore(subscribe, () => recent);
-  useEffect(() => {
-    if (bar.visible) refresh();
-  }, [bar.visible]);
+  const rows = useSyncExternalStore(subscribe, () => listed);
   // The first is the one showing, whose name and Avatar the window knows itself.
-  const [showing = { path: '', name: notebook, label: notebook }, ...others] = listed;
+  const [showing = { path: '', name: notebook, label: notebook }, ...others] = rows;
   const tabIndex = bar.visible ? 0 : -1;
   return (
     <section className="shrink-0" aria-labelledby="notebooks-heading">
