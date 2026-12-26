@@ -57,6 +57,7 @@ From [Performance budgets at 10,000 notes](https://github.com/startfromco/neuron
 | Move a Selection of 1,000 Notes as one batch, every Link and Search result following, to the Explorer redrawn | 1 s |
 | Archive, Trash or Restore a Selection of 1,000 Notes as one batch, every Link and Search result following | 1 s each |
 | Change a Setting that does not affect the listing, from the save to main settled; no Note read | 50 ms |
+| Show the Right sidebar in the test Notebook with 1,000 Scheduled tasks, from the keydown to its list laid out; no file read | 50 ms |
 | Memory with the test Notebook, 10 Open notes and one Drawing showing, as Activity Monitor shows it (a ceiling) | 300 MB |
 | First Drawing of a session: keydown to the canvas drawn and ready, Excalidraw's code loaded included | 400 ms |
 | Open a Drawing, or switch to its Tab, with Excalidraw already loaded | 100 ms |
@@ -226,13 +227,19 @@ From [Navigation model](https://github.com/startfromco/neuron/issues/9), amended
 - The newest opened Tab is at the top, as Tab 1, and the numbers run down the list. Showing a Tab already in the list does not move it. Tabs close up when one is closed, and a Note reopened after its Tab closed gets a new Tab at the top. Next Tab (⌃Tab) moves down the list, toward older Tabs, and Previous Tab up; both wrap round.
 - Past the most Tabs kept open (`maxTabs`, default 20), the bottom Tab, the oldest opened, closes, however recently it was shown ([#153](https://github.com/startfromco/neuron/issues/153)). A Tab showing in either Pane and a new Note not yet written are never closed this way: the next one up closes instead. Lowering the Setting closes from the bottom at once.
 
-**Right sidebar** ([#233](https://github.com/startfromco/neuron/issues/233)). The Left sidebar's mirror at the window's right edge, on the same rules: the same panel, the same pointer edge and 300 ms linger, and a click in it never takes focus. Settings sits at its bottom under a rule.
+**Right sidebar** ([#233](https://github.com/startfromco/neuron/issues/233)). The Left sidebar's mirror at the window's right edge, on the same rules: the same panel, the same pointer edge and 300 ms linger, and a click in it never takes focus. From the top it holds a calendar and the Notebook's Scheduled tasks (section 27); Settings sits at its bottom under a rule.
 
 - The sidebar icon just before the Avatar, or the Show / hide Right sidebar Command (Option+Command+Right), shows it until hidden the same way. The icon and the Avatar stay on the same pixels whether it is hidden, floating or shown. The Notebook's Settings remember it (`showRightSidebar`, off by default).
 - Hidden, the pointer at the window's right edge floats it over the Panes; not while the mouse button is held, as when text is selected toward that edge.
 - Shown, it takes its own column: the Panes, the Split and the Drawing board end where it starts.
 - Dragging its left edge sets its width, from 240px to 400px, floating and shown alike, and in its column no wider than leaves the Panes 360px; a double-click on the edge resets it to 240px. The Notebook's Settings remember the width (`rightSidebarWidth`), and the Settings View edits it.
 - It never shows narrower than its width. In a window too narrow for both sidebars and 360px of Panes, the Left one narrows to 180px first; then the Right one floats, its Setting unchanged, and takes its column again when there is room. While it has no column its Command, when it is not on screen, floats it in, until the pointer has been over it and left or the Command hides it.
+- **Calendar.** The Due picker's calendar: weeks from Monday, always six of them, so it keeps one height. Today is filled, and a dot marks each day of the month with a Scheduled task; the days of the months either side show no dot. A click on a day lists only what is due that day, under its date ("Monday 28 December"), and a click on it again brings the whole list back under "Upcoming". The day and month picked live in the window only: they are forgotten when the sidebar hides, the Notebook changes or the window closes.
+- **Scheduled tasks.** Every Scheduled task outside the Archive and the Trash, by day, then by time, those without a time last in their day, then by their Todo's Title and its order. A row shows the Task title, when it is due ("Yesterday", "Today, 16:00", "Mon 28 Dec", with the year when it is another one) and its Todo's Title; in a picked day's list the time only. An Overdue one, by the Task list's rule, has its day in semibold. "Nothing due" stands in for an empty list.
+- A click on a row's circle completes the Task as its Task list does, a Repeat included, whether its Todo is open or not. In an Open todo it is one more change to it, to undo there, and what is being typed is kept first; one not open is read, changed and saved. A file that changed meanwhile is never written over (section 16). A Todo that failed the check has its circles faded, and they do nothing.
+- A click anywhere else on a row opens the Todo in the focused Pane with that Task focused.
+- The list, the dots and today follow every edit in the window at once, before it is saved, and outside changes, archive and restore, a Due time passing and midnight.
+- Only the list scrolls; in a window too short to show a row of it, all above Settings scrolls. Tab goes from the months' arrows to the calendar, where the arrow keys move from day to day, then to each circle and row. VoiceOver hears each day with how many Scheduled tasks it has, and each row with its full date and whether it is Overdue.
 - Settings opens Settings in the focused Pane, and its row is on the highlight while Settings shows there. Tab reaches it while the Right sidebar is on screen.
 
 **Tooltips.** Every icon-only button of the window (the Launchbar, the Explorer header, the Toolbar, a code block's copy icon, the two sidebar icons, the reset icons in Settings) names itself in a tooltip, with its Shortcut as bound in the Notebook's Settings when that works right now. The Avatar's says the Notebook's name. A tooltip never takes focus, and any key puts it away and still does what it does: one Esc puts a Note away with a tooltip showing.
@@ -762,7 +769,7 @@ Not in v1 and not promised for the later tier.
 - Image avatars; app-wide Settings; custom CSS in Themes.
 - Bundling one Folder or one Note; exporting a Folder or Notebook to PDF.
 - For Drawings: Search inside them; Embeds of them; Bookmarks and Tags; Excalidraw's export, libraries and collaboration; Links from a Drawing; the markdown link form to one ([Map: Drawing board](https://github.com/startfromco/neuron/issues/76)).
-- For Todos: a Right sidebar of Scheduled tasks (a follow-up) and reminders ([#228](https://github.com/startfromco/neuron/issues/228)); Tags on a single Task; markdown, Links and Embeds in Details; merging two versions of a Todo; Repeat rules such as "the last Friday"; an end date for a Repeat; reordering by touch.
+- For Todos: reminders ([#228](https://github.com/startfromco/neuron/issues/228)); Tags on a single Task; markdown, Links and Embeds in Details; merging two versions of a Todo; Repeat rules such as "the last Friday"; an end date for a Repeat; reordering by touch.
 
 ## 22. Where tickets disagreed
 
@@ -1102,6 +1109,6 @@ From [Todos](https://github.com/startfromco/neuron/issues/229) and its tickets. 
 
 **Commands while a Todo shows.** As for a Note: Put away, Close, Save now, Rename, Move, Archive, Trash, Copy Path, Toggle Bookmark, Split, Switch Pane and the Tab Commands. Open in other Pane works on a Todo's row in the Explorer and Bookmarks as on a Note's. Hidden: Switch Read mode and Edit mode, Search in Note, Copy Markdown, Copy Code block, and every Format, Paragraph, Insert and Editing Command. New here: New Todo, Complete Task, Set Due date, Add Subtask, Add Attachment, Remove Attachment, Delete Task, Move Task up and Move Task down.
 
-**Ready for what follows.** The Notebook index keeps, for every Todo outside the Archive and the Trash, its Scheduled tasks: the Todo's path and each Task's `id`, Task title, `due` and `repeat`, kept up to date by the same saves and outside changes that feed Search. A Right sidebar listing them, and reminders, can then be built without changing the file and without reading a file when they show.
+**Scheduled tasks across Todos.** The Notebook index keeps, for every Todo outside the Archive and the Trash, its Scheduled tasks: the Todo's path and each Task's `id`, Task title, `due` and `repeat`, and whether the file failed the check, kept up to date by the same saves and outside changes that feed Search. The Right sidebar lists them (section 7) and reads no file to show; reminders can be built on them without changing the file.
 
 **Controls.** The checkbox, the chips, the picker, the menus and the fold are shadcn components restyled to `DESIGN.md`; the calendar is the shadcn Calendar, which adds `react-day-picker`. The screens are drawn in the Paper file before they are built.

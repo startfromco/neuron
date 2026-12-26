@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
+import { dayOf } from '../src/shared/due.ts';
 import type { Work } from '../src/shared/notebook.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
@@ -4676,6 +4677,381 @@ const rightSidebarScenario: Scenario = {
   },
 };
 
+const scheduledScenario: Scenario = {
+  name: 'Scheduled tasks',
+  async run(t) {
+    /** The day `days` from today, as a Todo's file writes it, at `time` when given. */
+    const day = (days: number, time?: string) => {
+      const now = new Date();
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+      return dayOf(date) + (time ? `T${time}` : '');
+    };
+    const todo = (tasks: object[], more: object = {}) =>
+      `${JSON.stringify({ type: 'neuron-todo', version: 1, ...more, tasks }, null, 2)}\n`;
+    const task = (id: string, title: string, due?: string, more: object = {}) => ({
+      id,
+      title,
+      ...(due ? { due } : {}),
+      ...more,
+      created: '2026-01-05T09:00',
+    });
+    const LATER = JSON.stringify({
+      type: 'neuron-todo',
+      version: 2,
+      tasks: [{ id: 'l', title: 'Later', due: day(9) }],
+    });
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      'Garden.todo': todo([task('g', 'Potatoes', day(-1)), task('h', 'Mulch')], {
+        tags: ['home'],
+        bookmark: true,
+      }),
+      'Home/Errands.todo': todo([
+        task('any', 'Any time', day(0)),
+        task('late', 'Late', day(0, '23:59')),
+        task('books', 'Books', day(3, '10:00')),
+      ]),
+      'Home/Water.todo': todo([
+        task('w', 'Water', day(1, '09:00'), { repeat: { every: 1, unit: 'day' } }),
+      ]),
+      'Later.todo': LATER,
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    const file = (path: string) => join(notebook, path);
+    type Disk = { tags?: string[]; bookmark?: boolean; tasks: Record<string, string>[] };
+    const disk = (path: string) => JSON.parse(read(notebook, path)) as Disk;
+    /** The Tasks of a Todo's file, a Completed one marked. */
+    const written = (path: string) =>
+      disk(path).tasks.map((one) => (one.completed ? `${one.title} ✓` : one.title!));
+    const PANEL = `document.querySelector('aside[aria-label="Right sidebar"]')`;
+    const LIST = `[...${PANEL}.querySelectorAll('li')].map((row) => row.querySelector('button:not([role])').firstChild.textContent)`;
+    const rows = (expected: string[], what = expected.join(', ') || 'nothing') =>
+      page.until(
+        `JSON.stringify(${LIST}) === ${JSON.stringify(JSON.stringify(expected))}`,
+        `the list: ${what}`,
+      );
+    const heading = (text: string) =>
+      page.until(`${PANEL}.querySelector('h2').textContent === ${JSON.stringify(text)}`, text);
+    const CIRCLE = (title: string) => `${PANEL}.querySelector('[aria-label="Complete ${title}"]')`;
+    const ROW = (title: string) =>
+      `${CIRCLE(title)}.closest('li').querySelector('button:not([role])')`;
+    /** A day of the month showing, not one of those either side of it. */
+    const DAY = (due: string) =>
+      `${PANEL}.querySelector('[data-day="${due}"]:not([data-outside]) button')`;
+    const DOTTED = (due: string) => `getComputedStyle(${DAY(due)}, '::after').content !== 'none'`;
+    const click = async (element: string) => {
+      const [x, y] = await page.evaluate<[number, number]>(
+        `(() => { const r = ${element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+      );
+      await clickAt(page, x, y);
+    };
+    /** Pages the calendar to the month `due` is in, from today's. */
+    const pageTo = async (due: string) => {
+      if (due.slice(0, 7) !== day(0).slice(0, 7))
+        await click(`${PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
+      await page.until(DAY(due), `${due} in the calendar`);
+    };
+    /** ⌥⌘→, and the sidebar shown or hidden by it. */
+    const toggle = async (shown: boolean) => {
+      await page.press('ArrowRight', 39, { meta: true, alt: true });
+      await page.until(`${PANEL}.classList.contains('opacity-0') === ${!shown}`, 'the sidebar');
+    };
+    const open = async (path: string) => {
+      await openByPalette(page, basename(path, '.todo'), path);
+      await page.until(`document.querySelector('.task-list textarea')`, `${path} drawn`);
+    };
+    const FIRST = ['Potatoes', 'Late', 'Any time', 'Water', 'Books', 'Later'];
+    try {
+      await t.check(
+        'every Scheduled task is listed by day and time, an Overdue one in semibold, with a dot on its day',
+        async () => {
+          await toggle(true);
+          await heading('Upcoming');
+          await rows(FIRST);
+          equal(
+            await page.evaluate(
+              `[...${PANEL}.querySelectorAll('[data-when]')].slice(0, 4).map((w) => [w.textContent, getComputedStyle(w).fontWeight])`,
+            ),
+            [
+              ['Yesterday', '600'],
+              ['Today, 23:59', '400'],
+              ['Today', '400'],
+              ['Tomorrow, 09:00', '400'],
+            ],
+            'when each is due',
+          );
+          equal(await page.evaluate(DOTTED(day(0))), true, 'today’s dot');
+          equal(
+            await page.evaluate(
+              `${ROW('Potatoes')}.getAttribute('aria-label').includes('Overdue')`,
+            ),
+            true,
+            'Overdue said',
+          );
+          equal(await page.evaluate(`${CIRCLE('Later')}.disabled`), true, 'a locked Todo’s circle');
+          await click(CIRCLE('Later'));
+          await sleep(300);
+          equal(read(notebook, 'Later.todo'), LATER, 'the locked file');
+        },
+      );
+      await t.check(
+        'a day picked lists that day alone until it is clicked again, and is forgotten when the sidebar hides; focus stays in the Note',
+        async () => {
+          await openByPalette(page, 'Note', 'Note.md');
+          await cursor(page);
+          await page.until(`document.activeElement?.closest('.cm-editor')`, 'the cursor in it');
+          const height = () =>
+            page.evaluate<number>(`${PANEL}.querySelector('table').getBoundingClientRect().height`);
+          const tall = await height();
+          await pageTo(day(3));
+          await click(DAY(day(3)));
+          await rows(['Books']);
+          equal(
+            await page.evaluate(`${PANEL}.querySelector('[data-when]').textContent`),
+            '10:00',
+            'its time only',
+          );
+          await click(DAY(day(3)));
+          await heading('Upcoming');
+          await rows(FIRST);
+          await pageTo(day(5));
+          await click(DAY(day(5)));
+          await page.until(`${PANEL}.textContent.includes('Nothing due')`, 'Nothing due');
+          for (let i = 0; i < 12; i++) {
+            await click(`${PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
+            equal(await height(), tall, 'the calendar’s height');
+          }
+          equal(
+            await page.evaluate(`!!document.activeElement?.closest('.cm-editor')`),
+            true,
+            'the cursor still in the Note',
+          );
+          await toggle(false);
+          await toggle(true);
+          await heading('Upcoming');
+          await page.until(DAY(day(0)), 'this month');
+        },
+      );
+      await t.check(
+        'a circle completes a Task of a Todo that is not open, in its file alone',
+        async () => {
+          await pageTo(day(-1)).catch(() => {}); // yesterday may be in the month before
+          await click(CIRCLE('Potatoes'));
+          await rows(FIRST.slice(1));
+          await eventually(
+            () => equalTo(written('Garden.todo'), ['Mulch', 'Potatoes ✓']),
+            'the file',
+          );
+          const { tags, bookmark } = disk('Garden.todo');
+          equal([tags, bookmark], [['home'], true], 'the rest of the file');
+          equal(await page.evaluate(TABS), ['Note'], 'the Tabs');
+          equal(await page.evaluate(`!!${DAY(day(-1))} && ${DOTTED(day(-1))}`), false, 'its dot');
+        },
+      );
+      await t.check(
+        'a repeating Task moves to its next Due date and leaves a Completed copy',
+        async () => {
+          await click(CIRCLE('Water'));
+          await page.until(
+            `${ROW('Water')}.querySelector('[data-when]').textContent !== 'Tomorrow, 09:00'`,
+            'its next day',
+          );
+          await eventually(
+            () => equalTo(written('Home/Water.todo'), ['Water', 'Water ✓']),
+            'the copy on disk',
+          );
+          equal(disk('Home/Water.todo').tasks[0]!.due, day(2, '09:00'), 'its Due date');
+        },
+      );
+      await t.check('a click on a row opens its Todo with that Task focused', async () => {
+        await click(ROW('Books'));
+        await page.until(`${SHOWING} === 'Home/Errands.todo'`, 'its Todo');
+        const FOCUSED = `document.activeElement?.matches('.task-list textarea') && document.activeElement.value`;
+        await page.until(`${FOCUSED} === 'Books'`, 'the cursor in Books');
+        await click(ROW('Any time'));
+        await page.until(`${FOCUSED} === 'Any time'`, 'the cursor in Any time');
+        // Opened again by its Tab, no Task is asked for any more.
+        await openByPalette(page, 'Note', 'Note.md');
+        await open('Home/Errands.todo');
+        await sleep(200);
+        equal(await page.evaluate(FOCUSED), false, 'the cursor in a Task');
+      });
+      await t.check(
+        'in an Open todo it keeps what is typed and not saved, in the field too, and can be undone',
+        async () => {
+          const titleOf = (value: string) =>
+            `[...document.querySelectorAll('.task-list textarea[data-field=title]')].find((f) => f.value === '${value}')`;
+          await page.evaluate(`${titleOf('Books')}.focus()`);
+          await page.press('End', 35);
+          await page.type(' back');
+          await click(CIRCLE('Late'));
+          await rows(['Any time', 'Water', 'Books back', 'Later']);
+          await eventually(
+            () => equalTo(written('Home/Errands.todo'), ['Any time', 'Books back', 'Late ✓']),
+            'both on disk',
+          );
+          equal(
+            filesIn(notebook).filter((path) => path.includes('conflicted')),
+            [],
+            'Conflicted copies',
+          );
+          await page.evaluate(`document.activeElement.blur()`);
+          await page.key('z', { meta: true });
+          await rows(['Late', 'Any time', 'Water', 'Books back', 'Later']);
+          await eventually(
+            () => equalTo(written('Home/Errands.todo'), ['Any time', 'Late', 'Books back']),
+            'the undo on disk',
+          );
+        },
+      );
+      await t.check(
+        'a Todo open in the other Pane keeps its unsaved change, and shows the Task completed',
+        async () => {
+          await paletteRun(page, 'Split');
+          await page.until(`document.querySelectorAll('[data-pane]').length === 2`, 'two Panes');
+          await page.until(`document.querySelector('.task-list')`, 'the Todo in one');
+          const ADD = `document.querySelector('.task-list input[aria-label="Add a task"]')`;
+          await click(ADD); // its Pane takes the focus
+          await page.type('Unsaved');
+          await page.key('Enter');
+          await paletteRun(page, 'Switch Pane');
+          await page.until(
+            `!document.activeElement?.closest('.task-list')`,
+            'the other Pane focused',
+          );
+          await click(CIRCLE('Late'));
+          await eventually(
+            () =>
+              equalTo(written('Home/Errands.todo'), [
+                'Unsaved',
+                'Any time',
+                'Books back',
+                'Late ✓',
+              ]),
+            'both on disk',
+          );
+          await page.until(
+            `[...document.querySelectorAll('.task-list [data-open-task] textarea[data-field=title]')].map((f) => f.value).join() === 'Unsaved,Any time,Books back'`,
+            'the Task list',
+          );
+          await paletteRun(page, 'Split');
+        },
+      );
+      await t.check(
+        'it follows an outside change, a Todo archived and brought back, and one deleted',
+        async () => {
+          const LEFT = ['Any time', 'Water', 'Books back', 'Later'];
+          await rows(LEFT);
+          writeFileSync(file('Garden.todo'), todo([task('s', 'Seeds', day(2))]));
+          await rows(['Any time', 'Water', 'Seeds', 'Books back', 'Later']);
+          await openByPalette(page, 'Note', 'Note.md');
+          await page.key('Escape');
+          await select(page, ['Garden.todo']);
+          await paletteRun(page, 'Archive');
+          await rows(LEFT, 'without the archived Todo’s');
+          await undo(page);
+          await rows(['Any time', 'Water', 'Seeds', 'Books back', 'Later']);
+          rmSync(file('Garden.todo'));
+          await rows(LEFT, 'without the deleted Todo’s');
+        },
+      );
+      await t.check(
+        'from the keyboard: Tab goes from the calendar to each circle and row, and completing goes on to the next',
+        async () => {
+          await page.evaluate(
+            `${PANEL}.querySelector('[aria-label="Go to the Next Month"]').focus()`,
+          );
+          const stops: string[] = [];
+          for (let i = 0; i < 4; i++) {
+            await page.press('Tab', 9);
+            stops.push(
+              await page.evaluate<string>(`document.activeElement.getAttribute('aria-label')`),
+            );
+          }
+          equal(stops[0]!.startsWith('Today, '), true, `today, not ${stops[0]}`);
+          equal(stops[1], 'Complete Any time', 'the first circle');
+          equal(stops[2]!.startsWith('Any time, due '), true, 'the first row');
+          equal(stops[3], 'Complete Water', 'the second circle');
+          await page.evaluate(`${CIRCLE('Any time')}.focus()`);
+          await page.evaluate(`document.activeElement.click()`);
+          await rows(['Water', 'Books back', 'Later']);
+          await page.until(
+            `document.activeElement === ${CIRCLE('Water')}`,
+            'the next circle focused',
+          );
+          await page.evaluate(`${DAY(day(0))}.focus()`);
+          await page.press('ArrowRight', 39);
+          await page.until(
+            `document.activeElement.closest('[data-day]')?.dataset.day === '${day(1)}'`,
+            'the next day focused',
+          );
+        },
+      );
+      await t.check('today and Overdue move on at midnight by themselves', async () => {
+        // The window's clock, set to 2 s before midnight.
+        await page.evaluate(`void (() => {
+          const Real = Date;
+          const now = new Real();
+          const ahead = new Real(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - 2000 - now.getTime();
+          window.Date = class extends Real {
+            constructor(...at) { if (at.length) super(...at); else super(Real.now() + ahead); }
+            static now() { return Real.now() + ahead; }
+          };
+        })()`);
+        writeFileSync(file('Garden.todo'), todo([task('n', 'Tonight', day(0))]));
+        await page.until(
+          `${ROW('Tonight')}.querySelector('[data-when]').textContent === 'Today'`,
+          'due today',
+        );
+        await page.until(
+          `${ROW('Tonight')}.querySelector('[data-when]').textContent === 'Yesterday'`,
+          'due yesterday',
+          6000,
+        );
+        await page.until(
+          `${PANEL}.querySelector('[data-today]').dataset.day === '${day(1)}'`,
+          'the calendar’s today',
+        );
+      });
+      await t.check(
+        'only the list scrolls, and in the shortest window all is in reach',
+        async () => {
+          writeFileSync(
+            file('Garden.todo'),
+            todo(Array.from({ length: 40 }, (_, i) => task(`m${i}`, `Many ${i}`, day(4)))),
+          );
+          await page.until(`${LIST}.length > 40`, 'a long list');
+          const SCROLLS = `[...${PANEL}.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === 'auto').map((e) => e.tagName)`;
+          const size = (height: number) =>
+            page.send('Emulation.setDeviceMetricsOverride', {
+              width: 1100,
+              height,
+              deviceScaleFactor: 0,
+              mobile: false,
+            });
+          await size(800);
+          await page.until(`JSON.stringify(${SCROLLS}) === '["UL"]'`, 'the list alone scrolling');
+          await size(400);
+          await page.until(
+            `(() => {
+            const last = [...${PANEL}.querySelectorAll('li')].at(-1);
+            last.scrollIntoView();
+            const row = last.getBoundingClientRect();
+            const settings = [...${PANEL}.querySelectorAll('button')].at(-1).getBoundingClientRect();
+            return row.bottom <= settings.top && settings.bottom <= innerHeight;
+          })()`,
+            'the last row above Settings',
+          );
+          await page.send('Emulation.clearDeviceMetricsOverride');
+        },
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const smallParts: Scenario = {
   name: 'Notices, Tags and images',
   async run(t) {
@@ -6360,6 +6736,7 @@ const scenarios = [
   tabListHeading,
   sidebarScenario,
   rightSidebarScenario,
+  scheduledScenario,
   lightsScenario,
   smallParts,
   twoWindows,

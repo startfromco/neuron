@@ -17,6 +17,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { explorerState, stateDir } from '../src/main/explorer-state.ts';
+import { dayOf } from '../src/shared/due.ts';
 import { byName, type Item } from '../src/shared/notebook.ts';
 import type { Settings } from '../src/shared/settings.ts';
 import { launch as drive } from './drive.ts';
@@ -933,6 +934,101 @@ async function timeSettingsChange(run: Run) {
 }
 
 /**
+ * Runs in the window: shows and hides each sidebar 15 times with its Shortcut, timed from the keydown to
+ * it laid out in its own column, its Setting saved on the way. Resolves with each show in ms, and
+ * with what main read, walked and sent since the start.
+ */
+const SHOW_SIDEBARS = (rows: number) => `(async () => {
+  ${HELPERS}
+  const panel = { ArrowLeft: 'nav[aria-label="Left sidebar"]', ArrowRight: 'aside[aria-label="Right sidebar"]' };
+  const shown = (arrow) => () => {
+    const { classList } = document.querySelector(panel[arrow]);
+    return !classList.contains('opacity-0') && !classList.contains('shadow-float');
+  };
+  const listed = () => document.querySelectorAll(panel.ArrowRight + ' li').length === ${rows};
+  await until(listed);
+  const pause = () => new Promise((done) => setTimeout(done, 100)); // the Setting saved, and its answer drawn
+  const work = async () => {
+    const { reads, walks, listings } = await window.neuron.benchWork();
+    return [reads, walks, listings];
+  };
+  await pause();
+  const before = await work();
+  const show = async (arrow) => {
+    const toggle = () => key(arrow, { metaKey: true, altKey: true });
+    const runs = [];
+    for (let i = 0; i < 15; i++) {
+      runs.push(await timed(toggle, shown(arrow)));
+      if (arrow === 'ArrowRight' && !listed()) throw new Error('the list is not whole');
+      await pause();
+      toggle();
+      await until(() => !shown(arrow)());
+      await pause();
+    }
+    return runs;
+  };
+  const left = await show('ArrowLeft');
+  const right = await show('ArrowRight');
+  const after = await work();
+  return { left, right, work: after.map((n, i) => n - before[i]) };
+})()`;
+
+/** The Todos the Right sidebar's check adds, and the Scheduled tasks each holds. */
+const TODOS = 100;
+const DUE_EACH = 10;
+
+/**
+ * Shows the Right sidebar in a copy of the test Notebook with 1,000 Scheduled tasks spread over 100
+ * Todos and 200 days, and the Left one as the baseline. FAILs if showing them read a file, walked
+ * the Notebook or sent a listing.
+ */
+async function timeRightSidebar(run: Run) {
+  const notebook = mkdtempSync(join(tmpdir(), 'neuron-sidebar-'));
+  cpSync(run.notebook, notebook, { recursive: true, mode: constants.COPYFILE_FICLONE });
+  mkdirSync(join(notebook, 'Due'));
+  const today = new Date();
+  for (let i = 0; i < TODOS; i++) {
+    const tasks = Array.from({ length: DUE_EACH }, (_, j) => ({
+      id: `t${j}`,
+      title: `Task ${j} of Todo ${i}`,
+      due: dayOf(
+        new Date(
+          today.getFullYear(),
+          today.getMonth(),
+          today.getDate() + ((i + j * 20) % 200) - 10,
+        ),
+      ),
+      created: '2026-01-05T09:00',
+    }));
+    writeFileSync(
+      join(notebook, 'Due', `Todo ${i}.todo`),
+      `${JSON.stringify({ type: 'neuron-todo', version: 1, tasks }, null, 2)}\n`,
+    );
+  }
+  // Both hidden at first, whatever the copied settings file says.
+  rmSync(join(notebook, '.neuron'), { recursive: true, force: true });
+  try {
+    await launch({ ...run, notebook }, 'settled');
+    const { left, right, work } = (await inPage(
+      { ...run, notebook },
+      SHOW_SIDEBARS(TODOS * DUE_EACH),
+    )) as { left: number[]; right: number[]; work: number[] };
+    const { ms, runs } = summary(right);
+    const baseline = summary(left);
+    const [reads, walks, listings] = work;
+    const did = `${reads} files read, ${walks} walks, ${listings} listings sent`;
+    return {
+      ms,
+      recorded: `${TODOS * DUE_EACH} Scheduled tasks; the Left sidebar ${baseline.ms} ms (runs ${baseline.runs} ms); ${did}; runs ${runs} ms`,
+      wrong: reads || walks || listings ? did : undefined,
+    };
+  } finally {
+    forget(notebook);
+    rmSync(notebook, { recursive: true, force: true });
+  }
+}
+
+/**
  * Moves 1,000 Notes of a copy of the test Notebook into one Folder as one batch through the
  * Explorer, and undoes it, 3 times. The Notes are put in a Folder `Batch` first, so one click and a
  * Shift-click select them all. FAILs if main walked the Notebook or sent a whole listing meanwhile.
@@ -1470,6 +1566,11 @@ export const checks: Check[] = [
     name: 'Restore 1,000 Notes as one batch: Restore to every file undated, Link and Search result following',
     budgetMs: 1000,
     measure: (run) => batchTimes(run, 'restore'),
+  },
+  {
+    name: 'Show the Right sidebar with 1,000 Scheduled tasks: keydown to its list laid out, no file read',
+    budgetMs: 50,
+    measure: timeRightSidebar,
   },
   {
     name: 'Memory with the test Notebook, 10 Open notes and one Drawing showing, every process of the app',

@@ -169,7 +169,8 @@ function Row({
 }) {
   return (
     <li
-      className="flex items-start gap-2 rounded-row p-1 hover:bg-code-paper"
+      // Laid out and drawn only near the screen, as the list may be long.
+      className="flex items-start gap-2 rounded-row p-1 hover:bg-code-paper [contain-intrinsic-size:auto_46px] [content-visibility:auto]"
       data-key={keyOf(row)}
     >
       <span className="flex h-5 w-6 shrink-0 items-center">
@@ -187,8 +188,9 @@ function Row({
       </span>
       <Button
         type="button"
-        // Over the row's own padding, so a click anywhere beside the circle opens the Todo.
-        className="-my-1 -mr-1 min-w-0 flex-1 flex-col items-stretch rounded-row py-1 pr-1 text-left leading-normal!"
+        // Over the row's own padding, so a click anywhere beside the circle opens the Todo. Its focus
+        // ring is inside it, as the row draws nothing past its edges.
+        className="focus-visible:-outline-offset-2 -m-1 min-w-0 flex-1 flex-col items-stretch rounded-row p-1 text-left leading-normal!"
         aria-label={name}
         tabIndex={tabIndex}
         onMouseDown={keepFocus}
