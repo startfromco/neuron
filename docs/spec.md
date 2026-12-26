@@ -454,7 +454,7 @@ From [Command palette and keyboard map](https://github.com/startfromco/neuron/is
 - Notes: Move, Restore, Close other Tabs, Copy Code block.
 - Views: Show Archive, Show Trash, Empty Trash, the Command that lists every Conflicted copy.
 - Formatting: Format: Clear formatting; Paragraph: Quote; Insert: Table, Horizontal rule, Code block, External link.
-- Notebook: Add Notebook, Remove Notebook, Open Notebook in new window.
+- Notebook: Open Notebook (once Add Notebook; a Shortcut set under that name still works), Remove Notebook, Open Notebook in new window.
 - Look: Switch theme, Themes.
 - App: Check for updates.
 

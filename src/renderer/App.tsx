@@ -2486,7 +2486,7 @@ export function App({ saved }: { saved: Opened }) {
   );
 }
 
-/** Whether Onboarding's overlay is open. The Add Notebook Command opens it. */
+/** Whether Onboarding's overlay is open. The Open Notebook Command opens it. */
 function useOnboarding(open = false) {
   const [onboarding, setOnboarding] = useState(open);
   const start = useCallback(() => setOnboarding(true), []);
@@ -2507,7 +2507,7 @@ export function AddNotebook() {
           <>
             <p>Neuron opens a folder of Markdown Notes as a Notebook.</p>
             <Button type="button" variant="filled" size="action" onClick={start}>
-              Add Notebook…
+              Open Notebook
             </Button>
           </>
         )}
