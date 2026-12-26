@@ -913,6 +913,19 @@ async function saveBounds(window: BrowserWindow) {
   if (notebook) await explorerState(support, notebook).saveBounds(window.getNormalBounds());
 }
 
+/**
+ * With NEURON_BENCH, the window takes the mouse events the harness sends and none of the Mac's pointer,
+ * which over a window, moving or not, would call a sidebar up or keep it from leaving (bench/README.md).
+ * Its presses go to the window below; its moves, which still come, count no clicks, as the harness's do.
+ */
+function ignorePointer(window: BrowserWindow) {
+  window.setIgnoreMouseEvents(true);
+  window.webContents.on('before-mouse-event', (event, { type, clickCount }) => {
+    if (type === 'mouseEnter' || type === 'mouseLeave' || (type === 'mouseMove' && !clickCount))
+      event.preventDefault();
+  });
+}
+
 async function createWindow(notebook: string | null) {
   const [bounds, backgroundColor] = await Promise.all([
     notebook && explorerState(support, notebook).loadBounds(),
@@ -935,6 +948,7 @@ async function createWindow(notebook: string | null) {
     titleBarOverlay: true,
     webPreferences: { preload: `${__dirname}/preload.cjs` },
   });
+  if (process.env.NEURON_BENCH) ignorePointer(window);
   window.webContents.setZoomMode('isolated'); // Zoom is a Notebook's Setting, so one window's never reaches another
   // Electron leaves the spelling menu to the app; no misspelled word, no menu.
   window.webContents.on('context-menu', (_event, { misspelledWord, dictionarySuggestions }) => {
