@@ -252,7 +252,7 @@ To remove an Open note, Open drawing or Open todo from the Tab list.
 _Avoid_: Put away, dismiss
 
 **Launchbar**:
-The bar across the top of the window, with the View icons, a divider, the Action icons, and the Notebook's Avatar.
+The bar across the top of the window, with the View icons, a divider, the Action icons, the Right sidebar's icon, and the Notebook's Avatar.
 _Avoid_: Top bar, toolbar, title bar, header (and "launcher" for one of its icons)
 
 **View icon**:

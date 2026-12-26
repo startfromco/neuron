@@ -37,6 +37,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Drawings.** Excalidraw boards that live next to your Notes and link like them.
 - **Todos.** Task lists of their own, beside your Notes: reorder by drag or ⌥↑ and ⌥↓, subtasks, attached files, due dates with a time and a repeat, and a Completed section that folds away. Found by Search, tagged, bookmarked, linked and embedded like a Note.
 - **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard. Show the Left sidebar (⌥⌘←) to keep your Tabs beside your Notes.
+- **Right sidebar** (⌥⌘→). Your last Notebooks one click away, a calendar, and every Task with a due date across your Todos, to complete from there.
 - **Themes.** Carbon, Pencil, Sapphire, Neon and Paper built in; your own is thirteen colours in a JSON file, and up to seven more to light the edges of fields and colour code. Change its colours in the file, or with a colour picker on the Themes screen, which also shows the built-in ones' colours and saves one as a sample file to start from.
 
 ## Fast, and measured
@@ -85,17 +86,18 @@ Open it and pick a folder: one that already has Notes, or an empty one to start 
 
 ## Shortcuts to start with
 
-| Do this                  | Press  |
-| ------------------------ | ------ |
-| Find any Note or Command | ⌘P     |
-| Search inside every Note | ⌘⇧P    |
-| New Note                 | ⌘N     |
-| New Drawing              | ⌥⌘N    |
-| New Todo                 | ⌃⌘N    |
-| Back out, one layer      | Esc    |
-| Split view               | ⌘\\    |
-| Show / hide Left sidebar | ⌥⌘←    |
-| Show every Shortcut      | hold ⌘ |
+| Do this                   | Press  |
+| ------------------------- | ------ |
+| Find any Note or Command  | ⌘P     |
+| Search inside every Note  | ⌘⇧P    |
+| New Note                  | ⌘N     |
+| New Drawing               | ⌥⌘N    |
+| New Todo                  | ⌃⌘N    |
+| Back out, one layer       | Esc    |
+| Split view                | ⌘\\    |
+| Show / hide Left sidebar  | ⌥⌘←    |
+| Show / hide Right sidebar | ⌥⌘→    |
+| Show every Shortcut       | hold ⌘ |
 
 ## For developers
 
