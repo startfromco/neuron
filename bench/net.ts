@@ -1351,6 +1351,46 @@ const settingsScenario: Scenario = {
           equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the drop');
         },
       );
+      await t.check('every dropdown opens a list as wide as its field', async () => {
+        await page.key(',', { meta: true });
+        await page.until(`!!document.querySelector('[data-fields]')`, 'Settings');
+        const width = (element: string) =>
+          page.evaluate<number>(`${element}.getBoundingClientRect().width`);
+        const fields = `[...document.querySelectorAll('[data-fields] :is([data-slot=select-trigger], [data-slot=popover-trigger])')]`;
+        const count = await page.evaluate<number>(`${fields}.length`);
+        // The Theme, three fonts, and a place for each of six icons.
+        equal(count, 10, 'dropdowns in Settings');
+        for (let i = 0; i < count; i++) {
+          const field = `${fields}[${i}]`;
+          const list = `document.querySelector('[data-slot=select-content], [data-slot=popover-content]')`;
+          await page.evaluate(`${field}.focus()`);
+          await page.press('Enter', 13);
+          await page.until(`!!${list}`, `list ${i}`);
+          equal([await width(field), await width(list)], [240, 240], `widths of dropdown ${i}`);
+          await page.press('Escape', 27);
+          await page.until(
+            `!${list} && document.activeElement === ${field}`,
+            `list ${i} closed, its field focused`,
+          );
+          equal(await page.evaluate(`!!${field}`), true, 'Settings still open after Esc');
+        }
+      });
+      await t.check('the font search is clear of its icon, over rows of one height', async () => {
+        await page.evaluate(`document.querySelector('[data-slot=popover-trigger]').click()`);
+        await page.until(`!!document.querySelector('[data-slot=command-item]')`, 'the fonts');
+        const gap = await page.evaluate<number>(`(() => {
+          const field = document.querySelector('[data-slot=command-input]');
+          const icon = field.parentElement.querySelector('svg').getBoundingClientRect();
+          return field.getBoundingClientRect().left + parseFloat(getComputedStyle(field).paddingLeft) - icon.right;
+        })()`);
+        equal(gap, 8, 'px from the icon to the text');
+        const heights = await page.evaluate<number[]>(
+          `[...new Set([...document.querySelectorAll('[data-slot=command-item]')].map((r) => r.getBoundingClientRect().height))]`,
+        );
+        equal(heights, [31], 'the heights of the rows');
+        await page.press('Escape', 27);
+        await explorer(page);
+      });
       await t.check('two places chosen before the first is saved keep both', async () => {
         await page.key(',', { meta: true });
         await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
