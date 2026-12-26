@@ -38,6 +38,11 @@ const KEYS = {
   left: { shown: 'pinTabs', width: 'tabListWidth' },
   right: { shown: 'showRightSidebar', width: 'rightSidebarWidth' },
 } as const;
+/** Where each one's parts sit: the strip at the window's edge, the panel, and the strip on its inner edge. */
+const PLACE = {
+  left: { edge: 'left-0', panel: 'left-1', resize: '-right-[5px]' },
+  right: { edge: 'right-0', panel: 'right-1', resize: '-left-[5px]' },
+} as const;
 type Save = (
   changes: Partial<Settings> | ((latest: Settings) => Partial<Settings>),
 ) => Promise<unknown>;
@@ -224,10 +229,7 @@ function useSidebar({
 
 /** The strip at the window's edge: the pointer here calls the sidebar up. */
 export const SidebarEdge = ({ bar }: { bar: Sidebar }) => (
-  <div
-    className={`absolute inset-y-0 w-2 ${bar.side === 'left' ? 'left-0' : 'right-0'}`}
-    {...bar.edge}
-  />
+  <div className={`absolute inset-y-0 w-2 ${PLACE[bar.side].edge}`} {...bar.edge} />
 );
 
 /**
@@ -250,7 +252,7 @@ export function SidebarPanel({
   return (
     <Panel
       // Hidden by opacity, not unmounted, so VoiceOver can still reach what it holds.
-      className={`fixed top-1 bottom-1 ${bar.side === 'left' ? 'left-1' : 'right-1'} z-30 px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${bar.column ? '' : 'shadow-float'} ${
+      className={`fixed top-1 bottom-1 ${PLACE[bar.side].panel} z-30 px-2 pt-10 pb-2 [-webkit-app-region:no-drag] flex flex-col text-small bg-paper border border-solid border-rule rounded-float ${bar.column ? '' : 'shadow-float'} ${
         bar.visible ? '' : 'opacity-0 pointer-events-none'
       }`}
       style={{ width: bar.width, ...style }}
@@ -259,13 +261,23 @@ export function SidebarPanel({
     >
       {/* The inner edge, dragged to set the width as the line between Panes is; a double-click resets it. */}
       <div
-        className={`absolute inset-y-0 ${bar.side === 'left' ? '-right-[5px]' : '-left-[5px]'} z-10 w-[9px] cursor-col-resize touch-none`}
+        className={`absolute inset-y-0 ${PLACE[bar.side].resize} z-10 w-[9px] cursor-col-resize touch-none`}
         {...bar.resize}
       />
       {children}
     </Panel>
   );
 }
+
+/** The heading of a part of a sidebar. */
+export const SidebarHeading = ({ id, children }: { id: string; children: ReactNode }) => (
+  <h2
+    id={id}
+    className="shrink-0 mt-1 mx-0 mb-1.5 px-1 truncate text-pencil text-label font-semibold"
+  >
+    {children}
+  </h2>
+);
 
 /** The icon that shows and hides the sidebar, by its Command's `name`: the same in both states, with no square behind it. */
 export function SidebarIcon({

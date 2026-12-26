@@ -5,7 +5,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import { dateOf, dayOf, dueTime, isOverdue } from '../shared/due';
-import { isIn, titleOf } from '../shared/notebook';
+import { titleOf } from '../shared/notebook';
 import {
   countByDay,
   dayLabel,
@@ -18,7 +18,7 @@ import {
   type ScheduledRow,
 } from './scheduled';
 import type { ScheduledTasks } from './scheduledTasks';
-import { keepFocus } from './SidebarPanel';
+import { keepFocus, SidebarHeading } from './SidebarPanel';
 import { useNow } from './useNow';
 
 const NONE: ScheduledRow[] = [];
@@ -26,9 +26,8 @@ const keyOf = ({ todo, id }: ScheduledRow) => `${todo}\n${id}`;
 
 type Props = {
   tasks: ScheduledTasks;
-  /** The folders of the Archive and the Trash: an Open todo there is not live work. */
-  archiveFolder: string;
-  trashFolder: string;
+  /** Whether a Todo sits in the Archive or the Trash: an Open todo there is not live work. */
+  putAway: (path: string) => boolean;
   /** The sidebar is on screen. Hidden, it forgets the day and month picked, and Tab passes it by. */
   visible: boolean;
   onOpen: (todo: string, task: string) => void;
@@ -38,21 +37,15 @@ type Props = {
 // Its parent renders with every change to the window, and this can be a long list.
 export const SidebarSchedule = memo(function SidebarSchedule({
   tasks,
-  archiveFolder,
-  trashFolder,
+  putAway,
   visible,
   onOpen,
   onComplete,
 }: Props) {
   const known = useSyncExternalStore(tasks.subscribe, tasks.get);
   const all = useMemo(
-    () =>
-      known
-        ? listOf(known.tasks).filter(
-            ({ todo }) => ![archiveFolder, trashFolder].some((f) => isIn(f, todo)),
-          )
-        : NONE,
-    [known, archiveFolder, trashFolder],
+    () => (known ? listOf(known.tasks).filter(({ todo }) => !putAway(todo)) : NONE),
+    [known, putAway],
   );
   const now = useNow(useMemo(() => all.map((row) => row.due), [all]));
   const [day, setDay] = useState<string | null>(null);
@@ -92,7 +85,6 @@ export const SidebarSchedule = memo(function SidebarSchedule({
     onComplete(row.todo, row);
   };
 
-  const heading = headingOf(day, now);
   const tabIndex = visible ? 0 : -1;
   return (
     <>
@@ -113,12 +105,7 @@ export const SidebarSchedule = memo(function SidebarSchedule({
       </div>
       {/* Tall enough for its heading and a row: in a window too short for that, all above Settings scrolls. */}
       <div className="flex min-h-24 flex-1 flex-col pt-3">
-        <h2
-          id="scheduled-heading"
-          className="m-0 shrink-0 truncate px-1 pt-1 pb-1.5 text-label font-semibold text-pencil"
-        >
-          {heading}
-        </h2>
+        <SidebarHeading id="scheduled-heading">{headingOf(day, now)}</SidebarHeading>
         {rows.length > 0 ? (
           <ul
             ref={list}

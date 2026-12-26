@@ -96,6 +96,7 @@ import {
   PlaceRow,
   SidebarEdge,
   SidebarIcon,
+  SidebarHeading,
   SidebarPanel,
   trackDrag,
   useSidebars,
@@ -246,12 +247,12 @@ type IconKind = 'viewIcons' | 'actionIcons';
 /** The divider's flex `order`: the View icons take the places before it, the Action icons those after. */
 const DIVIDER = 100;
 
-/** The window: Launchbar, the two sidebars, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 /** The Folder New Folder, New Note from the Explorer header, and both kinds from the Row menu, start in: the selection's, or the Note showing's (spec section 13). */
 function newPlace(tree: Folder, nav: Navigation) {
   return placeOf(tree, nav.selected, nav.active === null ? null : nav.tabs[nav.active]!);
 }
 
+/** The window: Launchbar, the two sidebars, and one or two Panes, each with the Explorer, the Editor on top of it and Search on top of either. */
 export function App({ saved }: { saved: Opened }) {
   const [split, dispatch] = useReducer(reducePanes, saved, (s) =>
     panesOf(restore(s.tabs, s.selected)),
@@ -456,8 +457,11 @@ export function App({ saved }: { saved: Opened }) {
   const [loaded, setLoaded] = useState(saved.settings);
   const { settings } = loaded;
   /** Whether `path` sits in the Archive or the Trash, where Notes and Drawings are read-only. */
-  const putAway = (path: string | null) =>
-    [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path));
+  const putAway = useCallback(
+    (path: string | null) =>
+      [settings.archiveFolder, settings.trashFolder].some((f) => isIn(f, path)),
+    [settings.archiveFolder, settings.trashFolder],
+  );
   const commands = useMemo(() => rebind(defaults, settings.shortcuts), [settings.shortcuts]);
 
   // The Theme, with the one being arrowed through in the palette shown in its place.
@@ -581,8 +585,8 @@ export function App({ saved }: { saved: Opened }) {
     [requests, applySettings, savingSettings],
   );
   const { left, right } = useSidebars(settings, saveSettings);
-  /** A click on a row of the Right sidebar: its Todo opens, with that Task focused. */
   const { hide: hideRight } = right;
+  /** A click on a row of the Right sidebar: its Todo opens, with that Task focused. */
   const openTask = useCallback(
     (path: string, task: string) => {
       setAimed({ path, task });
@@ -2299,12 +2303,7 @@ export function App({ saved }: { saved: Opened }) {
         >
           {/* The Tab list's heading, its left edge in line with the numbers. It stays put, and shows with no Tab
               open too, so the first Tab does not move the list. */}
-          <h2
-            id="tab-list-heading"
-            className="shrink-0 mt-1 mx-0 mb-1.5 px-1 truncate text-pencil text-label font-semibold"
-          >
-            Tabs
-          </h2>
+          <SidebarHeading id="tab-list-heading">Tabs</SidebarHeading>
           {/* The Tabs scroll; the heading above and the places below stay put. */}
           {nav.tabs.length ? (
             <ol
@@ -2399,13 +2398,11 @@ export function App({ saved }: { saved: Opened }) {
         <SidebarEdge bar={right} />
         <RightSidebar
           bar={right}
-          notebook={saved.name}
-          avatar={settings.avatar}
+          notebook={{ name: saved.name, avatar: settings.avatar }}
           onOpenNotebook={() => run(commands.find((c) => c.name === 'Open Notebook')!)}
           schedule={{
             tasks: scheduled,
-            archiveFolder: settings.archiveFolder,
-            trashFolder: settings.trashFolder,
+            putAway,
             onOpen: openTask,
             onComplete: completeFromSidebar,
           }}
@@ -2416,8 +2413,7 @@ export function App({ saved }: { saved: Opened }) {
           bar={right}
           hotkey={keyOf('Show / hide Right sidebar')}
           onToggle={() => run(commands.find((c) => c.name === 'Show / hide Right sidebar')!)}
-          notebook={saved.name}
-          avatar={settings.avatar}
+          notebook={{ name: saved.name, avatar: settings.avatar }}
         />
       </div>
       {onboarding && <Onboarding onTheme={setOnboardingTheme} onClose={stopOnboarding} />}

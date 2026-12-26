@@ -3,7 +3,7 @@ import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
 import { Separator } from '@/components/ui/separator';
 import type { ComponentProps } from 'react';
 import { iconOf } from './commands';
-import { Avatar, Notebooks } from './Notebooks';
+import { Avatar, Notebooks, type Showing } from './Notebooks';
 import { SidebarSchedule } from './SidebarSchedule';
 import { PlaceRow, SidebarIcon, SidebarPanel, type Sidebar } from './SidebarPanel';
 import { Tip } from './Tip';
@@ -11,17 +11,13 @@ import { Tip } from './Tip';
 export function RightSidebar({
   bar,
   notebook,
-  avatar,
   onOpenNotebook,
   schedule,
   settingsShowing,
   onSettings,
 }: {
   bar: Sidebar;
-  /** The Notebook's name. */
-  notebook: string;
-  /** The Avatar Setting; empty shows the name's first letter. */
-  avatar: string;
+  notebook: Showing;
   onOpenNotebook: () => void;
   /** What the calendar and the Scheduled tasks show and do. */
   schedule: Omit<ComponentProps<typeof SidebarSchedule>, 'visible'>;
@@ -34,7 +30,7 @@ export function RightSidebar({
       {/* From the top: the Notebooks, then the calendar and the Scheduled tasks. Their list alone
           scrolls, but in a window too short to show a row of it. Room at the sides for a focus ring. */}
       <div className="-mx-1 px-1 flex-1 min-h-0 flex flex-col overflow-x-hidden overflow-y-auto">
-        <Notebooks bar={bar} notebook={notebook} avatar={avatar} onOpen={onOpenNotebook} />
+        <Notebooks bar={bar} notebook={notebook} onOpen={onOpenNotebook} />
         <SidebarSchedule visible={bar.visible} {...schedule} />
       </div>
       <Separator className="my-2" />
@@ -65,16 +61,12 @@ export function RightCorner({
   hotkey,
   onToggle,
   notebook,
-  avatar,
 }: {
   bar: Sidebar;
   /** The Shortcut of Show / hide Right sidebar, when it works right now. */
   hotkey: RegisterableHotkeyChord | undefined;
   onToggle: () => void;
-  /** The Notebook's name. */
-  notebook: string;
-  /** The Avatar Setting; empty shows the name's first letter. */
-  avatar: string;
+  notebook: Showing;
 }) {
   return (
     <div
@@ -83,14 +75,13 @@ export function RightCorner({
     >
       <SidebarIcon bar={bar} name="Show / hide Right sidebar" hotkey={hotkey} onPress={onToggle} />
       {/* A mark, not a button: it names the Notebook. Its tooltip ends where it does. */}
-      <Tip label={notebook} align="end" sideOffset={4}>
+      <Tip label={notebook.name} align="end" sideOffset={4}>
         <Avatar
-          name={notebook}
-          avatar={avatar}
+          of={notebook}
           className="size-6 bg-highlight"
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- letters drawn as a picture; there is no image file
           role="img"
-          aria-label={`Notebook ${notebook}`}
+          aria-label={`Notebook ${notebook.name}`}
         />
       </Tip>
     </div>

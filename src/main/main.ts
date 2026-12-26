@@ -1059,13 +1059,14 @@ async function show(
   if (switching.has(window)) return false;
   switching.set(window, notebook);
   try {
-    return await replace(window, notebook, leaving);
+    return await turnTo(window, notebook, leaving);
   } finally {
     switching.delete(window);
   }
 }
 
-async function replace(
+/** What `show` does once the window is free to: saves the page, then draws it again with `notebook`. */
+async function turnTo(
   window: BrowserWindow,
   notebook: string | null,
   leaving: readonly [string, string] = ['Switching', 'Switch Anyway'],

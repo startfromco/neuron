@@ -1,5 +1,5 @@
 /** The Right sidebar's list of Scheduled tasks (spec section 7): its order, its words and its days. */
-import { dayOf, daysFrom, dueDay, dueTime, fullDateOf, isOverdue } from '../shared/due';
+import { dayOf, daysFrom, dayWords, dueDay, dueTime, fullDateOf, isOverdue } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import type { Scheduled } from '../shared/todo';
 
@@ -30,19 +30,11 @@ export function countByDay(rows: readonly ScheduledRow[]): ReadonlyMap<string, n
   return days;
 }
 
-/** A day in words without its year when that is this one: "Monday 28 December". */
-function dayWords(day: string, now: Date): string {
-  const words = fullDateOf(day);
-  const year = ` ${now.getFullYear()}`;
-  return words.endsWith(year) ? words.slice(0, -year.length) : words;
-}
-
 /** When a Task is due, as its row says it: "Yesterday", "Today, 16:00", "Mon 28 Dec". */
 export function whenOf(due: string, now: Date): string {
   const near = { '-1': 'Yesterday', '0': 'Today', '1': 'Tomorrow' }[daysFrom(due, now)];
   const time = dueTime(due);
-  const [weekday, date, month, ...year] = dayWords(dueDay(due), now).split(' ');
-  const day = near ?? [weekday!.slice(0, 3), date, month!.slice(0, 3), ...year].join(' ');
+  const day = near ?? dayWords(due, { short: true, now });
   return time === null ? day : `${day}, ${time}`;
 }
 
@@ -52,7 +44,7 @@ export const monthPaged = (month: Date | null, now: Date) =>
 
 /** The list's heading: the day picked, or "Upcoming". */
 export const headingOf = (day: string | null, now: Date) =>
-  day === null ? 'Upcoming' : dayWords(day, now);
+  day === null ? 'Upcoming' : dayWords(day, { now });
 
 /** A row's name for VoiceOver: all it shows, the date in full, and whether it is Overdue. */
 export const nameOf = ({ title, due, repeat, todo }: ScheduledRow, now: Date) =>

@@ -181,12 +181,21 @@ export function repeatWords(repeat: Repeat): string {
   return `${rule} on ${listed}`;
 }
 
+/**
+ * A Due date's day in words, "Monday 28 December 2026", or "Mon 28 Dec 2026" when `short`; without its
+ * year when that is the one `now` is in.
+ */
+export function dayWords(due: string, { short, now }: { short?: boolean; now?: Date } = {}) {
+  const date = dateOf(due);
+  const name = (word: string) => (short ? word.slice(0, 3) : word);
+  const day = `${name(WEEKDAY_NAMES[weekdayOf(date)]!)} ${date.getDate()} ${name(MONTH_NAMES[date.getMonth()]!)}`;
+  return date.getFullYear() === now?.getFullYear() ? day : `${day} ${date.getFullYear()}`;
+}
+
 /** The chip's tooltip: the full date, its time when it has one, and its Repeat in words. */
 export function fullDateOf(due: string, repeat?: Repeat): string {
-  const date = dateOf(due);
   const time = dueTime(due);
-  const day = `${WEEKDAY_NAMES[weekdayOf(date)]} ${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
-  return `${day}${time === null ? '' : ` at ${time}`}${repeat ? `, ${repeatWords(repeat)}` : ''}`;
+  return `${dayWords(due)}${time === null ? '' : ` at ${time}`}${repeat ? `, ${repeatWords(repeat)}` : ''}`;
 }
 
 /**

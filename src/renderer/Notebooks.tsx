@@ -2,16 +2,18 @@
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ListedNotebook } from '../shared/notebook';
-import { keepFocus, SidebarRow, type Sidebar } from './SidebarPanel';
+import { keepFocus, SidebarHeading, SidebarRow, type Sidebar } from './SidebarPanel';
 import { Tip } from './Tip';
+
+/** The Notebook showing, whose name and Avatar Setting the window knows itself. */
+export type Showing = Pick<ListedNotebook, 'name' | 'avatar'>;
 
 /** A Notebook's Avatar Setting, or its name's first letter, in a circle; `className` gives its size and fill. */
 export const Avatar = ({
-  name,
-  avatar,
+  of: { name, avatar },
   className,
   ...props
-}: { name: string; avatar: string } & ComponentProps<'span'>) => (
+}: { of: Showing } & ComponentProps<'span'>) => (
   <span
     className={`flex shrink-0 items-center justify-center rounded-full text-pencil text-label font-[600] select-none ${className}`}
     {...props}
@@ -54,30 +56,21 @@ function subscribe(changed: () => void) {
 export function Notebooks({
   bar,
   notebook,
-  avatar,
   onOpen,
 }: {
   bar: Sidebar;
-  /** The name of the Notebook showing. */
-  notebook: string;
-  /** Its Avatar Setting. */
-  avatar: string;
+  notebook: Showing;
   /** Runs Open Notebook. */
   onOpen: () => void;
 }) {
   const rows = useSyncExternalStore(subscribe, () => listed);
-  // The first is the one showing, whose name and Avatar the window knows itself.
-  const [showing = { path: '', name: notebook, label: notebook }, ...others] = rows;
+  // The first is the one showing.
+  const [showing = { path: '', name: notebook.name, label: notebook.name }, ...others] = rows;
   const tabIndex = bar.visible ? 0 : -1;
   return (
     <section className="shrink-0" aria-labelledby="notebooks-heading">
-      <h2
-        id="notebooks-heading"
-        className="mt-1 mx-0 mb-1.5 px-1 truncate text-pencil text-label font-semibold"
-      >
-        Notebooks
-      </h2>
-      {[{ ...showing, avatar }, ...others].map((n, i) => {
+      <SidebarHeading id="notebooks-heading">Notebooks</SidebarHeading>
+      {[{ ...showing, avatar: notebook.avatar }, ...others].map((n, i) => {
         const lit = i === 0;
         const clash = n.label !== n.name;
         const row = (
@@ -85,8 +78,7 @@ export function Notebooks({
             key={n.path}
             mark={
               <Avatar
-                name={n.name}
-                avatar={n.avatar}
+                of={n}
                 className={`size-5 ${lit ? 'bg-found' : 'bg-highlight'}`}
                 aria-hidden
               />
