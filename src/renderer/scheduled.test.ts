@@ -1,6 +1,15 @@
 import { expect, test } from 'vitest';
 import type { Scheduled } from '../shared/todo';
-import { countByDay, dayLabel, headingOf, listOf, nameOf, onDay, whenOf } from './scheduled';
+import {
+  countByDay,
+  dayLabel,
+  headingOf,
+  listOf,
+  monthPaged,
+  nameOf,
+  onDay,
+  whenOf,
+} from './scheduled';
 
 const now = new Date(2026, 11, 25, 10, 12); // Friday 25 December 2026
 const task = (title: string, due: string, more: Partial<Scheduled> = {}): Scheduled => ({
@@ -80,4 +89,15 @@ test('each row and day is named in full for VoiceOver', () => {
   expect(dayLabel('2026-12-29', 0, now)).toBe('Tuesday 29 December 2026');
   expect(dayLabel('2026-12-28', 1, now)).toBe('Monday 28 December 2026, 1 Scheduled task');
   expect(dayLabel('2026-12-25', 2, now)).toBe('Today, Friday 25 December 2026, 2 Scheduled tasks');
+});
+
+test('the calendar paged back to this month follows today into the next one; paged to another it stays', () => {
+  const december = new Date(2026, 11, 1);
+  const january = new Date(2027, 0, 1);
+  expect(monthPaged(january, now)).toBe(january);
+  expect(monthPaged(december, now)).toBeNull();
+  expect(monthPaged(new Date(2025, 11, 1), now)).not.toBeNull(); // last December
+  // Today came into the month paged to.
+  expect(monthPaged(january, new Date(2027, 0, 1, 0, 0))).toBeNull();
+  expect(monthPaged(null, now)).toBeNull();
 });

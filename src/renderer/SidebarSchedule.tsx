@@ -11,6 +11,7 @@ import {
   dayLabel,
   headingOf,
   listOf,
+  monthPaged,
   nameOf,
   onDay,
   whenOf,
@@ -60,7 +61,7 @@ export const SidebarSchedule = memo(function SidebarSchedule({
   if (!visible && (day !== null || month !== null)) {
     setDay(null);
     setMonth(null);
-  }
+  } else if (month !== monthPaged(month, now)) setMonth(null);
   const counts = useMemo(() => countByDay(all), [all]);
   const days = useMemo(() => [...counts.keys()].map(dateOf), [counts]);
   const rows = useMemo(() => onDay(all, day), [all, day]);

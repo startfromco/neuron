@@ -46,6 +46,10 @@ export function whenOf(due: string, now: Date): string {
   return time === null ? day : `${day}, ${time}`;
 }
 
+/** The month the calendar was paged to, or null when that is the one `now` is in: from there it follows today. */
+export const monthPaged = (month: Date | null, now: Date) =>
+  month && dayOf(month).slice(0, 7) !== dayOf(now).slice(0, 7) ? month : null;
+
 /** The list's heading: the day picked, or "Upcoming". */
 export const headingOf = (day: string | null, now: Date) =>
   day === null ? 'Upcoming' : dayWords(day, now);
