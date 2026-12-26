@@ -9,7 +9,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
@@ -169,25 +175,31 @@ export function Onboarding({
                   </p>
                 )}
                 {survey.notebooks.length > 0 && (
-                  <Label className={ROW}>
-                    <span>Copy Settings from</span>
-                    <NativeSelect
-                      value={copy ?? ''}
-                      onChange={(e) => {
-                        const path = e.currentTarget.value || null;
+                  <div className={ROW}>
+                    <span id="copy-label">Copy Settings from</span>
+                    <Select
+                      // A path is never `none`: each starts at the Mac's root.
+                      value={copy ?? 'none'}
+                      onValueChange={(value) => {
+                        const path = value === 'none' ? null : value;
                         // None goes back to the folder's own.
                         setCopy(path);
                         prefill(survey.notebooks.find((n) => n.path === path) ?? survey);
                       }}
                     >
-                      <option value="">None</option>
-                      {survey.notebooks.map((n) => (
-                        <option key={n.path} value={n.path}>
-                          {n.label}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Label>
+                      <SelectTrigger aria-labelledby="copy-label copy-value">
+                        <SelectValue id="copy-value" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">None</SelectItem>
+                        {survey.notebooks.map((n) => (
+                          <SelectItem key={n.path} value={n.path}>
+                            {n.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 )}
                 <Collapsible open={showFolders} onOpenChange={setFolders}>
                   <CollapsibleTrigger asChild>

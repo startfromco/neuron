@@ -173,7 +173,7 @@ components:
     textColor: '{colors.ink}'
     rounded: '{rounded.field}'
     padding: '4px 6px'
-    width: '200px'
+    width: '240px'
     height: '28px'
   palette:
     backgroundColor: '{colors.sheet}'
@@ -317,7 +317,7 @@ Gently rounded and small. Corners grow with the size of the thing: 2px on a high
 
 The controls are shadcn/ui components kept as source in `src/renderer/components/ui`, sized to the measurements below. They take every colour from the Theme bridge in `src/renderer/theme.css`, which sets each shadcn colour token to one of the thirteen roles; this file's measurements stay the source of truth.
 
-**The shadcn Rule.** Every control is built on a shadcn/ui component in `src/renderer/components/ui`. When none fits, add it with `pnpm dlx shadcn@latest add <component>` and restyle it to this file's measurements and the Theme bridge. Never hand-roll a control or use a bare native widget (`<input type="range">`, `<input type="checkbox">`, `<datalist>`); a shadcn wrapper of a native element, such as Native Select, counts as shadcn.
+**The shadcn Rule.** Every control is built on a shadcn/ui component in `src/renderer/components/ui`. When none fits, add it with `pnpm dlx shadcn@latest add <component>` and restyle it to this file's measurements and the Theme bridge. Never hand-roll a control or use a bare native widget (`<input type="range">`, `<input type="checkbox">`, `<select>`, `<datalist>`). Build up from the shadcn components already there: a new control is a composition of them (a combobox is Popover and Command), never an atom written from scratch beside them.
 
 ### Buttons
 
@@ -334,7 +334,8 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 ### Inputs / Fields
 
 - **Style:** 1px graphite edge, no fill (Search) or sheet fill (Settings), 4 to 6px corners, the inherited font.
-- **Settings fields:** 200px wide, 28px tall, select and text inputs identical.
+- **Settings fields:** 240px wide, 28px tall, select and text inputs identical.
+- **Dropdowns:** every choice from a list is shadcn's Select, or its combobox (Popover and Command) where the list is searched, as for a font. Both open from the same box, a field with a 16px graphite chevron 6px from its right edge and what it holds cut with an ellipsis, into the same float: under the box, 4px away and exactly as wide, sheet with a rule edge, 8px corners and the Float shadow, 6px padding, at most 280px tall and then scrolling. Rows are the Row menu's: 6px corners, 5px by 8px padding, the one under the pointer or the keys on highlight, the chosen one with a 16px pencil tick on its right. A searched one has its field on top: a 16px search glass 14px from the left, the text starting 38px in, a rule line beneath. Never the Mac's own menu.
 - **Colour rows** (Themes screen): a 28px square of the colour, 3px inside a field's edge and corners, then 8px and the hex field, together the width of a Settings field. The square opens a colour picker, keeps the focus ring, and is empty when no colour is set. The role goes by its plain name, such as Faint text, never its key in the file (`textFaint`); what else it colours follows in 13px pencil, where the name does not already say it. A built-in Theme's rows are locked: the same row with a rule edge and no fill, the colour in full and never faded, the hex in ink to be read and copied.
 - **Alert** (Themes screen): says why what is below cannot be changed. A sheet box with a 1px rule edge, 6px corners and 10px by 12px padding; a 14px icon in pencil (a lock for a built-in Theme), then the reason in 13px ink at weight 500 and what to do about it in 13px pencil, where a text button may do it. No hue and no filled ground: the words say it.
 - **Search field:** full column width, 15px text, 8px by 10px padding; the native clear button is replaced by a grey cross.

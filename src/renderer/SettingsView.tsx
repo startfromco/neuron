@@ -39,8 +39,18 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  CHOICE_CHEVRON,
+  CHOICE_ROW,
+  CHOICE_TICK,
+  CHOICE_TRIGGER,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { moveIcon } from './launchbar';
 import { Tip } from './Tip';
@@ -65,8 +75,8 @@ type Props = {
 export const VIEW = 'absolute inset-0 overflow-auto bg-paper outline-none';
 export const COLUMN = 'mx-auto my-0 max-w-[520px] px-4 pt-6 pb-[40vh]';
 export const TITLE = 'mt-0 mx-0 mb-4 text-title';
-// A row's control column: 200px, like a Settings field, so the right edges line up.
-const SLOT = 'flex w-50 items-center gap-2';
+// A row's control column: 240px, like a Settings field, so the right edges line up.
+const SLOT = 'flex w-60 items-center gap-2';
 export const ROW = 'flex items-baseline justify-between gap-4 py-1.5 border-b border-rule';
 
 /** Why a row's value is not the one typed or found, said in error ink under the row. */
@@ -97,26 +107,41 @@ export function FaultList({ lines }: { lines: readonly string[] }) {
 export function ThemeChoice({
   name,
   themes,
+  disabled,
+  onChoose,
   ...props
 }: {
   /** The `theme` Setting. */
   name: string;
   /** The built-in Themes, then those in .neuron/themes. */
   themes: { label: string; value: string }[];
-} & ComponentProps<typeof NativeSelect>) {
+  disabled?: boolean;
+  onChoose: (name: string) => void;
+} & Pick<ComponentProps<typeof SelectTrigger>, 'aria-invalid' | 'aria-describedby'>) {
   return (
-    <Label className={ROW}>
-      <span>Theme</span>
-      <NativeSelect {...props} value={name}>
-        {/* A named Theme whose file is gone still shows, so the select never lies about the Setting. */}
-        {!themes.some((t) => t.value === name) && <option value={name}>{name}</option>}
-        {themes.map((t) => (
-          <option key={t.value} value={t.value}>
-            {t.label}
-          </option>
-        ))}
-      </NativeSelect>
-    </Label>
+    <div className={ROW}>
+      <span id="theme-label">Theme</span>
+      <Select value={name} disabled={disabled} onValueChange={onChoose}>
+        <SelectTrigger
+          {...props}
+          // For the bench: Radix keeps the value and, while shut, the rows out of the page.
+          data-theme-choice={name}
+          data-offers={themes.map((t) => t.value).join('\n')}
+          aria-labelledby="theme-label theme-value"
+        >
+          <SelectValue id="theme-value" />
+        </SelectTrigger>
+        <SelectContent>
+          {/* A named Theme whose file is gone still shows, so the select never lies about the Setting. */}
+          {!themes.some((t) => t.value === name) && <SelectItem value={name}>{name}</SelectItem>}
+          {themes.map((t) => (
+            <SelectItem key={t.value} value={t.value}>
+              {t.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -245,7 +270,7 @@ function FontPicker(props: {
       <PopoverTrigger
         // The row's label, then the font it holds.
         aria-labelledby={`${props.labelledBy} ${props.labelledBy}-value`}
-        className="relative box-border h-7 w-50 py-1 pr-6 pl-1.5 border border-field rounded-field bg-sheet text-left text-ink [font:inherit] focus:border-focus"
+        className={CHOICE_TRIGGER}
       >
         <span
           id={`${props.labelledBy}-value`}
@@ -253,12 +278,10 @@ function FontPicker(props: {
         >
           {props.value || props.unset}
         </span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-1.5 size-4 -translate-y-1/2 text-graphite"
-        />
+        <ChevronDownIcon aria-hidden="true" className={CHOICE_CHEVRON} />
       </PopoverTrigger>
-      <PopoverContent className="w-64 overflow-hidden">
+      {/* As wide as its field, like every dropdown. */}
+      <PopoverContent className="box-border w-(--radix-popover-trigger-width) overflow-hidden">
         <CommandRoot
           value={String(index)}
           label="Fonts"
@@ -279,7 +302,8 @@ function FontPicker(props: {
               setIndex(0);
             }}
             onKeyDown={onKeyDown}
-            className="text-ui px-2.5 py-2"
+            // The left padding stays the field's own: the search glass sits in it.
+            className="py-2 pr-2.5 text-ui"
           />
           <CommandList ref={listEl} label="Fonts" className="max-h-[280px]">
             {rows.map(([name, text], i) => (
@@ -290,12 +314,12 @@ function FontPicker(props: {
                 value={String(i)}
                 onMouseMove={() => setIndex(i)}
                 onSelect={() => pick(name)}
+                // One height for every row, whatever its face's own line is.
+                className={cn(CHOICE_ROW, 'box-border h-[31px]')}
                 style={name ? { fontFamily: family(name) } : undefined}
               >
-                <span className="flex-1 truncate">{text}</span>
-                {name === props.value && (
-                  <CheckIcon aria-hidden="true" className="size-4 text-pencil" />
-                )}
+                <span className="min-w-0 flex-1 truncate">{text}</span>
+                {name === props.value && <CheckIcon aria-hidden="true" className={CHOICE_TICK} />}
               </CommandItem>
             ))}
           </CommandList>
@@ -433,7 +457,7 @@ export function SettingsView({
                 themes={themes}
                 aria-invalid={problemOf('theme') ? true : undefined}
                 aria-describedby={problemOf('theme') ? 'theme-problem' : undefined}
-                onChange={(e) => onSave({ theme: e.currentTarget.value })}
+                onChoose={(theme) => onSave({ theme })}
               />
               <Problem id="theme-problem" message={problemOf('theme')} />
               {themeRead.problem && (
@@ -551,25 +575,32 @@ export function SettingsView({
               {(['viewIcons', 'actionIcons'] as const).map((kind) => (
                 <Fragment key={kind}>
                   {s[kind].map((name, place) => (
-                    <Label key={name} className={ROW}>
-                      <span>{name}</span>
-                      <NativeSelect
-                        value={place}
-                        aria-invalid={problemOf(kind) ? true : undefined}
-                        aria-describedby={problemOf(kind) ? `${kind}-problem` : undefined}
-                        onChange={(e) => {
-                          const to = Number(e.currentTarget.value);
+                    <div key={name} className={ROW}>
+                      <span id={`place-${place}-${kind}`}>{name}</span>
+                      <Select
+                        value={String(place)}
+                        onValueChange={(to) =>
                           // From the latest order asked for, so a second choice before the first is saved keeps both.
-                          onSave((latest) => ({ [kind]: moveIcon(latest[kind], name, to) }));
-                        }}
+                          onSave((latest) => ({ [kind]: moveIcon(latest[kind], name, Number(to)) }))
+                        }
                       >
-                        {s[kind].map((_, i) => (
-                          <option key={i} value={i}>
-                            {ordinal(i + 1)} {kind === 'viewIcons' ? 'View icon' : 'Action icon'}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </Label>
+                        <SelectTrigger
+                          data-place-of={name}
+                          aria-labelledby={`place-${place}-${kind} place-${place}-${kind}-value`}
+                          aria-invalid={problemOf(kind) ? true : undefined}
+                          aria-describedby={problemOf(kind) ? `${kind}-problem` : undefined}
+                        >
+                          <SelectValue id={`place-${place}-${kind}-value`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {s[kind].map((_, i) => (
+                            <SelectItem key={i} value={String(i)}>
+                              {ordinal(i + 1)} {kind === 'viewIcons' ? 'View icon' : 'Action icon'}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   ))}
                   <Problem id={`${kind}-problem`} message={problemOf(kind)} />
                 </Fragment>

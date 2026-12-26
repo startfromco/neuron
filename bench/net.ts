@@ -147,7 +147,23 @@ const SEARCH_LIT = `document.querySelector('[data-icon][aria-label=Search]').get
 const ICON_FOCUSED = `!!document.activeElement?.closest('[data-icon]')`;
 /** The place select of a Launchbar icon in the Settings View's Launchbar section. */
 const PLACE_SELECT = (name: string) =>
-  `[...document.querySelectorAll('label')].find((l) => l.firstElementChild?.textContent === ${JSON.stringify(name)})?.querySelector('select')`;
+  `document.querySelector('[data-slot=select-trigger][data-place-of=${JSON.stringify(name)}]')`;
+/** Opens the select `trigger` finds and clicks the row that saves `value`, as a hand does; a promise, so awaited by `evaluate`. */
+const CHOOSE = (trigger: string, value: string) =>
+  `(async () => {
+    const trigger = ${trigger};
+    if (!trigger) throw new Error('no select to open');
+    trigger.click();
+    let row = null;
+    for (let i = 0; i < 100 && !row; i++) {
+      await new Promise((ok) => setTimeout(ok, 10));
+      row = [...document.querySelectorAll('[data-slot=select-item]')].find((r) => r.dataset.value === ${JSON.stringify(value)});
+    }
+    if (!row) throw new Error('no row for ' + ${JSON.stringify(value)});
+    row.click();
+    for (let i = 0; i < 100 && document.querySelector('[data-slot=select-content]'); i++)
+      await new Promise((ok) => setTimeout(ok, 10));
+  })()`;
 /** Drags the mouse from one point of the window to another, as a hand on the trackpad does. */
 async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) {
   await press(page, x0, y0, x1, y1);
@@ -1290,9 +1306,7 @@ const settingsScenario: Scenario = {
       await t.check('a place chosen in Settings reorders the Launchbar and is saved', async () => {
         await page.key(',', { meta: true });
         await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
-        await page.evaluate(
-          `(() => { const s = ${PLACE_SELECT('Search')}; s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-        );
+        await page.evaluate(CHOOSE(PLACE_SELECT('Search'), '2'));
         await page.until(
           `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
           'Search moved last',
@@ -1340,9 +1354,11 @@ const settingsScenario: Scenario = {
       await t.check('two places chosen before the first is saved keep both', async () => {
         await page.key(',', { meta: true });
         await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
+        // One after the other in one turn of the page, so the second is chosen before the first is saved.
         const choose = (name: string, place: number) =>
-          `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
-        await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
+          `await ${CHOOSE(PLACE_SELECT(name), String(place))};`;
+        const both = (first: string, second: string) => `(async () => { ${first} ${second} })()`;
+        await page.evaluate(both(choose('Search', 0), choose('Explorer', 2)));
         await page.until(
           `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing,New Todo'`,
           'both places in the Launchbar',
@@ -1351,7 +1367,7 @@ const settingsScenario: Scenario = {
           () => saved().viewIcons?.join() === 'Search,Bookmarks,Explorer',
           'both places in the settings file',
         );
-        await page.evaluate(choose('Search', 2) + choose('Explorer', 0));
+        await page.evaluate(both(choose('Search', 2), choose('Explorer', 0)));
         await eventually(
           () => saved().viewIcons?.join() === 'Explorer,Bookmarks,Search',
           'the order put back',
@@ -1636,9 +1652,7 @@ const settingsScenario: Scenario = {
 
 /** Chooses a Theme on the Themes screen, as its select does. */
 const pickTheme = (page: Page, theme: string) =>
-  page.evaluate(
-    `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-  );
+  page.evaluate(CHOOSE(`document.querySelector('[data-theme-choice]')`, theme));
 const themesScenario: Scenario = {
   name: 'Themes',
   async run(t) {
@@ -1935,7 +1949,7 @@ const themesScenario: Scenario = {
           ] as const) {
             await pick(theme);
             await page.until(
-              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('[data-slot=alert]')?.textContent.includes('${why}')`,
+              `document.querySelector('[data-theme-choice]').dataset.themeChoice === '${theme}' && ${title} === 'Themes' && document.querySelector('[data-slot=alert]')?.textContent.includes('${why}')`,
               `why ${theme} cannot be changed`,
             );
             equal(
@@ -1945,10 +1959,10 @@ const themesScenario: Scenario = {
             );
             equal(
               await page.evaluate(
-                `document.querySelector('h1').parentElement.querySelectorAll('button').length`,
+                `document.querySelector('h1').parentElement.querySelectorAll('button:not([data-slot=select-trigger])').length`,
               ),
               0,
-              'buttons on the screen',
+              'buttons on the screen, the Theme select aside',
             );
           }
           equal(
@@ -2171,7 +2185,7 @@ const themeSamples: Scenario = {
     const nameIt = (name: string) =>
       answer(`${sheet} to set value of ${nameField} to "${name}"`, 'name field');
     const offered = (theme: string) =>
-      `[...document.querySelectorAll('[data-slot=native-select] option')].some((o) => o.value === '${theme}')`;
+      `document.querySelector('[data-theme-choice]').dataset.offers.split('\\n').includes('${theme}')`;
     const gone = () =>
       eventually(() => osascript(`${process_} to count sheets of window 1`) === '0', 'no dialog');
     try {

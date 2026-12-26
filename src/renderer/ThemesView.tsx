@@ -77,7 +77,7 @@ function Colour(props: {
           {label}
           {use && <span className="text-small text-pencil"> {use}</span>}
         </span>
-        <span className="flex w-50 shrink-0 items-center gap-2">
+        <span className="flex w-60 shrink-0 items-center gap-2">
           <ColourInput
             aria-labelledby={`${role}-label`}
             value={long?.slice(0, 7)}
@@ -158,12 +158,7 @@ export function ThemesView({
     <div ref={root} data-fields className={VIEW} tabIndex={-1}>
       <div className={COLUMN}>
         <h1 className={TITLE}>Themes</h1>
-        <ThemeChoice
-          name={name}
-          themes={themes}
-          disabled={choiceLocked}
-          onChange={(e) => onChoose(e.currentTarget.value)}
-        />
+        <ThemeChoice name={name} themes={themes} disabled={choiceLocked} onChoose={onChoose} />
         {choiceLocked && (
           <p className="text-pencil">
             Neuron can’t save .neuron/settings.json, so no other Theme can be chosen.
