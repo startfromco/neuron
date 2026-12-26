@@ -408,6 +408,16 @@ test("keeps each Todo's Scheduled tasks: its Open tasks with a Due date", async 
   });
 });
 
+test('the Scheduled tasks of a Todo that failed its check are marked, as they cannot be completed', async () => {
+  const later = { type: 'neuron-todo', version: 2, tasks: [{ title: 'Call', due: '2026-12-28' }] };
+  await put('Later.todo', JSON.stringify(later));
+  await indexed();
+
+  expect(index.scheduled()).toEqual({
+    'Later.todo': [{ id: 'task-0', title: 'Call', due: '2026-12-28', locked: true }],
+  });
+});
+
 test('a Todo that cannot be read as one is listed by its Title alone', async () => {
   await put('Broken.todo', 'not json about passports');
   await indexed();

@@ -94,6 +94,8 @@ export function autosave(
     unsaved(path: string) {
       return pending(path) ? unsaved.get(path)!.toString() : undefined;
     },
+    /** The paths with changes not yet written. */
+    pendingPaths: () => [...unsaved.keys()].filter(pending),
     /** A Drawing was left (spec section 26): once nothing of it is unsaved, its scene is let go. */
     left(path: string) {
       if (!unsaved.has(path)) onDisk.delete(path);

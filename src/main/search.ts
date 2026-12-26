@@ -21,7 +21,7 @@ import { readTodo, scheduledIn, searchTextOf, type Scheduled } from '../shared/t
 import { contentHash } from './watch';
 
 /** Bump when the schema changes: an index with another version is thrown away and rebuilt. */
-const SCHEMA = 7;
+const SCHEMA = 8;
 /** Notes read and written per step of a sync, between which main gets the event loop back. */
 const BATCH = 200;
 const PAGE = 50;
@@ -111,14 +111,15 @@ type Kept = {
 function keptOf(path: string, text: string): Kept {
   if (isTodo(path)) {
     // Links resolve to a Todo; it holds none, and a Tag typed in a Task is not a Tag (spec section 27).
-    const { todo } = readTodo(text);
+    const read = readTodo(text);
+    const { todo } = read;
     return {
       body: todo ? searchTextOf(todo) : '',
       tags: todo ? [...todo.tags] : [],
       typed: [],
       bookmark: todo?.bookmark === true,
       links: [],
-      scheduled: todo ? scheduledIn(todo) : [],
+      scheduled: scheduledIn(read),
     };
   }
   const lf = text.replace(/\r\n/g, '\n'); // the Frontmatter readers take `\n` line ends

@@ -40,10 +40,15 @@ export type OpenTodo = {
 export function openTodos(edited: (path: string, text: string) => void) {
   const open = new Map<string, OpenTodo>();
   const listeners = new Map<string, Set<() => void>>();
+  const watchers = new Set<(path: string, was: string) => void>();
+  const tell = (path: string, was = path) => {
+    for (const watcher of watchers) watcher(path, was);
+  };
   let openings = 0;
-  const put = (path: string, next: OpenTodo) => {
+  const put = (path: string, next: OpenTodo, was = path) => {
     open.set(path, next);
     for (const listener of listeners.get(path) ?? []) listener();
+    tell(path, was);
   };
   /** The Todo at `path` becomes `todo` by a person's doing: it shows, and its file is to be written. */
   const set = (path: string, next: OpenTodo) => {
@@ -75,6 +80,11 @@ export function openTodos(edited: (path: string, text: string) => void) {
       const set = listeners.get(path) ?? new Set();
       listeners.set(path, set.add(listener));
       return () => void set.delete(listener);
+    },
+    /** Calls `watcher` whenever any Open todo shows differently, moves from `was` to `path`, or is let go. Returns a function that stops it. */
+    watch(watcher: (path: string, was: string) => void) {
+      watchers.add(watcher);
+      return () => void watchers.delete(watcher);
     },
     loaded,
     /**
@@ -148,11 +158,13 @@ export function openTodos(edited: (path: string, text: string) => void) {
         const now = movedPath(path, from, to);
         if (now === path) continue;
         open.delete(path);
-        put(now, todo);
+        put(now, todo, path);
       }
     },
     /** The Todo at `path` was closed: it and its undo are let go. */
-    closed: (path: string) => void open.delete(path),
+    closed(path: string) {
+      if (open.delete(path)) tell(path);
+    },
   };
 }
 

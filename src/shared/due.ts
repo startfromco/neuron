@@ -83,7 +83,7 @@ const startOf = (due: string) => {
   return new Date(y, m - 1, d);
 };
 /** The whole days from `now`'s day to the Due date's: 1 for tomorrow, -1 for yesterday. */
-const daysFrom = (due: string, now: Date) =>
+export const daysFrom = (due: string, now: Date) =>
   Math.round((Date.UTC(...ymd(startOf(due))) - Date.UTC(...ymd(now))) / DAY);
 const ymd = (date: Date) => [date.getFullYear(), date.getMonth(), date.getDate()] as const;
 

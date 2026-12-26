@@ -547,12 +547,18 @@ export const setTags = (todo: Todo, tags: readonly string[]): Todo => ({
 export const setBookmark = (todo: Todo, bookmark: boolean): Todo => ({ ...todo, bookmark });
 
 /** A Scheduled task as the Notebook index keeps it: enough to list it and find it in its Todo. */
-export type Scheduled = Pick<Task, 'id' | 'title' | 'due' | 'repeat'> & { due: string };
+export type Scheduled = Pick<Task, 'id' | 'title' | 'due' | 'repeat'> & {
+  due: string;
+  /** Its Todo's file failed its check, so nothing in it can change. */
+  locked?: true;
+};
 
-/** The Todo's Scheduled tasks: its Open tasks with a Due date, in their order. */
-export const scheduledIn = (todo: Todo): Scheduled[] =>
-  openTasks(todo).flatMap(({ id, title, due, repeat }) =>
-    due ? [{ id, title, due, ...(repeat ? { repeat } : {}) }] : [],
+/** The Scheduled tasks of a Todo as read: its Open tasks with a Due date, in their order. */
+export const scheduledIn = ({ todo = EMPTY_TODO, fault }: Pick<TodoRead, 'todo' | 'fault'>) =>
+  openTasks(todo).flatMap(({ id, title, due, repeat }): Scheduled[] =>
+    due
+      ? [{ id, title, due, ...(repeat ? { repeat } : {}), ...(fault ? { locked: true } : {}) }]
+      : [],
   );
 
 /** What Search reads of a Todo: every Task title, its Details, its Subtasks and its Attachments' names, one Task after another. */
