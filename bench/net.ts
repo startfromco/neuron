@@ -147,7 +147,23 @@ const SEARCH_LIT = `document.querySelector('[data-icon][aria-label=Search]').get
 const ICON_FOCUSED = `!!document.activeElement?.closest('[data-icon]')`;
 /** The place select of a Launchbar icon in the Settings View's Launchbar section. */
 const PLACE_SELECT = (name: string) =>
-  `[...document.querySelectorAll('label')].find((l) => l.firstElementChild?.textContent === ${JSON.stringify(name)})?.querySelector('select')`;
+  `document.querySelector('[data-slot=select-trigger][data-place-of=${JSON.stringify(name)}]')`;
+/** Opens the select `trigger` finds and clicks the row that saves `value`, as a hand does; a promise, so awaited by `evaluate`. */
+const CHOOSE = (trigger: string, value: string) =>
+  `(async () => {
+    const trigger = ${trigger};
+    if (!trigger) throw new Error('no select to open');
+    trigger.click();
+    let row = null;
+    for (let i = 0; i < 100 && !row; i++) {
+      await new Promise((ok) => setTimeout(ok, 10));
+      row = [...document.querySelectorAll('[data-slot=select-item]')].find((r) => r.dataset.value === ${JSON.stringify(value)});
+    }
+    if (!row) throw new Error('no row for ' + ${JSON.stringify(value)});
+    row.click();
+    for (let i = 0; i < 100 && document.querySelector('[data-slot=select-content]'); i++)
+      await new Promise((ok) => setTimeout(ok, 10));
+  })()`;
 /** Drags the mouse from one point of the window to another, as a hand on the trackpad does. */
 async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) {
   await press(page, x0, y0, x1, y1);
@@ -1290,9 +1306,7 @@ const settingsScenario: Scenario = {
       await t.check('a place chosen in Settings reorders the Launchbar and is saved', async () => {
         await page.key(',', { meta: true });
         await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
-        await page.evaluate(
-          `(() => { const s = ${PLACE_SELECT('Search')}; s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-        );
+        await page.evaluate(CHOOSE(PLACE_SELECT('Search'), '2'));
         await page.until(
           `${LAUNCHBAR} === 'Explorer,Bookmarks,Search,New Note,New Drawing,New Todo'`,
           'Search moved last',
@@ -1337,12 +1351,92 @@ const settingsScenario: Scenario = {
           equal(await page.evaluate<boolean>(SEARCH_LIT), false, 'Search opened by the drop');
         },
       );
-      await t.check('two places chosen before the first is saved keep both', async () => {
+      await t.check('every dropdown opens a list as wide as its field', async () => {
+        await page.key(',', { meta: true });
+        await page.until(`!!document.querySelector('[data-fields]')`, 'Settings');
+        const width = (element: string) =>
+          page.evaluate<number>(`${element}.getBoundingClientRect().width`);
+        const fields = `[...document.querySelectorAll('[data-fields] :is([data-slot=select-trigger], [data-slot=popover-trigger])')]`;
+        const count = await page.evaluate<number>(`${fields}.length`);
+        // The Theme, three fonts, and a place for each of six icons.
+        equal(count, 10, 'dropdowns in Settings');
+        for (let i = 0; i < count; i++) {
+          const field = `${fields}[${i}]`;
+          const list = `document.querySelector('[data-slot=select-content], [data-slot=popover-content]')`;
+          await page.evaluate(`${field}.focus()`);
+          await page.press('Enter', 13);
+          await page.until(`!!${list}`, `list ${i}`);
+          equal([await width(field), await width(list)], [240, 240], `widths of dropdown ${i}`);
+          await page.press('Escape', 27);
+          await page.until(
+            `!${list} && document.activeElement === ${field}`,
+            `list ${i} closed, its field focused`,
+          );
+          equal(await page.evaluate(`!!${field}`), true, 'Settings still open after Esc');
+        }
+      });
+      await t.check('a dropdown is shut to the mouse while Settings are locked', async () => {
+        const list = `document.querySelector('[data-slot=select-content]')`;
+        const field = `document.querySelector('[data-theme-choice]')`;
+        await page.evaluate(`document.querySelector('h1').scrollIntoView()`);
+        const kept = readFileSync(settingsFile, 'utf8');
+        writeFileSync(settingsFile, '{');
+        await page.until(`${field}.matches(':disabled')`, 'Settings locked');
+        await pointAndClick(page, field);
+        await sleep(200);
+        equal(await page.evaluate(`!!${list}`), false, 'a list open while locked');
+        writeFileSync(settingsFile, kept);
+        await page.until(`!${field}.matches(':disabled')`, 'Settings unlocked');
+        // Its label goes to it and opens nothing; then a press opens it.
+        await pointAndClick(page, `document.querySelector('label[for="' + ${field}.id + '"]')`);
+        await page.until(`document.activeElement === ${field}`, 'the field focused by its label');
+        equal(await page.evaluate(`!!${list}`), false, 'a list open by the label');
+        await pointAndClick(page, field);
+        await page.until(`!!${list}`, 'the list');
+        await page.press('Escape', 27);
+        await page.until(`!${list} && document.activeElement === ${field}`, 'the list closed');
+      });
+      await t.check('the font search is clear of its icon, over rows of one height', async () => {
+        await page.evaluate(`document.querySelector('[data-slot=popover-trigger]').click()`);
+        await page.until(`!!document.querySelector('[data-slot=command-item]')`, 'the fonts');
+        const gap = await page.evaluate<number>(`(() => {
+          const field = document.querySelector('[data-slot=command-input]');
+          const icon = field.parentElement.querySelector('svg').getBoundingClientRect();
+          return field.getBoundingClientRect().left + parseFloat(getComputedStyle(field).paddingLeft) - icon.right;
+        })()`);
+        equal(gap, 8, 'px from the icon to the text');
+        const heights = await page.evaluate<number[]>(
+          `[...new Set([...document.querySelectorAll('[data-slot=command-item]')].map((r) => r.getBoundingClientRect().height))]`,
+        );
+        equal(heights, [31], 'the heights of the rows');
+        await page.press('Escape', 27);
+        await page.evaluate(
+          `window.neuron.saveSettings({ interfaceFont: 'Menlo' }).then(() => undefined)`,
+        );
+        const field = `document.querySelector('[data-slot=popover-trigger]')`;
+        await page.until(
+          `${field}.textContent === 'Menlo' && !document.querySelector('[data-slot=popover-content]')`,
+          'Menlo in its field',
+        );
+        await page.evaluate(`${field}.click()`);
+        await page.until(
+          `(() => { const row = document.querySelector('[data-slot=command-item][aria-selected=true]'); const at = row.getBoundingClientRect(); const list = row.closest('[data-slot=command-list]').getBoundingClientRect(); return row.textContent === 'Menlo' && at.top >= list.top && at.bottom <= list.bottom; })()`,
+          'the list opened on the font in force',
+        );
+        await page.press('Escape', 27);
+        await page.evaluate(
+          `window.neuron.saveSettings({ interfaceFont: '' }).then(() => undefined)`,
+        );
+        await explorer(page);
+      });
+      await t.check('two places chosen straight after each other keep both', async () => {
         await page.key(',', { meta: true });
         await page.until(`!!${PLACE_SELECT('Search')}`, 'the Launchbar section in Settings');
+        // Straight after each other, sooner than a hand could; each asks from the latest order, saved or not.
         const choose = (name: string, place: number) =>
-          `(() => { const s = ${PLACE_SELECT(name)}; s.value = '${place}'; s.dispatchEvent(new Event('change', { bubbles: true })); })();`;
-        await page.evaluate(choose('Search', 0) + choose('Explorer', 2));
+          `await ${CHOOSE(PLACE_SELECT(name), String(place))};`;
+        const both = (first: string, second: string) => `(async () => { ${first} ${second} })()`;
+        await page.evaluate(both(choose('Search', 0), choose('Explorer', 2)));
         await page.until(
           `${LAUNCHBAR} === 'Search,Bookmarks,Explorer,New Note,New Drawing,New Todo'`,
           'both places in the Launchbar',
@@ -1351,7 +1445,7 @@ const settingsScenario: Scenario = {
           () => saved().viewIcons?.join() === 'Search,Bookmarks,Explorer',
           'both places in the settings file',
         );
-        await page.evaluate(choose('Search', 2) + choose('Explorer', 0));
+        await page.evaluate(both(choose('Search', 2), choose('Explorer', 0)));
         await eventually(
           () => saved().viewIcons?.join() === 'Explorer,Bookmarks,Search',
           'the order put back',
@@ -1636,9 +1730,7 @@ const settingsScenario: Scenario = {
 
 /** Chooses a Theme on the Themes screen, as its select does. */
 const pickTheme = (page: Page, theme: string) =>
-  page.evaluate(
-    `(() => { const s = document.querySelector('[data-slot=native-select]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${theme}'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-  );
+  page.evaluate(CHOOSE(`document.querySelector('[data-theme-choice]')`, theme));
 const themesScenario: Scenario = {
   name: 'Themes',
   async run(t) {
@@ -1935,7 +2027,7 @@ const themesScenario: Scenario = {
           ] as const) {
             await pick(theme);
             await page.until(
-              `document.querySelector('[data-slot=native-select]').value === '${theme}' && ${title} === 'Themes' && document.querySelector('[data-slot=alert]')?.textContent.includes('${why}')`,
+              `document.querySelector('[data-theme-choice]').dataset.themeChoice === '${theme}' && ${title} === 'Themes' && document.querySelector('[data-slot=alert]')?.textContent.includes('${why}')`,
               `why ${theme} cannot be changed`,
             );
             equal(
@@ -1945,10 +2037,10 @@ const themesScenario: Scenario = {
             );
             equal(
               await page.evaluate(
-                `document.querySelector('h1').parentElement.querySelectorAll('button').length`,
+                `document.querySelector('h1').parentElement.querySelectorAll('button:not([data-slot=select-trigger])').length`,
               ),
               0,
-              'buttons on the screen',
+              'buttons on the screen, the Theme select aside',
             );
           }
           equal(
@@ -2170,8 +2262,20 @@ const themeSamples: Scenario = {
     };
     const nameIt = (name: string) =>
       answer(`${sheet} to set value of ${nameField} to "${name}"`, 'name field');
-    const offered = (theme: string) =>
-      `[...document.querySelectorAll('[data-slot=native-select] option')].some((o) => o.value === '${theme}')`;
+    /** Waits until the Theme's list has `theme` in it: opened, read and closed as a person would. */
+    const offered = async (theme: string) => {
+      const field = `document.querySelector('[data-theme-choice]')`;
+      await page.evaluate(`${field}.click()`);
+      await page.until(
+        `[...document.querySelectorAll('[data-slot=select-item]')].some((r) => r.dataset.value === '${theme}')`,
+        `${theme} offered`,
+      );
+      await page.press('Escape', 27);
+      await page.until(
+        `!document.querySelector('[data-slot=select-content]') && document.activeElement === ${field}`,
+        'the list closed',
+      );
+    };
     const gone = () =>
       eventually(() => osascript(`${process_} to count sheets of window 1`) === '0', 'no dialog');
     try {
@@ -2197,7 +2301,7 @@ const themeSamples: Scenario = {
         async () => {
           await download();
           await press('Save');
-          await page.until(offered('My Neon'), 'the Theme offered');
+          await offered('My Neon');
           equal(readdirSync(folder), ['My Neon.json'], 'the Theme files');
           const file = () => JSON.parse(readFileSync(join(folder, 'My Neon.json'), 'utf8'));
           equal(
@@ -2231,7 +2335,7 @@ const themeSamples: Scenario = {
           await download();
           await nameIt('Linked');
           await press('Save');
-          await page.until(offered('Linked'), 'the Theme offered');
+          await offered('Linked');
         },
       );
       await t.check('the window can save nothing but a built-in Theme', async () => {
