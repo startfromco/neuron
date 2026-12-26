@@ -7,8 +7,9 @@ const source = readFileSync(join(import.meta.dirname, 'OnboardingView.tsx'), 'ut
 const settings = readFileSync(join(import.meta.dirname, 'SettingsView.tsx'), 'utf8');
 
 test('Onboarding sits in the shared Dialog with its field, select and buttons', () => {
-  for (const part of ['dialog', 'input', 'select', 'button'])
+  for (const part of ['dialog', 'input', 'button'])
     expect(source).toContain(`@/components/ui/${part}'`);
+  expect(source).toContain("from './ChoiceField'");
   expect(source).not.toMatch(/<(button|input|select)\b|role="dialog"/);
 });
 

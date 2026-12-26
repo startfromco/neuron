@@ -1,7 +1,7 @@
 import type * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Select as SelectPrimitive } from 'radix-ui';
-import { CheckIcon, ChevronDownIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 
 /**
  * The field's twin for a choice, and the box every dropdown opens from: the same 240 by 28px, what
@@ -9,12 +9,13 @@ import { CheckIcon, ChevronDownIcon } from 'lucide-react';
  * no caret, keeps the ring.
  */
 const CHOICE_TRIGGER =
-  'relative box-border block h-7 w-60 min-w-0 py-1 pr-6 pl-1.5 border border-field rounded-field bg-sheet text-left text-ink [font:inherit] focus:border-focus disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-graphite';
+  'relative box-border block h-7 w-(--container-field) min-w-0 py-1 pr-6 pl-1.5 border border-field rounded-field bg-sheet text-left text-ink [font:inherit] focus:border-focus disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-graphite';
 const CHOICE_CHEVRON =
   'pointer-events-none absolute top-1/2 right-1.5 size-4 -translate-y-1/2 text-graphite';
 /** A dropdown's row: the Row menu's, with room on the right for the tick of the one chosen. */
 const CHOICE_ROW = 'flex cursor-default items-center gap-2.5 rounded-row px-2 py-[5px]';
 const CHOICE_TICK = 'size-4 shrink-0 text-pencil';
+const SCROLL = 'flex h-6 shrink-0 cursor-default items-center justify-center text-graphite';
 
 function Select(props: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
@@ -27,12 +28,18 @@ function SelectValue(props: React.ComponentProps<typeof SelectPrimitive.Value>) 
 function SelectTrigger({
   className,
   children,
+  onPointerDown,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(CHOICE_TRIGGER, className)}
+      // Radix opens on a press and knows only its own `disabled`, not that of a fieldset around it.
+      onPointerDown={(e) => {
+        if (e.currentTarget.matches(':disabled')) e.preventDefault();
+        onPointerDown?.(e);
+      }}
       {...props}
     >
       <span className="block truncate">{children}</span>
@@ -71,7 +78,14 @@ function SelectContent({
         }}
         {...props}
       >
+        {/* Radix hides the scrollbar, so a list with more says so with a chevron. */}
+        <SelectPrimitive.ScrollUpButton className={SCROLL}>
+          <ChevronUpIcon aria-hidden="true" className="size-4" />
+        </SelectPrimitive.ScrollUpButton>
         <SelectPrimitive.Viewport className="p-1.5">{children}</SelectPrimitive.Viewport>
+        <SelectPrimitive.ScrollDownButton className={SCROLL}>
+          <ChevronDownIcon aria-hidden="true" className="size-4" />
+        </SelectPrimitive.ScrollDownButton>
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );

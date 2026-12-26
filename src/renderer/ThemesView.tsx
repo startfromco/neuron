@@ -13,7 +13,7 @@ import {
 import type { ThemeEdit } from '../shared/themeFile';
 import { OPTIONAL_ROLES, REQUIRED_ROLES, specOf, type AnyRole } from '../shared/themeRoles';
 import { useFieldKeys } from './fieldKeys';
-import { COLUMN, FaultList, Problem, ROW, ThemeChoice, TITLE, VIEW } from './SettingsView';
+import { COLUMN, FaultList, Problem, ROW, SLOT, ThemeChoice, TITLE, VIEW } from './SettingsView';
 import { faultLines, faultText, fieldText, problemText } from './themeFaults';
 import { useTypedField } from './typedField';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -77,7 +77,7 @@ function Colour(props: {
           {label}
           {use && <span className="text-small text-pencil"> {use}</span>}
         </span>
-        <span className="flex w-60 shrink-0 items-center gap-2">
+        <span className={SLOT}>
           <ColourInput
             aria-labelledby={`${role}-label`}
             value={long?.slice(0, 7)}

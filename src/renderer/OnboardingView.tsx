@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Choice, Survey } from '../shared/notebook';
 import { DEFAULTS, sameFolder, specialProblems } from '../shared/settings';
 import { themeChoices, themeOf, type Theme } from '../shared/theme';
+import { ChoiceField } from './ChoiceField';
 import { COLUMN, ROW, TITLE } from './SettingsView';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,13 +10,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
 
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
@@ -176,29 +170,21 @@ export function Onboarding({
                 )}
                 {survey.notebooks.length > 0 && (
                   <div className={ROW}>
-                    <span id="copy-label">Copy Settings from</span>
-                    <Select
+                    <ChoiceField
+                      label="Copy Settings from"
                       // A path is never `none`: each starts at the Mac's root.
                       value={copy ?? 'none'}
-                      onValueChange={(value) => {
+                      options={[
+                        { value: 'none', label: 'None' },
+                        ...survey.notebooks.map((n) => ({ value: n.path, label: n.label })),
+                      ]}
+                      onChoose={(value) => {
                         const path = value === 'none' ? null : value;
                         // None goes back to the folder's own.
                         setCopy(path);
                         prefill(survey.notebooks.find((n) => n.path === path) ?? survey);
                       }}
-                    >
-                      <SelectTrigger aria-labelledby="copy-label copy-value">
-                        <SelectValue id="copy-value" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">None</SelectItem>
-                        {survey.notebooks.map((n) => (
-                          <SelectItem key={n.path} value={n.path}>
-                            {n.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   </div>
                 )}
                 <Collapsible open={showFolders} onOpenChange={setFolders}>

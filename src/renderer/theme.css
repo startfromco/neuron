@@ -65,6 +65,9 @@
 }
 
 @theme {
+  /* A Settings field, and the dropdown it opens. */
+  --container-field: 240px;
+
   --text-*: initial;
   --text-label: 12px;
   --text-small: 13px;
