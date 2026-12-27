@@ -1,11 +1,26 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import {
-  clearDarkImages,
-  darkModeColor,
-  darkModeImage,
-  darkModeRgb,
-  setDarkCanvas,
-} from './excalidrawDarkColor';
+import { DARK_COLOR_RUNTIME } from './excalidrawDarkColor';
+
+const { darkModeRgb, darkModeColor, setDarkCanvas, darkModeImage, clearDarkImages } = new Function(
+  `${DARK_COLOR_RUNTIME}
+return {
+  darkModeRgb: __neuronDarkRgb,
+  darkModeColor: __neuronDarkColor,
+  setDarkCanvas: __neuronSetDarkCanvas,
+  darkModeImage: __neuronDarkImage,
+  clearDarkImages: __neuronClearDarkImages,
+};`,
+)() as {
+  darkModeRgb: (r: number, g: number, b: number) => [number, number, number];
+  darkModeColor: (color: string) => string;
+  setDarkCanvas: (ctx: CanvasRenderingContext2D, dark: boolean) => CanvasRenderingContext2D;
+  darkModeImage: (
+    img: HTMLImageElement,
+    targetW?: number,
+    targetH?: number,
+  ) => HTMLImageElement | HTMLCanvasElement;
+  clearDarkImages: () => void;
+};
 
 describe('darkModeRgb (W3C invert(0.93) hue-rotate(180deg))', () => {
   test('matches exact W3C filter matrix outputs for neutral and primary colours', () => {
@@ -71,7 +86,7 @@ describe('darkModeColor', () => {
 });
 
 describe('setDarkCanvas context interceptor', () => {
-  test('transforms fillStyle and strokeStyle in dark mode, passes through in light mode and for non-strings', () => {
+  test('transforms fillStyle and strokeStyle in dark Appearance, passes through in light and for non-strings', () => {
     class FakeCtx {
       #fill: unknown = '#000000';
       #stroke: unknown = '#000000';
@@ -101,14 +116,14 @@ describe('setDarkCanvas context interceptor', () => {
     ctx.fillStyle = gradient;
     expect(ctx.fillStyle).toBe(gradient);
 
-    // Switching back to light mode disables transformation without reinstalling descriptors.
+    // Switching back to light disables transformation without reinstalling descriptors.
     setDarkCanvas(ctx as unknown as CanvasRenderingContext2D, false);
     ctx.fillStyle = '#1e1e1e';
     ctx.strokeStyle = '#ff0000';
     expect(ctx.fillStyle).toBe('#1e1e1e');
     expect(ctx.strokeStyle).toBe('#ff0000');
 
-    // Transparent stays transparent in dark mode (preserves Neuron Theme canvas background).
+    // Transparent stays transparent in dark Appearance (preserves Neuron Theme canvas background).
     setDarkCanvas(ctx as unknown as CanvasRenderingContext2D, true);
     ctx.fillStyle = 'transparent';
     expect(ctx.fillStyle).toBe('transparent');
@@ -153,18 +168,19 @@ describe('darkModeImage and clearDarkImages', () => {
     Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
   });
 
-  test('transforms SVG pixels, upscales small SVGs to target dimensions for sharpness, and zeroes canvases on clearDarkImages', () => {
-    type FakeImageCanvas = {
-      width: number;
-      height: number;
-      drawnArgs: unknown[];
-      pixels: Uint8ClampedArray;
-      getContext: () => {
-        drawImage: (...args: unknown[]) => void;
-        getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray };
-        putImageData: (id: { data: Uint8ClampedArray }) => void;
-      };
+  type FakeImageCanvas = {
+    width: number;
+    height: number;
+    drawnArgs: unknown[];
+    pixels: Uint8ClampedArray;
+    getContext: () => {
+      drawImage: (...args: unknown[]) => void;
+      getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray };
+      putImageData: (id: { data: Uint8ClampedArray }) => void;
     };
+  };
+
+  function installFakeCanvasDoc() {
     const created: FakeImageCanvas[] = [];
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
@@ -198,7 +214,11 @@ describe('darkModeImage and clearDarkImages', () => {
         },
       },
     });
+    return created;
+  }
 
+  test('transforms SVG pixels, upscales small SVGs to target dimensions for sharpness, and zeroes canvases on clearDarkImages', () => {
+    const created = installFakeCanvasDoc();
     const svgImg = { naturalWidth: 24, naturalHeight: 24 } as unknown as HTMLImageElement;
 
     // Scaled up 24x24 SVG drawn at 400x400 rasterizes at crisp high resolution instead of blurry 24x24.
@@ -225,5 +245,19 @@ describe('darkModeImage and clearDarkImages', () => {
     clearDarkImages();
     expect(zoomed.width).toBe(0);
     expect(zoomed.height).toBe(0);
+  });
+
+  test('caps oversized SVGs (naturalWidth or naturalHeight > 2048) to <= 2048 px preserving aspect ratio', () => {
+    installFakeCanvasDoc();
+
+    const wide = { naturalWidth: 4096, naturalHeight: 2048 } as unknown as HTMLImageElement;
+    const wideCanvas = darkModeImage(wide, 4096, 2048) as unknown as FakeImageCanvas;
+    expect(wideCanvas.width).toBe(2048);
+    expect(wideCanvas.height).toBe(1024);
+
+    const tall = { naturalWidth: 1000, naturalHeight: 4000 } as unknown as HTMLImageElement;
+    const tallCanvas = darkModeImage(tall, 0, 0) as unknown as FakeImageCanvas;
+    expect(tallCanvas.width).toBe(512);
+    expect(tallCanvas.height).toBe(2048);
   });
 });

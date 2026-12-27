@@ -65,9 +65,8 @@ import {
   type Context,
   paletteName,
   type OpenTaskList,
-  type OpenNote,
 } from './commands';
-import { Editor, warm, type Jump } from './Editor';
+import { Editor, warm, type Jump, type Live } from './Editor';
 import { idleTrim } from './idleTrim';
 import { noteStates } from './noteStates';
 import { TaskList, type Aimed } from './TaskList';
@@ -137,7 +136,7 @@ import {
   type View,
 } from './navigation';
 import { created } from './note';
-import { drawingBoardLoader, useDrawingBoard } from './drawingLoader';
+import { drawingBoardLoader, useDrawingBoard, type DrawingSource } from './drawingLoader';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftJsonChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
@@ -212,7 +211,6 @@ const PLACES = [
   ['trash', 'Trash', iconOf('Show Trash')],
 ] as const;
 
-type Live = { path: string; scrollTop: () => number; markMoved: () => boolean } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
 // A whole read of the Notebook, the Archive, the Trash, the Attachments or the other files that a
@@ -346,14 +344,12 @@ export function App({ saved }: { saved: Opened }) {
       (path) => changedOnDisk.forEach((check) => check(path)),
     ),
   );
-  const board = useDrawingBoard(
-    drawing,
-    boardLoader,
+  const [drawingSource] = useState<DrawingSource>(() => ({
     saver,
     unwritten,
-    window.neuron.readDrawing,
-    boardHost,
-  );
+    read: window.neuron.readDrawing,
+  }));
+  const board = useDrawingBoard(drawing, boardLoader, drawingSource, boardHost);
   /** A change to an Open todo, as the file to write; set below, where the first change of a New Todo is seen to. */
   const editedTodo = useRef<(path: string, text: string) => void>(undefined);
   /** The Open todos (spec section 27): what each Task list shows, and its undo. */
@@ -422,16 +418,16 @@ export function App({ saved }: { saved: Opened }) {
         const saved = saver.saved(path);
         return Boolean(saved && !state.doc.eq(saved));
       },
-      onEvict: (path, bytes) => {
+      onEvict: (path, chars) => {
         saver.left(path);
-        trimmer.evicted(bytes);
+        trimmer.evicted(chars);
       },
     }),
   );
   const snapshotLive = useCallback(
     (from: string, to: string) => {
       for (const { current } of lives) {
-        if (current && movedPath(current.path, from, to) !== current.path && current.markMoved())
+        if (current && movedPath(current.path, from, to) !== current.path && current.claimMove())
           states.set(current.path, current.view.state, current.scrollTop());
       }
     },

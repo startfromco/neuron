@@ -268,19 +268,86 @@ describe('a Drawing', () => {
     expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
   });
 
-  test('left after a failed save, it comes back as the unsaved scene and is kept until a retry writes it', async () => {
+  test('left after a failed save, it comes back as the unsaved scene and keeps its baseline when a retry succeeds', async () => {
     failing = true;
     changed(2, blank, scene);
     await saver.save();
     saver.left('Plan.excalidraw');
     expect(saver.unsaved('Plan.excalidraw')).toBe('scene 1');
-    // Returning shows the unsaved scene; its first update is not a reload from disk.
+    // Returning shows the unsaved scene; its first update is not a reload from disk, and leaving is cleared.
     const again = drawingChanges(saver, 'Plan.excalidraw');
     again.read(saver.unsaved('Plan.excalidraw')!);
     again(5, blank, scene);
     failing = false;
     await saver.save();
     expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
+    expect(saver.text('Plan.excalidraw')).toBe('scene 1');
+  });
+
+  test('a clash-renamed unwritten Drawing left while saving drops its baseline at the renamed path', async () => {
+    const fresh = drawingChanges(saver, 'Untitled.excalidraw');
+    fresh(1, blank, scene);
+    landsAt = 'Untitled 2.excalidraw';
+    fresh(2, blank, scene);
+    // Leaving before save() tracks the path in leaving so moved() follows the clash rename and drops onDisk.
+    saver.left('Untitled.excalidraw');
+    await saver.save();
+    expect(writes).toEqual([['Untitled 2.excalidraw', 'scene 1']]);
+    expect(saver.text('Untitled.excalidraw')).toBeUndefined();
+    expect(saver.text('Untitled 2.excalidraw')).toBeUndefined();
+  });
+
+  test('StrictMode cleanup and re-enter keeps a clean Drawing baseline intact and drops it on real unmount', async () => {
+    disk.set('Sketch.excalidraw', 'as read');
+    const c = drawingChanges(saver, 'Sketch.excalidraw');
+    c.read('as read');
+    c(1, blank, scene);
+    expect(saver.text('Sketch.excalidraw')).toBe('as read');
+
+    // Simulated StrictMode cleanup + immediate remount restores the clean baseline.
+    saver.left('Sketch.excalidraw');
+    await saver.save();
+    c.enter();
+    expect(saver.text('Sketch.excalidraw')).toBe('as read');
+
+    // Outside change detection still works against the restored baseline.
+    disk.set('Sketch.excalidraw', 'theirs');
+    c(2, blank, scene);
+    await saver.save();
+    expect(changedOnDisk).toEqual(['Sketch.excalidraw']);
+    expect(writes).toEqual([]);
+
+    // Real unmount drops the baseline once saved.
+    disk.set('Sketch.excalidraw', 'as read');
+    saver.left('Sketch.excalidraw');
+    await saver.save();
+    expect(saver.text('Sketch.excalidraw')).toBeUndefined();
+  });
+
+  test('StrictMode cleanup and re-enter on a dirty Drawing with a failed save keeps onDisk until real unmount', async () => {
+    failing = true;
+    changed(2, blank, scene);
+    await saver.save();
+    saver.left('Plan.excalidraw');
+
+    const again = drawingChanges(saver, 'Plan.excalidraw');
+    again.read(saver.unsaved('Plan.excalidraw')!);
+    again(5, blank, scene);
+    again.enter();
+
+    // StrictMode cleanup starts save() and marks leaving; immediate synchronous re-enter cancels leaving before save settles.
+    saver.left('Plan.excalidraw');
+    failing = false;
+    const saving = saver.save();
+    again.enter();
+    await saving;
+    expect(writes).toEqual([['Plan.excalidraw', 'scene 1']]);
+    expect(saver.text('Plan.excalidraw')).toBe('scene 1');
+
+    // Real unmount frees onDisk.
+    saver.left('Plan.excalidraw');
+    await saver.save();
+    expect(saver.text('Plan.excalidraw')).toBeUndefined();
   });
 
   test('says which updates are real changes', () => {
@@ -309,7 +376,9 @@ describe('a Drawing', () => {
     saver.left('Plan.excalidraw');
     expect(saver.text('Plan.excalidraw')).toBeUndefined();
   });
+});
 
+describe('leaving a Note', () => {
   test('left while a save is under way keeps its baseline until the write settles, then drops it', async () => {
     let finish!: () => void;
     const slow = autosave(
@@ -372,5 +441,28 @@ describe('a Drawing', () => {
     await saver.save();
     expect(writes).toEqual([['a.md', 'one two']]);
     expect(saver.saved('a.md')).toBeUndefined();
+  });
+
+  test('moving a Note or Folder while left and saving drops its baseline at the moved path', async () => {
+    let finish!: () => void;
+    const slow = autosave(
+      async (path, doc) => {
+        await new Promise<void>((done) => (finish = done));
+        writes.push([path, doc]);
+        return true;
+      },
+      () => {},
+      () => {},
+    );
+    slow.opened('Work/a.md', text('one'));
+    slow.edited('Work/a.md', text('one two'));
+    const saving = slow.save();
+    await Promise.resolve();
+    slow.left('Work/a.md');
+    slow.moved('Work', 'Job');
+    finish();
+    await saving;
+    expect(slow.saved('Work/a.md')).toBeUndefined();
+    expect(slow.saved('Job/a.md')).toBeUndefined();
   });
 });

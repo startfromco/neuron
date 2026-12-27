@@ -133,6 +133,9 @@ function mirror(trs: readonly Transaction[], view: EditorView) {
           });
 }
 
+/** The Note currently showing in an Editor, with its view, scroll position and one-shot move claim. */
+export type Live = { path: string; scrollTop: () => number; claimMove: () => boolean } & OpenNote;
+
 type Props = {
   path: string;
   /** Its Pane has focus, so the Editor may take it. */
@@ -146,9 +149,7 @@ type Props = {
   readOnly?: boolean;
   saver: ReturnType<typeof autosave>;
   /** The Note that shows and its view, for changes from outside; null while none shows. */
-  liveRef: RefObject<
-    ({ path: string; scrollTop: () => number; markMoved: () => boolean } & OpenNote) | null
-  >;
+  liveRef: RefObject<Live | null>;
   /** Whether `path` is still in the open Tab list (false when closed or moved away). */
   isTabOpen: (path: string) => boolean;
   /** Every change to the text. */
@@ -333,6 +334,7 @@ export function Editor({
       }
     };
     const show = (state: EditorState, scrollTop: number) => {
+      saver.stay(path);
       const { links } = latest.current;
       const effect = relink(state, path, links);
       if (effect) state = state.update({ effects: effect }).state;
@@ -344,7 +346,7 @@ export function Editor({
         find: () => openSearch(v, field),
         readOnly,
         scrollTop: () => scroller.current?.scrollTop ?? 0,
-        markMoved: () => {
+        claimMove: () => {
           if (moved) return false;
           moved = true;
           return true;

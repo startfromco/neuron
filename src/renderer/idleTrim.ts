@@ -1,4 +1,4 @@
-import { CLEAN_BYTES } from './noteStates';
+import { CLEAN_CHARS } from './noteStates';
 
 /** Quiet time (ms) without user activity before reclaiming evicted Note memory. */
 export const IDLE_TRIM_DELAY_MS = 1500;
@@ -28,12 +28,12 @@ const defaultWhenIdle = (run: () => void): (() => void) => {
  * state, postponing immediately on any user interaction so typing and scrolling never see a pause.
  */
 export function idleTrim({
-  threshold = CLEAN_BYTES,
+  threshold = CLEAN_CHARS,
   delayMs = IDLE_TRIM_DELAY_MS,
   trim,
   whenIdle = defaultWhenIdle,
 }: IdleTrimOptions) {
-  let pendingBytes = 0;
+  let pendingChars = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cancelIdle: (() => void) | undefined;
   let lastActivityAt = 0;
@@ -62,7 +62,7 @@ export function idleTrim({
       const stop = whenIdle(() => {
         ran = true;
         cancelIdle = undefined;
-        pendingBytes = 0;
+        pendingChars = 0;
         trim();
       });
       if (!ran) cancelIdle = stop;
@@ -70,11 +70,11 @@ export function idleTrim({
   }
 
   return {
-    /** Records `bytes` evicted from Note states; arms or debounces the idle trim past `threshold`. */
-    evicted(bytes: number) {
-      if (bytes <= 0) return;
-      pendingBytes += bytes;
-      if (pendingBytes < threshold) return;
+    /** Records `chars` evicted from Note states; arms or debounces the idle trim past `threshold`. */
+    evicted(chars: number) {
+      if (chars <= 0) return;
+      pendingChars += chars;
+      if (pendingChars < threshold) return;
       lastActivityAt = Date.now();
       if (cancelIdle) {
         cancelIdle();
@@ -84,7 +84,7 @@ export function idleTrim({
     },
     /** Postpones any armed idle trim when the user types, clicks, drags or scrolls. */
     activity() {
-      if (pendingBytes < threshold) return;
+      if (pendingChars < threshold) return;
       lastActivityAt = Date.now();
       if (cancelIdle) {
         cancelIdle();
@@ -92,9 +92,9 @@ export function idleTrim({
         arm(delayMs);
       }
     },
-    /** Cancels any pending trim and clears accumulated bytes. */
+    /** Cancels any pending trim and clears accumulated chars. */
     dispose() {
-      pendingBytes = 0;
+      pendingChars = 0;
       clearScheduled();
     },
   };

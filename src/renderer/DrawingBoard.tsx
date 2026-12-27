@@ -16,7 +16,6 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import './drawingBoard.css';
 import { useEffect, useRef, useState } from 'react';
-import { NEURON_RESTORED, objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
 import {
@@ -30,9 +29,10 @@ import { boardKey, cancels } from './boardKeys';
 import type { Command } from './commands';
 import {
   measureViewport,
+  parseDrawingJson,
   prepareDrawingScene,
   readDrawingText,
-  type InitialDrawingRead,
+  type PrefetchedDrawing,
   type Viewport,
 } from './drawingLoader';
 import { drawingDiskChanged } from './outside';
@@ -70,8 +70,7 @@ const fit = (api: ExcalidrawImperativeAPI, fitted: boolean, ready: () => void) =
 };
 
 type Scene = NonNullable<Parameters<typeof restore>[0]>;
-type RestoredScene = Scene & { [NEURON_RESTORED]?: boolean };
-type Prepared = { data: RestoredScene; fitted: boolean; own: string };
+type Prepared = { data: Scene; fitted: boolean; own: string };
 
 const prepare = (text: string, viewport?: Viewport): Prepared | null =>
   prepareDrawingScene<Scene>(text, viewport, {
@@ -90,19 +89,8 @@ const prepare = (text: string, viewport?: Viewport): Prepared | null =>
 
 /** Restores a scene safely for an in-place outside-change reload, or null if malformed. */
 const restoreForReload = (text: string) => {
-  const json = objectOf(text) as Scene | null;
+  const json = parseDrawingJson<Scene>(text);
   if (!json) return null;
-  if (json.elements !== undefined && !Array.isArray(json.elements)) return null;
-  if (
-    Array.isArray(json.elements) &&
-    json.elements.some((el) => el === null || typeof el !== 'object' || Array.isArray(el))
-  )
-    return null;
-  if (
-    json.appState !== undefined &&
-    (json.appState === null || typeof json.appState !== 'object' || Array.isArray(json.appState))
-  )
-    return null;
   try {
     return restore(json, null, null);
   } catch {
@@ -185,12 +173,12 @@ export default function DrawingBoard({
   unwritten: ReadonlySet<string>;
   onDrawn: (path: string) => void;
   /** Single-use scene text & host size prefetched while the Drawing board chunk loaded. */
-  initialRead?: InitialDrawingRead;
+  initialRead?: PrefetchedDrawing;
 }) {
-  const initial = initialRead?.path === path ? initialRead : undefined;
-  const prefetched = useRef(initial !== undefined);
+  const prefetched = useRef(initialRead?.path === path && initialRead.peek() !== undefined);
   const [changed] = useState(() => {
     const c = drawingChanges(saver, path);
+    const initial = initialRead?.path === path ? initialRead.peek() : undefined;
     if (initial?.text != null) c.read(initial.text);
     return c;
   });
@@ -215,6 +203,7 @@ export default function DrawingBoard({
   const host = useRef<HTMLDivElement>(null);
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
   const [prepared, setPrepared] = useState<Prepared | null | undefined>(() => {
+    const initial = initialRead?.path === path ? initialRead.peek() : undefined;
     if (initial === undefined) return undefined;
     if (initial.text === null) return null;
     return prepare(initial.text, initial.viewport);
@@ -264,8 +253,11 @@ export default function DrawingBoard({
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
-    if (!prefetched.current) {
-      void readDrawingText(path, saver, unwritten, window.neuron.readDrawing).then(
+    changed.enter();
+    if (prefetched.current) {
+      initialRead?.release();
+    } else {
+      void readDrawingText(path, { saver, unwritten, read: window.neuron.readDrawing }).then(
         (text) => {
           if (!live) return;
           changed.read(text);
@@ -277,9 +269,10 @@ export default function DrawingBoard({
     return () => {
       live = false;
       // Leaving the Drawing, switching Tab, closing the Tab: only the Drawing on screen stays in memory.
-      void saver.save().then(() => saver.left(path));
+      saver.left(path);
+      void saver.save();
     };
-  }, [path, saver, changed, unwritten]);
+  }, [path, saver, changed, unwritten, initialRead]);
 
   useEffect(() => {
     const reload = async () => {

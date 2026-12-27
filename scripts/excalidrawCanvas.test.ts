@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { NEURON_RESTORED } from '../src/shared/notebook';
+import { NEURON_RESTORED, NEURON_RESTORED_KEY } from '../src/renderer/drawingLoader';
 import {
   excalidrawCanvasPlugin,
   patchExcalidrawCanvasChunk,
@@ -41,14 +41,14 @@ test('patches the installed Excalidraw 0.18.1 canvas chunk cleanly', () => {
     'return __neuronReleaseElementCanvas(i),U?(__neuronTrackElementCanvas(U),Jo.set(e,U),U):(Jo.delete(e),null)',
   );
 
-  // 2. Pure-JS dark-mode colour transform with ZERO ctx.filter calls (avoids Skia Graphite crash).
+  // 2. Pure-JS dark-canvas colour transform with ZERO ctx.filter calls (avoids Skia Graphite crash).
   expect(patched).toContain('__neuronSetDarkCanvas(s,o===ke.DARK)');
   expect(patched).toContain('__neuronSetDarkCanvas(a,o.theme===ke.DARK)');
   expect(patched).not.toContain('s.filter=Io');
   expect(patched).not.toContain('a.filter=Ia');
   expect(patched).not.toContain('o.filter=Ia');
 
-  // 3. Dark-mode link badges, dir-attribute dedup, and deferred Xiaolai CJK font loading.
+  // 3. Dark-canvas link badges, dir-attribute dedup, and deferred Xiaolai CJK font loading.
   expect(patched).toContain('n.theme===ke.DARK?__neuronDarkImage(__ic,E.width,E.height):__ic');
   expect(patched).toContain('n.canvas.getAttribute("dir")!==(i?"rtl":"ltr")');
   expect(patched).not.toContain('n("Virgil",...yc),n(Mn,...b1),n(Tn,...jd)');
@@ -85,7 +85,7 @@ test('patches the installed Excalidraw 0.18.1 index cleanly', () => {
   );
   expect(patched).toContain('if(e.appState.isLoading)return;');
   expect(patched).toContain('isLoading:e.isLoading,');
-  expect(patched).toContain(`t?.${NEURON_RESTORED}?`);
+  expect(patched).toContain(`t?.[Symbol.for(${JSON.stringify(NEURON_RESTORED_KEY)})]?`);
 });
 
 test('fails loudly if an Excalidraw upgrade changes the canvas chunk or index shape', () => {
@@ -325,7 +325,7 @@ test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup,
   let sceneUpdates = 0;
   new Nn({ triggerUpdate: () => sceneUpdates++ });
 
-  // 1. Dark-mode on-screen static canvas: sets neuronDarkCanvas, transforms colours, never touches ctx.filter.
+  // 1. Dark-Appearance on-screen static canvas: sets neuronDarkCanvas, transforms colours, never touches ctx.filter.
   const mainCanvas = makeCanvas(800, 600);
   const ctx = rp({
     canvas: mainCanvas,
@@ -407,7 +407,7 @@ test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup,
   // Non-SVG PNG photo draws with zero filter (true un-inverted colours!).
   expect(ctx.drawnImages[0]).toMatchObject({ img: pngImg, filter: 'none' });
 
-  // 2. Dark-mode SVG scaled up to 200x200 at DPR=2 rasterizes at sharp resolution & scales source rect.
+  // 2. Dark-Appearance SVG scaled up to 200x200 at DPR=2 rasterizes at sharp resolution & scales source rect.
   Fn(
     {
       id: 'svg1',
@@ -438,7 +438,7 @@ test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup,
     darkSvgCanvas.height,
   ]);
 
-  // 3. Dark-mode link badges render through __neuronDarkImage and clear on Xe.destroy().
+  // 3. Dark-Appearance link badges render through __neuronDarkImage and clear on Xe.destroy().
   sp({ kind: 'regularLink' }, ctx, darkState, null);
   const linkBadge = ap.regularLink!;
   expect(linkBadge).not.toBeNull();
@@ -512,8 +512,32 @@ test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup,
   expect(mainCanvas.setAttrCount).toBe(2);
   expect(mainCanvas.attrs.dir).toBe('rtl');
 
-  // 5. Interactive CJK typing: registers Xiaolai once, loads later CJK subsets too, and triggers Fonts.onLoaded redraw!
+  // 5. Interactive CJK typing: skips non-Excalifont families (Helvetica), registers Xiaolai once for Excalifont, loads later CJK subsets too, and triggers Fonts.onLoaded redraw!
   expect(Nn.registered.has(100)).toBe(false);
+  Fn(
+    {
+      id: 'cjk-helv',
+      type: 'text',
+      text: '你好',
+      fontFamily: 2,
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  await Promise.resolve();
+  expect(Nn.registered.has(100)).toBe(false);
+  expect(loadFontCalls).toHaveLength(0);
+
   Fn(
     {
       id: 'cjk1',
@@ -771,7 +795,7 @@ test('patched index lazy-sizes interactive canvas to 0x0 when idle and restores 
   expect(staticCanvas.height).toBe(1420);
   expect(staticRenders).toBe(1);
 
-  // Pre-restored initialData skips duplicate restore().
+  // Pre-restored initialData skips duplicate restore(); spoofed string property cannot bypass restore().
   app.init({
     [NEURON_RESTORED]: true,
     elements: [{ id: 'x' }],
@@ -779,6 +803,8 @@ test('patched index lazy-sizes interactive canvas to 0x0 when idle and restores 
     files: {},
   });
   expect(restoreCalls).toBe(0);
-  app.init({ elements: [], appState: {} });
+  app.init({ __neuronRestored: true, elements: [], appState: {} });
   expect(restoreCalls).toBe(1);
+  app.init({ elements: [], appState: {} });
+  expect(restoreCalls).toBe(2);
 });

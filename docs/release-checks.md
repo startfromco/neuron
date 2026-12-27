@@ -215,6 +215,16 @@ Still needs the user (per [#64](https://github.com/startfromco/neuron/issues/64)
 | Attachments in `.attachment` and Obsidian | **done** [#43](https://github.com/startfromco/neuron/issues/43). |
 | A Settings or Theme file with a newer `version` | **done** [#49](https://github.com/startfromco/neuron/issues/49): read, never written, with a quiet line. |
 
+### Drawings
+
+| Check | Status |
+|---|---|
+| Capture-phase key listener gets Neuron's keys before Excalidraw; Electron menu accelerators against the Drawing board's keys; Excalidraw's file-picker keys in Electron | **done in part** [#97](https://github.com/startfromco/neuron/issues/97): capture-phase listener intercepts Neuron's keys before Excalidraw (`boardKeys.test.ts`, `bench/net.ts`). **Open**: press Electron menu accelerators and Excalidraw's file-picker keys on a real keyboard. |
+| Internal class names hiding Excalidraw's buttons (`.main-menu-trigger`, `.default-sidebar-trigger`, `.help-icon`) and build-time bundle patches in `scripts/excalidrawCanvas.ts`, on every Excalidraw upgrade | **done** for `@excalidraw/excalidraw` 0.18.1 ([#96](https://github.com/startfromco/neuron/issues/96), [#131](https://github.com/startfromco/neuron/issues/131), [#132](https://github.com/startfromco/neuron/issues/132)): checked by `bench/net.ts` (`Drawing board colours`) and `scripts/excalidrawCanvas.test.ts`; build fails loudly if any patch pattern breaks. Re-check on every Excalidraw upgrade. |
+| Excalidraw inside Forge and asar, under `pnpm dev`, and its fonts from the packaged `file://` page | **done** [#92](https://github.com/startfromco/neuron/issues/92), [#102](https://github.com/startfromco/neuron/issues/102), [#64](https://github.com/startfromco/neuron/issues/64): packaged in Forge/ASAR with `EXCALIDRAW_ASSET_PATH` resolved relative to `location.href` (`fonts/` beside `index.html`), verified in `pnpm package`, `pnpm bench`, `pnpm net` and `pnpm dev`. |
+| Other Excalidraw tools ignore the top-level `trashed` entry | **open** ([#100](https://github.com/startfromco/neuron/issues/100), ADR 0004): unverified against external Excalidraw tools (such as excalidraw.com); needs opening a trashed `.excalidraw` file there. |
+| The two Drawing budgets and the memory ceiling with a Drawing showing, at their first run | **done** [#64](https://github.com/startfromco/neuron/issues/64), [#102](https://github.com/startfromco/neuron/issues/102), [#131](https://github.com/startfromco/neuron/issues/131), [#132](https://github.com/startfromco/neuron/issues/132): First Drawing 128.5 ms (budget 400 ms), Open a Drawing 29.8 ms (budget 100 ms), Put away 7.6 ms (budget 50 ms), and Memory with 10 Open notes and a Drawing 256 MB (standalone median 255 MB, budget 300 MB). |
+
 ### Distribution
 
 | Check | Status |

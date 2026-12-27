@@ -173,4 +173,39 @@ describe('idleTrim', () => {
     trimmer.dispose();
     expect(cancel).not.toHaveBeenCalled();
   });
+
+  test('evicted cancels an already-queued whenIdle callback and waits another quiet window', () => {
+    vi.useFakeTimers();
+    const trim = vi.fn<() => void>();
+    let queued: (() => void) | null = null;
+    const cancel = vi.fn<() => void>(() => {
+      queued = null;
+    });
+    const trimmer = idleTrim({
+      threshold: 100,
+      delayMs: 1500,
+      trim,
+      whenIdle: (run) => {
+        queued = run;
+        return cancel;
+      },
+    });
+
+    trimmer.evicted(500);
+    vi.advanceTimersByTime(1500);
+    expect(queued).not.toBeNull();
+    expect(trim).not.toHaveBeenCalled();
+
+    // Another eviction arrives while waiting on whenIdle: cancels the queued callback and re-arms delayMs.
+    trimmer.evicted(200);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(queued).toBeNull();
+
+    vi.advanceTimersByTime(1499);
+    expect(queued).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(queued).not.toBeNull();
+    queued!();
+    expect(trim).toHaveBeenCalledTimes(1);
+  });
 });

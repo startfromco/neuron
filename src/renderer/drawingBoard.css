@@ -12,7 +12,7 @@
 }
 
 /*
- * Dark-mode colours on the board canvases are transformed in JS (scripts/excalidrawDarkColor.ts)
+ * Dark-Appearance colours on the board canvases are transformed in JS (scripts/excalidrawDarkColor.ts)
  * instead of via a CSS filter, so Chromium promotes the canvas IOSurfaces directly to CoreAnimation
  * overlays without allocating filtered render-pass surfaces. Gated on `html[data-neuron-dark-canvas]`
  * (set by the patched Excalidraw runtime) so unpatched `pnpm dev` keeps Excalidraw's native CSS filter.

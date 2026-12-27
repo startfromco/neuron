@@ -5,7 +5,7 @@ import { bodyStart, readMode, toggleReadMode } from './livePreview';
 import { findIn, setSearch } from './searchInNote';
 
 /** Default total text length of clean inactive Open notes kept as full EditorStates. */
-export const CLEAN_BYTES = 256 * 1024;
+export const CLEAN_CHARS = 256 * 1024;
 
 /** What is kept for an Open note whose EditorState was dropped to free memory. */
 type Place = {
@@ -18,23 +18,23 @@ type Place = {
 
 export type NoteStatesOptions = {
   /** Max total document length of clean inactive Open notes kept as full EditorStates. */
-  maxCleanBytes?: number;
+  maxCleanChars?: number;
   /** Whether the Note at `path` must keep its full EditorState (showing in a Pane, unwritten or being written). */
   pinned: (path: string) => boolean;
   /** Whether the Note at `path` has unsaved changes. */
   dirty: (path: string, state: EditorState) => boolean;
   /** Called once an Open note's full EditorState is dropped (evicted or closed), with its document length in characters. */
-  onEvict?: (path: string, bytes: number) => void;
+  onEvict?: (path: string, chars: number) => void;
 };
 
 /**
  * Each Open note's CodeMirror EditorState while its Tab is open. Active, unsaved and edited Notes
  * (any with undo or redo history) always keep their full state; clean inactive Notes beyond
- * `maxCleanBytes` drop their state and keep only cursor, scroll, Read mode and Search in Note,
+ * `maxCleanChars` drop their state and keep only cursor, scroll, Read mode and Search in Note,
  * reading their file again when shown.
  */
 export function noteStates({
-  maxCleanBytes = CLEAN_BYTES,
+  maxCleanChars = CLEAN_CHARS,
   pinned,
   dirty,
   onEvict = () => {},
@@ -50,7 +50,7 @@ export function noteStates({
     !pinned(path) && !dirty(path, state) && undoDepth(state) === 0 && redoDepth(state) === 0;
 
   function dropToPlace(path: string, state: EditorState) {
-    const bytes = state.doc.length;
+    const chars = state.doc.length;
     const { anchor, head } = state.selection.main;
     places.set(path, {
       anchor,
@@ -60,25 +60,25 @@ export function noteStates({
       search: findIn(state)?.query ?? null,
     });
     states.delete(path);
-    onEvict(path, bytes);
+    onEvict(path, chars);
   }
 
   function evict() {
     // Any single clean inactive Note larger than the whole budget is dropped first without pushing out smaller recent ones.
-    let cleanBytes = 0;
+    let cleanChars = 0;
     const clean: [string, EditorState][] = [];
     for (const [path, state] of [...states]) {
       if (!canEvict(path, state)) continue;
-      if (state.doc.length > maxCleanBytes) {
+      if (state.doc.length > maxCleanChars) {
         dropToPlace(path, state);
         continue;
       }
-      cleanBytes += state.doc.length;
+      cleanChars += state.doc.length;
       clean.push([path, state]);
     }
     for (const [path, state] of clean) {
-      if (cleanBytes <= maxCleanBytes) break;
-      cleanBytes -= state.doc.length;
+      if (cleanChars <= maxCleanChars) break;
+      cleanChars -= state.doc.length;
       dropToPlace(path, state);
     }
   }
@@ -143,13 +143,25 @@ export function noteStates({
     },
     /** Follows a rename or move from `from` to `to`, for `from` itself and any Note under it. */
     moved(from: string, to: string) {
-      for (const map of [states, places, scrolls] as Map<string, unknown>[])
+      if (from === to) return;
+      const maps = [states, places, scrolls] as const;
+      const overwritten = new Set<string>([to]);
+      for (const map of maps)
+        for (const path of map.keys()) {
+          const now = movedPath(path, from, to);
+          if (now !== path) overwritten.add(now);
+        }
+      for (const map of maps as readonly Map<string, unknown>[]) {
+        const moved: [string, unknown][] = [];
         for (const [path, value] of [...map]) {
           const now = movedPath(path, from, to);
           if (now === path) continue;
           map.delete(path);
-          map.set(now, value);
+          moved.push([now, value]);
         }
+        for (const dst of overwritten) map.delete(dst);
+        for (const [now, value] of moved) map.set(now, value);
+      }
     },
     /** Drops every Note not in `openTabs`, letting autosave drop their baselines too. */
     prune(openTabs: readonly string[]) {
@@ -159,11 +171,11 @@ export function noteStates({
       for (const path of places.keys()) if (!open.has(path)) gone.add(path);
       for (const path of scrolls.keys()) if (!open.has(path)) gone.add(path);
       for (const path of gone) {
-        const bytes = states.get(path)?.doc.length ?? 0;
+        const chars = states.get(path)?.doc.length ?? 0;
         states.delete(path);
         places.delete(path);
         scrolls.delete(path);
-        onEvict(path, bytes);
+        onEvict(path, chars);
       }
     },
   };

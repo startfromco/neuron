@@ -1,13 +1,12 @@
 /**
- * Pure-JS dark-mode colour transform for Excalidraw's 2D canvases (#131).
+ * Pure-JS dark-canvas colour transform for Excalidraw's 2D canvases (#131).
  *
  * Replaces `.excalidraw.theme--dark canvas { filter: invert(93%) hue-rotate(180deg); }` so Chromium
  * promotes the canvas IOSurfaces directly to CoreAnimation overlays without allocating filtered
  * render-pass surfaces, and without ever touching `ctx.filter` (which crashes Skia Graphite in
  * Electron 45).
  *
- * The single `DARK_COLOR_RUNTIME` string is both injected directly into Excalidraw's bundle at
- * build time (no `eval` in the renderer) and evaluated here for direct unit testing.
+ * Injected directly into Excalidraw's production bundle at build time (zero `eval` in the app or build scripts).
  */
 
 const NAMED_COLORS =
@@ -183,7 +182,7 @@ function __neuronDarkImage(img,targetW,targetH){
   if(!img||!img.naturalWidth||!img.naturalHeight)return img;
   var nw=img.naturalWidth,nh=img.naturalHeight;
   var maxDim=2048,cap=Math.min(maxDim/nw,maxDim/nh);
-  var scale=1;
+  var scale=cap<1?cap:1;
   if(targetW>0&&targetH>0&&cap>1){
     var wanted=Math.max(1,targetW/nw,targetH/nh);
     var bucket=wanted<=1?1:Math.pow(2,Math.ceil(Math.log2(wanted)));
@@ -216,23 +215,3 @@ function __neuronDarkImage(img,targetW,targetH){
   }
 }
 `;
-
-const runtime = new Function(
-  `${DARK_COLOR_RUNTIME}\nreturn { darkModeRgb: __neuronDarkRgb, darkModeColor: __neuronDarkColor, setDarkCanvas: __neuronSetDarkCanvas, darkModeImage: __neuronDarkImage, clearDarkImages: __neuronClearDarkImages };`,
-)() as {
-  darkModeRgb: (r: number, g: number, b: number) => [number, number, number];
-  darkModeColor: (color: string) => string;
-  setDarkCanvas: (ctx: CanvasRenderingContext2D, dark: boolean) => CanvasRenderingContext2D;
-  darkModeImage: (
-    img: HTMLImageElement,
-    targetW?: number,
-    targetH?: number,
-  ) => HTMLImageElement | HTMLCanvasElement;
-  clearDarkImages: () => void;
-};
-
-export const darkModeRgb = runtime.darkModeRgb;
-export const darkModeColor = runtime.darkModeColor;
-export const setDarkCanvas = runtime.setDarkCanvas;
-export const darkModeImage = runtime.darkModeImage;
-export const clearDarkImages = runtime.clearDarkImages;

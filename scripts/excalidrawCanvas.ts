@@ -4,7 +4,7 @@
  * 1. Direct-draw elements onto the static canvas from `ShapeCache`, falling back to
  *    `elementWithCanvasCache` only for arrows with bound text and images actively being cropped,
  *    and immediately zeroing evicted/unmounted offscreen and display canvases.
- * 2. Pure-JS dark-mode colour transform (exact W3C `invert(0.93) hue-rotate(180deg)` 3×3 RGB
+ * 2. Pure-JS dark-canvas colour transform (exact W3C `invert(0.93) hue-rotate(180deg)` 3×3 RGB
  *    matrix) replacing CSS `filter` on `.excalidraw__canvas` (and never touching `ctx.filter`,
  *    which crashes Skia Graphite in Electron 45) so Chromium promotes canvas IOSurfaces directly
  *    to CoreAnimation overlays without allocating filtered render-pass surfaces.
@@ -12,7 +12,7 @@
  *    CSS `style.width`/`style.height` intact for pointer hit-testing) and restoring on demand
  *    whenever any interactive overlay draws.
  * 4. Defer registering Excalidraw's 209 `Xiaolai` CJK `FontFace`s (12.08 MB on disk) until a
- *    Drawing or edited text actually contains CJK/Xiaolai characters.
+ *    Drawing or edited text in Excalifont/Xiaolai actually contains CJK characters.
  * 5. Size Excalidraw's initial `appState` from `initialData.appState` viewport, skip static canvas
  *    allocation/drawing while `isLoading` is true, and skip the redundant second `restore()` pass.
  *
@@ -20,9 +20,11 @@
  * changes the bundle shape so no fix can silently stop applying.
  */
 import type { Plugin } from 'vite';
-import { NEURON_RESTORED } from '../src/shared/notebook';
 import { DARK_COLOR_RUNTIME } from './excalidrawDarkColor';
-import { INTERACTIVE_CANVAS_RUNTIME, XIAOLAI_FONT_RUNTIME } from './excalidrawHelpers';
+import { INTERACTIVE_CANVAS_RUNTIME } from './excalidrawInteractive';
+import { XIAOLAI_FONT_RUNTIME } from './excalidrawXiaolai';
+
+const NEURON_RESTORED_KEY = 'neuron.excalidraw.restored';
 
 const replaceOnce = (code: string, from: string, to: string, label: string): string => {
   const first = code.indexOf(from);
@@ -34,15 +36,11 @@ const replaceOnce = (code: string, from: string, to: string, label: string): str
 };
 
 const CANVAS_HELPERS = `
-var __neuronElementCanvases,__neuronFontsInstances,__neuronXiaolaiChars;
+var __neuronElementCanvases;
 function __neuronZeroCanvas(c){if(c){c.width=0;c.height=0}}
 function __neuronTrackElementCanvas(e){__neuronElementCanvases??=new Set;if(e.canvas)__neuronElementCanvases.add(new WeakRef(e.canvas));if(e.boundTextCanvas)__neuronElementCanvases.add(new WeakRef(e.boundTextCanvas))}
 function __neuronReleaseElementCanvas(e){if(!e)return;__neuronZeroCanvas(e.canvas);__neuronZeroCanvas(e.boundTextCanvas)}
 function __neuronClearElementCanvases(){if(__neuronElementCanvases){for(var r of __neuronElementCanvases)__neuronZeroCanvas(r.deref());__neuronElementCanvases.clear()}if(typeof ap!=="undefined"&&ap){__neuronZeroCanvas(ap.regularLink);__neuronZeroCanvas(ap.elementLink);ap.regularLink=null;ap.elementLink=null}__neuronClearDarkImages()}
-function __neuronEnsureXiaolai(){ne.registered.has(Un[Mn])||ne.register(Mn,Fr[Un[Mn]]??Fr[Ie.Excalifont],...b1)}
-function __neuronTrackFonts(inst){__neuronFontsInstances??=new Set;__neuronFontsInstances.add(new WeakRef(inst))}
-function __neuronNotifyFontsLoaded(loaded){if(!loaded||!loaded.length||!__neuronFontsInstances)return;for(var r of __neuronFontsInstances){var inst=r.deref();if(inst)inst.onLoaded(loaded);else __neuronFontsInstances.delete(r)}}
-function __neuronMaybeLoadXiaolai(e){if(!__neuronTextNeedsXiaolai(e.text))return;var needReg=!Nn.registered.has(Un[Mn]);if(needReg)__neuronEnsureXiaolai();__neuronXiaolaiChars??=new Set;var re=__neuronGetXiaolaiRe(),missing=new Set;for(var ch of e.text){if(!re.test(ch))continue;var key=e.fontFamily+":"+ch;if(!__neuronXiaolaiChars.has(key))missing.add(ch)}if(!needReg&&!missing.size)return;for(var m of missing)__neuronXiaolaiChars.add(e.fontFamily+":"+m);var chars=Array.from(missing).join("");if(!needReg&&typeof window!=="undefined"&&window.document&&window.document.fonts&&typeof window.document.fonts.check==="function"&&typeof Ee==="function"&&window.document.fonts.check(Ee({fontFamily:e.fontFamily,fontSize:16}),chars))return;Nn.loadFontFaces([e.fontFamily],{[e.fontFamily]:missing.size?missing:new Set(e.text)}).then(__neuronNotifyFontsLoaded,function(){})}
 `;
 
 /** Patches Excalidraw's prod chunk containing `renderElement`, `bootstrapCanvas`, `Fonts`, and `ShapeCache`. */
@@ -52,7 +50,7 @@ export function patchExcalidrawCanvasChunk(code: string): string {
     out,
     'let m=_1.canvas(i);A1(e,r,o)&&(a.filter=Ia),ni(e,m,a,r,o),a.restore();',
     'let m=_1.canvas(i);__neuronSetDarkCanvas(a,o.theme===ke.DARK),ni(e,m,a,r,o),a.restore();',
-    'generateElementWithCanvas dark mode',
+    'generateElementWithCanvas dark canvas',
   );
   out = replaceOnce(
     out,
@@ -82,7 +80,7 @@ export function patchExcalidrawCanvasChunk(code: string): string {
     out,
     'let I=_1.canvas(h);x.translate(-b,-E),ni(e,I,x,i,a),',
     'let I=_1.canvas(h);__neuronSetDarkCanvas(x,a.theme===ke.DARK),x.translate(-b,-E),ni(e,I,x,i,a),',
-    'renderElement export boundText dark mode',
+    'renderElement export boundText dark canvas',
   );
   out = replaceOnce(
     out,
@@ -94,13 +92,13 @@ export function patchExcalidrawCanvasChunk(code: string): string {
     out,
     'rp=({canvas:e,scale:t,normalizedWidth:n,normalizedHeight:r,theme:o,isExporting:i,viewBackgroundColor:a})=>{let s=e.getContext("2d");return s.setTransform(1,0,0,1,0,0),s.scale(t,t),i&&o===ke.DARK&&(s.filter=Io),typeof a=="string"?',
     'rp=({canvas:e,scale:t,normalizedWidth:n,normalizedHeight:r,theme:o,isExporting:i,viewBackgroundColor:a})=>{let s=e.getContext("2d");return __neuronSetDarkCanvas(s,o===ke.DARK),s.setTransform(1,0,0,1,0,0),s.scale(t,t),typeof a=="string"?',
-    'bootstrapCanvas dark mode',
+    'bootstrapCanvas dark canvas',
   );
   out = replaceOnce(
     out,
     'case"image":{let i=At(e)?r.imageCache.get(e.fileId)?.image:void 0;if(i!=null&&!(i instanceof Promise)){e.roundness&&n.roundRect&&(n.beginPath(),n.roundRect(0,0,e.width,e.height,it(Math.min(e.width,e.height),e)),n.clip());let{x:a,y:s,width:d,height:c}=e.crop?e.crop:{x:0,y:0,width:i.naturalWidth,height:i.naturalHeight};n.drawImage(i,a,s,d,c,0,0,e.width,e.height)}else Fm(e,n);break}',
     'case"image":{let i=At(e)?r.imageCache.get(e.fileId)?.image:void 0;if(i!=null&&!(i instanceof Promise)){e.roundness&&n.roundRect&&(n.beginPath(),n.roundRect(0,0,e.width,e.height,it(Math.min(e.width,e.height),e)),n.clip());let{x:a,y:s,width:d,height:c}=e.crop?e.crop:{x:0,y:0,width:i.naturalWidth,height:i.naturalHeight},__z=(window.devicePixelRatio||1)*(o.zoom?.value||1),__img=o.theme===ke.DARK&&r.imageCache.get(e.fileId)?.mimeType===H.svg?__neuronDarkImage(i,d>0?e.width*(i.naturalWidth/d)*__z:0,c>0?e.height*(i.naturalHeight/c)*__z:0):i,__sx=__img!==i?__img.width/i.naturalWidth:1,__sy=__img!==i?__img.height/i.naturalHeight:1;n.drawImage(__img,a*__sx,s*__sy,d*__sx,c*__sy,0,0,e.width,e.height)}else Fm(e,n);break}',
-    'drawElementOnCanvas image dark mode',
+    'drawElementOnCanvas image dark canvas',
   );
   out = replaceOnce(
     out,
@@ -118,7 +116,7 @@ export function patchExcalidrawCanvasChunk(code: string): string {
     out,
     'if(!E||E.zoom!==n.zoom.value){E=Object.assign(document.createElement("canvas"),{zoom:n.zoom.value}),E.width=l*window.devicePixelRatio*n.zoom.value,E.height=U*window.devicePixelRatio*n.zoom.value,ap[b]=E;let g=E.getContext("2d");g.scale(window.devicePixelRatio*n.zoom.value,window.devicePixelRatio*n.zoom.value),g.fillStyle="#fff",g.fillRect(0,0,l,U),b==="elementLink"?g.drawImage(os,0,0,l,U):g.drawImage(rs,0,0,l,U),g.restore()}',
     'if(!E||E.zoom!==n.zoom.value||E.theme!==n.theme){__neuronZeroCanvas(E),E=Object.assign(document.createElement("canvas"),{zoom:n.zoom.value,theme:n.theme}),E.width=l*window.devicePixelRatio*n.zoom.value,E.height=U*window.devicePixelRatio*n.zoom.value,ap[b]=E;let g=E.getContext("2d");__neuronSetDarkCanvas(g,n.theme===ke.DARK),g.scale(window.devicePixelRatio*n.zoom.value,window.devicePixelRatio*n.zoom.value),g.fillStyle="#fff",g.fillRect(0,0,l,U);let __ic=b==="elementLink"?os:rs;g.drawImage(n.theme===ke.DARK?__neuronDarkImage(__ic,E.width,E.height):__ic,0,0,l,U),g.restore()}',
-    'link icon dark mode',
+    'link icon dark canvas',
   );
   out = replaceOnce(
     out,
@@ -207,7 +205,7 @@ export function patchExcalidrawIndex(code: string): string {
   out = replaceOnce(
     out,
     'let r=Rm(t,null,null,{repairBindings:!0});r.appState={...r.appState,theme:this.props.theme||r.appState.theme,',
-    `let r=t?.${NEURON_RESTORED}?{...t,appState:{...t.appState,width:this.state.width,height:this.state.height,offsetLeft:this.state.offsetLeft,offsetTop:this.state.offsetTop}}:Rm(t,null,null,{repairBindings:!0});r.appState={...r.appState,theme:this.props.theme||r.appState.theme,`,
+    `let r=t?.[Symbol.for(${JSON.stringify(NEURON_RESTORED_KEY)})]?{...t,appState:{...t.appState,width:this.state.width,height:this.state.height,offsetLeft:this.state.offsetLeft,offsetTop:this.state.offsetTop}}:Rm(t,null,null,{repairBindings:!0});r.appState={...r.appState,theme:this.props.theme||r.appState.theme,`,
     'initializeScene skip duplicate restore',
   );
   return out + INTERACTIVE_CANVAS_RUNTIME;

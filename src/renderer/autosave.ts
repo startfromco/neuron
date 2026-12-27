@@ -44,11 +44,12 @@ export function autosave(
         if (!was || !same(doc, was)) {
           writing = { path, doc };
           const written = await write(path, doc.toString(), was?.toString());
+          at = writing.path;
           if (written === false) {
-            onChangedOnDisk(path);
+            onChangedOnDisk(at);
             continue;
           }
-          if (typeof written === 'string') moved(path, (at = written));
+          if (typeof written === 'string') moved(at, (at = written));
         }
         onDisk.set(at, doc);
         // A newer edit may have come in while writing; it stays for the next save.
@@ -127,6 +128,10 @@ export function autosave(
         leaving.add(path);
       }
     },
+    /** A Note or Drawing stayed open (or came back): cancel any pending drop of its on-disk baseline. */
+    stay(path: string) {
+      leaving.delete(path);
+    },
     pending,
     edited(path: string, doc: Doc) {
       leaving.delete(path);
@@ -183,6 +188,7 @@ type Saved = {
 export function drawingChanges(saver: ReturnType<typeof autosave>, path: string) {
   let key: string | undefined;
   let read = '';
+  let baseline: Scene | undefined;
   const changed = (hash: number, state: Saved, serialize: () => string) => {
     const now = [
       hash,
@@ -196,8 +202,15 @@ export function drawingChanges(saver: ReturnType<typeof autosave>, path: string)
     if (!real) {
       const text = read; // the file, so a write checks it is unchanged
       // Shown from changes a failed save kept: they stay unsaved until a retry writes them.
-      if (!saver.pending(path)) saver.opened(path, { key: now, toString: () => text });
+      if (saver.pending(path)) {
+        baseline = undefined;
+        saver.stay(path);
+      } else {
+        baseline = { key: now, toString: () => text };
+        saver.opened(path, baseline);
+      }
     } else {
+      baseline = undefined;
       let text: string | undefined;
       saver.edited(path, { key: now, toString: () => (text ??= serialize()) });
     }
@@ -208,6 +221,14 @@ export function drawingChanges(saver: ReturnType<typeof autosave>, path: string)
   changed.read = (text: string) => {
     read = text;
     key = undefined;
+    baseline = undefined;
+  };
+  /** Called when the Drawing board effect enters (including StrictMode remount): clears leaving and restores a clean baseline. */
+  changed.enter = () => {
+    saver.stay(path);
+    if (baseline && !saver.pending(path) && saver.text(path) === undefined) {
+      saver.opened(path, baseline);
+    }
   };
   return changed;
 }
