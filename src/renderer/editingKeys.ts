@@ -13,16 +13,19 @@ import {
   type EditorState,
   type Line,
   type StateCommand,
+  type Transaction,
 } from '@codemirror/state';
 import { keymap, type KeyBinding } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
+
+const markStart = (item: SyntaxNode) => item.getChild('ListMark')?.from ?? item.from;
 
 /** The ListItem whose marker starts `line` (after its indent), or null. */
 function itemOn(state: EditorState, line: Line): SyntaxNode | null {
   const at = line.from + /^[ \t]*/.exec(line.text)![0].length;
   if (at === line.to) return null;
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(at, 1); n; n = n.parent)
-    if (n.name === 'ListItem') return n.from === at ? n : null;
+    if (n.name === 'ListItem') return markStart(n) === at ? n : null;
   return null;
 }
 
@@ -37,11 +40,26 @@ function contentFrom(state: EditorState, item: SyntaxNode) {
   return mark.to + Math.max(1, /^ {0,4}/.exec(state.sliceDoc(mark.to, mark.to + 4))![0].length);
 }
 
+/** The last direct BulletList or OrderedList child of `item`, or null. */
+function lastChildList(item: SyntaxNode): SyntaxNode | null {
+  let found: SyntaxNode | null = null;
+  for (let c = item.firstChild; c; c = c.nextSibling)
+    if (c.name === 'BulletList' || c.name === 'OrderedList') found = c;
+  return found;
+}
+
 /** Sets every item of the numbered list at `pos` to count up from `start` (its own first number by default). */
-function renumber(state: EditorState, pos: number, start: number | null, out: ChangeSpec[]) {
+function renumber(
+  state: EditorState,
+  pos: number,
+  start: number | null,
+  out: ChangeSpec[],
+  seen: Set<number>,
+) {
   let list: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
   while (list && list.name !== 'OrderedList') list = list.parent;
-  if (!list) return;
+  if (!list || seen.has(list.from)) return;
+  seen.add(list.from);
   let n = start;
   for (let item = list.firstChild; item; item = item.nextSibling) {
     const mark = item.getChild('ListMark');
@@ -72,18 +90,29 @@ const nest =
         if (inward) {
           const prev = item.prevSibling;
           if (!prev) continue; // the first item has nothing to nest under
-          const ws = indentOf(state, prev.from);
-          // A Note indented with tabs (Obsidian's default) keeps tabs.
-          const list = item.parent!;
-          const tabs = /\n[ ]*\t/.test(state.sliceDoc(list.from, list.to)) || /\t/.test(ws);
-          moves.push({
-            item,
-            to: tabs ? ws + '\t' : ws + ' '.repeat(contentFrom(state, prev) - prev.from),
-          });
+          const prevMove = moves.find((m) => m.item.from === prev.from);
+          let to: string;
+          if (prevMove) {
+            to = prevMove.to;
+          } else {
+            const childItem = lastChildList(prev)?.getChild('ListItem');
+            if (childItem) {
+              to = indentOf(state, markStart(childItem));
+            } else {
+              const prevMark = markStart(prev);
+              const ws = indentOf(state, prevMark);
+              // A Note indented with tabs (Obsidian's default) keeps tabs.
+              const list = item.parent!;
+              const tabs =
+                /\t/.test(ws) || (ws === '' && /\n\t/.test(state.sliceDoc(list.from, list.to)));
+              to = tabs ? ws + '\t' : ws + ' '.repeat(contentFrom(state, prev) - prevMark);
+            }
+          }
+          moves.push({ item, to });
         } else {
           const parent = item.parent?.parent;
           if (parent?.name !== 'ListItem') continue; // already at the top level
-          moves.push({ item, to: indentOf(state, parent.from) });
+          moves.push({ item, to: indentOf(state, markStart(parent)) });
         }
       }
     if (!onItem) return false;
@@ -91,9 +120,10 @@ const nest =
 
     const changes: ChangeSpec[] = [];
     for (const { item, to } of moves) {
-      const was = indentOf(state, item.from);
-      const first = state.doc.lineAt(item.from);
-      changes.push({ from: first.from, to: item.from, insert: to });
+      const start = markStart(item);
+      const was = indentOf(state, start);
+      const first = state.doc.lineAt(start);
+      changes.push({ from: first.from, to: start, insert: to });
       // Its children and continuation lines keep their place relative to it.
       for (let n = first.number + 1; n <= state.doc.lineAt(item.to).number; n++) {
         const line = state.doc.line(n);
@@ -105,14 +135,22 @@ const nest =
     const next = moved.state;
     ensureSyntaxTree(next, next.doc.length, 50);
     const numbers: ChangeSpec[] = [];
+    const seen = new Set<number>();
+    const movedFrom = new Set(moves.map((m) => m.item.from));
     for (const { item } of moves) {
       const after = item.nextSibling;
-      if (after)
-        renumber(next, moved.changes.mapPos(after.from, 1), firstNumber(state, item), numbers);
-      const at = moved.changes.mapPos(item.from, 1);
+      if (after && !movedFrom.has(after.from))
+        renumber(
+          next,
+          moved.changes.mapPos(markStart(after), 1),
+          firstNumber(state, item),
+          numbers,
+          seen,
+        );
+      const at = moved.changes.mapPos(markStart(item), 1);
       const nowItem = itemOn(next, next.doc.lineAt(at));
       // Nested as a new list it counts from 1; joining a list it takes the next number.
-      renumber(next, at, inward && nowItem && !nowItem.prevSibling ? 1 : null, numbers);
+      renumber(next, at, inward && nowItem && !nowItem.prevSibling ? 1 : null, numbers, seen);
     }
     const renumbered = next.update({ changes: numbers });
     const all = moved.changes.compose(renumbered.changes);
@@ -236,6 +274,47 @@ export const endList: StateCommand = (target) => {
   return empty[1] ? nest(false)(target) : dropMarker(target);
 };
 
+/**
+ * Enter on a list item continues its markup while preserving leading `\t` indentation (which
+ * `@codemirror/lang-markdown`'s `insertNewlineContinueMarkup` otherwise expands into spaces).
+ */
+const continueMarkup: StateCommand = (target) => {
+  const { state, dispatch } = target;
+  const r = state.selection.main;
+  if (state.selection.ranges.length === 1 && r.empty) {
+    const line = state.doc.lineAt(r.head);
+    const ws = /^([ \t]*)/.exec(line.text)![1]!;
+    if (ws.includes('\t') && itemOn(state, line)) {
+      const captured: { tr: Transaction | null } = { tr: null };
+      if (!insertNewlineContinueMarkup({ state, dispatch: (tr) => (captured.tr = tr) }))
+        return false;
+      const tr = captured.tr;
+      if (!tr) return false;
+      const newLine = tr.state.doc.lineAt(tr.state.selection.main.head);
+      const spaces = newLine.number > line.number ? /^ +/.exec(newLine.text) : null;
+      if (spaces) {
+        const fix = tr.state.changes({
+          from: newLine.from,
+          to: newLine.from + spaces[0].length,
+          insert: ws,
+        });
+        dispatch(
+          state.update({
+            changes: tr.changes.compose(fix),
+            selection: tr.state.selection.map(fix, 1),
+            scrollIntoView: true,
+            userEvent: 'input',
+          }),
+        );
+      } else {
+        dispatch(tr);
+      }
+      return true;
+    }
+  }
+  return insertNewlineContinueMarkup(target);
+};
+
 // lang-markdown's commands edit even in Read mode, so every binding checks it.
 const editing =
   (run: StateCommand): StateCommand =>
@@ -245,7 +324,7 @@ const editing =
 export const editingBindings: readonly KeyBinding[] = [
   { key: 'Enter', run: editing(closeFence) },
   { key: 'Enter', run: editing(endList) },
-  { key: 'Enter', run: editing(insertNewlineContinueMarkup) },
+  { key: 'Enter', run: editing(continueMarkup) },
   { key: 'Backspace', run: editing(dropMarker) },
   { key: 'Backspace', run: editing(deleteMarkupBackward) },
   { key: 'Tab', run: editing(nest(true)), shift: editing(nest(false)) },
