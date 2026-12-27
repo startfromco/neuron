@@ -425,3 +425,15 @@ test('a Todo that cannot be read as one is listed by its Title alone', async () 
   expect(paths('broken')).toEqual(['Broken.todo']);
   expect(paths('passports')).toEqual([]);
 });
+
+test('links() returns only Notes that hold Links, omitting linkless Notes and Todos', async () => {
+  await put('Has.md', 'See [[Target]].');
+  await put('Plain.md', 'No links here.');
+  await put('List.todo', todoText(['Task mentioning [[Target]]']));
+  await indexed();
+
+  expect(index.links()).toEqual(new Map([['Has.md', ['Target']]]));
+
+  index.saved('Has.md', Date.now(), 'Links removed.');
+  expect(index.links()).toEqual(new Map());
+});
