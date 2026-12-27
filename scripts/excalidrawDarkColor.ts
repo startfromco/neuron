@@ -43,7 +43,7 @@ const NAMED_COLORS =
 
 /** Plain JS runtime injected into Excalidraw's prod chunk (zero eval in the renderer). */
 export const DARK_COLOR_RUNTIME = `
-var __neuronDarkColorCache,__neuronNamedColors,__neuronDarkImages;
+var __neuronDarkColorCache,__neuronNamedColors,__neuronDarkImages,__neuronDarkImageCanvases;
 function __neuronClampByte(v){return v<=0?0:v>=255?255:Math.round(v)}
 function __neuronDarkRgb(r,g,b){
   var r1=237.15-.86*r,g1=237.15-.86*g,b1=237.15-.86*b;
@@ -100,8 +100,8 @@ function __neuronParseColor(raw){
     }
     var hs=parts[0],hue=parseFloat(hs);
     if(Number.isNaN(hue))return null;
-    if(hs.endsWith("rad"))hue=hue*180/Math.PI;
-    else if(hs.endsWith("grad"))hue=hue*.9;
+    if(hs.endsWith("grad"))hue=hue*.9;
+    else if(hs.endsWith("rad"))hue=hue*180/Math.PI;
     else if(hs.endsWith("turn"))hue=hue*360;
     var sat=parseFloat(parts[1])/100,lit=parseFloat(parts[2])/100;
     if(Number.isNaN(sat)||Number.isNaN(lit))return null;
@@ -150,6 +150,7 @@ function __neuronFindDescriptor(obj,key){
   return null;
 }
 function __neuronSetDarkCanvas(ctx,dark){
+  if(typeof document!=="undefined"&&document.documentElement&&document.documentElement.dataset&&!document.documentElement.dataset.neuronDarkCanvas)document.documentElement.dataset.neuronDarkCanvas="1";
   if(!ctx)return ctx;
   ctx.__neuronDark=!!dark;
   if(ctx.__neuronDarkPatched)return ctx;
@@ -168,25 +169,47 @@ function __neuronSetDarkCanvas(ctx,dark){
   }
   return ctx;
 }
-function __neuronDarkImage(img){
+function __neuronClearDarkImages(){
+  if(__neuronDarkImageCanvases){
+    for(var r of __neuronDarkImageCanvases){
+      var c=r.deref();
+      if(c){c.width=0;c.height=0}
+    }
+    __neuronDarkImageCanvases.clear();
+  }
+  __neuronDarkImages=new WeakMap;
+}
+function __neuronDarkImage(img,targetW,targetH){
   if(!img||!img.naturalWidth||!img.naturalHeight)return img;
+  var nw=img.naturalWidth,nh=img.naturalHeight;
+  var maxDim=2048,cap=Math.min(maxDim/nw,maxDim/nh);
+  var scale=1;
+  if(targetW>0&&targetH>0&&cap>1){
+    var wanted=Math.max(1,targetW/nw,targetH/nh);
+    var bucket=wanted<=1?1:Math.pow(2,Math.ceil(Math.log2(wanted)));
+    scale=Math.max(1,Math.min(bucket,cap));
+  }
+  var cw=Math.max(1,Math.round(nw*scale)),ch=Math.max(1,Math.round(nh*scale));
   __neuronDarkImages??=new WeakMap;
   var cached=__neuronDarkImages.get(img);
-  if(cached)return cached;
+  if(cached&&cached.canvas.width>=cw&&cached.canvas.height>=ch)return cached.canvas;
   try{
+    if(cached){cached.canvas.width=0;cached.canvas.height=0}
     var c=document.createElement("canvas");
-    c.width=img.naturalWidth;c.height=img.naturalHeight;
+    c.width=cw;c.height=ch;
     var g=c.getContext("2d");
     if(!g)return img;
-    g.drawImage(img,0,0);
-    var id=g.getImageData(0,0,c.width,c.height),d=id.data;
+    g.drawImage(img,0,0,cw,ch);
+    var id=g.getImageData(0,0,cw,ch),d=id.data;
     for(var i=0;i<d.length;i+=4){
       if(d[i+3]===0)continue;
       var rgb=__neuronDarkRgb(d[i],d[i+1],d[i+2]);
       d[i]=rgb[0];d[i+1]=rgb[1];d[i+2]=rgb[2];
     }
     g.putImageData(id,0,0);
-    __neuronDarkImages.set(img,c);
+    __neuronDarkImageCanvases??=new Set;
+    __neuronDarkImageCanvases.add(new WeakRef(c));
+    __neuronDarkImages.set(img,{canvas:c});
     return c;
   }catch{
     return img;
@@ -195,13 +218,21 @@ function __neuronDarkImage(img){
 `;
 
 const runtime = new Function(
-  `${DARK_COLOR_RUNTIME}\nreturn { darkModeRgb: __neuronDarkRgb, darkModeColor: __neuronDarkColor, setDarkCanvas: __neuronSetDarkCanvas };`,
+  `${DARK_COLOR_RUNTIME}\nreturn { darkModeRgb: __neuronDarkRgb, darkModeColor: __neuronDarkColor, setDarkCanvas: __neuronSetDarkCanvas, darkModeImage: __neuronDarkImage, clearDarkImages: __neuronClearDarkImages };`,
 )() as {
   darkModeRgb: (r: number, g: number, b: number) => [number, number, number];
   darkModeColor: (color: string) => string;
   setDarkCanvas: (ctx: CanvasRenderingContext2D, dark: boolean) => CanvasRenderingContext2D;
+  darkModeImage: (
+    img: HTMLImageElement,
+    targetW?: number,
+    targetH?: number,
+  ) => HTMLImageElement | HTMLCanvasElement;
+  clearDarkImages: () => void;
 };
 
 export const darkModeRgb = runtime.darkModeRgb;
 export const darkModeColor = runtime.darkModeColor;
 export const setDarkCanvas = runtime.setDarkCanvas;
+export const darkModeImage = runtime.darkModeImage;
+export const clearDarkImages = runtime.clearDarkImages;

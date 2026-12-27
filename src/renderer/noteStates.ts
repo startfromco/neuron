@@ -83,10 +83,11 @@ export function noteStates({
     }
   }
 
-  function set(path: string, state: EditorState) {
+  function set(path: string, state: EditorState, scrollTop?: number) {
     states.delete(path);
     states.set(path, state);
     places.delete(path);
+    if (scrollTop !== undefined) scrolls.set(path, scrollTop);
   }
 
   return {

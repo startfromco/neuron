@@ -24,6 +24,8 @@ export function autosave(
 ) {
   const onDisk = new Map<string, Doc>();
   const unsaved = new Map<string, Doc>();
+  /** Paths left while a write was still in flight or pending; dropped from `onDisk` once `unsaved` drains. */
+  const leaving = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve(true);
   let failed = false;
@@ -50,7 +52,10 @@ export function autosave(
         }
         onDisk.set(at, doc);
         // A newer edit may have come in while writing; it stays for the next save.
-        if (unsaved.get(at) === doc) unsaved.delete(at);
+        if (unsaved.get(at) === doc) {
+          unsaved.delete(at);
+          if (leaving.delete(at)) onDisk.delete(at);
+        }
       } catch {
         ok = false;
       } finally {
@@ -76,6 +81,12 @@ export function autosave(
         map.delete(path);
         map.set(now, doc);
       }
+    for (const path of [...leaving]) {
+      const now = movedPath(path, from, to);
+      if (now === path) continue;
+      leaving.delete(path);
+      leaving.add(now);
+    }
     if (writing) writing.path = movedPath(writing.path, from, to);
     for (const file of followed) file.path = movedPath(file.path, from, to);
   }
@@ -90,6 +101,7 @@ export function autosave(
   return {
     /** The text as read from disk, the baseline for "really changed". Unsaved text it replaces is dropped. */
     opened(path: string, doc: Doc) {
+      leaving.delete(path);
       onDisk.set(path, doc);
       unsaved.delete(path);
     },
@@ -108,10 +120,16 @@ export function autosave(
     pendingPaths: () => [...unsaved.keys()].filter(pending),
     /** A Note or Drawing was left or closed: once nothing of it is unsaved, its on-disk baseline is let go. */
     left(path: string) {
-      if (!unsaved.has(path)) onDisk.delete(path);
+      if (!unsaved.has(path)) {
+        leaving.delete(path);
+        onDisk.delete(path);
+      } else {
+        leaving.add(path);
+      }
     },
     pending,
     edited(path: string, doc: Doc) {
+      leaving.delete(path);
       unsaved.set(path, doc);
       clearTimeout(timer);
       timer = setTimeout(() => void save(), PAUSE);

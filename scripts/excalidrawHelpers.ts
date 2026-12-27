@@ -39,7 +39,7 @@ function __neuronNeedsInteractive(selected,appState,renderConfig){
 export const XIAOLAI_FONT_RUNTIME = `
 var __neuronXiaolaiRe;
 function __neuronGetXiaolaiRe(){
-  return __neuronXiaolaiRe||(__neuronXiaolaiRe=/[\\u1100-\\u11FF\\u20A0-\\u20BD\\u20DD-\\u20DE\\u25EF\\u2E80-\\u9FFF\\uAC00-\\uD7AF\\uF900-\\uFAFF\\uFE30-\\uFE4F\\uFF00-\\uFFEF\\u{20000}-\\u{2FA1F}]/u);
+  return __neuronXiaolaiRe||(__neuronXiaolaiRe=/[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}｀＇＾〃〰〆＃＆＊＋－ー／＼＝｜￤〒￢￣（［｛〈《｟｢「『【〖〔〘〚＜〝）］｝〉》｠｣」』】〗〕〙〛＞。．，、〟‥？！：；・〜〞￥￦￡￠＄]/u);
 }
 function __neuronTextNeedsXiaolai(text){
   return typeof text==="string"&&text.length>0&&__neuronGetXiaolaiRe().test(text);

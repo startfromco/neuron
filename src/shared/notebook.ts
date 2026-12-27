@@ -453,3 +453,6 @@ export const BLANK_DRAWING = `${JSON.stringify(
   null,
   2,
 )}\n`;
+
+/** Marker on pre-restored Excalidraw initialData so the patched runtime skips a duplicate `restore()`. */
+export const NEURON_RESTORED = '__neuronRestored' as const;

@@ -107,3 +107,29 @@ test('moving, renaming and removing linkless Notes and mixed Folders keeps resol
   expect(links.linkables()).toEqual(['Target.md']);
   expect(links.linksTo(['Target.md'])).toEqual([]);
 });
+
+test('moved ignores no-op pairs and clears overwritten destination Links', async () => {
+  const links = linkIndex();
+  await links.build(
+    ['A.md', 'B.md', 'Plain.md', 'Target.md', 'Dir/In.md', 'Other/Empty.md'],
+    async () =>
+      new Map([
+        ['A.md', ['Target']],
+        ['B.md', ['Target']],
+        ['Dir/In.md', ['Target']],
+      ]),
+  );
+
+  // No-op file or Folder pair must not drop existing Links.
+  links.moved([['A.md', 'A.md']]);
+  links.moved([['Dir', 'Dir']]);
+  expect(links.linksTo(['Target.md']).sort()).toEqual(['A.md', 'B.md', 'Dir/In.md']);
+
+  // Overwriting a linking Note with a linkless Note drops the overwritten Note's Links.
+  links.moved([['Plain.md', 'B.md']]);
+  expect(links.linksTo(['Target.md']).sort()).toEqual(['A.md', 'Dir/In.md']);
+
+  // Overwriting a Folder containing linking Notes clears the overwritten Folder's Links.
+  links.moved([['Other', 'Dir']]);
+  expect(links.linksTo(['Target.md'])).toEqual(['A.md']);
+});

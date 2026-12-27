@@ -124,4 +124,53 @@ describe('idleTrim', () => {
     vi.advanceTimersByTime(1500);
     expect(trim3).toHaveBeenCalledTimes(1);
   });
+
+  test('continuous activity does not churn setTimeout while armed and trims after remaining quiet time', () => {
+    vi.useFakeTimers();
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    const trim = vi.fn<() => void>();
+    const trimmer = idleTrim({ threshold: 100, delayMs: 1500, trim });
+
+    trimmer.evicted(200);
+    expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+
+    // Simulate 100 scroll/drag events over 1000 ms: zero extra setTimeout calls during the burst.
+    for (let i = 0; i < 100; i++) {
+      vi.advanceTimersByTime(10);
+      trimmer.activity();
+    }
+    expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+
+    // At 1500 ms the single timer fires, sees only 500 ms elapsed since last activity, and re-arms once for 1000 ms.
+    vi.advanceTimersByTime(500);
+    expect(trim).not.toHaveBeenCalled();
+    expect(setTimeoutSpy).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(999);
+    expect(trim).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(trim).toHaveBeenCalledTimes(1);
+  });
+
+  test('synchronous whenIdle does not leave a stale canceller behind', () => {
+    vi.useFakeTimers();
+    const trim = vi.fn<() => void>();
+    const cancel = vi.fn<() => void>();
+    const trimmer = idleTrim({
+      threshold: 100,
+      delayMs: 1500,
+      trim,
+      whenIdle: (run) => {
+        run();
+        return cancel;
+      },
+    });
+
+    trimmer.evicted(200);
+    vi.advanceTimersByTime(1500);
+    expect(trim).toHaveBeenCalledTimes(1);
+    // Because whenIdle ran synchronously, dispose() must not invoke the stale returned canceller.
+    trimmer.dispose();
+    expect(cancel).not.toHaveBeenCalled();
+  });
 });

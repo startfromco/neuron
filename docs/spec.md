@@ -865,7 +865,7 @@ Each ticket's unverified points, as things to test once the app exists.
 **Drawings**
 
 - That a capture-phase key listener gets Neuron's keys before Excalidraw; Electron menu accelerators against the Drawing board's keys; what Excalidraw's file-picker keys do in Electron.
-- The internal class names used to hide Excalidraw's buttons (`.main-menu-trigger`, `.default-sidebar-trigger`, `.help-icon`), on every Excalidraw upgrade.
+- The internal class names used to hide Excalidraw's buttons (`.main-menu-trigger`, `.default-sidebar-trigger`, `.help-icon`) and the build-time bundle patches in `scripts/excalidrawCanvas.ts` (which fail the build if minified identifiers change), on every Excalidraw upgrade.
 - Excalidraw inside Forge and asar, under `pnpm dev`, and its fonts from the packaged `file://` page.
 - That other Excalidraw tools ignore the top-level `trashed` entry.
 - The two Drawing budgets and the memory ceiling with a Drawing showing, at their first run.

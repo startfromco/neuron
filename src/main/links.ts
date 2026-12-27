@@ -71,7 +71,9 @@ export function linkIndex() {
     },
     /** Each Note or Folder at a `from` of `pairs` is now at its `to`; none is inside another. */
     moved(pairs: readonly (readonly [string, string])[]) {
-      const move = through(pairs);
+      const real = pairs.filter(([from, to]) => from !== to);
+      if (!real.length) return;
+      const move = through(real);
       // What was saved or went keeps its place in time at its new path.
       const before = [...since];
       since.clear();
@@ -81,7 +83,7 @@ export function linkIndex() {
       // All out, then all in: one Note's new path may be another's old one.
       const out = [...index].filter(([path]) => move(path) !== path);
       for (const [path] of out) index.delete(path);
-      const destinations = new Set(pairs.map(([, to]) => to));
+      const destinations = new Set(real.map(([, to]) => to));
       for (const path of index.keys()) {
         for (let at = path; at; at = parentOf(at)) {
           if (destinations.has(at)) {

@@ -1,5 +1,11 @@
-import { describe, expect, test } from 'vitest';
-import { darkModeColor, darkModeRgb, setDarkCanvas } from './excalidrawDarkColor';
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+  clearDarkImages,
+  darkModeColor,
+  darkModeImage,
+  darkModeRgb,
+  setDarkCanvas,
+} from './excalidrawDarkColor';
 
 describe('darkModeRgb (W3C invert(0.93) hue-rotate(180deg))', () => {
   test('matches exact W3C filter matrix outputs for neutral and primary colours', () => {
@@ -34,10 +40,22 @@ describe('darkModeColor', () => {
     expect(darkModeColor('rgb(100%, 0%, 0%)')).toBe('rgb(255, 144, 144)');
   });
 
-  test('transforms hsl/hsla colours used by Excalidraw collaborators', () => {
+  test('transforms hsl/hsla colours including rad, grad, and turn angle units', () => {
     expect(darkModeColor('hsl(0, 100%, 50%)')).toBe('rgb(255, 144, 144)');
     expect(darkModeColor('hsla(120, 100%, 50%, 0.5)')).toBe('rgba(0, 143, 0, 0.5)');
     expect(darkModeColor('hsl(240 100% 50% / 25%)')).toBe('rgba(206, 206, 255, 0.25)');
+    expect(darkModeColor(`hsl(${(2 * Math.PI) / 3}rad, 100%, 50%)`)).toBe('rgb(0, 143, 0)');
+    expect(darkModeColor('hsl(266.6667grad, 100%, 50%)')).toBe('rgb(206, 206, 255)');
+    expect(darkModeColor('hsl(0.333333turn, 100%, 50%)')).toBe('rgb(0, 143, 0)');
+  });
+
+  test('evicts cache cleanly past 2,048 unique colours and keeps producing accurate results', () => {
+    for (let i = 0; i < 2100; i++) {
+      const hex = `#${i.toString(16).padStart(6, '0')}`;
+      expect(darkModeColor(hex)).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
+    }
+    expect(darkModeColor('#ffffff')).toBe('rgb(18, 18, 18)');
+    expect(darkModeColor('#000000')).toBe('rgb(237, 237, 237)');
   });
 
   test('handles named colours, transparent, and unparseable values safely', () => {
@@ -94,5 +112,118 @@ describe('setDarkCanvas context interceptor', () => {
     setDarkCanvas(ctx as unknown as CanvasRenderingContext2D, true);
     ctx.fillStyle = 'transparent';
     expect(ctx.fillStyle).toBe('transparent');
+  });
+
+  test('marks documentElement.dataset.neuronDarkCanvas so CSS filter:none activates only when patched', () => {
+    const prevDoc = globalThis.document;
+    const dataset: Record<string, string> = {};
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { documentElement: { dataset } },
+    });
+    try {
+      class FakeCtx {
+        #fill = '#000';
+        #stroke = '#000';
+        get fillStyle() {
+          return this.#fill;
+        }
+        set fillStyle(v: string) {
+          this.#fill = v;
+        }
+        get strokeStyle() {
+          return this.#stroke;
+        }
+        set strokeStyle(v: string) {
+          this.#stroke = v;
+        }
+      }
+      setDarkCanvas(new FakeCtx() as unknown as CanvasRenderingContext2D, true);
+      expect(dataset.neuronDarkCanvas).toBe('1');
+    } finally {
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+    }
+  });
+});
+
+describe('darkModeImage and clearDarkImages', () => {
+  const prevDoc = globalThis.document;
+  afterEach(() => {
+    clearDarkImages();
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+  });
+
+  test('transforms SVG pixels, upscales small SVGs to target dimensions for sharpness, and zeroes canvases on clearDarkImages', () => {
+    type FakeImageCanvas = {
+      width: number;
+      height: number;
+      drawnArgs: unknown[];
+      pixels: Uint8ClampedArray;
+      getContext: () => {
+        drawImage: (...args: unknown[]) => void;
+        getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray };
+        putImageData: (id: { data: Uint8ClampedArray }) => void;
+      };
+    };
+    const created: FakeImageCanvas[] = [];
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        createElement(tag: string) {
+          expect(tag).toBe('canvas');
+          const c: FakeImageCanvas = {
+            width: 0,
+            height: 0,
+            drawnArgs: [],
+            pixels: new Uint8ClampedArray(0),
+            getContext() {
+              return {
+                drawImage(...args: unknown[]) {
+                  c.drawnArgs = args;
+                  // Paint opaque #1e1e1e pixels (plus one transparent pixel to confirm alpha=0 is skipped).
+                  c.pixels = new Uint8ClampedArray(8);
+                  c.pixels.set([30, 30, 30, 255, 10, 20, 30, 0]);
+                },
+                getImageData() {
+                  return { data: c.pixels };
+                },
+                putImageData(id: { data: Uint8ClampedArray }) {
+                  c.pixels = id.data;
+                },
+              };
+            },
+          };
+          created.push(c);
+          return c;
+        },
+      },
+    });
+
+    const svgImg = { naturalWidth: 24, naturalHeight: 24 } as unknown as HTMLImageElement;
+
+    // Scaled up 24x24 SVG drawn at 400x400 rasterizes at crisp high resolution instead of blurry 24x24.
+    const sharp = darkModeImage(svgImg, 400, 400) as unknown as FakeImageCanvas;
+    expect(sharp.width).toBeGreaterThanOrEqual(400);
+    expect(sharp.height).toBeGreaterThanOrEqual(400);
+    expect(sharp.drawnArgs).toEqual([svgImg, 0, 0, sharp.width, sharp.height]);
+    // #1e1e1e -> (211, 211, 211), transparent pixel untouched.
+    expect(Array.from(sharp.pixels)).toEqual([211, 211, 211, 255, 10, 20, 30, 0]);
+
+    // Subsequent draw at same or smaller target reuses cached canvas without re-rasterizing.
+    expect(darkModeImage(svgImg, 200, 200)).toBe(sharp);
+    expect(created).toHaveLength(1);
+
+    // Zooming in past cached resolution re-rasterizes sharper and zeroes the replaced canvas.
+    const zoomed = darkModeImage(svgImg, 1200, 1200) as unknown as FakeImageCanvas;
+    expect(zoomed).not.toBe(sharp);
+    expect(sharp.width).toBe(0);
+    expect(sharp.height).toBe(0);
+    expect(zoomed.width).toBeGreaterThanOrEqual(1200);
+    expect(zoomed.width).toBeLessThanOrEqual(2048);
+
+    // Unmount cleanup zeroes every dark-image offscreen canvas.
+    clearDarkImages();
+    expect(zoomed.width).toBe(0);
+    expect(zoomed.height).toBe(0);
   });
 });

@@ -310,7 +310,7 @@ describe('a Drawing', () => {
     expect(saver.text('Plan.excalidraw')).toBeUndefined();
   });
 
-  test('left while a save is under way keeps its baseline until the write settles', async () => {
+  test('left while a save is under way keeps its baseline until the write settles, then drops it', async () => {
     let finish!: () => void;
     const slow = autosave(
       async (path, doc) => {
@@ -329,8 +329,48 @@ describe('a Drawing', () => {
     expect(slow.saved('a.md')?.toString()).toBe('one');
     finish();
     await saving;
-    expect(slow.saved('a.md')?.toString()).toBe('one two');
-    slow.left('a.md');
+    // Once unsaved drains for the left path, its onDisk baseline is freed without a second left() call.
     expect(slow.saved('a.md')).toBeUndefined();
+  });
+
+  test('reopening or editing a left Note before its in-flight save settles keeps its baseline', async () => {
+    let finish!: () => void;
+    const slow = autosave(
+      async (path, doc) => {
+        await new Promise<void>((done) => (finish = done));
+        writes.push([path, doc]);
+        return true;
+      },
+      () => {},
+      () => {},
+    );
+    slow.opened('a.md', text('one'));
+    slow.edited('a.md', text('one two'));
+    const saving = slow.save();
+    await Promise.resolve();
+    slow.left('a.md');
+    slow.edited('a.md', text('one two three'));
+    finish();
+    await saving;
+    expect(slow.saved('a.md')?.toString()).toBe('one two');
+    const saving2 = slow.save();
+    await Promise.resolve();
+    finish();
+    await saving2;
+    expect(slow.saved('a.md')?.toString()).toBe('one two three');
+  });
+
+  test('a left Note whose in-flight save fails keeps its baseline until a retry succeeds', async () => {
+    failing = true;
+    saver.edited('a.md', text('one two'));
+    await saver.save();
+    saver.left('a.md');
+    expect(saver.saved('a.md')?.toString()).toBe('one');
+    expect(saver.unsaved('a.md')).toBe('one two');
+
+    failing = false;
+    await saver.save();
+    expect(writes).toEqual([['a.md', 'one two']]);
+    expect(saver.saved('a.md')).toBeUndefined();
   });
 });

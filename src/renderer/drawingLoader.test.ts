@@ -1,6 +1,12 @@
 import { expect, test, vi } from 'vitest';
-import { BLANK_DRAWING } from '../shared/notebook';
-import { drawingBoardLoader, readDrawingText } from './drawingLoader';
+import { BLANK_DRAWING, NEURON_RESTORED } from '../shared/notebook';
+import {
+  drawingBoardLoader,
+  loadColdDrawing,
+  measureViewport,
+  prepareDrawingScene,
+  readDrawingText,
+} from './drawingLoader';
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -134,4 +140,119 @@ test('a read failure that lands before saver.save() settles rejects cleanly', as
   await Promise.resolve();
   saving.resolve(true);
   await expect(result).rejects.toThrow('ENOENT');
+});
+
+test('loadColdDrawing returns an error result when loadBoard rejects and succeeds on retry', async () => {
+  const Board = () => null;
+  const load = vi
+    .fn<() => Promise<{ default: typeof Board }>>()
+    .mockRejectedValueOnce(new Error('network error'))
+    .mockResolvedValueOnce({ default: Board });
+  const loader = drawingBoardLoader(load);
+  const saver = {
+    save: vi.fn<() => Promise<boolean>>(async () => true),
+    pending: vi.fn<(path: string) => boolean>(() => false),
+    unsaved: vi.fn<(path: string) => string | undefined>(() => undefined),
+  };
+  const read = vi.fn<(path: string) => Promise<string>>(async () => '{"elements":[]}');
+
+  const first = await loadColdDrawing('Plan.excalidraw', loader, saver, new Set(), read);
+  expect(first).toEqual({ ok: false });
+
+  // Reopening retries cleanly and returns both the loaded board and prefetched text.
+  const second = await loadColdDrawing('Plan.excalidraw', loader, saver, new Set(), read);
+  expect(second).toEqual({ ok: true, Component: Board, text: '{"elements":[]}' });
+});
+
+test('loadColdDrawing maps a Drawing read failure to text: null while still returning the loaded board', async () => {
+  const Board = () => null;
+  const loader = drawingBoardLoader(async () => ({ default: Board }));
+  const saver = {
+    save: vi.fn<() => Promise<boolean>>(async () => true),
+    pending: vi.fn<(path: string) => boolean>(() => false),
+    unsaved: vi.fn<(path: string) => string | undefined>(() => undefined),
+  };
+  const read = vi.fn<(path: string) => Promise<string>>(async () => {
+    throw new Error('EACCES');
+  });
+
+  const result = await loadColdDrawing('Broken.excalidraw', loader, saver, new Set(), read);
+  expect(result).toEqual({ ok: true, Component: Board, text: null });
+});
+
+test('measureViewport ignores null or zero-sized elements and returns positive dimensions', () => {
+  expect(measureViewport(null)).toBeUndefined();
+  expect(
+    measureViewport({ getBoundingClientRect: () => ({ width: 0, height: 500 }) } as Element),
+  ).toBeUndefined();
+  expect(
+    measureViewport({ getBoundingClientRect: () => ({ width: 834, height: 710 }) } as Element),
+  ).toEqual({ width: 834, height: 710 });
+});
+
+test('prepareDrawingScene returns null for malformed JSON/elements/appState or throwing restore/fit instead of crashing', () => {
+  const ops = {
+    restore: (scene: Record<string, unknown>) => ({
+      ...scene,
+      elements: scene.elements as unknown[],
+      appState: (scene.appState as Record<string, unknown>) ?? {},
+    }),
+    nonDeleted: (els: unknown) =>
+      (els as Array<{ isDeleted?: boolean }>).filter((e) => !e.isDeleted),
+    fitBounds: () => ({ scrollX: 12, scrollY: 34, zoom: { value: 1.5 } }),
+  };
+
+  expect(prepareDrawingScene('not json', { width: 800, height: 600 }, ops)).toBeNull();
+  expect(
+    prepareDrawingScene('{"elements":"corrupt"}', { width: 800, height: 600 }, ops),
+  ).toBeNull();
+  expect(prepareDrawingScene('{"elements":[null]}', { width: 800, height: 600 }, ops)).toBeNull();
+  expect(
+    prepareDrawingScene('{"elements":[],"appState":"bad"}', { width: 800, height: 600 }, ops),
+  ).toBeNull();
+
+  // Throwing restore or fitBounds is caught cleanly and yields null.
+  expect(
+    prepareDrawingScene(
+      '{"elements":[{"id":"1"}]}',
+      { width: 800, height: 600 },
+      {
+        ...ops,
+        restore: () => {
+          throw new TypeError('bad element');
+        },
+      },
+    ),
+  ).toBeNull();
+  expect(
+    prepareDrawingScene(
+      '{"elements":[{"id":"1"}]}',
+      { width: 800, height: 600 },
+      {
+        ...ops,
+        fitBounds: () => {
+          throw new RangeError('bad bounds');
+        },
+      },
+    ),
+  ).toBeNull();
+
+  // Valid scene pre-fits viewport and stamps the shared NEURON_RESTORED flag.
+  const ok = prepareDrawingScene(
+    '{"elements":[{"id":"1","type":"rectangle"}],"appState":{"viewBackgroundColor":"#ffffff"}}',
+    { width: 800, height: 600 },
+    ops,
+  );
+  expect(ok).not.toBeNull();
+  expect(ok!.fitted).toBe(true);
+  expect(ok!.own).toBe('#ffffff');
+  expect((ok!.data as Record<string, unknown>)[NEURON_RESTORED]).toBe(true);
+  expect(ok!.data.appState).toMatchObject({
+    width: 800,
+    height: 600,
+    viewBackgroundColor: 'transparent',
+    scrollX: 12,
+    scrollY: 34,
+    zoom: { value: 1.5 },
+  });
 });

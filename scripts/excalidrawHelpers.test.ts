@@ -162,10 +162,11 @@ describe('needsInteractiveCanvas', () => {
 });
 
 describe('Xiaolai CJK font deferral detection', () => {
-  test('skips Xiaolai for ASCII, extended Latin, and English typography punctuation', () => {
+  test('skips Xiaolai for ASCII, extended Latin, European currencies, and English typography punctuation', () => {
     expect(textNeedsXiaolai('')).toBe(false);
     expect(textNeedsXiaolai('Label 123 — café naïve Łódź “quotes” ’s … → ©')).toBe(false);
-    expect(hasXiaolaiChars({ 5: new Set('Hello world — test’s 123') })).toBe(false);
+    expect(textNeedsXiaolai('Price: €42 or ₹999')).toBe(false);
+    expect(hasXiaolaiChars({ 5: new Set('Hello world — test’s 123 €') })).toBe(false);
   });
 
   test('triggers Xiaolai for Han, Hiragana, Katakana, Hangul, CJK punctuation, and supplementary ideographs', () => {
@@ -175,6 +176,7 @@ describe('Xiaolai CJK font deferral detection', () => {
     expect(textNeedsXiaolai('カタカナ')).toBe(true);
     expect(textNeedsXiaolai('한국어')).toBe(true);
     expect(textNeedsXiaolai('「引用」')).toBe(true);
+    expect(textNeedsXiaolai('‥')).toBe(true);
     expect(textNeedsXiaolai('￥100')).toBe(true);
     expect(textNeedsXiaolai('𠀀')).toBe(true);
     expect(hasXiaolaiChars({ 5: new Set(['A', 'B', '漢']) })).toBe(true);

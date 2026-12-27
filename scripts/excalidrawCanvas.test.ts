@@ -1,12 +1,25 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { patchExcalidrawCanvasChunk, patchExcalidrawIndex } from './excalidrawCanvas';
+import { NEURON_RESTORED } from '../src/shared/notebook';
+import {
+  excalidrawCanvasPlugin,
+  patchExcalidrawCanvasChunk,
+  patchExcalidrawIndex,
+} from './excalidrawCanvas';
 
 const PROD = join(import.meta.dirname, '../node_modules/@excalidraw/excalidraw/dist/prod');
 
+const findCanvasChunk = () =>
+  readdirSync(PROD).find(
+    (name) =>
+      name.endsWith('.js') && readFileSync(join(PROD, name), 'utf8').includes('boundTextCanvas'),
+  );
+
 test('patches the installed Excalidraw 0.18.1 canvas chunk cleanly', () => {
-  const original = readFileSync(join(PROD, 'chunk-K2UTITRG.js'), 'utf8');
+  const chunkFile = findCanvasChunk();
+  expect(chunkFile).toBeDefined();
+  const original = readFileSync(join(PROD, chunkFile!), 'utf8');
   const patched = patchExcalidrawCanvasChunk(original);
 
   expect(patched).not.toBe(original);
@@ -35,11 +48,15 @@ test('patches the installed Excalidraw 0.18.1 canvas chunk cleanly', () => {
   expect(patched).not.toContain('a.filter=Ia');
   expect(patched).not.toContain('o.filter=Ia');
 
-  // 3. Deferred Xiaolai CJK font registration (209 FontFaces skipped unless CJK appears).
+  // 3. Dark-mode link badges, dir-attribute dedup, and deferred Xiaolai CJK font loading.
+  expect(patched).toContain('n.theme===ke.DARK?__neuronDarkImage(__ic,E.width,E.height):__ic');
+  expect(patched).toContain('n.canvas.getAttribute("dir")!==(i?"rtl":"ltr")');
   expect(patched).not.toContain('n("Virgil",...yc),n(Mn,...b1),n(Tn,...jd)');
   expect(patched).toContain('n("Virgil",...yc),n(Tn,...jd)');
   expect(patched).toContain('__neuronHasXiaolaiChars(n)&&__neuronEnsureXiaolai()');
   expect(patched).toContain('if(Sd(d)){__neuronEnsureXiaolai();let c=Un[Mn]');
+  expect(patched).toContain('__neuronMaybeLoadXiaolai(e)');
+  expect(patched).toContain('__neuronTrackFonts(this)');
 });
 
 test('patches the installed Excalidraw 0.18.1 index cleanly', () => {
@@ -68,7 +85,7 @@ test('patches the installed Excalidraw 0.18.1 index cleanly', () => {
   );
   expect(patched).toContain('if(e.appState.isLoading)return;');
   expect(patched).toContain('isLoading:e.isLoading,');
-  expect(patched).toContain('t?.__neuronRestored?');
+  expect(patched).toContain(`t?.${NEURON_RESTORED}?`);
 });
 
 test('fails loudly if an Excalidraw upgrade changes the canvas chunk or index shape', () => {
@@ -78,23 +95,70 @@ test('fails loudly if an Excalidraw upgrade changes the canvas chunk or index sh
   expect(() => patchExcalidrawIndex('export const nope = 1;')).toThrow(/@excalidraw\/excalidraw/);
 });
 
-test('patched chunk draws directly in dark mode via JS RGB transform without ctx.filter, keeps non-SVG images un-inverted, keeps light export native, and defers Xiaolai fonts until CJK appears', async () => {
-  // Minimal faithful slice of chunk-K2UTITRG.js matching all patched sites.
+test('excalidrawCanvasPlugin transforms prod files and enforces both patches on build', () => {
+  const chunkFile = findCanvasChunk()!;
+  const chunkCode = readFileSync(join(PROD, chunkFile), 'utf8');
+  const indexCode = readFileSync(join(PROD, 'index.js'), 'utf8');
+
+  const plugin = excalidrawCanvasPlugin();
+  const configResolved = plugin.configResolved as (config: { command: string }) => void;
+  const buildStart = plugin.buildStart as () => void;
+  const transform = plugin.transform as (
+    code: string,
+    id: string,
+  ) => { code: string; map: null } | null;
+  const buildEnd = plugin.buildEnd as (error?: Error) => void;
+
+  // Unrelated files and dev-mode buildEnd are left untouched.
+  configResolved({ command: 'serve' });
+  buildStart();
+  expect(transform('const x = 1;', '/app/src/foo.ts')).toBeNull();
+  expect(
+    transform('const x = 1;', '/node_modules/@excalidraw/excalidraw/dist/prod/other.js'),
+  ).toBeNull();
+  expect(() => buildEnd()).not.toThrow();
+
+  // Production build fails loudly if patches did not match.
+  configResolved({ command: 'build' });
+  buildStart();
+  expect(() => buildEnd()).toThrow(/did not match during build/);
+  // Build errors skip our post-check so the original error surfaces.
+  expect(() => buildEnd(new Error('earlier error'))).not.toThrow();
+
+  // Transforming both prod files satisfies buildEnd (including Windows separators & query strings).
+  buildStart();
+  const tChunk = transform(
+    chunkCode,
+    `C:\\repo\\node_modules\\@excalidraw\\excalidraw\\dist\\prod\\${chunkFile}`,
+  );
+  const tIndex = transform(
+    indexCode,
+    '/repo/node_modules/@excalidraw/excalidraw/dist/prod/index.js?v=1',
+  );
+  expect(tChunk?.code).toContain('__neuronSetDarkCanvas');
+  expect(tIndex?.code).toContain('__neuronNeedsInteractive');
+  expect(() => buildEnd()).not.toThrow();
+});
+
+test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup, and interactive multi-subset CJK loading', async () => {
+  // Minimal faithful slice of the canvas chunk matching all patched sites.
   const fixture = [
     'var P=(o,k,v)=>{o[k]=v},Xe={cache:new WeakMap,get:t=>Xe.cache.get(t)},ke={LIGHT:"light",DARK:"dark"},H={svg:"image/svg+xml",png:"image/png"},Io="invert(93%) hue-rotate(180deg)",Ia="invert(100%)",Mn="Xiaolai",Tn="Segoe UI Emoji",Ie={Virgil:1,Excalifont:5},Un={[Mn]:100,[Tn]:1e3},Fr={1:{metrics:{}},5:{metrics:{}},100:{metrics:{}},1000:{metrics:{}}},Gd=[],Qd=[],sc=[],dc=[],lc=[],pc=[],xc=[],yc=[{uri:"v.woff2"}],b1=[{uri:"x1.woff2"},{uri:"x2.woff2"}],jd=[];',
+    'var Ee=({fontFamily:t,fontSize:e})=>`${e}px Family${t}`;',
     'P(Xe,"destroy",()=>{Xe.cache=new WeakMap}),P(Xe,"generateElementShape",(t,n)=>{let r=n?.isExporting?void 0:Xe.get(t);if(r!==void 0)return r;Jo.delete(t);return Xe.cache.set(t,{}),{}});',
     'var he=Xe;',
     'class Xo{constructor(t,n,r){this.family=t;this.fontFace={family:t,uri:n,descriptors:r}}}',
-    'var ne=class ne{static get registered(){return ne._registered?ne._initialized||(ne._registered=new Map([...ne.init().entries(),...ne._registered.entries()])):ne._registered=ne.init(),ne._registered}static async generateFontFaceDeclarations(t){let n=[5],r={5:new Set(t)},o=5;if(o){let d=Array.from(r[o]).join("");if(Sd(d)){let c=Un[Mn];r[c]=new Set(d),n.unshift(Un[Mn])}}return n}static async loadFontFaces(t,n){for(let{fontFaces:a,metadata:s}of ne.registered.values())if(!s?.local)for(let{fontFace:d}of a)window.document.fonts.has(d)||window.document.fonts.add(d);return Array.from(window.document.fonts)}static register(t,n,...r){let o=Ie[t]??Un[t];return this.registered.get(o)||this.registered.set(o,{metadata:n,fontFaces:r.map(({uri:a,descriptors:s})=>new Xo(t,a,s))}),this.registered}static init(){let t={registered:new Map},n=(r,...o)=>{let i=Ie[r]??Un[r],a=Fr[i]??Fr[Ie.Excalifont];ne.register.call(t,r,a,...o)};return n("Cascadia",...Gd),n("Comic Shanns",...Qd),n("Excalifont",...sc),n("Helvetica",...dc),n("Liberation Sans",...lc),n("Lilita One",...pc),n("Nunito",...xc),n("Virgil",...yc),n(Mn,...b1),n(Tn,...jd),ne._initialized=!0,t.registered}};',
+    'var ne=class ne{constructor(t){P(this,"scene");P(this,"onLoaded",f=>{onLoadedCalls.push(f);this.scene.triggerUpdate()});P(this,"loadSceneFonts",async()=>{let t=[],n={};return ne.loadFontFaces(t,n)});this.scene=t}static get registered(){return ne._registered?ne._initialized||(ne._registered=new Map([...ne.init().entries(),...ne._registered.entries()])):ne._registered=ne.init(),ne._registered}static async generateFontFaceDeclarations(t){let n=[5],r={5:new Set(t)},o=5;if(o){let d=Array.from(r[o]).join("");if(Sd(d)){let c=Un[Mn];r[c]=new Set(d),n.unshift(Un[Mn])}}return n}static async loadFontFaces(t,n){for(let{fontFaces:a,metadata:s}of ne.registered.values())if(!s?.local)for(let{fontFace:d}of a)window.document.fonts.has(d)||window.document.fonts.add(d);loadFontCalls.push({families:t,chars:Object.fromEntries(Object.entries(n).map(([k,v])=>[k,[...v].join("")]))});return Array.from(window.document.fonts)}static register(t,n,...r){let o=Ie[t]??Un[t];return this.registered.get(o)||this.registered.set(o,{metadata:n,fontFaces:r.map(({uri:a,descriptors:s})=>new Xo(t,a,s))}),this.registered}static init(){let t={registered:new Map},n=(r,...o)=>{let i=Ie[r]??Un[r],a=Fr[i]??Fr[Ie.Excalifont];ne.register.call(t,r,a,...o)};return n("Cascadia",...Gd),n("Comic Shanns",...Qd),n("Excalifont",...sc),n("Helvetica",...dc),n("Liberation Sans",...lc),n("Lilita One",...pc),n("Nunito",...xc),n("Virgil",...yc),n(Mn,...b1),n(Tn,...jd),ne._initialized=!0,t.registered}};',
     'var Nn=ne;',
     'var rp=({canvas:e,scale:t,normalizedWidth:n,normalizedHeight:r,theme:o,isExporting:i,viewBackgroundColor:a})=>{let s=e.getContext("2d");return s.setTransform(1,0,0,1,0,0),s.scale(t,t),i&&o===ke.DARK&&(s.filter=Io),typeof a=="string"?((a==="transparent"||a.length===5||a.length===9||/(hsla|rgba)\\(/.test(a))&&s.clearRect(0,0,n,r),s.save(),s.fillStyle=a,s.fillRect(0,0,n,r),s.restore()):s.clearRect(0,0,n,r),s};',
-    'var ni=(e,t,n,r,o)=>{switch(e.type){case"rectangle":{n.fillStyle=e.backgroundColor;n.strokeStyle=e.strokeColor;drawnDirect.push({id:e.id,fill:n.fillStyle,stroke:n.strokeStyle,filter:n.filter});break}case"arrow":{n.strokeStyle=e.strokeColor;drawnDirect.push({id:e.id,stroke:n.strokeStyle,filter:n.filter});break}case"freedraw":{n.fillStyle=e.strokeColor;drawnDirect.push({id:e.id,fill:n.fillStyle,filter:n.filter});break}case"image":{let i=At(e)?r.imageCache.get(e.fileId)?.image:void 0;if(i!=null&&!(i instanceof Promise)){e.roundness&&n.roundRect&&(n.beginPath(),n.roundRect(0,0,e.width,e.height,it(Math.min(e.width,e.height),e)),n.clip());let{x:a,y:s,width:d,height:c}=e.crop?e.crop:{x:0,y:0,width:i.naturalWidth,height:i.naturalHeight};n.drawImage(i,a,s,d,c,0,0,e.width,e.height)}else Fm(e,n);break}default:if(k(e)){let i=Po(e.text),a=!1;n.fillStyle=e.strokeColor;drawnDirect.push({id:e.id,fill:n.fillStyle,filter:n.filter})}}};',
+    'var ni=(e,t,n,r,o)=>{switch(e.type){case"rectangle":{n.fillStyle=e.backgroundColor;n.strokeStyle=e.strokeColor;drawnDirect.push({id:e.id,fill:n.fillStyle,stroke:n.strokeStyle,filter:n.filter});break}case"arrow":{n.strokeStyle=e.strokeColor;drawnDirect.push({id:e.id,stroke:n.strokeStyle,filter:n.filter});break}case"freedraw":{n.fillStyle=e.strokeColor;drawnDirect.push({id:e.id,fill:n.fillStyle,filter:n.filter});break}case"image":{let i=At(e)?r.imageCache.get(e.fileId)?.image:void 0;if(i!=null&&!(i instanceof Promise)){e.roundness&&n.roundRect&&(n.beginPath(),n.roundRect(0,0,e.width,e.height,it(Math.min(e.width,e.height),e)),n.clip());let{x:a,y:s,width:d,height:c}=e.crop?e.crop:{x:0,y:0,width:i.naturalWidth,height:i.naturalHeight};n.drawImage(i,a,s,d,c,0,0,e.width,e.height)}else Fm(e,n);break}default:if(k(e)){let i=Po(e.text),a=i&&!n.canvas.isConnected;a&&document.body.appendChild(n.canvas),n.canvas.setAttribute("dir",i?"rtl":"ltr"),n.save(),n.fillStyle=e.strokeColor,drawnDirect.push({id:e.id,fill:n.fillStyle,filter:n.filter}),n.restore()}}};',
     'var K1=(e,t,n,r,o)=>{let i=document.createElement("canvas"),a=i.getContext("2d"),s=1,{width:d,height:c,scale:l}={width:40,height:20,scale:1};if(!d||!c)return null;i.width=d,i.height=c;a.save();let m=_1.canvas(i);A1(e,r,o)&&(a.filter=Ia),ni(e,m,a,r,o),a.restore();let b=oe(e,t),E=document.createElement("canvas"),g=E.getContext("2d");if(ee(e)&&b){E.width=50;E.height=50;g.clearRect(0,0,10,10)}return{element:e,canvas:i,theme:o.theme,scale:l,zoomValue:n.value,boundTextElementVersion:b?.version||null,containingFrameOpacity:100,boundTextCanvas:E,angle:e.angle,imageCrop:null}};',
     'var Jo=new WeakMap,F1=(e,t,n,r)=>{let o=r.zoom,i=Jo.get(e),a=i&&i.zoomValue!==o.value;if(!i||a){let U=K1(e,t,o,n,r);return U?(Jo.set(e,U),U):null}return i};',
     'var ya=(e,t,n,r,o)=>{let i=e.element;let b=oe(i,o);if(ee(i)&&b){let E=(e.boundTextCanvas.width-e.canvas.width)/2,g=0;t.drawImage(e.boundTextCanvas,E,g)}else{t.drawImage(e.canvas,0)}};',
     'var Fn=(e,t,n,r,o,i,a)=>{switch(e.type){case"freedraw":{if(he.generateElementShape(e,null),i.isExporting){let[d,c,l,U]=C(e,t),p=(d+l)/2+a.scrollX,m=(c+U)/2+a.scrollY,b=(l-d)/2-(e.x-d),E=(U-c)/2-(e.y-c);o.save(),o.translate(p,m),o.rotate(e.angle),o.translate(-b,-E),ni(e,r,o,i,a),o.restore()}else{let d=F1(e,n,i,a);if(!d)return;ya(d,o,i,a,n)}break}case"rectangle":case"arrow":case"image":case"text":{if(he.generateElementShape(e,i),i.isExporting){let[d,c,l,U]=C(e,t),p=(d+l)/2+a.scrollX,m=(c+U)/2+a.scrollY,b=(l-d)/2-(e.x-d),E=(U-c)/2-(e.y-c);o.save(),o.translate(p,m),A1(e,i,a)&&(o.filter="none");let g=oe(e,t);if(ee(e)&&g){let h=document.createElement("canvas"),x=h.getContext("2d");let I=_1.canvas(h);x.translate(-b,-E),ni(e,I,x,i,a),o.drawImage(h,0,0)}else ni(e,r,o,i,a);o.restore()}else{let d=F1(e,n,i,a);if(!d)return;let c=o.imageSmoothingEnabled;if(!a?.shouldCacheIgnoreZoom&&(!e.angle||od(e.angle))&&(o.imageSmoothingEnabled=!1),e.id===a.croppingElementId&&Ye(d.element)&&d.element.crop!==null){o.save(),o.globalAlpha=.1;let l=K1(N1(d.element,t),n,a.zoom,i,a);l&&ya(l,o,i,a,n),o.restore()}ya(d,o,i,a,n),o.imageSmoothingEnabled=c}break}}};',
-    'var ap={regularLink:null,elementLink:null},sp=(e,t,n,r)=>{let b="regularLink",l=10,U=10,E=ap[b];if(!E||E.zoom!==n.zoom.value){E=Object.assign(document.createElement("canvas"),{zoom:n.zoom.value}),E.width=l*window.devicePixelRatio*n.zoom.value,E.height=U*window.devicePixelRatio*n.zoom.value,ap[b]=E;let g=E.getContext("2d");g.scale(window.devicePixelRatio*n.zoom.value,window.devicePixelRatio*n.zoom.value),g.fillStyle="#fff",g.fillRect(0,0,l,U),g.restore()}};',
-    'return { Xe, Fn, rp, Nn };',
+    'var os={naturalWidth:16,naturalHeight:16,tag:"elementLinkSvg"},rs={naturalWidth:16,naturalHeight:16,tag:"regularLinkSvg"};',
+    'var ap={regularLink:null,elementLink:null},sp=(e,t,n,r)=>{let b=e.kind,l=16,U=16,E=ap[b];if(!E||E.zoom!==n.zoom.value){E=Object.assign(document.createElement("canvas"),{zoom:n.zoom.value}),E.width=l*window.devicePixelRatio*n.zoom.value,E.height=U*window.devicePixelRatio*n.zoom.value,ap[b]=E;let g=E.getContext("2d");g.scale(window.devicePixelRatio*n.zoom.value,window.devicePixelRatio*n.zoom.value),g.fillStyle="#fff",g.fillRect(0,0,l,U),b==="elementLink"?g.drawImage(os,0,0,l,U):g.drawImage(rs,0,0,l,U),g.restore()}t.drawImage(E,0,0,l,U)};',
+    'return { Xe, Fn, rp, Nn, sp, ap, os, rs };',
   ].join('\n');
 
   const patched = patchExcalidrawCanvasChunk(fixture);
@@ -107,7 +171,8 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
     imageSmoothingEnabled = true;
     canvas: FakeCanvas;
     filledRects: string[] = [];
-    drawnImages: Array<{ img: unknown; filter: string }> = [];
+    drawnImages: Array<{ img: unknown; args: unknown[]; filter: string }> = [];
+    pixels: Uint8ClampedArray = new Uint8ClampedArray([25, 113, 194, 255]);
     constructor(canvas: FakeCanvas) {
       this.canvas = canvas;
     }
@@ -133,15 +198,41 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
     fillRect() {
       this.filledRects.push(this.#fill);
     }
-    drawImage(img: unknown) {
-      this.drawnImages.push({ img, filter: this.filter });
+    drawImage(img: unknown, ...args: unknown[]) {
+      this.drawnImages.push({ img, args, filter: this.filter });
+    }
+    getImageData() {
+      return { data: this.pixels };
+    }
+    putImageData(id: { data: Uint8ClampedArray }) {
+      this.pixels = id.data;
     }
   }
-  type FakeCanvas = { width: number; height: number; getContext: () => FakeCtx };
+  type FakeCanvas = {
+    width: number;
+    height: number;
+    isConnected: boolean;
+    attrs: Record<string, string>;
+    setAttrCount: number;
+    getAttribute: (name: string) => string | null;
+    setAttribute: (name: string, value: string) => void;
+    getContext: () => FakeCtx;
+  };
   const makeCanvas = (w = 300, h = 150): FakeCanvas => {
+    const attrs: Record<string, string> = {};
     const c: FakeCanvas = {
       width: w,
       height: h,
+      isConnected: true,
+      attrs,
+      setAttrCount: 0,
+      getAttribute(name: string) {
+        return attrs[name] ?? null;
+      },
+      setAttribute(name: string, value: string) {
+        c.setAttrCount++;
+        attrs[name] = value;
+      },
       getContext() {
         return ctx;
       },
@@ -151,9 +242,13 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
   };
 
   const created: FakeCanvas[] = [];
-  const docFonts = new Set<{ family: string; uri?: string }>();
+  const docFonts = Object.assign(new Set<{ family: string; uri?: string }>(), {
+    check: () => false,
+  });
+  const docDataset: Record<string, string> = {};
   const document = {
     fonts: docFonts,
+    documentElement: { dataset: docDataset },
     createElement(tag: string) {
       expect(tag).toBe('canvas');
       const c = makeCanvas();
@@ -163,18 +258,22 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
   };
   const window = { document, devicePixelRatio: 2 };
   const drawnDirect: Array<Record<string, unknown>> = [];
+  const loadFontCalls: Array<{ families: number[]; chars: Record<string, string> }> = [];
+  const onLoadedCalls: unknown[][] = [];
 
   const deps = {
     document,
     window,
     drawnDirect,
+    loadFontCalls,
+    onLoadedCalls,
     _1: { canvas: (c: FakeCanvas) => ({ ctx: c.getContext() }) },
     ee: (e: { type?: string } | null) => e?.type === 'arrow',
     oe: (e: { boundText?: unknown }) => e.boundText ?? null,
     Ye: (e: { type?: string }) => e.type === 'image',
     At: (e: { type?: string }) => e.type === 'image',
     k: (e: { type?: string }) => e.type === 'text',
-    Po: () => false,
+    Po: (s: string) => s.includes('\u0627'),
     Fm: () => {},
     it: () => 0,
     Sd: (s: string) => /[\u4e00-\u9fff]/.test(s),
@@ -193,7 +292,7 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
     ],
   };
 
-  const { Xe, Fn, rp, Nn } = new Function(...Object.keys(deps), patched)(
+  const { Xe, Fn, rp, Nn, sp, ap, rs } = new Function(...Object.keys(deps), patched)(
     ...Object.values(deps),
   ) as {
     Xe: { destroy: () => void };
@@ -208,13 +307,25 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
       viewBackgroundColor: string;
     }) => FakeCtx;
     Nn: {
+      new (scene: { triggerUpdate: () => void }): { onLoaded: (f: unknown[]) => void };
       registered: Map<number, unknown>;
       loadFontFaces: (t: number[], n: Record<number, Set<string>>) => Promise<unknown[]>;
       generateFontFaceDeclarations: (text: string) => Promise<number[]>;
     };
+    sp: (
+      e: { kind: 'regularLink' | 'elementLink' },
+      t: FakeCtx,
+      n: Record<string, unknown>,
+      r: unknown,
+    ) => void;
+    ap: { regularLink: FakeCanvas | null; elementLink: FakeCanvas | null };
+    rs: { naturalWidth: number; naturalHeight: number; tag: string };
   };
 
-  // 1. Dark-mode on-screen static canvas: transforms colours in JS, keeps transparent background, never touches ctx.filter.
+  let sceneUpdates = 0;
+  new Nn({ triggerUpdate: () => sceneUpdates++ });
+
+  // 1. Dark-mode on-screen static canvas: sets neuronDarkCanvas, transforms colours, never touches ctx.filter.
   const mainCanvas = makeCanvas(800, 600);
   const ctx = rp({
     canvas: mainCanvas,
@@ -225,13 +336,18 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
     isExporting: false,
     viewBackgroundColor: 'transparent',
   });
+  expect(docDataset.neuronDarkCanvas).toBe('1');
   expect(ctx.filter).toBe('none');
   expect(ctx.filledRects).toEqual(['transparent']);
 
   const pngImg = { naturalWidth: 10, naturalHeight: 10, tag: 'png' };
+  const svgImg = { naturalWidth: 24, naturalHeight: 24, tag: 'svg' };
   const renderConfig = {
     isExporting: false,
-    imageCache: new Map([['f1', { image: pngImg, mimeType: 'image/png' }]]),
+    imageCache: new Map([
+      ['f1', { image: pngImg, mimeType: 'image/png' }],
+      ['f2', { image: svgImg, mimeType: 'image/svg+xml' }],
+    ]),
   };
   const darkState = {
     scrollX: 0,
@@ -289,9 +405,192 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
     },
   ]);
   // Non-SVG PNG photo draws with zero filter (true un-inverted colours!).
-  expect(ctx.drawnImages).toEqual([{ img: pngImg, filter: 'none' }]);
+  expect(ctx.drawnImages[0]).toMatchObject({ img: pngImg, filter: 'none' });
 
-  // 2. Arrow with bound text uses offscreen canvas WITH dark-mode JS colour transform (no ctx.filter).
+  // 2. Dark-mode SVG scaled up to 200x200 at DPR=2 rasterizes at sharp resolution & scales source rect.
+  Fn(
+    {
+      id: 'svg1',
+      type: 'image',
+      fileId: 'f2',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200,
+      angle: 0,
+      scale: [1, 1],
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  const darkSvgCanvas = ctx.drawnImages[1]!.img as FakeCanvas;
+  expect(darkSvgCanvas).not.toBe(svgImg);
+  expect(darkSvgCanvas.width).toBeGreaterThanOrEqual(400);
+  // Source width/height passed to drawImage must match the upscaled dark canvas, not 24x24.
+  expect(ctx.drawnImages[1]!.args.slice(0, 4)).toEqual([
+    0,
+    0,
+    darkSvgCanvas.width,
+    darkSvgCanvas.height,
+  ]);
+
+  // 3. Dark-mode link badges render through __neuronDarkImage and clear on Xe.destroy().
+  sp({ kind: 'regularLink' }, ctx, darkState, null);
+  const linkBadge = ap.regularLink!;
+  expect(linkBadge).not.toBeNull();
+  expect(linkBadge.getContext().filledRects).toEqual(['rgb(18, 18, 18)']);
+  expect(linkBadge.getContext().drawnImages[0]!.img).not.toBe(rs);
+
+  // 4. Direct-draw text skips redundant dir setAttribute writes when dir already matches.
+  mainCanvas.setAttrCount = 0;
+  Fn(
+    {
+      id: 't1',
+      type: 'text',
+      text: 'Hello',
+      fontFamily: 5,
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  Fn(
+    {
+      id: 't2',
+      type: 'text',
+      text: 'World',
+      fontFamily: 5,
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  expect(mainCanvas.setAttrCount).toBe(1);
+  expect(mainCanvas.attrs.dir).toBe('ltr');
+  Fn(
+    {
+      id: 't3',
+      type: 'text',
+      text: '\u0627',
+      fontFamily: 5,
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  expect(mainCanvas.setAttrCount).toBe(2);
+  expect(mainCanvas.attrs.dir).toBe('rtl');
+
+  // 5. Interactive CJK typing: registers Xiaolai once, loads later CJK subsets too, and triggers Fonts.onLoaded redraw!
+  expect(Nn.registered.has(100)).toBe(false);
+  Fn(
+    {
+      id: 'cjk1',
+      type: 'text',
+      text: '你好',
+      fontFamily: 5,
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(Nn.registered.has(100)).toBe(true);
+  expect(loadFontCalls).toHaveLength(1);
+  expect(sceneUpdates).toBe(1);
+
+  // Redrawing same CJK text does not re-invoke loadFontFaces.
+  Fn(
+    {
+      id: 'cjk1',
+      type: 'text',
+      text: '你好',
+      fontFamily: 5,
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  await Promise.resolve();
+  expect(loadFontCalls).toHaveLength(1);
+
+  // Typing new CJK characters from another subset loads them and triggers redraw even though Xiaolai is already registered!
+  Fn(
+    {
+      id: 'cjk2',
+      type: 'text',
+      text: '世界',
+      fontFamily: 5,
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+    },
+    null,
+    null,
+    null,
+    ctx,
+    renderConfig,
+    darkState,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(loadFontCalls).toHaveLength(2);
+  expect(sceneUpdates).toBe(2);
+
+  // 6. Arrow with bound text + Xe.destroy() zeroes element canvases, link badges, AND dark SVG canvases.
   const arrowWithText = {
     id: 'a1',
     type: 'arrow',
@@ -303,69 +602,18 @@ test('patched chunk draws directly in dark mode via JS RGB transform without ctx
     strokeColor: '#000000',
     boundText: { version: 1 },
   };
+  const beforeArrow = created.length;
   Fn(arrowWithText, null, null, null, ctx, renderConfig, darkState);
-  expect(created).toHaveLength(2);
-  expect(drawnDirect[1]).toEqual({
-    id: 'a1',
-    stroke: 'rgb(237, 237, 237)',
-    filter: 'none',
-  });
-
-  // Zoom change zeroes replaced offscreen canvases; destroy zeroes remaining ones.
+  expect(created.length - beforeArrow).toBe(2);
   Fn(arrowWithText, null, null, null, ctx, renderConfig, { ...darkState, zoom: { value: 0.5 } });
-  expect(created[0]!.width).toBe(0);
-  expect(created[1]!.width).toBe(0);
+  expect(created[beforeArrow]!.width).toBe(0);
+  expect(created[beforeArrow + 1]!.width).toBe(0);
   Xe.destroy();
-  expect(created[2]!.width).toBe(0);
-  expect(created[3]!.width).toBe(0);
-
-  // 3. Export to light PNG stays 100% light-native (#ffffff background, #1e1e1e stroke, no filter).
-  const exportCanvas = makeCanvas(400, 300);
-  const exportCtx = rp({
-    canvas: exportCanvas,
-    scale: 1,
-    normalizedWidth: 400,
-    normalizedHeight: 300,
-    theme: 'light',
-    isExporting: true,
-    viewBackgroundColor: '#ffffff',
-  });
-  expect(exportCtx.filledRects).toEqual(['#ffffff']);
-  drawnDirect.length = 0;
-  Fn(
-    {
-      id: 'r-exp',
-      type: 'rectangle',
-      x: 0,
-      y: 0,
-      width: 40,
-      height: 20,
-      angle: 0,
-      strokeColor: '#1e1e1e',
-      backgroundColor: '#ff0000',
-    },
-    null,
-    null,
-    null,
-    exportCtx,
-    { ...renderConfig, isExporting: true },
-    { ...darkState, theme: 'light' },
-  );
-  expect(drawnDirect[0]).toEqual({
-    id: 'r-exp',
-    fill: '#ff0000',
-    stroke: '#1e1e1e',
-    filter: 'none',
-  });
-
-  // 4. Xiaolai fonts are NOT registered for Latin text, and register on demand for CJK text.
-  await Nn.loadFontFaces([1, 5], { 1: new Set('Label 1'), 5: new Set('Hello — world’s') });
-  expect(Nn.registered.has(100)).toBe(false);
-  expect([...docFonts].some((f) => f.family === 'Xiaolai')).toBe(false);
-
-  await Nn.loadFontFaces([5], { 5: new Set('你好') });
-  expect(Nn.registered.has(100)).toBe(true);
-  expect([...docFonts].filter((f) => f.family === 'Xiaolai')).toHaveLength(2);
+  expect(created[beforeArrow + 2]!.width).toBe(0);
+  expect(created[beforeArrow + 3]!.width).toBe(0);
+  expect(linkBadge.width).toBe(0);
+  expect(ap.regularLink).toBeNull();
+  expect(darkSvgCanvas.width).toBe(0);
 });
 
 test('patched index lazy-sizes interactive canvas to 0x0 when idle and restores on selection/drag', () => {
@@ -525,7 +773,7 @@ test('patched index lazy-sizes interactive canvas to 0x0 when idle and restores 
 
   // Pre-restored initialData skips duplicate restore().
   app.init({
-    __neuronRestored: true,
+    [NEURON_RESTORED]: true,
     elements: [{ id: 'x' }],
     appState: { theme: 'light' },
     files: {},

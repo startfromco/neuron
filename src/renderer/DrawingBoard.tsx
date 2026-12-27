@@ -16,7 +16,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import './drawingBoard.css';
 import { useEffect, useRef, useState } from 'react';
-import { objectOf } from '../shared/notebook';
+import { NEURON_RESTORED, objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
 import {
@@ -28,7 +28,13 @@ import {
 } from './boardLook';
 import { boardKey, cancels } from './boardKeys';
 import type { Command } from './commands';
-import { readDrawingText } from './drawingLoader';
+import {
+  measureViewport,
+  prepareDrawingScene,
+  readDrawingText,
+  type InitialDrawingRead,
+  type Viewport,
+} from './drawingLoader';
 import { drawingDiskChanged } from './outside';
 
 declare global {
@@ -64,65 +70,44 @@ const fit = (api: ExcalidrawImperativeAPI, fitted: boolean, ready: () => void) =
 };
 
 type Scene = NonNullable<Parameters<typeof restore>[0]>;
-type RestoredScene = Scene & { __neuronRestored?: boolean };
-type Viewport = { width: number; height: number };
+type RestoredScene = Scene & { [NEURON_RESTORED]?: boolean };
+type Prepared = { data: RestoredScene; fitted: boolean; own: string };
 
-/** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
-const parse = (text: string) => objectOf(text) as Scene | null;
-
-/**
- * `scene` as the board shows it: a plain white background is the Theme's canvas, and when the host
- * dimensions are known we pass them as initial viewport size and pre-fit `scrollX`, `scrollY` and
- * `zoom` so Excalidraw allocates the static canvas once at final size without a throwaway pass or
- * a duplicate `restore()`.
- */
-const shown = (scene: Scene, viewport?: Viewport): { data: RestoredScene; fitted: boolean } => {
-  const viewBackgroundColor = shownBackground(ownBackground(scene.appState?.viewBackgroundColor));
-  const size =
-    viewport && viewport.width > 0 && viewport.height > 0
-      ? { width: viewport.width, height: viewport.height }
-      : {};
-  if (!size.width || !scene.elements?.length)
-    return {
-      data: { ...scene, appState: { ...scene.appState, ...size, viewBackgroundColor } },
-      fitted: false,
-    };
-  const restored = restore(scene, null, null, { repairBindings: true });
-  const elements = getNonDeletedElements(restored.elements);
-  if (!elements.length)
-    return {
-      data: {
-        ...restored,
-        appState: { ...restored.appState, ...size, viewBackgroundColor },
-        __neuronRestored: true,
-      },
-      fitted: false,
-    };
-  const { appState } = zoomToFitBounds({
-    bounds: getCommonBounds(elements),
-    appState: {
-      ...restored.appState,
-      ...size,
-      offsetTop: 0,
-      offsetLeft: 0,
+const prepare = (text: string, viewport?: Viewport): Prepared | null =>
+  prepareDrawingScene<Scene>(text, viewport, {
+    restore: (scene) => restore(scene, null, null, { repairBindings: true }),
+    nonDeleted: (elements) =>
+      getNonDeletedElements(elements as Parameters<typeof getNonDeletedElements>[0]),
+    fitBounds: (elements, appState) => {
+      const { appState: fitted } = zoomToFitBounds({
+        bounds: getCommonBounds(elements as Parameters<typeof getCommonBounds>[0]),
+        appState: appState as Parameters<typeof zoomToFitBounds>[0]['appState'],
+        fitToViewport: false,
+      });
+      return { scrollX: fitted.scrollX, scrollY: fitted.scrollY, zoom: fitted.zoom };
     },
-    fitToViewport: false,
   });
-  return {
-    data: {
-      ...restored,
-      appState: {
-        ...restored.appState,
-        ...size,
-        viewBackgroundColor,
-        scrollX: appState.scrollX,
-        scrollY: appState.scrollY,
-        zoom: appState.zoom,
-      },
-      __neuronRestored: true,
-    },
-    fitted: true,
-  };
+
+/** Restores a scene safely for an in-place outside-change reload, or null if malformed. */
+const restoreForReload = (text: string) => {
+  const json = objectOf(text) as Scene | null;
+  if (!json) return null;
+  if (json.elements !== undefined && !Array.isArray(json.elements)) return null;
+  if (
+    Array.isArray(json.elements) &&
+    json.elements.some((el) => el === null || typeof el !== 'object' || Array.isArray(el))
+  )
+    return null;
+  if (
+    json.appState !== undefined &&
+    (json.appState === null || typeof json.appState !== 'object' || Array.isArray(json.appState))
+  )
+    return null;
+  try {
+    return restore(json, null, null);
+  } catch {
+    return null;
+  }
 };
 
 /** A copied `item` with its PNG, if it has one, drawn over `background`. */
@@ -200,9 +185,10 @@ export default function DrawingBoard({
   unwritten: ReadonlySet<string>;
   onDrawn: (path: string) => void;
   /** Single-use scene text & host size prefetched while the Drawing board chunk loaded. */
-  initialRead?: { path: string; text: string | null; viewport?: Viewport };
+  initialRead?: InitialDrawingRead;
 }) {
   const initial = initialRead?.path === path ? initialRead : undefined;
+  const prefetched = useRef(initial !== undefined);
   const [changed] = useState(() => {
     const c = drawingChanges(saver, path);
     if (initial?.text != null) c.read(initial.text);
@@ -227,30 +213,19 @@ export default function DrawingBoard({
     return () => document.removeEventListener('keydown', key, true);
   }, [api, commands, onRun, onAway]);
   const host = useRef<HTMLDivElement>(null);
-  const sizeOf = () => {
-    const rect = host.current?.getBoundingClientRect();
-    return rect ? { width: rect.width, height: rect.height } : undefined;
-  };
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
-  const [prepared, setPrepared] = useState<
-    { data: Scene; fitted: boolean; own: string } | null | undefined
-  >(() => {
+  const [prepared, setPrepared] = useState<Prepared | null | undefined>(() => {
     if (initial === undefined) return undefined;
     if (initial.text === null) return null;
-    const parsed = parse(initial.text);
-    if (!parsed) return null;
-    return {
-      ...shown(parsed, initial.viewport),
-      own: ownBackground(parsed.appState?.viewBackgroundColor),
-    };
+    return prepare(initial.text, initial.viewport);
   });
   // The Drawing's own background, which its file keeps; the board may show the Theme's canvas instead.
   const own = useRef(prepared?.own ?? ownBackground(undefined));
-  const load = (next: Scene | null) => {
+  const load = (text: string | null) => {
+    const next = text === null ? null : prepare(text, measureViewport(host.current));
     if (next) {
-      const bg = ownBackground(next.appState?.viewBackgroundColor);
-      own.current = bg;
-      setPrepared({ ...shown(next, sizeOf()), own: bg });
+      own.current = next.own;
+      setPrepared(next);
     } else {
       setPrepared(null);
     }
@@ -289,12 +264,12 @@ export default function DrawingBoard({
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
-    if (initial === undefined) {
+    if (!prefetched.current) {
       void readDrawingText(path, saver, unwritten, window.neuron.readDrawing).then(
         (text) => {
           if (!live) return;
           changed.read(text);
-          load(parse(text));
+          load(text);
         },
         () => live && setPrepared(null),
       );
@@ -304,7 +279,7 @@ export default function DrawingBoard({
       // Leaving the Drawing, switching Tab, closing the Tab: only the Drawing on screen stays in memory.
       void saver.save().then(() => saver.left(path));
     };
-  }, [path, saver, changed, unwritten, initial]);
+  }, [path, saver, changed, unwritten]);
 
   useEffect(() => {
     const reload = async () => {
@@ -321,16 +296,16 @@ export default function DrawingBoard({
         if (copy === null) return; // keep the unsaved drawing on the board rather than lose it
         onConflicted(copy);
       }
-      const json = parse(disk);
+      const restored = restoreForReload(disk);
       changed.read(disk);
-      if (!json || !api) {
+      if (!restored || !api) {
         // Unreadable: never written, so nothing unsaved is kept for it. Readable again: loads as on opening.
-        if (!json) saver.opened(path, { key: '', toString: () => disk });
+        if (!restored) saver.opened(path, { key: '', toString: () => disk });
         board.current = null;
-        load(json);
+        load(restored ? disk : null);
         return;
       }
-      const { elements, appState, files } = restore(json, null, null);
+      const { elements, appState, files } = restored;
       own.current = ownBackground(appState.viewBackgroundColor);
       api.updateScene({
         elements,

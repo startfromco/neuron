@@ -146,7 +146,11 @@ type Props = {
   readOnly?: boolean;
   saver: ReturnType<typeof autosave>;
   /** The Note that shows and its view, for changes from outside; null while none shows. */
-  liveRef: RefObject<({ path: string } & OpenNote) | null>;
+  liveRef: RefObject<
+    ({ path: string; scrollTop: () => number; markMoved: () => boolean } & OpenNote) | null
+  >;
+  /** Whether `path` is still in the open Tab list (false when closed or moved away). */
+  isTabOpen: (path: string) => boolean;
   /** Every change to the text. */
   onEdit: (path: string, doc: Text) => void;
   /** A new Note not yet written: it starts empty, with its Title ready to type. */
@@ -221,6 +225,7 @@ export function Editor({
   readOnly = false,
   saver,
   liveRef,
+  isTabOpen,
   onEdit,
   unwritten,
   onTitle,
@@ -299,6 +304,7 @@ export function Editor({
     const el = host.current!;
     const scroll = scroller.current;
     let current = true;
+    let moved = false;
     // A Note whose text Neuron does not have yet (new from another Mac, its download still on its way)
     // is the one open that waits: the Note shown before leaves the page rather than sit under this Title.
     let late: ReturnType<typeof setTimeout> | undefined;
@@ -332,7 +338,18 @@ export function Editor({
       if (effect) state = state.update({ effects: effect }).state;
       v.setState(state);
       shownIn.set(v, path);
-      liveRef.current = { path, view: v, find: () => openSearch(v, field), readOnly };
+      liveRef.current = {
+        path,
+        view: v,
+        find: () => openSearch(v, field),
+        readOnly,
+        scrollTop: () => scroller.current?.scrollTop ?? 0,
+        markMoved: () => {
+          if (moved) return false;
+          moved = true;
+          return true;
+        },
+      };
       v.dispatch({
         effects: listen.reconfigure([
           followLink.of((link) => latest.current.onFollow(link, path)),
@@ -390,12 +407,25 @@ export function Editor({
       setShown(null);
       if (liveRef.current?.path === path) liveRef.current = null;
       // A new Note's state is kept on every edit, and once written App puts its Frontmatter in it.
-      if (el.dataset.note === path && !unwritten)
+      // Skip leaving a path that was already moved away or closed so stale paths are never re-inserted.
+      if (el.dataset.note === path && !unwritten && !moved && isTabOpen(path))
         states.leave(path, v.state, scroll?.scrollTop ?? 0);
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
-  }, [path, unwritten, readOnly, states, todos, onUnreadable, saver, liveRef, onEdit, land]);
+  }, [
+    path,
+    unwritten,
+    readOnly,
+    states,
+    todos,
+    onUnreadable,
+    saver,
+    liveRef,
+    isTabOpen,
+    onEdit,
+    land,
+  ]);
 
   // Switch Pane or a click brings focus back to the Note; on its Title already, a new Note's as it opens, it stays.
   useEffect(() => {

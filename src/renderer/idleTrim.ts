@@ -36,6 +36,7 @@ export function idleTrim({
   let pendingBytes = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cancelIdle: (() => void) | undefined;
+  let lastActivityAt = 0;
 
   function clearScheduled() {
     if (timer !== undefined) {
@@ -48,16 +49,24 @@ export function idleTrim({
     }
   }
 
-  function schedule() {
-    clearScheduled();
+  function arm(waitMs: number) {
+    if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
-      cancelIdle = whenIdle(() => {
+      const elapsed = Date.now() - lastActivityAt;
+      if (elapsed < delayMs) {
+        arm(delayMs - elapsed);
+        return;
+      }
+      let ran = false;
+      const stop = whenIdle(() => {
+        ran = true;
         cancelIdle = undefined;
         pendingBytes = 0;
         trim();
       });
-    }, delayMs);
+      if (!ran) cancelIdle = stop;
+    }, waitMs);
   }
 
   return {
@@ -65,12 +74,23 @@ export function idleTrim({
     evicted(bytes: number) {
       if (bytes <= 0) return;
       pendingBytes += bytes;
-      if (pendingBytes >= threshold) schedule();
+      if (pendingBytes < threshold) return;
+      lastActivityAt = Date.now();
+      if (cancelIdle) {
+        cancelIdle();
+        cancelIdle = undefined;
+      }
+      if (timer === undefined) arm(delayMs);
     },
-    /** Postpones any armed idle trim when the user types, clicks or scrolls. */
+    /** Postpones any armed idle trim when the user types, clicks, drags or scrolls. */
     activity() {
       if (pendingBytes < threshold) return;
-      schedule();
+      lastActivityAt = Date.now();
+      if (cancelIdle) {
+        cancelIdle();
+        cancelIdle = undefined;
+        arm(delayMs);
+      }
     },
     /** Cancels any pending trim and clears accumulated bytes. */
     dispose() {
