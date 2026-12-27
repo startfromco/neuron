@@ -1,4 +1,4 @@
-import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
+import { Text, Transaction, type TransactionSpec } from '@codemirror/state';
 import { Folder as FolderIcon, X } from 'lucide-react';
 import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/react-hotkeys';
 import {
@@ -70,6 +70,7 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, warm, type Jump } from './Editor';
+import { noteStates } from './noteStates';
 import { TaskList, type Aimed } from './TaskList';
 import { TaskPeek } from './TaskPeek';
 import { changeTodo, completeFrom } from './todoFiles';
@@ -259,7 +260,6 @@ export function App({ saved }: { saved: Opened }) {
   );
   /** The focused Pane's navigation: Commands, the Launchbar and the Tab list act on it. */
   const nav = split.panes[split.focus]!;
-  const [states] = useState(() => new Map<string, EditorState>());
   // ⌘ held alone shows every Shortcut hint.
   const [held, setHeld] = useState(false);
   // While a Row menu is open the hold shows that menu's Shortcuts only, and other Shortcuts do nothing.
@@ -368,6 +368,17 @@ export function App({ saved }: { saved: Opened }) {
   const liveOf = useCallback(
     (path: string) => lives.find((l) => l.current?.path === path)?.current,
     [lives],
+  );
+  const [states] = useState(() =>
+    noteStates({
+      pinned: (path) => Boolean(liveOf(path)) || unwritten.has(path) || writing.has(path),
+      dirty: (path, state) => {
+        if (saver.pending(path)) return true;
+        const saved = saver.saved(path);
+        return Boolean(saved && !state.doc.eq(saved));
+      },
+      onEvict: (path) => saver.left(path),
+    }),
   );
   const [width, setWidth] = useState(saved.width);
   const [conflicted, setConflicted] = useState<string | null>(null);
@@ -660,8 +671,7 @@ export function App({ saved }: { saved: Opened }) {
     fromSearch.current = null;
     const view = liveOf(path)?.view;
     if (view && findIn(view.state)) view.dispatch({ effects: setSearch.of(null) });
-    const kept = states.get(path);
-    if (kept && findIn(kept)) states.set(path, kept.update({ effects: setSearch.of(null) }).state);
+    states.clearSearch(path);
   }, [searching, liveOf, states]);
 
   // Draw from the saved list at once, then correct it from a fresh read.
@@ -760,21 +770,16 @@ export function App({ saved }: { saved: Opened }) {
           todos.rewritten(path, text, was);
           continue;
         }
-        saver.opened(path, Text.of(text.split('\n')));
         const kept = states.get(path);
         // The Note that shows has its text in the live view, not in `states`; the other view follows it.
         const shown = liveOf(path);
+        if (shown || kept || saver.saved(path)) saver.opened(path, Text.of(text.split('\n')));
         if (shown) shown.view.dispatch({ changes: change(shown.view.state.doc, text), ...quietly });
         else if (kept)
           states.set(path, kept.update({ changes: change(kept.doc, text), ...quietly }).state);
       }
       for (const m of list) {
-        for (const [path, state] of [...states]) {
-          const now = movedPath(path, m.from, m.to);
-          if (now === path) continue;
-          states.delete(path);
-          states.set(now, state);
-        }
+        states.moved(m.from, m.to);
         for (const path of [...unwritten]) {
           const now = movedPath(path, m.from, m.to);
           if (now === path) continue;
@@ -1257,8 +1262,9 @@ export function App({ saved }: { saved: Opened }) {
             );
         }
         for (const { from, to } of moved) {
-          const state = stateOf(from);
-          if (state) states.set(to, state);
+          const live = liveOf(from);
+          states.moved(from, to);
+          if (live) states.set(to, live.view.state);
           saver.moved(from, to);
           todos.moved(from, to);
           dispatch({ type: 'moved', from, to });
@@ -1656,7 +1662,7 @@ export function App({ saved }: { saved: Opened }) {
   }, [nav.tabs, nav.selected, unwritten]);
 
   useEffect(() => {
-    for (const path of states.keys()) if (!nav.tabs.includes(path)) states.delete(path);
+    states.prune(nav.tabs);
     // A closed Todo forgets its undo (spec section 27); changes still to save are the saver's by now.
     for (const path of todos.paths()) if (!nav.tabs.includes(path)) todos.closed(path);
     // A new Note or Drawing that vanished; one being written settles itself.
