@@ -309,4 +309,28 @@ describe('a Drawing', () => {
     saver.left('Plan.excalidraw');
     expect(saver.text('Plan.excalidraw')).toBeUndefined();
   });
+
+  test('left while a save is under way keeps its baseline until the write settles', async () => {
+    let finish!: () => void;
+    const slow = autosave(
+      async (path, doc) => {
+        await new Promise<void>((done) => (finish = done));
+        writes.push([path, doc]);
+        return true;
+      },
+      () => {},
+      () => {},
+    );
+    slow.opened('a.md', text('one'));
+    slow.edited('a.md', text('one two'));
+    const saving = slow.save();
+    await Promise.resolve(); // write is in flight
+    slow.left('a.md');
+    expect(slow.saved('a.md')?.toString()).toBe('one');
+    finish();
+    await saving;
+    expect(slow.saved('a.md')?.toString()).toBe('one two');
+    slow.left('a.md');
+    expect(slow.saved('a.md')).toBeUndefined();
+  });
 });

@@ -38,9 +38,9 @@ import {
   noteTextStyle,
   readMode,
   setEmbeds,
-  toggleReadMode,
 } from './livePreview';
 import { isTodo, titleOf } from '../shared/notebook';
+import type { NoteStates } from './noteStates';
 import type { OpenTodos } from './todos';
 import { findIn, goSearch, searchInNote, setSearch, stepSearch } from './searchInNote';
 import { Button } from '@/components/ui/button';
@@ -138,7 +138,7 @@ type Props = {
   /** Its Pane has focus, so the Editor may take it. */
   focused: boolean;
   /** Each Open note's editor state, kept while its Tab is open, so switching back keeps text, cursor and undo. */
-  states: Map<string, EditorState>;
+  states: NoteStates;
   /** The Open todos: an embedded one shows as it stands there, changes not yet saved included. */
   todos: OpenTodos;
   onUnreadable: (path: string) => void;
@@ -233,6 +233,7 @@ export function Editor({
   onCommand,
   shortcutOf,
 }: Props) {
+  const scroller = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const title = useRef<HTMLTextAreaElement>(null);
@@ -296,6 +297,7 @@ export function Editor({
   useEffect(() => {
     const v = view.current!;
     const el = host.current!;
+    const scroll = scroller.current;
     let current = true;
     // A Note whose text Neuron does not have yet (new from another Mac, its download still on its way)
     // is the one open that waits: the Note shown before leaves the page rather than sit under this Title.
@@ -324,7 +326,7 @@ export function Editor({
         );
       }
     };
-    const show = (state: EditorState) => {
+    const show = (state: EditorState, scrollTop: number) => {
       const { links } = latest.current;
       const effect = relink(state, path, links);
       if (effect) state = state.update({ effects: effect }).state;
@@ -353,6 +355,7 @@ export function Editor({
       readEmbeds(embedsIn(v.state)); // afresh each time it shows: embedded Notes may have been saved since
       sync(state);
       setPointed(null);
+      if (scroll) scroll.scrollTop = scrollTop;
       land(v, path);
       if (latest.current.focused) {
         if (unwritten && title.current) title.current.select();
@@ -363,21 +366,19 @@ export function Editor({
       setShown(path);
     };
     const kept = states.get(path);
-    if (kept) show(kept);
+    if (kept) show(kept, states.scrollOf(path));
     else if (unwritten) {
       const state = create('');
       states.set(path, state);
-      show(state);
+      show(state, 0);
     } else {
       late = setTimeout(() => (el.style.visibility = 'hidden'), 100);
       window.neuron.readNote(path).then(
         (doc) => {
           if (!current) return;
-          const fresh = create(doc);
-          const state = readOnly ? fresh.update({ effects: toggleReadMode.of(null) }).state : fresh;
+          const { state, scrollTop } = states.restore(path, create(doc), readOnly);
           saver.opened(path, state.doc);
-          states.set(path, state);
-          show(state);
+          show(state, scrollTop);
         },
         () => current && onUnreadable(path),
       );
@@ -387,9 +388,10 @@ export function Editor({
       arrived();
       shownIn.delete(v);
       setShown(null);
-      // A new Note's state is kept on every edit, and once written App puts its Frontmatter in it.
-      if (el.dataset.note === path && !unwritten) states.set(path, v.state);
       if (liveRef.current?.path === path) liveRef.current = null;
+      // A new Note's state is kept on every edit, and once written App puts its Frontmatter in it.
+      if (el.dataset.note === path && !unwritten)
+        states.leave(path, v.state, scroll?.scrollTop ?? 0);
       delete el.dataset.note;
       void saver.save(); // switching Tab, Esc, closing the Tab
     };
@@ -432,7 +434,10 @@ export function Editor({
     <>
       {/* On top of the Explorer, one centred column as wide as the Settings say. */}
       {/* No effect while the Pane is wider than the column; narrower, it keeps the text clear of the Toolbar. */}
-      <div className="editor absolute inset-0 overflow-x-hidden overflow-y-auto bg-paper px-7">
+      <div
+        ref={scroller}
+        className="editor absolute inset-0 overflow-x-hidden overflow-y-auto bg-paper px-7"
+      >
         <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
           {/* A textarea, so a long Title wraps instead of running out of sight. */}
           <textarea

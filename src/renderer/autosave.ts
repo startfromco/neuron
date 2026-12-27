@@ -106,7 +106,7 @@ export function autosave(
     },
     /** The paths with changes not yet written. */
     pendingPaths: () => [...unsaved.keys()].filter(pending),
-    /** A Drawing was left (spec section 26): once nothing of it is unsaved, its scene is let go. */
+    /** A Note or Drawing was left or closed: once nothing of it is unsaved, its on-disk baseline is let go. */
     left(path: string) {
       if (!unsaved.has(path)) onDisk.delete(path);
     },
