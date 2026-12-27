@@ -68,6 +68,7 @@ import {
   type OpenNote,
 } from './commands';
 import { Editor, warm, type Jump } from './Editor';
+import { idleTrim } from './idleTrim';
 import { noteStates } from './noteStates';
 import { TaskList, type Aimed } from './TaskList';
 import { TaskPeek } from './TaskPeek';
@@ -403,6 +404,17 @@ export function App({ saved }: { saved: Opened }) {
     (path: string) => lives.find((l) => l.current?.path === path)?.current,
     [lives],
   );
+  const [trimmer] = useState(() => idleTrim({ trim: () => window.neuron.trimMemory() }));
+  useEffect(() => {
+    const onActivity = () => trimmer.activity();
+    const events = ['keydown', 'input', 'wheel', 'pointerdown', 'scroll'] as const;
+    for (const event of events)
+      window.addEventListener(event, onActivity, { capture: true, passive: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, onActivity, { capture: true });
+      trimmer.dispose();
+    };
+  }, [trimmer]);
   const [states] = useState(() =>
     noteStates({
       pinned: (path) => Boolean(liveOf(path)) || unwritten.has(path) || writing.has(path),
@@ -411,7 +423,10 @@ export function App({ saved }: { saved: Opened }) {
         const saved = saver.saved(path);
         return Boolean(saved && !state.doc.eq(saved));
       },
-      onEvict: (path) => saver.left(path),
+      onEvict: (path, bytes) => {
+        saver.left(path);
+        trimmer.evicted(bytes);
+      },
     }),
   );
   const [width, setWidth] = useState(saved.width);

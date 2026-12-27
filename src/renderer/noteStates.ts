@@ -23,8 +23,8 @@ export type NoteStatesOptions = {
   pinned: (path: string) => boolean;
   /** Whether the Note at `path` has unsaved changes. */
   dirty: (path: string, state: EditorState) => boolean;
-  /** Called once an Open note's full EditorState is dropped (evicted or closed), so autosave can drop its baseline too. */
-  onEvict?: (path: string) => void;
+  /** Called once an Open note's full EditorState is dropped (evicted or closed), with its document length in characters. */
+  onEvict?: (path: string, bytes: number) => void;
 };
 
 /**
@@ -50,6 +50,7 @@ export function noteStates({
     !pinned(path) && !dirty(path, state) && undoDepth(state) === 0 && redoDepth(state) === 0;
 
   function dropToPlace(path: string, state: EditorState) {
+    const bytes = state.doc.length;
     const { anchor, head } = state.selection.main;
     places.set(path, {
       anchor,
@@ -59,7 +60,7 @@ export function noteStates({
       search: findIn(state)?.query ?? null,
     });
     states.delete(path);
-    onEvict(path);
+    onEvict(path, bytes);
   }
 
   function evict() {
@@ -157,10 +158,11 @@ export function noteStates({
       for (const path of places.keys()) if (!open.has(path)) gone.add(path);
       for (const path of scrolls.keys()) if (!open.has(path)) gone.add(path);
       for (const path of gone) {
+        const bytes = states.get(path)?.doc.length ?? 0;
         states.delete(path);
         places.delete(path);
         scrolls.delete(path);
-        onEvict(path);
+        onEvict(path, bytes);
       }
     },
   };

@@ -57,7 +57,7 @@ export function linkIndex() {
       for (const path of linkables) {
         if (since.get(path)?.there) continue; // saved after the walk began: newer than what was stored
         const found = targets.get(path);
-        if (found) index.set(path, [...found]);
+        if (found?.length) index.set(path, [...found]);
         else index.delete(path);
       }
     },
@@ -65,7 +65,9 @@ export function linkIndex() {
       since.set(path, { at: ++clock, there: true });
       if (!linkables.has(path)) resolver = undefined;
       linkables.add(path);
-      index.set(path, targetsIn(text, path));
+      const targets = targetsIn(text, path);
+      if (targets.length) index.set(path, targets);
+      else index.delete(path);
     },
     /** Each Note or Folder at a `from` of `pairs` is now at its `to`; none is inside another. */
     moved(pairs: readonly (readonly [string, string])[]) {
@@ -79,6 +81,15 @@ export function linkIndex() {
       // All out, then all in: one Note's new path may be another's old one.
       const out = [...index].filter(([path]) => move(path) !== path);
       for (const [path] of out) index.delete(path);
+      const destinations = new Set(pairs.map(([, to]) => to));
+      for (const path of index.keys()) {
+        for (let at = path; at; at = parentOf(at)) {
+          if (destinations.has(at)) {
+            index.delete(path);
+            break;
+          }
+        }
+      }
       for (const [path, targets] of out) index.set(move(path), targets);
     },
     /** The Notes, Drawings or Folders at `paths` left the Notebook (archived, trashed or removed): their Notes no longer link or resolve. */
