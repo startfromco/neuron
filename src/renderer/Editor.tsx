@@ -2,7 +2,15 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Transaction, type Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { RegisterableHotkeyChord } from '@tanstack/react-hotkeys';
-import { createElement, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { FileChanges } from '../shared/changes';
 import { addTag, frontmatterEnd, isBookmarked, removeTag, tags } from '../shared/frontmatter';
 import { attachments, pastedImages } from './attachments';
@@ -240,9 +248,11 @@ export function Editor({
   shortcutOf,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const title = useRef<HTMLTextAreaElement>(null);
+  const pendingScroll = useRef<{ path: string; scrollTop: number } | null>(null);
   const latest = useRef({ links, onAttached, onRefused, jump, onFollow, focused });
   const landed = useRef<Jump | null>(null);
   useEffect(() => {
@@ -250,9 +260,9 @@ export function Editor({
   });
 
   /** Moves to the followed Link's heading, or the top of the body, once per follow. */
-  const land = useCallback((v: EditorView, path: string) => {
+  const land = useCallback((v: EditorView, path: string): boolean => {
     const j = latest.current.jump;
-    if (!j || j === landed.current || j.path !== path) return;
+    if (!j || j === landed.current || j.path !== path) return false;
     landed.current = j;
     const line = j.heading === null ? null : headingLine(v.state, j.heading);
     const at = line === null ? v.state.field(bodyStart) : v.state.doc.line(line).from;
@@ -260,9 +270,15 @@ export function Editor({
       selection: { anchor: at },
       effects: EditorView.scrollIntoView(at, { y: 'start' }),
     });
+    return true;
   }, []);
   const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<string | null>(null);
+  const [displayed, setDisplayed] = useState(() => ({ path, unwritten }));
+  const syncReady = Boolean(states.get(path) || unwritten);
+  const headerPath = syncReady ? path : displayed.path;
+  const headerUnwritten = syncReady ? unwritten : displayed.unwritten;
+  const switching = headerPath !== path;
   const found = useRef<Props['find']>(undefined);
   const [row, setRow] = useState<Row>({
     tags: [],
@@ -303,15 +319,16 @@ export function Editor({
   useEffect(() => {
     const v = view.current!;
     const el = host.current!;
+    const col = content.current;
     const scroll = scroller.current;
     let current = true;
     let moved = false;
     // A Note whose text Neuron does not have yet (new from another Mac, its download still on its way)
-    // is the one open that waits: the Note shown before leaves the page rather than sit under this Title.
+    // is the one open that waits: hide the previous Note (Title, Tags and body) once the read runs past 100 ms.
     let late: ReturnType<typeof setTimeout> | undefined;
     const arrived = () => {
       clearTimeout(late);
-      el.style.visibility = '';
+      if (col) col.style.visibility = '';
     };
     const reading = new Set<string>();
     /** Reads embedded Notes and Todos in: an open one's latest text, else the file as saved. */
@@ -375,13 +392,17 @@ export function Editor({
       sync(state);
       setPointed(null);
       if (scroll) scroll.scrollTop = scrollTop;
-      land(v, path);
+      const jumped = land(v, path);
+      pendingScroll.current = jumped ? null : { path, scrollTop };
       if (latest.current.focused) {
         if (unwritten && title.current) title.current.select();
         else v.focus();
       }
       arrived();
       el.dataset.note = path; // the budget harness waits for this
+      setDisplayed((was) =>
+        was.path === path && was.unwritten === unwritten ? was : { path, unwritten },
+      );
       setShown(path);
     };
     const kept = states.get(path);
@@ -391,7 +412,9 @@ export function Editor({
       states.set(path, state);
       show(state, 0);
     } else {
-      late = setTimeout(() => (el.style.visibility = 'hidden'), 100);
+      late = setTimeout(() => {
+        if (col) col.style.visibility = 'hidden';
+      }, 100);
       window.neuron.readNote(path).then(
         (doc) => {
           if (!current) return;
@@ -399,11 +422,16 @@ export function Editor({
           saver.opened(path, state.doc);
           show(state, scrollTop);
         },
-        () => current && onUnreadable(path),
+        () => {
+          if (!current) return;
+          arrived();
+          onUnreadable(path);
+        },
       );
     }
     return () => {
       current = false;
+      pendingScroll.current = null;
       arrived();
       shownIn.delete(v);
       setShown(null);
@@ -447,6 +475,14 @@ export function Editor({
     if (jump && host.current!.dataset.note === jump.path) land(view.current!, jump.path);
   }, [jump, land]);
 
+  // Re-apply scrollTop once the incoming Title and TagRow commit so title-height changes never shift scroll.
+  useLayoutEffect(() => {
+    const pending = pendingScroll.current;
+    if (!pending || pending.path !== shown) return;
+    pendingScroll.current = null;
+    if (scroller.current) scroller.current.scrollTop = pending.scrollTop;
+  }, [shown, displayed, row]);
+
   // Opens Search in Note for `find` once, as soon as its Note is shown, at the first match.
   useEffect(() => {
     if (!find || find === found.current || shown !== find.path) return;
@@ -457,9 +493,10 @@ export function Editor({
   }, [find, shown]);
 
   const commitTitle = (input: HTMLTextAreaElement) => {
+    if (switching) return;
     const typed = input.value.trim();
-    if (typed && typed !== titleOf(path)) onTitle(path, typed);
-    else input.value = titleOf(path);
+    if (typed && typed !== titleOf(headerPath)) onTitle(headerPath, typed);
+    else input.value = titleOf(headerPath);
   };
 
   return (
@@ -470,23 +507,27 @@ export function Editor({
         ref={scroller}
         className="editor absolute inset-0 overflow-x-hidden overflow-y-auto bg-paper px-7"
       >
-        <div className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]">
+        <div
+          ref={content}
+          className="mx-auto max-w-(--editor-width) px-4 pt-6 pb-[40vh] font-note text-(length:--text-size) leading-[1.65]"
+        >
           {/* A textarea, so a long Title wraps instead of running out of sight. */}
           <textarea
             ref={title}
-            key={path}
+            key={`title:${headerPath}`}
             rows={1}
             className="note-title mx-0 mt-0 mb-4 block w-full resize-none border-0 bg-transparent p-0 text-inherit [font-family:inherit] text-title font-bold outline-none [field-sizing:content]"
             aria-label="Title"
             aria-multiline="false"
-            defaultValue={titleOf(path)}
-            readOnly={readOnly}
+            defaultValue={titleOf(headerPath)}
+            readOnly={readOnly || switching}
             onChange={(e) => typeName(e.currentTarget)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !unwritten) {
+              if (switching) return;
+              if (e.key === 'Escape' && !headerUnwritten) {
                 // Esc takes back what was typed in a written Note's Title, and the Note stays.
                 e.preventDefault();
-                e.currentTarget.value = titleOf(path);
+                e.currentTarget.value = titleOf(headerPath);
                 view.current!.focus();
                 return;
               }
@@ -499,13 +540,13 @@ export function Editor({
             onBlur={(e) => commitTitle(e.currentTarget)}
           />
           {/* A new Note gets its Frontmatter once written, so tags wait until then. */}
-          {!unwritten && (
+          {!headerUnwritten && (
             <TagRow
-              key={path} // a Note shown in its place starts with the field closed
+              key={`tags:${headerPath}`} // a Note shown in its place starts with the field closed
               tags={row.tags}
-              readOnly={row.read}
-              onAdd={(t) => editTags((head) => addTag(head, t))}
-              onRemove={(t) => editTags((head) => removeTag(head, t))}
+              readOnly={row.read || switching}
+              onAdd={(t) => !switching && editTags((head) => addTag(head, t))}
+              onRemove={(t) => !switching && editTags((head) => removeTag(head, t))}
               onDone={() => view.current!.focus()}
             />
           )}
@@ -550,11 +591,11 @@ export function Editor({
           </div>
         </div>
       </div>
-      {!unwritten && (
+      {!headerUnwritten && (
         <Toolbar
           read={row.read}
           bookmarked={row.bookmarked}
-          readOnly={readOnly}
+          readOnly={readOnly || switching}
           onCommand={onCommand}
           shortcutOf={shortcutOf}
         />
