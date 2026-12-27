@@ -416,6 +416,8 @@ export type NeuronApi = {
   saveThemeSample: (builtIn: string) => Promise<void>;
   /** Runs `changed` with every Theme file each time one is added, saved or removed. Returns a function that stops it. */
   onThemes: (changed: (themes: Record<string, string>) => void) => () => void;
+  /** Reclaims renderer caches and unreferenced memory once idle after large Note evictions. */
+  trimMemory: () => void;
 };
 
 /** Wrap the matched words in a search hit's `title` and `excerpt`. */

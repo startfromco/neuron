@@ -158,4 +158,23 @@ describe('noteStates', () => {
     expect(cache.scrollOf('Job/small.md')).toBe(0);
     expect(evicted).toEqual(['Work/big.md', 'Job/small.md']);
   });
+
+  test('reports evicted document length to onEvict on eviction and prune', () => {
+    const evicted: [string, number][] = [];
+    const cache = noteStates({
+      maxCleanBytes: 50,
+      pinned: () => false,
+      dirty: () => false,
+      onEvict: (path, bytes) => evicted.push([path, bytes]),
+    });
+
+    cache.leave('big.md', stateOf('x'.repeat(120)), 0);
+    cache.leave('small.md', stateOf('y'.repeat(30)), 0);
+    cache.prune([]);
+    expect(evicted).toEqual([
+      ['big.md', 120],
+      ['small.md', 30],
+      ['big.md', 0],
+    ]);
+  });
 });
