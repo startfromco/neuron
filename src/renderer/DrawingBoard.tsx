@@ -64,6 +64,7 @@ const fit = (api: ExcalidrawImperativeAPI, fitted: boolean, ready: () => void) =
 };
 
 type Scene = NonNullable<Parameters<typeof restore>[0]>;
+type RestoredScene = Scene & { __neuronRestored?: boolean };
 type Viewport = { width: number; height: number };
 
 /** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
@@ -71,29 +72,37 @@ const parse = (text: string) => objectOf(text) as Scene | null;
 
 /**
  * `scene` as the board shows it: a plain white background is the Theme's canvas, and when the host
- * dimensions are known we pre-fit `scrollX`, `scrollY` and `zoom` so Excalidraw skips the throwaway
- * zoom=1.0 canvas pass before `scrollToContent`.
+ * dimensions are known we pass them as initial viewport size and pre-fit `scrollX`, `scrollY` and
+ * `zoom` so Excalidraw allocates the static canvas once at final size without a throwaway pass or
+ * a duplicate `restore()`.
  */
-const shown = (scene: Scene, viewport?: Viewport): { data: Scene; fitted: boolean } => {
+const shown = (scene: Scene, viewport?: Viewport): { data: RestoredScene; fitted: boolean } => {
   const viewBackgroundColor = shownBackground(ownBackground(scene.appState?.viewBackgroundColor));
-  if (!viewport || viewport.width <= 0 || viewport.height <= 0 || !scene.elements?.length)
+  const size =
+    viewport && viewport.width > 0 && viewport.height > 0
+      ? { width: viewport.width, height: viewport.height }
+      : {};
+  if (!size.width || !scene.elements?.length)
     return {
-      data: { ...scene, appState: { ...scene.appState, viewBackgroundColor } },
+      data: { ...scene, appState: { ...scene.appState, ...size, viewBackgroundColor } },
       fitted: false,
     };
   const restored = restore(scene, null, null, { repairBindings: true });
   const elements = getNonDeletedElements(restored.elements);
   if (!elements.length)
     return {
-      data: { ...restored, appState: { ...restored.appState, viewBackgroundColor } },
+      data: {
+        ...restored,
+        appState: { ...restored.appState, ...size, viewBackgroundColor },
+        __neuronRestored: true,
+      },
       fitted: false,
     };
   const { appState } = zoomToFitBounds({
     bounds: getCommonBounds(elements),
     appState: {
       ...restored.appState,
-      width: viewport.width,
-      height: viewport.height,
+      ...size,
       offsetTop: 0,
       offsetLeft: 0,
     },
@@ -104,11 +113,13 @@ const shown = (scene: Scene, viewport?: Viewport): { data: Scene; fitted: boolea
       ...restored,
       appState: {
         ...restored.appState,
+        ...size,
         viewBackgroundColor,
         scrollX: appState.scrollX,
         scrollY: appState.scrollY,
         zoom: appState.zoom,
       },
+      __neuronRestored: true,
     },
     fitted: true,
   };
