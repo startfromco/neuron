@@ -84,10 +84,9 @@ import { latestRelease } from './update';
 import { repository } from '../../package.json';
 import { changeDetector } from './watch';
 
-// Keep V8 heaps and the GPU compositor tile cache compact on a 10,000-Note Notebook (spec section 3).
+// Keep V8 heaps compact on a 10,000-Note Notebook (spec section 3).
 setFlagsFromString('--optimize-for-size');
 app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=2 --memory-reducer');
-app.commandLine.appendSwitch('force-gpu-mem-available-mb', '48');
 
 // `~/Library/Application Support/Neuron`; `--user-data-dir` moves it, as the bench does.
 const support = app.getPath('userData');

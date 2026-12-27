@@ -246,8 +246,8 @@ Measured in the packaged app on AC power with the 10,000-Note test Notebook: the
 2. **Clean inactive Note state retention and idle trim (`src/renderer/noteStates.ts`, `src/renderer/autosave.ts`, `src/renderer/idleTrim.ts`, `src/preload/preload.ts`).**
    - Holding full CodeMirror `EditorState`s (Lezer Markdown trees, live-preview/link/search fields) and `autosave.onDisk` baselines for all 10 Open notes added +110 MB. `noteStates.ts` now evicts clean inactive Notes past `CLEAN_CHARS = 262,144` chars (`256 * 1024`, dropping their `autosave.onDisk` baselines), while always preserving active, dirty and undo/redo-history Notes and keeping cursor, scroll, Read mode and Search in Note state so switching back restores them seamlessly.
    - `idleTrim.ts` schedules a debounced `window.neuron.trimMemory()` (`webFrame.clearCache()`) through `requestIdleCallback` once at least `262,144` chars have been evicted and the window has been quiet for `1500 ms`, postponing immediately on any user interaction (0 dropped frames).
-3. **V8, GPU cache and Main index sizing (`src/main/main.ts`, `src/main/links.ts`, `src/main/keep.ts`).**
-   - Main runs V8 with `--optimize-for-size`, the Renderer runs with `--max-semi-space-size=2 --memory-reducer`, and Chromium's GPU compositor tile cache is capped with `--force-gpu-mem-available-mb=48`.
+3. **V8 and Main index sizing (`src/main/main.ts`, `src/main/links.ts`, `src/main/keep.ts`).**
+   - Main runs V8 with `--optimize-for-size` and the Renderer runs with `--max-semi-space-size=2 --memory-reducer`. Chromium's GPU compositor tile cache is left uncapped: an earlier `--force-gpu-mem-available-mb=48` switch starved `cc::TileManager` on Retina displays and was unnecessary once the Excalidraw canvas and dark-filter fixes landed.
    - `LinkIndex` (`src/main/links.ts`) is now sparse (storing only Notes that have Links rather than empty arrays for all 10,000 Notes), and `copies.db` (`src/main/keep.ts`) sets `PRAGMA cache_size = -500` (500 KiB, sufficient for primary-key lookups).
 
 ## Rules of thumb
