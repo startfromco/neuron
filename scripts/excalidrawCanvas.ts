@@ -15,6 +15,8 @@
  *    Drawing or edited text in Excalifont/Xiaolai actually contains CJK characters.
  * 5. Size Excalidraw's initial `appState` from `initialData.appState` viewport, skip static canvas
  *    allocation/drawing while `isLoading` is true, and skip the redundant second `restore()` pass.
+ * 6. Omit Excalidraw's `https://esm.sh/...` fallback font URL in `ExcalidrawFontFace.createUrls`
+ *    when `window.EXCALIDRAW_ASSET_PATH` already supplies local font URLs, avoiding CSP errors.
  *
  * Every replacement requires an exact unique match and throws loudly if an Excalidraw upgrade
  * changes the bundle shape so no fix can silently stop applying.
@@ -153,6 +155,12 @@ export function patchExcalidrawCanvasChunk(code: string): string {
     'if(Sd(d)){let c=Un[Mn];r[c]=new Set(d),n.unshift(Un[Mn])}',
     'if(Sd(d)){__neuronEnsureXiaolai();let c=Un[Mn];r[c]=new Set(d),n.unshift(Un[Mn])}',
     'Fonts.generateFontFaceDeclarations Xiaolai on demand',
+  );
+  out = replaceOnce(
+    out,
+    'return r.push(new URL(n,jn.ASSETS_FALLBACK_URL)),r}static getFormat(t){',
+    'return !r.length&&r.push(new URL(n,jn.ASSETS_FALLBACK_URL)),r}static getFormat(t){',
+    'ExcalidrawFontFace.createUrls skip remote fallback when local asset path is set',
   );
   return out + CANVAS_HELPERS + DARK_COLOR_RUNTIME + XIAOLAI_FONT_RUNTIME;
 }

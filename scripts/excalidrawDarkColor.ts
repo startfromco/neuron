@@ -43,6 +43,7 @@ const NAMED_COLORS =
 /** Plain JS runtime injected into Excalidraw's prod chunk (zero eval in the renderer). */
 export const DARK_COLOR_RUNTIME = `
 var __neuronDarkColorCache,__neuronNamedColors,__neuronDarkImages,__neuronDarkImageCanvases;
+if(typeof document!=="undefined"&&document.documentElement&&document.documentElement.dataset)document.documentElement.dataset.neuronDarkCanvas="1";
 function __neuronClampByte(v){return v<=0?0:v>=255?255:Math.round(v)}
 function __neuronDarkRgb(r,g,b){
   var r1=237.15-.86*r,g1=237.15-.86*g,b1=237.15-.86*b;

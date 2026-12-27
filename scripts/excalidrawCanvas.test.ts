@@ -57,6 +57,60 @@ test('patches the installed Excalidraw 0.18.1 canvas chunk cleanly', () => {
   expect(patched).toContain('if(Sd(d)){__neuronEnsureXiaolai();let c=Un[Mn]');
   expect(patched).toContain('__neuronMaybeLoadXiaolai(e)');
   expect(patched).toContain('__neuronTrackFonts(this)');
+
+  // 4. Omit remote https://esm.sh/... fallback font URL when EXCALIDRAW_ASSET_PATH provides local URLs.
+  expect(patched).toContain(
+    'return !r.length&&r.push(new URL(n,jn.ASSETS_FALLBACK_URL)),r}static getFormat(t){',
+  );
+  expect(patched).not.toContain(
+    'return r.push(new URL(n,jn.ASSETS_FALLBACK_URL)),r}static getFormat(t){',
+  );
+});
+
+test('patched installed chunk omits remote esm.sh font fallback when EXCALIDRAW_ASSET_PATH is set', () => {
+  const chunkFile = findCanvasChunk()!;
+  const original = readFileSync(join(PROD, chunkFile), 'utf8');
+  const patched = patchExcalidrawCanvasChunk(original);
+
+  const start = patched.indexOf('var jn=class jn{');
+  const end = patched.indexOf(';var Xo=jn;', start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+
+  const classSrc = `${patched.slice(start, end)};return jn;`;
+  const fakeWindow: { EXCALIDRAW_ASSET_PATH?: string | string[]; location: { origin: string } } = {
+    location: { origin: 'http://localhost' },
+  };
+  const P = (o: Record<string, unknown>, k: string, v: unknown) => {
+    o[k] = v;
+  };
+  const jn = new Function('window', 'P', 'M', 'Wn', classSrc)(fakeWindow, P, {}, 'local:') as {
+    createUrls: (uri: string) => URL[];
+  };
+
+  // String EXCALIDRAW_ASSET_PATH (Neuron's packaged file:// URL): local URL only, never esm.sh.
+  fakeWindow.EXCALIDRAW_ASSET_PATH =
+    'file:///Applications/Neuron.app/Contents/Resources/app/.vite/renderer/main_window/';
+  const localUrls = jn.createUrls('./fonts/Excalifont/Excalifont-Regular.woff2');
+  expect(localUrls.map(String)).toEqual([
+    'file:///Applications/Neuron.app/Contents/Resources/app/.vite/renderer/main_window/fonts/Excalifont/Excalifont-Regular.woff2',
+  ]);
+  expect(localUrls.some((u) => String(u).includes('esm.sh'))).toBe(false);
+
+  // Array EXCALIDRAW_ASSET_PATH: local URLs only, never esm.sh.
+  fakeWindow.EXCALIDRAW_ASSET_PATH = ['https://local.test/assets/'];
+  const arrayUrls = jn.createUrls('./fonts/Excalifont/Excalifont-Regular.woff2');
+  expect(arrayUrls.map(String)).toEqual([
+    'https://local.test/assets/fonts/Excalifont/Excalifont-Regular.woff2',
+  ]);
+  expect(arrayUrls.some((u) => String(u).includes('esm.sh'))).toBe(false);
+
+  // Unset EXCALIDRAW_ASSET_PATH: retains remote esm.sh fallback.
+  fakeWindow.EXCALIDRAW_ASSET_PATH = undefined;
+  const fallbackUrls = jn.createUrls('./fonts/Excalifont/Excalifont-Regular.woff2');
+  expect(fallbackUrls.map(String)).toEqual([
+    'https://esm.sh/@excalidraw/excalidraw/dist/prod/fonts/Excalifont/Excalifont-Regular.woff2',
+  ]);
 });
 
 test('patches the installed Excalidraw 0.18.1 index cleanly', () => {
@@ -147,6 +201,7 @@ test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup,
     'var Ee=({fontFamily:t,fontSize:e})=>`${e}px Family${t}`;',
     'P(Xe,"destroy",()=>{Xe.cache=new WeakMap}),P(Xe,"generateElementShape",(t,n)=>{let r=n?.isExporting?void 0:Xe.get(t);if(r!==void 0)return r;Jo.delete(t);return Xe.cache.set(t,{}),{}});',
     'var he=Xe;',
+    'var jn=class jn{static createUrls(t){let n=t.replace(/^\\/+/, ""),r=[];if(typeof window.EXCALIDRAW_ASSET_PATH=="string")r.push(new URL(n,window.EXCALIDRAW_ASSET_PATH));return r.push(new URL(n,jn.ASSETS_FALLBACK_URL)),r}static getFormat(t){return""}};P(jn,"ASSETS_FALLBACK_URL","https://esm.sh/@excalidraw/excalidraw/dist/prod/");',
     'class Xo{constructor(t,n,r){this.family=t;this.fontFace={family:t,uri:n,descriptors:r}}}',
     'var ne=class ne{constructor(t){P(this,"scene");P(this,"onLoaded",f=>{onLoadedCalls.push(f);this.scene.triggerUpdate()});P(this,"loadSceneFonts",async()=>{let t=[],n={};return ne.loadFontFaces(t,n)});this.scene=t}static get registered(){return ne._registered?ne._initialized||(ne._registered=new Map([...ne.init().entries(),...ne._registered.entries()])):ne._registered=ne.init(),ne._registered}static async generateFontFaceDeclarations(t){let n=[5],r={5:new Set(t)},o=5;if(o){let d=Array.from(r[o]).join("");if(Sd(d)){let c=Un[Mn];r[c]=new Set(d),n.unshift(Un[Mn])}}return n}static async loadFontFaces(t,n){for(let{fontFaces:a,metadata:s}of ne.registered.values())if(!s?.local)for(let{fontFace:d}of a)window.document.fonts.has(d)||window.document.fonts.add(d);loadFontCalls.push({families:t,chars:Object.fromEntries(Object.entries(n).map(([k,v])=>[k,[...v].join("")]))});return Array.from(window.document.fonts)}static register(t,n,...r){let o=Ie[t]??Un[t];return this.registered.get(o)||this.registered.set(o,{metadata:n,fontFaces:r.map(({uri:a,descriptors:s})=>new Xo(t,a,s))}),this.registered}static init(){let t={registered:new Map},n=(r,...o)=>{let i=Ie[r]??Un[r],a=Fr[i]??Fr[Ie.Excalifont];ne.register.call(t,r,a,...o)};return n("Cascadia",...Gd),n("Comic Shanns",...Qd),n("Excalifont",...sc),n("Helvetica",...dc),n("Liberation Sans",...lc),n("Lilita One",...pc),n("Nunito",...xc),n("Virgil",...yc),n(Mn,...b1),n(Tn,...jd),ne._initialized=!0,t.registered}};',
     'var Nn=ne;',
@@ -158,10 +213,9 @@ test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup,
     'var Fn=(e,t,n,r,o,i,a)=>{switch(e.type){case"freedraw":{if(he.generateElementShape(e,null),i.isExporting){let[d,c,l,U]=C(e,t),p=(d+l)/2+a.scrollX,m=(c+U)/2+a.scrollY,b=(l-d)/2-(e.x-d),E=(U-c)/2-(e.y-c);o.save(),o.translate(p,m),o.rotate(e.angle),o.translate(-b,-E),ni(e,r,o,i,a),o.restore()}else{let d=F1(e,n,i,a);if(!d)return;ya(d,o,i,a,n)}break}case"rectangle":case"arrow":case"image":case"text":{if(he.generateElementShape(e,i),i.isExporting){let[d,c,l,U]=C(e,t),p=(d+l)/2+a.scrollX,m=(c+U)/2+a.scrollY,b=(l-d)/2-(e.x-d),E=(U-c)/2-(e.y-c);o.save(),o.translate(p,m),A1(e,i,a)&&(o.filter="none");let g=oe(e,t);if(ee(e)&&g){let h=document.createElement("canvas"),x=h.getContext("2d");let I=_1.canvas(h);x.translate(-b,-E),ni(e,I,x,i,a),o.drawImage(h,0,0)}else ni(e,r,o,i,a);o.restore()}else{let d=F1(e,n,i,a);if(!d)return;let c=o.imageSmoothingEnabled;if(!a?.shouldCacheIgnoreZoom&&(!e.angle||od(e.angle))&&(o.imageSmoothingEnabled=!1),e.id===a.croppingElementId&&Ye(d.element)&&d.element.crop!==null){o.save(),o.globalAlpha=.1;let l=K1(N1(d.element,t),n,a.zoom,i,a);l&&ya(l,o,i,a,n),o.restore()}ya(d,o,i,a,n),o.imageSmoothingEnabled=c}break}}};',
     'var os={naturalWidth:16,naturalHeight:16,tag:"elementLinkSvg"},rs={naturalWidth:16,naturalHeight:16,tag:"regularLinkSvg"};',
     'var ap={regularLink:null,elementLink:null},sp=(e,t,n,r)=>{let b=e.kind,l=16,U=16,E=ap[b];if(!E||E.zoom!==n.zoom.value){E=Object.assign(document.createElement("canvas"),{zoom:n.zoom.value}),E.width=l*window.devicePixelRatio*n.zoom.value,E.height=U*window.devicePixelRatio*n.zoom.value,ap[b]=E;let g=E.getContext("2d");g.scale(window.devicePixelRatio*n.zoom.value,window.devicePixelRatio*n.zoom.value),g.fillStyle="#fff",g.fillRect(0,0,l,U),b==="elementLink"?g.drawImage(os,0,0,l,U):g.drawImage(rs,0,0,l,U),g.restore()}t.drawImage(E,0,0,l,U)};',
-    'return { Xe, Fn, rp, Nn, sp, ap, os, rs };',
   ].join('\n');
 
-  const patched = patchExcalidrawCanvasChunk(fixture);
+  const patched = `${patchExcalidrawCanvasChunk(fixture)}\nreturn { Xe, Fn, rp, Nn, sp, ap, os, rs };`;
 
   class FakeCtx {
     #fill = '#000000';
@@ -321,6 +375,11 @@ test('patched chunk handles dark colours, SVG upscaling, link badges, dir dedup,
     ap: { regularLink: FakeCanvas | null; elementLink: FakeCanvas | null };
     rs: { naturalWidth: number; naturalHeight: number; tag: string };
   };
+
+  // 0. DARK_COLOR_RUNTIME eagerly stamps data-neuron-dark-canvas="1" at module eval time, before any canvas draws.
+  expect(docDataset.neuronDarkCanvas).toBe('1');
+  // Clearing it verifies __neuronSetDarkCanvas also keeps its fallback guard.
+  delete docDataset.neuronDarkCanvas;
 
   let sceneUpdates = 0;
   new Nn({ triggerUpdate: () => sceneUpdates++ });
