@@ -5,8 +5,6 @@ import {
   createElement,
   createRef,
   Fragment,
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -137,6 +135,7 @@ import {
   type View,
 } from './navigation';
 import { created } from './note';
+import { drawingBoardLoader, readDrawingText } from './drawingLoader';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftJsonChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
@@ -155,8 +154,9 @@ import { HOVER } from './Toolbar';
 const whyNot = (e: unknown) =>
   e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'something went wrong';
 
-/** Excalidraw loads with the first Drawing, never at launch. */
-const DrawingBoard = lazy(() => import('./DrawingBoard'));
+/** Excalidraw loads with the first Drawing, never at launch; avoids React 19's 300 ms Suspense throttle. */
+const boardLoader = drawingBoardLoader(() => import('./DrawingBoard'));
+type BoardComponent = Awaited<ReturnType<typeof boardLoader.loadBoard>>;
 
 const SAVE_PAUSE = 300;
 const QUIET = 5000;
@@ -300,6 +300,18 @@ export function App({ saved }: { saved: Opened }) {
   }, []);
   const showing = showingIn(nav);
   const drawing = drawingOf(split);
+  const boardHost = useRef<HTMLDivElement>(null);
+  const [board, setBoard] = useState<{
+    Component: BoardComponent;
+    initialRead?: {
+      path: string;
+      text: string | null;
+      viewport?: { width: number; height: number };
+    };
+  } | null>(() => {
+    const Component = boardLoader.current();
+    return Component ? { Component } : null;
+  });
   /** A Todo shows in the focused Pane. */
   const onTodo = isTodo(showing);
   const [failed, setFailed] = useState(false);
@@ -345,6 +357,28 @@ export function App({ saved }: { saved: Opened }) {
       (path) => changedOnDisk.forEach((check) => check(path)),
     ),
   );
+  useEffect(() => {
+    if (drawing === null || boardLoader.current()) return;
+    let live = true;
+    const textPromise = readDrawingText(drawing, saver, unwritten, window.neuron.readDrawing).then(
+      (text) => text,
+      () => null,
+    );
+    void Promise.all([boardLoader.loadBoard(), textPromise]).then(
+      ([Component, text]) => {
+        if (!live) return;
+        const rect = boardHost.current?.getBoundingClientRect();
+        const viewport = rect ? { width: rect.width, height: rect.height } : undefined;
+        setBoard({ Component, initialRead: { path: drawing, text, viewport } });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+      // Clear any one-shot prefetched text when leaving the cold-loaded Drawing so reopening re-reads disk.
+      setBoard((prev) => (prev?.initialRead ? { Component: prev.Component } : prev));
+    };
+  }, [drawing, saver, unwritten]);
   /** A change to an Open todo, as the file to write; set below, where the first change of a New Todo is seen to. */
   const editedTodo = useRef<(path: string, text: string) => void>(undefined);
   /** The Open todos (spec section 27): what each Task list shows, and its undo. */
@@ -2212,26 +2246,34 @@ export function App({ saved }: { saved: Opened }) {
         </main>
         {/* The Drawing board fills the window below the Launchbar, between the shown sidebars, over the one Pane (spec section 26). */}
         {drawing !== null && (
-          <div className="absolute inset-y-0 left-(--panes-left) right-(--panes-right) bg-paper">
-            <Suspense fallback={null}>
-              <DrawingBoard
-                key={drawing}
-                path={drawing}
-                title={titleOf(drawing)}
-                scheme={scheme}
-                saver={saver}
-                // The Shortcuts that work now, and the dead ones; a Drawing shows, so no Note can change under it.
-                // oxlint-disable-next-line react/refs -- as for the palette below
-                commands={commands.filter((c) => works(c) || c.board === 'dead')}
-                onRun={run}
-                onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
-                readOnly={putAway(drawing)}
-                unwritten={unwritten}
-                onDrawn={onDrawn}
-                changedOnDisk={changedOnDisk}
-                onConflicted={setConflicted}
-              />
-            </Suspense>
+          <div
+            ref={boardHost}
+            className="absolute inset-y-0 left-(--panes-left) right-(--panes-right) bg-paper"
+          >
+            {(() => {
+              const Board = board?.Component ?? boardLoader.current();
+              if (!Board) return null;
+              return (
+                <Board
+                  key={drawing}
+                  path={drawing}
+                  title={titleOf(drawing)}
+                  scheme={scheme}
+                  saver={saver}
+                  // The Shortcuts that work now, and the dead ones; a Drawing shows, so no Note can change under it.
+                  // oxlint-disable-next-line react/refs -- as for the palette below
+                  commands={commands.filter((c) => works(c) || c.board === 'dead')}
+                  onRun={run}
+                  onAway={() => run(commands.find((c) => c.name === 'Put away')!)}
+                  readOnly={putAway(drawing)}
+                  unwritten={unwritten}
+                  onDrawn={onDrawn}
+                  changedOnDisk={changedOnDisk}
+                  onConflicted={setConflicted}
+                  initialRead={board?.initialRead}
+                />
+              );
+            })()}
           </div>
         )}
         {/* One live region, always there, so VoiceOver reads each notice as it appears. One line under another, so two at once never print over each other; the strip lets clicks through beside them. */}

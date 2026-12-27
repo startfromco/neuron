@@ -1,19 +1,22 @@
 /**
  * The Drawing board (spec section 26): Excalidraw filling the window below the Launchbar. The only
- * file that imports Excalidraw, loaded with `lazy` on the first Drawing, so launch loads none of it.
+ * file that imports Excalidraw, loaded on demand on the first Drawing, so launch loads none of it.
  */
 import {
   CaptureUpdateAction,
   Excalidraw,
+  getCommonBounds,
+  getNonDeletedElements,
   hashElementsVersion,
   restore,
   serializeAsJSON,
+  zoomToFitBounds,
 } from '@excalidraw/excalidraw';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 import './drawingBoard.css';
 import { useEffect, useRef, useState } from 'react';
-import { BLANK_DRAWING, objectOf } from '../shared/notebook';
+import { objectOf } from '../shared/notebook';
 import type { Scheme } from '../shared/theme';
 import { drawingChanges, type autosave } from './autosave';
 import {
@@ -25,6 +28,7 @@ import {
 } from './boardLook';
 import { boardKey, cancels } from './boardKeys';
 import type { Command } from './commands';
+import { readDrawingText } from './drawingLoader';
 import { drawingDiskChanged } from './outside';
 
 declare global {
@@ -48,29 +52,67 @@ const UI = {
   },
 };
 
-/** Once the scene has loaded, fits the drawing to the window, as Excalidraw's Shift+1 does, then calls `ready`. */
-const fit = (api: ExcalidrawImperativeAPI, ready: () => void) => {
+/** Once the scene has loaded, fits the drawing to the window when not already pre-fitted, then calls `ready`. */
+const fit = (api: ExcalidrawImperativeAPI, fitted: boolean, ready: () => void) => {
   const stop = api.onChange((elements, appState) => {
     if (appState.isLoading) return;
     stop();
-    if (elements.length) api.scrollToContent(undefined, { fitToContent: true, animate: false });
+    if (!fitted && elements.length)
+      api.scrollToContent(undefined, { fitToContent: true, animate: false });
     ready();
   });
 };
 
 type Scene = NonNullable<Parameters<typeof restore>[0]>;
+type Viewport = { width: number; height: number };
 
 /** A Drawing's text as a scene Excalidraw can load, or null when it is not one. */
 const parse = (text: string) => objectOf(text) as Scene | null;
 
-/** `scene` as the board shows it: a plain white background is the Theme's canvas. */
-const shown = (scene: Scene): Scene => ({
-  ...scene,
-  appState: {
-    ...scene.appState,
-    viewBackgroundColor: shownBackground(ownBackground(scene.appState?.viewBackgroundColor)),
-  },
-});
+/**
+ * `scene` as the board shows it: a plain white background is the Theme's canvas, and when the host
+ * dimensions are known we pre-fit `scrollX`, `scrollY` and `zoom` so Excalidraw skips the throwaway
+ * zoom=1.0 canvas pass before `scrollToContent`.
+ */
+const shown = (scene: Scene, viewport?: Viewport): { data: Scene; fitted: boolean } => {
+  const viewBackgroundColor = shownBackground(ownBackground(scene.appState?.viewBackgroundColor));
+  if (!viewport || viewport.width <= 0 || viewport.height <= 0 || !scene.elements?.length)
+    return {
+      data: { ...scene, appState: { ...scene.appState, viewBackgroundColor } },
+      fitted: false,
+    };
+  const restored = restore(scene, null, null, { repairBindings: true });
+  const elements = getNonDeletedElements(restored.elements);
+  if (!elements.length)
+    return {
+      data: { ...restored, appState: { ...restored.appState, viewBackgroundColor } },
+      fitted: false,
+    };
+  const { appState } = zoomToFitBounds({
+    bounds: getCommonBounds(elements),
+    appState: {
+      ...restored.appState,
+      width: viewport.width,
+      height: viewport.height,
+      offsetTop: 0,
+      offsetLeft: 0,
+    },
+    fitToViewport: false,
+  });
+  return {
+    data: {
+      ...restored,
+      appState: {
+        ...restored.appState,
+        viewBackgroundColor,
+        scrollX: appState.scrollX,
+        scrollY: appState.scrollY,
+        zoom: appState.zoom,
+      },
+    },
+    fitted: true,
+  };
+};
 
 /** A copied `item` with its PNG, if it has one, drawn over `background`. */
 async function pngOverBackground(item: ClipboardItem, background: string) {
@@ -128,6 +170,7 @@ export default function DrawingBoard({
   onConflicted,
   unwritten,
   onDrawn,
+  initialRead,
 }: {
   path: string;
   title: string;
@@ -145,8 +188,15 @@ export default function DrawingBoard({
   /** New Drawings with no file yet; the same set always. */
   unwritten: ReadonlySet<string>;
   onDrawn: (path: string) => void;
+  /** Single-use scene text & host size prefetched while the Drawing board chunk loaded. */
+  initialRead?: { path: string; text: string | null; viewport?: Viewport };
 }) {
-  const [changed] = useState(() => drawingChanges(saver, path));
+  const initial = initialRead?.path === path ? initialRead : undefined;
+  const [changed] = useState(() => {
+    const c = drawingChanges(saver, path);
+    if (initial?.text != null) c.read(initial.text);
+    return c;
+  });
   const [api, setApi] = useState<ExcalidrawImperativeAPI>();
   // Document capture, so Excalidraw's container never sees Neuron's keys; Neuron's own Shortcut
   // listener (document, bubble) does not either, so this runs the Command itself.
@@ -165,13 +215,34 @@ export default function DrawingBoard({
     document.addEventListener('keydown', key, true);
     return () => document.removeEventListener('keydown', key, true);
   }, [api, commands, onRun, onAway]);
+  const host = useRef<HTMLDivElement>(null);
+  const sizeOf = () => {
+    const rect = host.current?.getBoundingClientRect();
+    return rect ? { width: rect.width, height: rect.height } : undefined;
+  };
   // undefined while reading, null when it is not a Drawing Excalidraw can load.
-  const [scene, setScene] = useState<Scene | null>();
+  const [prepared, setPrepared] = useState<
+    { data: Scene; fitted: boolean; own: string } | null | undefined
+  >(() => {
+    if (initial === undefined) return undefined;
+    if (initial.text === null) return null;
+    const parsed = parse(initial.text);
+    if (!parsed) return null;
+    return {
+      ...shown(parsed, initial.viewport),
+      own: ownBackground(parsed.appState?.viewBackgroundColor),
+    };
+  });
   // The Drawing's own background, which its file keeps; the board may show the Theme's canvas instead.
-  const own = useRef(ownBackground(undefined));
+  const own = useRef(prepared?.own ?? ownBackground(undefined));
   const load = (next: Scene | null) => {
-    if (next) own.current = ownBackground(next.appState?.viewBackgroundColor);
-    setScene(next);
+    if (next) {
+      const bg = ownBackground(next.appState?.viewBackgroundColor);
+      own.current = bg;
+      setPrepared({ ...shown(next, sizeOf()), own: bg });
+    } else {
+      setPrepared(null);
+    }
   };
   /** The board's `state` as its file keeps it; a background changed on the board becomes its own. */
   const kept = <S extends { viewBackgroundColor: string }>(state: S) => {
@@ -207,28 +278,22 @@ export default function DrawingBoard({
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
-    void saver
-      .save()
-      // Changes a failed save kept show in place of the file until a retry writes them (spec section 16).
-      .then(
-        () =>
-          saver.unsaved(path) ??
-          (unwritten.has(path) ? BLANK_DRAWING : window.neuron.readDrawing(path)),
-      )
-      .then(
+    if (initial === undefined) {
+      void readDrawingText(path, saver, unwritten, window.neuron.readDrawing).then(
         (text) => {
           if (!live) return;
           changed.read(text);
           load(parse(text));
         },
-        () => live && setScene(null),
+        () => live && setPrepared(null),
       );
+    }
     return () => {
       live = false;
       // Leaving the Drawing, switching Tab, closing the Tab: only the Drawing on screen stays in memory.
       void saver.save().then(() => saver.left(path));
     };
-  }, [path, saver, changed, unwritten]);
+  }, [path, saver, changed, unwritten, initial]);
 
   useEffect(() => {
     const reload = async () => {
@@ -294,16 +359,20 @@ export default function DrawingBoard({
     };
   }, [path, saver, changed, changedOnDisk, onConflicted, unwritten]);
 
-  if (scene === undefined) return null;
-  if (scene === null)
-    return <div className="p-6 text-center text-graphite">This Drawing can’t be read</div>;
+  if (prepared === undefined) return <div ref={host} className="drawing-board h-full" />;
+  if (prepared === null)
+    return (
+      <div ref={host} className="p-6 text-center text-graphite">
+        This Drawing can’t be read
+      </div>
+    );
   return (
-    <div className="drawing-board h-full" data-drawing={ready ? path : undefined}>
+    <div ref={host} className="drawing-board h-full" data-drawing={ready ? path : undefined}>
       <Excalidraw
-        initialData={shown(scene)}
+        initialData={prepared.data}
         excalidrawAPI={(a) => {
           board.current = a;
-          fit(a, () => setReady(true));
+          fit(a, prepared.fitted, () => setReady(true));
           setApi(a);
         }}
         UIOptions={UI}
