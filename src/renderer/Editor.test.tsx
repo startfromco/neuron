@@ -52,7 +52,11 @@ const { FakeEditorView } = vi.hoisted(() => {
       else this.update([tr]);
     }
 
-    focus() {}
+    focus = vi.fn<() => void>(() => {
+      if (!this.state.readOnly && globalThis.document) {
+        (globalThis.document as unknown as { activeElement: unknown }).activeElement = this.dom;
+      }
+    });
     destroy() {}
     requestMeasure() {}
   }
@@ -95,6 +99,8 @@ vi.mock('./TagRow', () => ({
 }));
 
 import { Editor, type Live } from './Editor';
+import { toggleReadMode } from './livePreview';
+import { setSearch } from './searchInNote';
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -125,6 +131,7 @@ type FakeNode = {
   scrollTop: number;
   nodeValue?: string;
   selected: boolean;
+  focusCalls: Array<FocusOptions | undefined>;
   readonly firstChild: FakeNode | null;
   readonly lastChild: FakeNode | null;
   readonly nextSibling: FakeNode | null;
@@ -139,7 +146,7 @@ type FakeNode = {
   appendChild: (c: FakeNode) => FakeNode;
   removeChild: (c: FakeNode) => FakeNode;
   insertBefore: (c: FakeNode, ref: FakeNode | null) => FakeNode;
-  focus: () => void;
+  focus: (options?: FocusOptions) => void;
   select: () => void;
   scrollIntoView: () => void;
 };
@@ -190,6 +197,7 @@ function installDom(readNote: (path: string) => Promise<string>) {
       rows: 1,
       scrollTop: 0,
       selected: false,
+      focusCalls: [],
       get firstChild() {
         return node.childNodes[0] ?? null;
       },
@@ -258,9 +266,13 @@ function installDom(readNote: (path: string) => Promise<string>) {
         else node.childNodes.push(c);
         return c;
       },
-      focus() {},
+      focus(options?: FocusOptions) {
+        node.focusCalls.push(options);
+        (doc as Record<string, unknown>).activeElement = node;
+      },
       select() {
         node.selected = true;
+        (doc as Record<string, unknown>).activeElement = node;
       },
       scrollIntoView() {},
     };
@@ -339,6 +351,30 @@ const contentOf = (root: FakeNode) => scrollerOf(root).childNodes[0]!;
 const hostOf = (root: FakeNode) =>
   findAll(root, (n) => n.tagName === 'DIV' && 'doc' in n.dataset)[0]!;
 
+const searchInputOf = (root: FakeNode) =>
+  findAll(
+    root,
+    (n) => n.tagName === 'INPUT' && n.getAttribute('aria-label') === 'Search in Note',
+  )[0];
+
+function fireKeyDown(node: FakeNode, key: string) {
+  const propKey = Object.keys(node).find((k) => k.startsWith('__reactProps$'));
+  const props = propKey
+    ? (node as unknown as Record<string, { onKeyDown?: (e: unknown) => void }>)[propKey]
+    : undefined;
+  if (!props?.onKeyDown) throw new Error(`No onKeyDown handler on <${node.tagName}>`);
+  let defaultPrevented = false;
+  props.onKeyDown({
+    key,
+    shiftKey: false,
+    currentTarget: node,
+    preventDefault: () => {
+      defaultPrevented = true;
+    },
+  });
+  return { defaultPrevented };
+}
+
 describe('Editor', () => {
   let dom: ReturnType<typeof installDom> | null = null;
 
@@ -369,24 +405,29 @@ describe('Editor', () => {
       root: '/Notebook',
     };
     const liveRef: React.RefObject<Live | null> = { current: null };
+    const isTabOpen = () => true;
+    const onEdit = vi.fn<() => void>();
     const onTitle = vi.fn<(path: string, title: string) => void>();
     const onUnreadable = vi.fn<(path: string) => void>();
     const root = createRoot(dom.container as unknown as Element);
 
-    const render = async (path: string, opts?: { unwritten?: boolean; readOnly?: boolean }) => {
+    const render = async (
+      path: string,
+      opts?: { unwritten?: boolean; readOnly?: boolean; focused?: boolean },
+    ) => {
       await React.act(async () => {
         root.render(
           React.createElement(Editor, {
             path,
-            focused: true,
+            focused: opts?.focused ?? true,
             states,
             todos,
             onUnreadable,
             readOnly: opts?.readOnly ?? false,
             saver,
             liveRef,
-            isTabOpen: () => true,
-            onEdit: vi.fn<() => void>(),
+            isTabOpen,
+            onEdit,
             unwritten: opts?.unwritten ?? false,
             onTitle,
             links,
@@ -410,6 +451,7 @@ describe('Editor', () => {
     return {
       container: dom.container,
       states,
+      liveRef,
       onTitle,
       onUnreadable,
       render,
@@ -524,6 +566,189 @@ describe('Editor', () => {
     expect(textareas(h.container)[0]!.value).toBe('Untitled');
     expect(textareas(h.container)[0]!.readOnly).toBe(false);
     expect(textareas(h.container)[0]!.selected).toBe(true);
+
+    await h.unmount();
+  });
+
+  test('makes the .editor scroller focusable with tabIndex={-1}', async () => {
+    const h = setup(async () => 'Body');
+
+    await h.render('Alpha.md');
+    expect(scrollerOf(h.container).getAttribute('tabindex')).toBe('-1');
+
+    await h.unmount();
+  });
+
+  test('focuses .editor scroller with preventScroll when opening a readOnly Note', async () => {
+    const h = setup(async () => 'Archived body');
+
+    await h.render('Alpha.md', { readOnly: true });
+    const scroller = scrollerOf(h.container);
+    const view = h.liveRef.current!.view;
+
+    expect(view.state.readOnly).toBe(true);
+    expect(view.focus).not.toHaveBeenCalled();
+    expect(scroller.focusCalls.length).toBeGreaterThan(0);
+    expect(scroller.focusCalls.every((c) => c?.preventScroll === true)).toBe(true);
+    expect(document.activeElement).toBe(scroller);
+
+    await h.unmount();
+  });
+
+  test('moves focus to .editor scroller on Edit -> Read and back to CodeMirror on Read -> Edit', async () => {
+    const h = setup(async () => 'Body text');
+
+    await h.render('Alpha.md');
+    const scroller = scrollerOf(h.container);
+    const view = h.liveRef.current!.view;
+
+    expect(view.state.readOnly).toBe(false);
+    expect(view.focus).toHaveBeenCalled();
+    expect(scroller.focusCalls).toHaveLength(0);
+
+    vi.mocked(view.focus).mockClear();
+
+    // Edit -> Read
+    await React.act(async () => {
+      view.dispatch({ effects: toggleReadMode.of(null) });
+    });
+
+    expect(view.state.readOnly).toBe(true);
+    expect(view.focus).not.toHaveBeenCalled();
+    expect(scroller.focusCalls).toEqual([{ preventScroll: true }]);
+    expect(document.activeElement).toBe(scroller);
+
+    // Read -> Edit
+    await React.act(async () => {
+      view.dispatch({ effects: toggleReadMode.of(null) });
+    });
+
+    expect(view.state.readOnly).toBe(false);
+    expect(view.focus).toHaveBeenCalledTimes(1);
+    expect(scroller.focusCalls).toHaveLength(1);
+    expect(document.activeElement).toBe(hostOf(h.container));
+
+    await h.unmount();
+  });
+
+  test('returns focus to .editor scroller when closing Search in Note with Escape in Read mode', async () => {
+    const h = setup(async () => 'Alpha body with alpha text');
+
+    await h.render('Alpha.md', { readOnly: true });
+    const scroller = scrollerOf(h.container);
+    const view = h.liveRef.current!.view;
+
+    // Open Search in Note and focus its input.
+    await React.act(async () => {
+      view.dispatch({ effects: setSearch.of('alpha') });
+    });
+    const input = searchInputOf(h.container);
+    expect(input).toBeDefined();
+    input!.focus();
+    expect(document.activeElement).toBe(input);
+
+    scroller.focusCalls.length = 0;
+    vi.mocked(view.focus).mockClear();
+
+    // Press Escape to close Search in Note.
+    await React.act(async () => {
+      const res = fireKeyDown(input!, 'Escape');
+      expect(res.defaultPrevented).toBe(true);
+    });
+
+    expect(searchInputOf(h.container)).toBeUndefined();
+    expect(view.focus).not.toHaveBeenCalled();
+    expect(scroller.focusCalls).toEqual([{ preventScroll: true }]);
+    expect(document.activeElement).toBe(scroller);
+
+    await h.unmount();
+  });
+
+  test('does not steal focus from Title textarea or Search in Note input when toggling Read mode', async () => {
+    const h = setup(async () => 'Alpha body');
+
+    await h.render('Alpha.md');
+    const scroller = scrollerOf(h.container);
+    const view = h.liveRef.current!.view;
+    const titleEl = textareas(h.container)[0]!;
+
+    // Focus Title textarea and toggle Edit -> Read -> Edit.
+    titleEl.focus();
+    scroller.focusCalls.length = 0;
+    vi.mocked(view.focus).mockClear();
+
+    await React.act(async () => {
+      view.dispatch({ effects: toggleReadMode.of(null) });
+    });
+    expect(document.activeElement).toBe(titleEl);
+    expect(scroller.focusCalls).toHaveLength(0);
+    expect(view.focus).not.toHaveBeenCalled();
+
+    await React.act(async () => {
+      view.dispatch({ effects: toggleReadMode.of(null) });
+    });
+    expect(document.activeElement).toBe(titleEl);
+    expect(scroller.focusCalls).toHaveLength(0);
+    expect(view.focus).not.toHaveBeenCalled();
+
+    // Open Search in Note, focus its input, and toggle Edit -> Read -> Edit.
+    await React.act(async () => {
+      view.dispatch({ effects: setSearch.of('Alpha') });
+    });
+    const input = searchInputOf(h.container)!;
+    input.focus();
+    scroller.focusCalls.length = 0;
+    vi.mocked(view.focus).mockClear();
+
+    await React.act(async () => {
+      view.dispatch({ effects: toggleReadMode.of(null) });
+    });
+    expect(document.activeElement).toBe(input);
+    expect(scroller.focusCalls).toHaveLength(0);
+    expect(view.focus).not.toHaveBeenCalled();
+
+    await React.act(async () => {
+      view.dispatch({ effects: toggleReadMode.of(null) });
+    });
+    expect(document.activeElement).toBe(input);
+    expect(scroller.focusCalls).toHaveLength(0);
+    expect(view.focus).not.toHaveBeenCalled();
+
+    await h.unmount();
+  });
+
+  test('returns focus to .editor scroller from Title Escape/Enter and Pane focus in Read mode', async () => {
+    const h = setup(async () => 'Alpha body');
+
+    await h.render('Alpha.md', { focused: false });
+    const scroller = scrollerOf(h.container);
+    const view = h.liveRef.current!.view;
+
+    await React.act(async () => {
+      view.dispatch({ effects: toggleReadMode.of(null) });
+    });
+    expect(scroller.focusCalls).toHaveLength(0);
+
+    // Focusing the Pane focuses the scroller in Read mode.
+    await h.render('Alpha.md', { focused: true });
+    expect(scroller.focusCalls).toEqual([{ preventScroll: true }]);
+    expect(document.activeElement).toBe(scroller);
+
+    // Escape and Enter from Title both return focus to the scroller in Read mode.
+    const titleEl = textareas(h.container)[0]!;
+    for (const key of ['Escape', 'Enter']) {
+      titleEl.focus();
+      scroller.focusCalls.length = 0;
+      vi.mocked(view.focus).mockClear();
+
+      await React.act(async () => {
+        const res = fireKeyDown(titleEl, key);
+        expect(res.defaultPrevented).toBe(true);
+      });
+      expect(view.focus).not.toHaveBeenCalled();
+      expect(scroller.focusCalls).toEqual([{ preventScroll: true }]);
+      expect(document.activeElement).toBe(scroller);
+    }
 
     await h.unmount();
   });

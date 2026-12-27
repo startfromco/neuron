@@ -259,6 +259,14 @@ export function Editor({
     latest.current = { links, onAttached, onRefused, jump, onFollow, focused };
   });
 
+  /** Moves focus to the Note's body: CodeMirror in Edit mode, or the scroller in Read mode so arrow keys scroll. */
+  const focusBody = useCallback(() => {
+    const v = view.current;
+    if (!v) return;
+    if (v.state.readOnly) scroller.current?.focus({ preventScroll: true });
+    else v.focus();
+  }, []);
+
   /** Moves to the followed Link's heading, or the top of the body, once per follow. */
   const land = useCallback((v: EditorView, path: string): boolean => {
     const j = latest.current.jump;
@@ -396,7 +404,7 @@ export function Editor({
       pendingScroll.current = jumped ? null : { path, scrollTop };
       if (latest.current.focused) {
         if (unwritten && title.current) title.current.select();
-        else v.focus();
+        else focusBody();
       }
       arrived();
       el.dataset.note = path; // the budget harness waits for this
@@ -455,13 +463,20 @@ export function Editor({
     isTabOpen,
     onEdit,
     land,
+    focusBody,
   ]);
 
-  // Switch Pane or a click brings focus back to the Note; on its Title already, a new Note's as it opens, it stays.
+  // Switch Pane, a click, or toggling Read mode puts focus in the Note (or its scroller in Read mode);
+  // on its Title or Search in Note field already, it stays.
   useEffect(() => {
-    if (focused && host.current!.dataset.note && document.activeElement !== title.current)
-      view.current!.focus();
-  }, [focused]);
+    const active = document.activeElement;
+    if (
+      focused &&
+      host.current!.dataset.note &&
+      (!active || (active !== title.current && active !== field.current))
+    )
+      focusBody();
+  }, [focused, row.read, focusBody]);
 
   // The Notebook changed: Links and Embeds in the showing Note resolve afresh.
   useEffect(() => {
@@ -505,7 +520,8 @@ export function Editor({
       {/* No effect while the Pane is wider than the column; narrower, it keeps the text clear of the Toolbar. */}
       <div
         ref={scroller}
-        className="editor absolute inset-0 overflow-x-hidden overflow-y-auto bg-paper px-7"
+        tabIndex={-1}
+        className="editor absolute inset-0 overflow-x-hidden overflow-y-auto bg-paper px-7 outline-none"
       >
         <div
           ref={content}
@@ -528,14 +544,14 @@ export function Editor({
                 // Esc takes back what was typed in a written Note's Title, and the Note stays.
                 e.preventDefault();
                 e.currentTarget.value = titleOf(headerPath);
-                view.current!.focus();
+                focusBody();
                 return;
               }
               if (e.key === 'Escape') commitTitle(e.currentTarget); // and Esc puts the Note away
               if (e.key !== 'Enter') return;
               e.preventDefault();
               commitTitle(e.currentTarget);
-              view.current!.focus();
+              focusBody();
             }}
             onBlur={(e) => commitTitle(e.currentTarget)}
           />
@@ -547,7 +563,7 @@ export function Editor({
               readOnly={row.read || switching}
               onAdd={(t) => !switching && editTags((head) => addTag(head, t))}
               onRemove={(t) => !switching && editTags((head) => removeTag(head, t))}
-              onDone={() => view.current!.focus()}
+              onDone={focusBody}
             />
           )}
           <div className="relative">
@@ -620,7 +636,7 @@ export function Editor({
               } else if (e.key === 'Escape') {
                 e.preventDefault(); // Esc closes Search in Note, not the Note
                 view.current!.dispatch({ effects: setSearch.of(null) });
-                view.current!.focus();
+                focusBody();
               }
             }}
           />
