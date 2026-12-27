@@ -188,6 +188,68 @@ Measured in the packaged app on AC power, in a Note of every block and inline st
 
 **Fix.** Both lists are walked once, side by side (`visible`, `src/renderer/searchInNote.ts`): the hidden ranges are sorted and joined first, and the matches already come in order.
 
+### First Drawing of a session and Open a Drawing: 460 ms to 128.5 ms, warm 141.1 ms to 29.8 ms (December 2026, [#132](https://github.com/startfromco/neuron/issues/132))
+
+Measured in the packaged app on AC power with the 10,000-Note test Notebook and `Test drawing.excalidraw` (101.6 KB, 1,000 elements + 1 PNG): 5 launches for First Drawing (`Command+1` straight after launch to `[data-drawing]` ready, Excalidraw loaded included) and 11 runs each for warm Open a Drawing (`Enter` to `[data-drawing]`) and Put away (`Esc` to the Explorer focused).
+
+| Measure                                                  | Before                                          | After                                      |
+| -------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ |
+| First Drawing of a session (5 launches, median)          | 460.0 ms (bimodal: 241.8–536.8 ms)              | 128.5 ms (128.1–134.5 ms)                  |
+| Open a Drawing, warm (11 runs, median)                   | 141.1 ms (FAIL; crept 109.0–183.3 ms)           | 29.8 ms (27.5–37.8 ms)                     |
+| Put away a Drawing with Esc (11 runs, median)            | 13.6 ms                                         | 7.6 ms                                     |
+| Offscreen `<canvas>` elements created per open           | 2,063–2,463 (1,231 unused `300×150` canvases)   | 1 measurement canvas (+ 2 display canvases) |
+
+**Causes.**
+
+- **React 19 `<Suspense>` 300 ms fallback throttle.** Loading `DrawingBoard` through `React.lazy` inside `<Suspense fallback={null}>` committed a fallback at ~15 ms. Although the `DrawingBoard` chunk (`1.0 MB` JS + `141 KB` CSS) loaded and evaluated in `28.8 ms`, React's `SUSPENSE_FALLBACK_THROTTLE_MS = 300` left the main thread 100% idle for ~265 ms before committing `<DrawingBoard>` — unless a post-launch reconcile IPC event happened to arrive and preempt the retry lane, which caused the 242–537 ms bimodality.
+- **Sequential `readDrawing` IPC.** Reading the Drawing waited until `<DrawingBoard>` mounted after the chunk had loaded instead of running in parallel with the import.
+- **Throwaway `zoom = 1.0` render.** `<Excalidraw>` rendered at `zoom = 1.0` before `api.onChange` called `scrollToContent({ fitToContent: true })`, throwing away the first pass and running `restore()` twice.
+- **Excalidraw 0.18.1 per-element offscreen `<canvas>` allocations.** `generateElementWithCanvas` allocated 2,063–2,463 offscreen canvases on every open — 1,000 element canvases plus 1,231 unused `300×150` `boundTextCanvas`es created unconditionally even when no element had bound text — spending ~86 ms on first open and driving GC and GPU surface pressure that made warm opens creep from 109 ms to 183 ms.
+
+**Fixes:**
+
+- `src/renderer/drawingLoader.ts` (`useDrawingBoard`, `loadColdDrawing`) loads the `DrawingBoard` chunk with a direct `import()` instead of `React.lazy`/`<Suspense>` while running `readDrawing` IPC in parallel with the chunk load, still never loading Excalidraw at launch.
+- `prepareDrawingScene` (`src/renderer/drawingLoader.ts`) pre-computes `scrollX`, `scrollY`, `zoom` and the measured host viewport in `initialData.appState` before mounting `<Excalidraw>`, removing the throwaway `zoom = 1.0` pass and marking the scene (`NEURON_RESTORED`) so Excalidraw skips its redundant second `restore()`.
+- A build-time Vite transform (`scripts/excalidrawCanvas.ts`) draws elements directly onto the static canvas from `ShapeCache` (falling back to `elementWithCanvasCache` only for arrows with bound text and images actively being cropped), creates `boundTextCanvas` only when bound text exists, and zeroes evicted and unmounted offscreen and display canvases (`width = 0; height = 0`) on unmount.
+
+**Trade-off:** direct-drawing elements with `opacity < 100` paints overlapping stroke and fill directly instead of compositing through an offscreen canvas first, matching Excalidraw's own PNG export path.
+
+### Memory with 10 Open notes and a Drawing: 568 MB to 249–258 MB (December 2026, [#131](https://github.com/startfromco/neuron/issues/131))
+
+Measured in the packaged app on AC power with the 10,000-Note test Notebook: the 10 largest Notes (five of ~1 MB and five of ~4.7 KB) shown in turn, then `Test drawing.excalidraw` (1,000 elements + 1 PNG), settled 3 s; `phys_footprint` summed across all 4 Electron processes (`footprint -p <pid> -f bytes`). Budget: `300 MB`.
+
+**Split by process**
+
+| Process          | Before (`e8b9728`) | After (3 standalone runs, `085be56`) |
+| ---------------- | ------------------ | ------------------------------------ |
+| Main             | 106.4 MB           | 60.3–63.4 MB                         |
+| GPU              | 264.0 MB (peak 373 MB) | 96.9–104.9 MB (peak 139.4–140.7 MB) |
+| Network          | 6.9 MB             | 6.8 MB                               |
+| Renderer         | 191.0 MB           | 82.5–83.9 MB                         |
+| **Total (4 processes)** | **568 MB** (median 567 MB) | **249–258 MB** (median 255 MB; 256 MB in full `pnpm bench`) |
+
+**Split by cause**
+
+| Component                                    | Before     | After                                 |
+| -------------------------------------------- | ---------- | ------------------------------------- |
+| Explorer only (0 Tabs, 10,000 Notes)         | 220 MB     | 184 MB                                |
+| 10 Open notes (five ~1 MB + five ~4.7 KB)    | +110 MB    | +35 MB (~10 MB after idle trim)       |
+| Drawing (`Test drawing.excalidraw`, 1,000 elements) | +242 MB | ~65 MB                                |
+
+**Causes and fixes:**
+
+1. **Excalidraw GPU surfaces, dark-mode CSS filter and fonts (`scripts/excalidrawCanvas.ts`, `scripts/excalidrawDarkColor.ts`, `src/renderer/drawingBoard.css`, `src/renderer/DrawingBoard.tsx`).**
+   - Direct-drawing from `ShapeCache` and dropping unused `300×150` `boundTextCanvas`es cut GPU `IOSurface`s from 1,271 regions (187 MB) to ~30.
+   - Excalidraw's dark-mode CSS `filter: invert(93%) hue-rotate(180deg)` on `<canvas>` prevented Chromium's Viz compositor from promoting canvas `IOSurface`s directly to CoreAnimation overlays, allocating filtered `1728×1472` render-pass surfaces and Metal unmapped backing (+35–51 MB, +85 MB GPU peak). Replaced with a pure-JS W3C 3×3 RGB color matrix (`scripts/excalidrawDarkColor.ts`) — never `ctx.filter`, which crashes Skia Graphite in Electron 45 — with `filter: none` gated on `html[data-neuron-dark-canvas]` in `src/renderer/drawingBoard.css` so unpatched `pnpm dev` keeps Excalidraw's native filter.
+   - Excalidraw's `interactive` canvas held a full triple-buffered GPU swapchain (`3 × 9.19 MB`) even when blank. Keeping its pixel buffer at `0×0` while idle (keeping CSS `width`/`height` for pointer hit-testing) and restoring on demand saved 21–35 MB in GPU.
+   - Excalidraw registered all 209 `Xiaolai` CJK `FontFace`s (12.08 MB on disk) on first open even for Latin drawings; registration is now deferred until a Drawing or edit contains CJK characters, and pre-sizing initial `appState` from the host viewport avoids transient `2200×1500` canvas allocations before layout settles.
+2. **Clean inactive Note state retention and idle trim (`src/renderer/noteStates.ts`, `src/renderer/autosave.ts`, `src/renderer/idleTrim.ts`, `src/preload/preload.ts`).**
+   - Holding full CodeMirror `EditorState`s (Lezer Markdown trees, live-preview/link/search fields) and `autosave.onDisk` baselines for all 10 Open notes added +110 MB. `noteStates.ts` now evicts clean inactive Notes past `CLEAN_BYTES = 256 KB` (and drops their `autosave.onDisk` baselines), while always preserving active, dirty and undo/redo-history Notes and keeping cursor, scroll, Read mode and Search in Note state so switching back restores them seamlessly.
+   - `idleTrim.ts` schedules a debounced `window.neuron.trimMemory()` (`webFrame.clearCache()`) through `requestIdleCallback` once at least `256 KB` has been evicted and the window has been quiet for `1500 ms`, postponing immediately on any user interaction (0 dropped frames).
+3. **V8, GPU cache and Main index sizing (`src/main/main.ts`, `src/main/links.ts`, `src/main/keep.ts`).**
+   - Main runs V8 with `--optimize-for-size`, the Renderer runs with `--max-semi-space-size=2 --memory-reducer`, and Chromium's GPU compositor tile cache is capped with `--force-gpu-mem-available-mb=48`.
+   - `LinkIndex` (`src/main/links.ts`) is now sparse (storing only Notes that have Links rather than empty arrays for all 10,000 Notes), and `copies.db` (`src/main/keep.ts`) sets `PRAGMA cache_size = -500` (512 KB, sufficient for primary-key lookups).
+
 ## Rules of thumb
 
 - **No per-item loop over the whole Notebook.** Anything run for each Link, Note or moved item must not walk all 10,000 paths. Build a `Map` or `Set` once, outside the loop. To resolve a Link, hold a Link resolver.
