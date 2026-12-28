@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { excalidrawCanvasPlugin } from './scripts/excalidrawCanvas';
 
 const FONTS = 'node_modules/@excalidraw/excalidraw/dist/prod/fonts';
 
@@ -21,6 +22,6 @@ const excalidrawFonts: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), excalidrawFonts],
+  plugins: [react(), tailwindcss(), excalidrawFonts, excalidrawCanvasPlugin()],
   resolve: { alias: { '@': join(import.meta.dirname, 'src/renderer') } },
 });

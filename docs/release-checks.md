@@ -99,6 +99,65 @@ Found and fixed during the run:
 - **An online-only Note in the Archive was read for Search**, which downloads it. The Archive's online-only Notes are now marked, the same as the Notebook's.
 - **First open was 13 to 23% slower than the baseline.** At launch, the indexes started reading Notes before the listing was saved. The save then waited behind those reads. Now the listing is saved first: 543 ms against the baseline's 542 ms, where it was 668 ms.
 
+## Release budget run (2026-12-27, [#64](https://github.com/startfromco/neuron/issues/64) / [#131](https://github.com/startfromco/neuron/issues/131) / [#132](https://github.com/startfromco/neuron/issues/132))
+
+`pnpm bench` on the reference Mac (`MacBookPro18,1`, Apple M1 Pro, 16 GB), packaged `Neuron.app` (`275 MB`, commit `085be56`), the 10,000-Note test Notebook with `Test drawing.excalidraw` (`104,051 B`, 1,000 elements + 1 PNG). Run on 2026-12-27 **on AC power**. All **31 of 31** checks pass strictly within their 1.0× budget (`0` failures).
+
+| # | Check | Measured | Budget | Notes |
+|---:|---|---:|---:|---|
+| 1 | Launch, warm start | 509 ms | 800 ms | first launch 522 ms; warm runs 474–521 ms; true cold start not measured (needs `sudo -n purge`) |
+| 2 | Unfold a Folder | 4.2 ms | 16 ms | runs 3.5–15.0 ms |
+| 3 | Open a Note up to 100 KB | 10 ms | 50 ms | 5 KB Note; runs 8.4–55.9 ms |
+| 4 | Open a 1 MB Note | 12.1 ms | 200 ms | 1,025 KB Note; runs 9.7–58.3 ms |
+| 5 | Switch Tab | 4.6 ms | 50 ms | runs 4.4–5.9 ms |
+| 6 | Command palette per keystroke | 2.1 ms | 50 ms | runs 1.3–42.9 ms |
+| 7 | Put away with Esc | 7.1 ms | 50 ms | runs 6.1–8.6 ms |
+| 8 | Switch between Explorer, Bookmarks and Search | 16.3 ms | 50 ms | 200 Bookmarks; runs 7.9–24.0 ms |
+| 9 | Search per keystroke | 17.5 ms | 50 ms | runs 12.3–24.5 ms |
+| 10 | Filtered Search per keystroke | 14.5 ms | 50 ms | `#tag` query; runs 3.8–25.0 ms |
+| 11 | Browse Search results with the Peek | 8 ms | 50 ms | Search 545px wide; max 20.9 ms; 1 MB Notes 11.5–15.0 ms |
+| 12 | First open: Explorer usable | 585 ms | 2 s | — |
+| 13 | First open: Search complete | 2,986 ms | 10 s | — |
+| 14 | Keystroke to screen in a 100 KB Note | 4.3 ms | 16 ms | 98 KB Note; runs 1.0–7.9 ms |
+| 15 | No dropped frames typing or scrolling | 0 frames | 0 frames | 90 frames each; longest 10 ms against 8.3 ms frame |
+| 16 | Type in a 100 KB Note | 14.2 ms | 16 ms | runs 13.9–17.3 ms |
+| 17 | Search in Note in a 100 KB Note | 7.4 ms | 16 ms | runs 6.6–40.9 ms; typing `"window"` 5.3–7.2 ms |
+| 18 | Save the Open note | 20.1 ms | 50 ms | 45 saves (30 while change detector looked); runs 18.6–26.5 ms |
+| 19 | Cursor move or keystroke among 20 Links | 1.3 ms | 16 ms | 20 Links (10 broken); Down 1.2 ms, keystroke 1.4 ms |
+| 20 | Change a Setting that does not affect the listing | 7.2 ms | 50 ms | 0 Notes read, 0 walks, 0 listings sent |
+| 21 | Rename a Note 100 others link to | 31.4 ms | 200 ms | 100 linking Notes; runs 28.8–37.1 ms |
+| 22 | Move 1,000 Notes as one batch | 481.8 ms | 1 s | undo 378.9–383.8 ms; 0 walks, 0 listings sent |
+| 23 | Outside change to one Note | 17.8 ms | 100 ms | new Note at root with Search open; runs 10.4–22.1 ms |
+| 24 | Archive 1,000 Notes as one batch | 463.8 ms | 1 s | undo 551.9–585.4 ms |
+| 25 | Trash 1,000 Notes as one batch | 657 ms | 1 s | undo 913.2–961.3 ms |
+| 26 | Restore 1,000 Notes as one batch | 904.8 ms | 1 s | undo 748.7–779.0 ms |
+| 27 | Show the Right sidebar with 1,000 Scheduled tasks | 36.7 ms | 50 ms | Left sidebar 17.7 ms; 0 files read, 0 walks, 0 listings sent |
+| 28 | Memory, 10 Open notes and a Drawing, every app process | 256 MB | 300 MB | 10 largest Notes + `Test drawing.excalidraw`; 4 processes |
+| 29 | First Drawing of a session (Excalidraw loaded included) | 128.5 ms | 400 ms | 1,000 elements; 5 launches: 128.1–134.5 ms |
+| 30 | Open a Drawing (Excalidraw already loaded) | 29.8 ms | 100 ms | 1,000 elements; 11 runs: 27.5–37.8 ms |
+| 31 | Put away a Drawing with Esc | 7.6 ms | 50 ms | 11 runs: 6.9–8.5 ms |
+
+### Standalone memory runs (`memoryWithTenOpen`, 3 runs)
+
+Measured against the same packaged `Neuron.app` (`085be56`) with `footprint -p <pid> -f bytes --noCategories` after showing the 10 largest Notes and `Test drawing.excalidraw` in turn and settling 3 s (4 processes each; median **255 MB**, 45 MB under the 300 MB budget):
+
+| Run | Main (MB) | GPU (MB) | GPU Peak (MB) | Network (MB) | Renderer (MB) | Total (MB) | Budget (MB) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 61.03 | 96.92 | 140.74 | 6.84 | 83.88 | 249 (248.68) | 300 |
+| 2 | 63.42 | 104.52 | 139.38 | 6.84 | 83.64 | 258 (258.43) | 300 |
+| 3 | 60.33 | 104.86 | 139.52 | 6.84 | 82.47 | 255 (254.51) | 300 |
+
+Other checks on `085be56`:
+
+- **Regression net (`bench/net.ts`):** `267` of `267` runnable checks passed (`0` app regressions). `5` checks failed due to macOS TCC permissions in the non-interactive shell (`3` Accessibility `osascript -1719` window-resize checks and `2` Screen Recording `screencapture` checks), and `5` native-dialog checks self-skipped (`Accessibility sees no window here`).
+- **Editor E2E (`bench/editor-e2e.ts`):** `32` of `32` passed (`0` failures).
+
+Still needs the user (per [#64](https://github.com/startfromco/neuron/issues/64)):
+
+1. **Launch on battery.** Unplug the Mac, verify `pmset -g batt` reports `Battery Power`, and run `pnpm bench`.
+2. **True cold start.** Reboot or run `sudo -v && pnpm bench` so `sudo -n purge` records a true cold start.
+3. **Two-Mac sync checks.** Run the Two-Mac script below on two Macs signed in to Dropbox (and re-run the 10 TCC-gated checks of `pnpm net` from a terminal with Accessibility and Screen Recording permissions if desired).
+
 ## Section 24
 
 ### Shell and performance
@@ -109,7 +168,7 @@ Found and fixed during the run:
 | True cold start | **open**: needs the user (see above). |
 | Launch on battery | **open**: needs the user (see above). |
 | Launch of a signed and notarised build | **open**: [#63](https://github.com/startfromco/neuron/issues/63) is skipped until there is an Apple Developer ID. |
-| Memory with 10 Open notes in the real Editor | **done** [#64](https://github.com/startfromco/neuron/issues/64): 355 MB over all four app processes, the 10 largest Notes (five of 1 MB) shown in turn. Now a bench check. |
+| Memory with 10 Open notes and a Drawing | **done** [#64](https://github.com/startfromco/neuron/issues/64), [#131](https://github.com/startfromco/neuron/issues/131): 249–258 MB (median 255 MB; 256 MB in full `pnpm bench`, within the 300 MB budget) over all four app processes, the 10 largest Notes (five of 1 MB) and `Test drawing.excalidraw` shown in turn. Now a bench check. |
 | Oldest macOS Electron 45 supports | **done** [#33](https://github.com/startfromco/neuron/issues/33): macOS 13 Ventura, in the README. |
 
 ### Keys
@@ -155,6 +214,16 @@ Found and fixed during the run:
 | Two Macs offline; deletes and renames from the other device; a conflict on a Note open in the Editor | **open**: two Macs, script below. |
 | Attachments in `.attachment` and Obsidian | **done** [#43](https://github.com/startfromco/neuron/issues/43). |
 | A Settings or Theme file with a newer `version` | **done** [#49](https://github.com/startfromco/neuron/issues/49): read, never written, with a quiet line. |
+
+### Drawings
+
+| Check | Status |
+|---|---|
+| Capture-phase key listener gets Neuron's keys before Excalidraw; Electron menu accelerators against the Drawing board's keys; Excalidraw's file-picker keys in Electron | **done in part** [#97](https://github.com/startfromco/neuron/issues/97): capture-phase listener intercepts Neuron's keys before Excalidraw (`boardKeys.test.ts`, `bench/net.ts`). **Open**: press Electron menu accelerators and Excalidraw's file-picker keys on a real keyboard. |
+| Internal class names hiding Excalidraw's buttons (`.main-menu-trigger`, `.default-sidebar-trigger`, `.help-icon`) and build-time bundle patches in `scripts/excalidrawCanvas.ts`, on every Excalidraw upgrade | **done** for `@excalidraw/excalidraw` 0.18.1 ([#96](https://github.com/startfromco/neuron/issues/96), [#131](https://github.com/startfromco/neuron/issues/131), [#132](https://github.com/startfromco/neuron/issues/132)): checked by `bench/net.ts` (`Drawing board colours`) and `scripts/excalidrawCanvas.test.ts`; build fails loudly if any patch pattern breaks. Re-check on every Excalidraw upgrade. |
+| Excalidraw inside Forge and asar, under `pnpm dev`, and its fonts from the packaged `file://` page | **done** [#92](https://github.com/startfromco/neuron/issues/92), [#102](https://github.com/startfromco/neuron/issues/102), [#64](https://github.com/startfromco/neuron/issues/64): packaged in Forge/ASAR with `EXCALIDRAW_ASSET_PATH` resolved relative to `location.href` (`fonts/` beside `index.html`), verified in `pnpm package`, `pnpm bench`, `pnpm net` and `pnpm dev`. |
+| Other Excalidraw tools ignore the top-level `trashed` entry | **open** ([#100](https://github.com/startfromco/neuron/issues/100), ADR 0004): unverified against external Excalidraw tools (such as excalidraw.com); needs opening a trashed `.excalidraw` file there. |
+| The two Drawing budgets and the memory ceiling with a Drawing showing, at their first run | **done** [#64](https://github.com/startfromco/neuron/issues/64), [#102](https://github.com/startfromco/neuron/issues/102), [#131](https://github.com/startfromco/neuron/issues/131), [#132](https://github.com/startfromco/neuron/issues/132): First Drawing 128.5 ms (budget 400 ms), Open a Drawing 29.8 ms (budget 100 ms), Put away 7.6 ms (budget 50 ms), and Memory with 10 Open notes and a Drawing 256 MB (standalone median 255 MB, budget 300 MB). |
 
 ### Distribution
 

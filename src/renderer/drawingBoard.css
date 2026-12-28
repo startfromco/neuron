@@ -5,10 +5,20 @@
 
 /*
  * The canvas shows the Theme's canvas: a Drawing with Excalidraw's plain white background is drawn
- * transparent (boardLook.ts), and dark's invert filter leaves transparent pixels as they are.
+ * transparent (boardLook.ts), and dark's colour transform leaves transparent pixels as they are.
  */
 .drawing-board .excalidraw {
   background-color: var(--canvas);
+}
+
+/*
+ * Dark-Appearance colours on the board canvases are transformed in JS (scripts/excalidrawDarkColor.ts)
+ * instead of via a CSS filter, so Chromium promotes the canvas IOSurfaces directly to CoreAnimation
+ * overlays without allocating filtered render-pass surfaces. Gated on `html[data-neuron-dark-canvas]`
+ * (set by the patched Excalidraw runtime) so unpatched `pnpm dev` keeps Excalidraw's native CSS filter.
+ */
+html[data-neuron-dark-canvas] .drawing-board .excalidraw.theme--dark canvas.excalidraw__canvas {
+  filter: none;
 }
 
 /* Only the tool bar and the zoom and undo controls show. */

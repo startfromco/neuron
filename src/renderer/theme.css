@@ -110,6 +110,14 @@
    * A Theme that colours code also sets some of --code-keyword --code-string --code-number
    * --code-function --code-type --code-comment, which only the code in a code block reads.
    */
+  /*
+   * Keeps scrollbars on a transparent track without macOS Chromium's opaque track box and border
+   * when hovered or always shown, while preserving native scrollbar width and gutters.
+   */
+  :root {
+    scrollbar-color: var(--text-faint) transparent;
+  }
+
   ::selection {
     background: var(--selection);
   }

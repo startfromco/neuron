@@ -159,7 +159,7 @@ export function searchIndex(
   const selectTags = db.prepare('SELECT DISTINCT tag FROM tags ORDER BY tag');
   const selectHash = db.prepare('SELECT hash FROM files WHERE path = ?');
   const selectModified = db.prepare('SELECT modified FROM files WHERE path = ?');
-  const selectLinks = db.prepare('SELECT path, links FROM files');
+  const selectLinks = db.prepare("SELECT path, links FROM files WHERE links != '[]'");
   const selectStored = db.prepare(
     'SELECT files.modified, files.links, notes.body FROM files JOIN notes ON notes.rowid = files.id WHERE files.path = ?',
   );
@@ -430,7 +430,8 @@ export function searchIndex(
 
     /**
      * Each indexed Note's Link targets as written, by path, taken from the same read as its text: a
-     * moved Note keeps the targets read at its old path, as the Link index does.
+     * moved Note keeps the targets read at its old path, as the Link index does. Notes with no Links
+     * are omitted.
      */
     links: () =>
       new Map(
