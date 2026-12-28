@@ -1,4 +1,4 @@
-import { insertNewlineAndIndent } from '@codemirror/commands';
+import { history, insertNewlineAndIndent, undo } from '@codemirror/commands';
 import { ensureSyntaxTree } from '@codemirror/language';
 import {
   EditorSelection,
@@ -116,6 +116,421 @@ test('Tab on selected list lines nests each item', () => {
   const run = editingBindings.find((b) => b.key === 'Tab')!.run as StateCommand;
   run({ state, dispatch: (tr: Transaction) => (state = tr.state) });
   expect(state.doc.toString()).toBe('- a\n  - b\n  - c');
+});
+
+test('unordered bullets and tasks nest and un-nest through 6 levels', () => {
+  for (const [marker, nextMarker] of [
+    ['-', '-'],
+    ['*', '*'],
+    ['+', '+'],
+    ['- [x]', '- [ ]'],
+  ] as const) {
+    const built = press(
+      `${marker} a|`,
+      'Enter',
+      'Tab',
+      'b',
+      'Enter',
+      'Tab',
+      'c',
+      'Enter',
+      'Tab',
+      'd',
+      'Enter',
+      'Tab',
+      'e',
+      'Enter',
+      'Tab',
+      'f',
+    );
+    expect(built).toBe(
+      [
+        `${marker} a`,
+        `  ${nextMarker} b`,
+        `    ${nextMarker} c`,
+        `      ${nextMarker} d`,
+        `        ${nextMarker} e`,
+        `          ${nextMarker} f|`,
+      ].join('\n'),
+    );
+
+    // Shift-Tab steps all the way back from Level 6 to Level 1.
+    let back = built;
+    for (const indent of ['        ', '      ', '    ', '  ', '']) {
+      back = press(back, 'Shift-Tab');
+      expect(back.split('\n').at(-1)).toBe(`${indent}${nextMarker} f|`);
+    }
+
+    // Enter on an empty item steps out one level at a time from Level 6 to Level 1, then ends the list.
+    let step = press(built, 'Enter');
+    for (const indent of ['        ', '      ', '    ', '  ', '']) {
+      step = press(step, 'Enter');
+      expect(step.split('\n').at(-1)).toBe(`${indent}${nextMarker} |`);
+    }
+    expect(press(step, 'Enter').split('\n').at(-1)).toBe('|');
+  }
+});
+
+test('ordered lists (1. and 10.) nest and un-nest through 6 levels with exact renumbering', () => {
+  const fromOne = press(
+    '1. a|',
+    'Enter',
+    'Tab',
+    'b',
+    'Enter',
+    'Tab',
+    'c',
+    'Enter',
+    'Tab',
+    'd',
+    'Enter',
+    'Tab',
+    'e',
+    'Enter',
+    'Tab',
+    'f',
+  );
+  expect(fromOne).toBe(
+    [
+      '1. a',
+      '   1. b',
+      '      1. c',
+      '         1. d',
+      '            1. e',
+      '               1. f|',
+    ].join('\n'),
+  );
+
+  let backOne = fromOne;
+  for (const expected of [
+    '            2. f|',
+    '         2. f|',
+    '      2. f|',
+    '   2. f|',
+    '2. f|',
+  ]) {
+    backOne = press(backOne, 'Shift-Tab');
+    expect(backOne.split('\n').at(-1)).toBe(expected);
+  }
+
+  const fromTen = press(
+    '10. a|',
+    'Enter',
+    'Tab',
+    'b',
+    'Enter',
+    'Tab',
+    'c',
+    'Enter',
+    'Tab',
+    'd',
+    'Enter',
+    'Tab',
+    'e',
+    'Enter',
+    'Tab',
+    'f',
+  );
+  expect(fromTen).toBe(
+    [
+      '10. a',
+      '    1. b',
+      '       1. c',
+      '          1. d',
+      '             1. e',
+      '                1. f|',
+    ].join('\n'),
+  );
+
+  let backTen = fromTen;
+  for (const expected of [
+    '             2. f|',
+    '          2. f|',
+    '       2. f|',
+    '    2. f|',
+    '11. f|',
+  ]) {
+    backTen = press(backTen, 'Shift-Tab');
+    expect(backTen.split('\n').at(-1)).toBe(expected);
+  }
+});
+
+test('Enter preserves tab indentation on nested list items as a single atomic undoable edit', () => {
+  expect(press('- a\n\t- b|', 'Enter')).toBe('- a\n\t- b\n\t- |');
+  expect(press('- a\n\t- hello |world', 'Enter')).toBe('- a\n\t- hello\n\t- |world');
+  expect(press('- a\n\t- hel|lo', 'Enter')).toBe('- a\n\t- hel\n\t- |lo');
+  expect(press('1. a\n\t1. b|\n\t2. c', 'Enter')).toBe('1. a\n\t1. b\n\t2. |\n\t3. c');
+  expect(press('- [x] a\n\t- [x] b|', 'Enter')).toBe('- [x] a\n\t- [x] b\n\t- [ ] |');
+  expect(press('- a\n\t- |', 'Enter')).toBe('- a\n- |');
+  expect(press('1. a\n\t1. b\n\t2. |', 'Enter')).toBe('1. a\n\t1. b\n2. |');
+
+  // Verify single-step undo for Enter on a tab-indented list item.
+  const initial = '1. a\n\t1. b\n\t2. c';
+  let state = EditorState.create({
+    doc: initial,
+    selection: { anchor: 10 },
+    extensions: [livePreview, history()],
+  });
+  ensureSyntaxTree(state, state.doc.length);
+  const dispatch = (tr: Transaction) => (state = tr.state);
+  const enter = editingBindings.filter((b) => b.key === 'Enter');
+  for (const b of enter) {
+    if ((b.run as StateCommand)({ state, dispatch })) break;
+  }
+  expect(state.doc.toString()).toBe('1. a\n\t1. b\n\t2. \n\t3. c');
+  expect(undo({ state, dispatch })).toBe(true);
+  expect(state.doc.toString()).toBe(initial);
+});
+
+test('tab-indented unordered and ordered lists nest through 6 levels and un-nest back to Level 1', () => {
+  const bullets = press(
+    '- a\n\t- b|',
+    'Enter',
+    'Tab',
+    'c',
+    'Enter',
+    'Tab',
+    'd',
+    'Enter',
+    'Tab',
+    'e',
+    'Enter',
+    'Tab',
+    'f',
+  );
+  expect(bullets).toBe(
+    ['- a', '\t- b', '\t\t- c', '\t\t\t- d', '\t\t\t\t- e', '\t\t\t\t\t- f|'].join('\n'),
+  );
+
+  let backBullets = bullets;
+  for (const indent of ['\t\t\t\t', '\t\t\t', '\t\t', '\t', '']) {
+    backBullets = press(backBullets, 'Shift-Tab');
+    expect(backBullets.split('\n').at(-1)).toBe(`${indent}- f|`);
+  }
+
+  const ordered = press(
+    '1. a\n\t1. b|',
+    'Enter',
+    'Tab',
+    'c',
+    'Enter',
+    'Tab',
+    'd',
+    'Enter',
+    'Tab',
+    'e',
+    'Enter',
+    'Tab',
+    'f',
+  );
+  expect(ordered).toBe(
+    ['1. a', '\t1. b', '\t\t1. c', '\t\t\t1. d', '\t\t\t\t1. e', '\t\t\t\t\t1. f|'].join('\n'),
+  );
+
+  let backOrdered = ordered;
+  for (const indent of ['\t\t\t\t', '\t\t\t', '\t\t', '\t', '']) {
+    backOrdered = press(backOrdered, 'Shift-Tab');
+    expect(backOrdered.split('\n').at(-1)).toBe(`${indent}2. f|`);
+  }
+
+  // Space-indented sub-items do not mix spaces and tabs even if the list has tabs elsewhere.
+  expect(press('- a\n\t- x\n- b\n  - y\n  - z|', 'Tab')).toBe('- a\n\t- x\n- b\n  - y\n    - z|');
+});
+
+test('4-space indented unordered and ordered lists nest through 6 levels and align to existing depth', () => {
+  const bullets = press(
+    '- a\n    - b|',
+    'Enter',
+    'Tab',
+    'c',
+    'Enter',
+    'Tab',
+    'd',
+    'Enter',
+    'Tab',
+    'e',
+    'Enter',
+    'Tab',
+    'f',
+  );
+  expect(bullets).toBe(
+    ['- a', '    - b', '      - c', '        - d', '          - e', '            - f|'].join('\n'),
+  );
+  expect(press(bullets, 'Shift-Tab', 'Shift-Tab', 'Shift-Tab', 'Shift-Tab', 'Shift-Tab')).toBe(
+    ['- a', '    - b', '      - c', '        - d', '          - e', '- f|'].join('\n'),
+  );
+
+  const ordered = press(
+    '1. a\n    1. b|',
+    'Enter',
+    'Tab',
+    'c',
+    'Enter',
+    'Tab',
+    'd',
+    'Enter',
+    'Tab',
+    'e',
+    'Enter',
+    'Tab',
+    'f',
+  );
+  expect(ordered).toBe(
+    [
+      '1. a',
+      '    1. b',
+      '       1. c',
+      '          1. d',
+      '             1. e',
+      '                1. f|',
+    ].join('\n'),
+  );
+  expect(press(ordered, 'Shift-Tab', 'Shift-Tab', 'Shift-Tab', 'Shift-Tab', 'Shift-Tab')).toBe(
+    ['1. a', '    1. b', '       1. c', '          1. d', '             1. e', '2. f|'].join('\n'),
+  );
+
+  // Multi-Tab on a new sibling under a 6-level 4-space hierarchy aligns cleanly to every level.
+  let bulletHierarchy = [
+    '- a',
+    '    - b',
+    '        - c',
+    '            - d',
+    '                - e',
+    '                    - f',
+    '- g|',
+  ].join('\n');
+  for (const spaces of [4, 8, 12, 16, 20]) {
+    bulletHierarchy = press(bulletHierarchy, 'Tab');
+    expect(bulletHierarchy.split('\n').at(-1)).toBe(`${' '.repeat(spaces)}- g|`);
+  }
+  for (const spaces of [16, 12, 8, 4, 0]) {
+    bulletHierarchy = press(bulletHierarchy, 'Shift-Tab');
+    expect(bulletHierarchy.split('\n').at(-1)).toBe(`${' '.repeat(spaces)}- g|`);
+  }
+
+  let orderedHierarchy = [
+    '1. a',
+    '    1. b',
+    '        1. c',
+    '            1. d',
+    '                1. e',
+    '                    1. f',
+    '2. g|',
+  ].join('\n');
+  for (const spaces of [4, 8, 12, 16, 20]) {
+    orderedHierarchy = press(orderedHierarchy, 'Tab');
+    expect(orderedHierarchy.split('\n').at(-1)).toBe(`${' '.repeat(spaces)}2. g|`);
+  }
+  for (const spaces of [16, 12, 8, 4, 0]) {
+    orderedHierarchy = press(orderedHierarchy, 'Shift-Tab');
+    expect(orderedHierarchy.split('\n').at(-1)).toBe(`${' '.repeat(spaces)}2. g|`);
+  }
+
+  // 3-space indented unordered hierarchy also aligns across all 6 levels on Tab and Shift-Tab.
+  let threeSpace = [
+    '- a',
+    '   - b',
+    '      - c',
+    '         - d',
+    '            - e',
+    '               - f',
+    '- g|',
+  ].join('\n');
+  for (const spaces of [3, 6, 9, 12, 15]) {
+    threeSpace = press(threeSpace, 'Tab');
+    expect(threeSpace.split('\n').at(-1)).toBe(`${' '.repeat(spaces)}- g|`);
+  }
+  for (const spaces of [12, 9, 6, 3, 0]) {
+    threeSpace = press(threeSpace, 'Shift-Tab');
+    expect(threeSpace.split('\n').at(-1)).toBe(`${' '.repeat(spaces)}- g|`);
+  }
+});
+
+test('multi-line selection Tab and Shift-Tab on ordered lists renumbers without overlapping changes', () => {
+  const runKey = (doc: string, from: number, to: number, shift: boolean) => {
+    let state = EditorState.create({
+      doc,
+      selection: EditorSelection.range(from, to),
+      extensions: [livePreview, editingKeys],
+    });
+    ensureSyntaxTree(state, state.doc.length);
+    const binding = editingBindings.find((b) => b.key === 'Tab')!;
+    const run = (shift ? binding.shift : binding.run) as StateCommand;
+    run({ state, dispatch: (tr: Transaction) => (state = tr.state) });
+    return state.doc.toString();
+  };
+
+  expect(runKey('1. a\n2. b\n3. c', 5, 14, false)).toBe('1. a\n   1. b\n   2. c');
+  expect(runKey('1. a\n   1. b\n   2. c', 5, 20, true)).toBe('1. a\n2. b\n3. c');
+  expect(runKey('1. a\n2. b\n3. c\n4. d', 5, 14, false)).toBe('1. a\n   1. b\n   2. c\n2. d');
+  expect(runKey('5. a\n6. b\n7. c\n8. d', 5, 14, false)).toBe('5. a\n   1. b\n   2. c\n6. d');
+  expect(runKey('1. a\n   1. b\n   2. c\n   3. d\n2. e', 5, 20, true)).toBe(
+    '1. a\n2. b\n3. c\n   1. d\n4. e',
+  );
+  // Multi-line Tab under a 4-space sibling keeps all selected siblings aligned.
+  expect(runKey('- a\n    - x\n- b\n- c', 12, 19, false)).toBe('- a\n    - x\n    - b\n    - c');
+});
+
+test('moving a deeply nested item with children via Tab and Shift-Tab preserves relative nesting', () => {
+  const unordered = [
+    '- l1',
+    '  - l2',
+    '    - l3a',
+    '    - l3b|',
+    '      - l4',
+    '        - l5',
+  ].join('\n');
+  const nestedUnordered = press(unordered, 'Tab');
+  expect(nestedUnordered).toBe(
+    ['- l1', '  - l2', '    - l3a', '      - l3b|', '        - l4', '          - l5'].join('\n'),
+  );
+  expect(press(nestedUnordered, 'Shift-Tab')).toBe(unordered);
+
+  const fourSpace = [
+    '- l1',
+    '    - l2',
+    '        - l3a',
+    '        - l3b|',
+    '            - l4',
+    '                - l5',
+  ].join('\n');
+  const outFourSpace = press(fourSpace, 'Shift-Tab');
+  expect(outFourSpace).toBe(
+    ['- l1', '    - l2', '        - l3a', '    - l3b|', '        - l4', '            - l5'].join(
+      '\n',
+    ),
+  );
+  expect(press(outFourSpace, 'Tab')).toBe(fourSpace);
+
+  const tabbed = ['- l1', '\t- l2', '\t\t- l3a', '\t\t- l3b|', '\t\t\t- l4', '\t\t\t\t- l5'].join(
+    '\n',
+  );
+  const nestedTabbed = press(tabbed, 'Tab');
+  expect(nestedTabbed).toBe(
+    ['- l1', '\t- l2', '\t\t- l3a', '\t\t\t- l3b|', '\t\t\t\t- l4', '\t\t\t\t\t- l5'].join('\n'),
+  );
+  expect(press(nestedTabbed, 'Shift-Tab')).toBe(tabbed);
+
+  const ordered = [
+    '1. l1',
+    '   1. l2',
+    '      1. l3a',
+    '      2. l3b|',
+    '         1. l4',
+    '            1. l5',
+  ].join('\n');
+  const nestedOrdered = press(ordered, 'Tab');
+  expect(nestedOrdered).toBe(
+    [
+      '1. l1',
+      '   1. l2',
+      '      1. l3a',
+      '         1. l3b|',
+      '            1. l4',
+      '               1. l5',
+    ].join('\n'),
+  );
+  expect(press(nestedOrdered, 'Shift-Tab')).toBe(ordered);
 });
 
 test('Enter after an opening fence closes it, cursor inside; a closed one is left alone', () => {

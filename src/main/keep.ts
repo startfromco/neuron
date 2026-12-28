@@ -40,7 +40,7 @@ function open(file: string, retry = true): DatabaseSync {
          PRAGMA user_version = ${SCHEMA};`,
       );
     else if (user_version !== SCHEMA) throw new Error(`copies schema ${user_version}`);
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL');
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -500');
     return db;
   } catch (error) {
     db.close();

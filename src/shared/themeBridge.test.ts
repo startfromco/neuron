@@ -50,3 +50,9 @@ test('no motion: no animation import, every animate and ease value cleared', () 
     'initial',
   ]);
 });
+
+test('scrollbars use a Theme role thumb on a transparent track', () => {
+  const match = css.match(/scrollbar-color:\s*(var\(--[\w-]+\))\s+transparent;/);
+  expect(match?.[0]).toBe('scrollbar-color: var(--text-faint) transparent;');
+  expect(ROLES).toContain(match?.[1]);
+});

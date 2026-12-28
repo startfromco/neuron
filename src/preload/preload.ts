@@ -133,6 +133,9 @@ const api: NeuronApi = {
     ipcRenderer.on('themes:changed', listener);
     return () => void ipcRenderer.off('themes:changed', listener);
   },
+  trimMemory: () => {
+    webFrame.clearCache();
+  },
 };
 
 contextBridge.exposeInMainWorld('neuron', api);

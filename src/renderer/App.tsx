@@ -1,12 +1,10 @@
-import { Text, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
+import { Text, Transaction, type TransactionSpec } from '@codemirror/state';
 import { Folder as FolderIcon, X } from 'lucide-react';
 import { useFormatForAria, useFormatForDisplay, useHotkeys } from '@tanstack/react-hotkeys';
 import {
   createElement,
   createRef,
   Fragment,
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -67,9 +65,10 @@ import {
   type Context,
   paletteName,
   type OpenTaskList,
-  type OpenNote,
 } from './commands';
-import { Editor, warm, type Jump } from './Editor';
+import { Editor, warm, type Jump, type Live } from './Editor';
+import { idleTrim } from './idleTrim';
+import { noteStates } from './noteStates';
 import { TaskList, type Aimed } from './TaskList';
 import { TaskPeek } from './TaskPeek';
 import { changeTodo, completeFrom } from './todoFiles';
@@ -137,6 +136,7 @@ import {
   type View,
 } from './navigation';
 import { created } from './note';
+import { drawingBoardLoader, useDrawingBoard, type DrawingSource } from './drawingLoader';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftJsonChanged, updatedNotice } from './outside';
 import { Onboarding } from './OnboardingView';
@@ -155,8 +155,8 @@ import { HOVER } from './Toolbar';
 const whyNot = (e: unknown) =>
   e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'something went wrong';
 
-/** Excalidraw loads with the first Drawing, never at launch. */
-const DrawingBoard = lazy(() => import('./DrawingBoard'));
+/** Excalidraw loads with the first Drawing, never at launch; avoids React 19's 300 ms Suspense throttle. */
+const boardLoader = drawingBoardLoader(() => import('./DrawingBoard'));
 
 const SAVE_PAUSE = 300;
 const QUIET = 5000;
@@ -211,7 +211,6 @@ const PLACES = [
   ['trash', 'Trash', iconOf('Show Trash')],
 ] as const;
 
-type Live = { path: string } & OpenNote;
 const showingIn = (p: { tabs: string[]; active: number | null }) =>
   p.active === null ? null : p.tabs[p.active]!;
 // A whole read of the Notebook, the Archive, the Trash, the Attachments or the other files that a
@@ -259,7 +258,6 @@ export function App({ saved }: { saved: Opened }) {
   );
   /** The focused Pane's navigation: Commands, the Launchbar and the Tab list act on it. */
   const nav = split.panes[split.focus]!;
-  const [states] = useState(() => new Map<string, EditorState>());
   // ⌘ held alone shows every Shortcut hint.
   const [held, setHeld] = useState(false);
   // While a Row menu is open the hold shows that menu's Shortcuts only, and other Shortcuts do nothing.
@@ -300,6 +298,7 @@ export function App({ saved }: { saved: Opened }) {
   }, []);
   const showing = showingIn(nav);
   const drawing = drawingOf(split);
+  const boardHost = useRef<HTMLDivElement>(null);
   /** A Todo shows in the focused Pane. */
   const onTodo = isTodo(showing);
   const [failed, setFailed] = useState(false);
@@ -345,6 +344,12 @@ export function App({ saved }: { saved: Opened }) {
       (path) => changedOnDisk.forEach((check) => check(path)),
     ),
   );
+  const [drawingSource] = useState<DrawingSource>(() => ({
+    saver,
+    unwritten,
+    read: window.neuron.readDrawing,
+  }));
+  const board = useDrawingBoard(drawing, boardLoader, drawingSource, boardHost);
   /** A change to an Open todo, as the file to write; set below, where the first change of a New Todo is seen to. */
   const editedTodo = useRef<(path: string, text: string) => void>(undefined);
   /** The Open todos (spec section 27): what each Task list shows, and its undo. */
@@ -368,6 +373,65 @@ export function App({ saved }: { saved: Opened }) {
   const liveOf = useCallback(
     (path: string) => lives.find((l) => l.current?.path === path)?.current,
     [lives],
+  );
+  const [trimmer] = useState(() => idleTrim({ trim: () => window.neuron.trimMemory() }));
+  useEffect(() => {
+    const onActivity = () => trimmer.activity();
+    const onPointerMove = (e: globalThis.PointerEvent) => {
+      if (e.buttons !== 0) trimmer.activity();
+    };
+    const events = ['keydown', 'input', 'wheel', 'pointerdown', 'scroll'] as const;
+    for (const event of events)
+      window.addEventListener(event, onActivity, { capture: true, passive: true });
+    window.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, onActivity, { capture: true });
+      window.removeEventListener('pointermove', onPointerMove, { capture: true });
+      trimmer.dispose();
+    };
+  }, [trimmer]);
+  // Committed visible Notes and open Tabs, updated in layout phase strictly before Editor's effect cleanup runs.
+  const visiblePaths =
+    drawing === null
+      ? split.panes.flatMap((p) => {
+          const shows = showingIn(p);
+          return shows !== null && !p.search && !p.settings && !isJson(shows) ? [shows] : [];
+        })
+      : [];
+  const visiblePathsRef = useRef(visiblePaths);
+  const openTabsRef = useRef(nav.tabs);
+  useLayoutEffect(() => {
+    visiblePathsRef.current = visiblePaths;
+    openTabsRef.current = nav.tabs;
+  });
+  const isTabOpen = useCallback((path: string) => openTabsRef.current.includes(path), []);
+  // oxlint-disable-next-line react/refs -- pinned runs from effects and events, never during render
+  const [states] = useState(() =>
+    noteStates({
+      pinned: (path) =>
+        Boolean(liveOf(path)) ||
+        visiblePathsRef.current.includes(path) ||
+        unwritten.has(path) ||
+        writing.has(path),
+      dirty: (path, state) => {
+        if (saver.pending(path)) return true;
+        const saved = saver.saved(path);
+        return Boolean(saved && !state.doc.eq(saved));
+      },
+      onEvict: (path, chars) => {
+        saver.left(path);
+        trimmer.evicted(chars);
+      },
+    }),
+  );
+  const snapshotLive = useCallback(
+    (from: string, to: string) => {
+      for (const { current } of lives) {
+        if (current && movedPath(current.path, from, to) !== current.path && current.claimMove())
+          states.set(current.path, current.view.state, current.scrollTop());
+      }
+    },
+    [lives, states],
   );
   const [width, setWidth] = useState(saved.width);
   const [conflicted, setConflicted] = useState<string | null>(null);
@@ -660,8 +724,7 @@ export function App({ saved }: { saved: Opened }) {
     fromSearch.current = null;
     const view = liveOf(path)?.view;
     if (view && findIn(view.state)) view.dispatch({ effects: setSearch.of(null) });
-    const kept = states.get(path);
-    if (kept && findIn(kept)) states.set(path, kept.update({ effects: setSearch.of(null) }).state);
+    states.clearSearch(path);
   }, [searching, liveOf, states]);
 
   // Draw from the saved list at once, then correct it from a fresh read.
@@ -760,21 +823,19 @@ export function App({ saved }: { saved: Opened }) {
           todos.rewritten(path, text, was);
           continue;
         }
-        saver.opened(path, Text.of(text.split('\n')));
         const kept = states.get(path);
         // The Note that shows has its text in the live view, not in `states`; the other view follows it.
         const shown = liveOf(path);
+        if (shown || kept || saver.saved(path)) saver.opened(path, Text.of(text.split('\n')));
         if (shown) shown.view.dispatch({ changes: change(shown.view.state.doc, text), ...quietly });
-        else if (kept)
+        else if (kept) {
           states.set(path, kept.update({ changes: change(kept.doc, text), ...quietly }).state);
+          states.evict();
+        }
       }
       for (const m of list) {
-        for (const [path, state] of [...states]) {
-          const now = movedPath(path, m.from, m.to);
-          if (now === path) continue;
-          states.delete(path);
-          states.set(now, state);
-        }
+        snapshotLive(m.from, m.to);
+        states.moved(m.from, m.to);
         for (const path of [...unwritten]) {
           const now = movedPath(path, m.from, m.to);
           if (now === path) continue;
@@ -789,7 +850,7 @@ export function App({ saved }: { saved: Opened }) {
       acted(done);
       setMoved(list.map(({ from, to }) => ({ from, to })));
     },
-    [states, unwritten, saver, todos, liveOf, acted],
+    [states, unwritten, saver, todos, liveOf, snapshotLive, acted],
   );
 
   /**
@@ -1153,6 +1214,7 @@ export function App({ saved }: { saved: Opened }) {
       if (shown) shown.view.dispatch(spec);
       else states.set(path, states.get(path)!.update(spec).state);
       saver.opened(path, stateOf(path)!.doc);
+      if (!shown) states.evict();
     };
     /** The Task lists showing the Todo at `path`. */
     const listsOf = (path: string) =>
@@ -1257,8 +1319,8 @@ export function App({ saved }: { saved: Opened }) {
             );
         }
         for (const { from, to } of moved) {
-          const state = stateOf(from);
-          if (state) states.set(to, state);
+          snapshotLive(from, to);
+          states.moved(from, to);
           saver.moved(from, to);
           todos.moved(from, to);
           dispatch({ type: 'moved', from, to });
@@ -1289,6 +1351,7 @@ export function App({ saved }: { saved: Opened }) {
     lives,
     taskLists,
     liveOf,
+    snapshotLive,
     changedOnDisk,
     changeListing,
     refresh,
@@ -1656,7 +1719,7 @@ export function App({ saved }: { saved: Opened }) {
   }, [nav.tabs, nav.selected, unwritten]);
 
   useEffect(() => {
-    for (const path of states.keys()) if (!nav.tabs.includes(path)) states.delete(path);
+    states.prune(nav.tabs);
     // A closed Todo forgets its undo (spec section 27); changes still to save are the saver's by now.
     for (const path of todos.paths()) if (!nav.tabs.includes(path)) todos.closed(path);
     // A new Note or Drawing that vanished; one being written settles itself.
@@ -2112,6 +2175,7 @@ export function App({ saved }: { saved: Opened }) {
                       onUnreadable={onUnreadable}
                       saver={saver}
                       liveRef={lives[i]!}
+                      isTabOpen={isTabOpen}
                       find={focused ? find : undefined}
                       onEdit={onEdit}
                       unwritten={unwritten.has(shows)}
@@ -2212,9 +2276,14 @@ export function App({ saved }: { saved: Opened }) {
         </main>
         {/* The Drawing board fills the window below the Launchbar, between the shown sidebars, over the one Pane (spec section 26). */}
         {drawing !== null && (
-          <div className="absolute inset-y-0 left-(--panes-left) right-(--panes-right) bg-paper">
-            <Suspense fallback={null}>
-              <DrawingBoard
+          <div
+            ref={boardHost}
+            className="absolute inset-y-0 left-(--panes-left) right-(--panes-right) bg-paper"
+          >
+            {board.status === 'error' ? (
+              <div className="p-6 text-center text-graphite">This Drawing can’t be read</div>
+            ) : board.status === 'ready' ? (
+              <board.Component
                 key={drawing}
                 path={drawing}
                 title={titleOf(drawing)}
@@ -2230,8 +2299,9 @@ export function App({ saved }: { saved: Opened }) {
                 onDrawn={onDrawn}
                 changedOnDisk={changedOnDisk}
                 onConflicted={setConflicted}
+                initialRead={board.initialRead}
               />
-            </Suspense>
+            ) : null}
           </div>
         )}
         {/* One live region, always there, so VoiceOver reads each notice as it appears. One line under another, so two at once never print over each other; the strip lets clicks through beside them. */}
