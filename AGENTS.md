@@ -25,7 +25,7 @@ Commit messages follow strict [Conventional Commits 1.0.0](https://www.conventio
 pnpm (version pinned in `packageManager`), Node 22.12 or later. Run `pnpm install` first.
 
 - Dev: `pnpm dev <notebook folder>` (Electron Forge with Vite; the folder is the app's first argument)
-- Test: `pnpm test` (Vitest; tests sit beside the code as `*.test.ts`)
+- Test: `pnpm test` (Vitest; tests sit beside the code as `*.test.ts`; a test with a time limit goes in a `*.timing.test.ts`, which runs by itself after the rest)
 - Lint: `pnpm lint` (Oxlint)
 - Typecheck: `pnpm typecheck` (TypeScript 7, `tsc --noEmit`)
 - Format: `pnpm format` to write, `pnpm format:check` to check (Oxfmt)

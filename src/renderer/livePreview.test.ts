@@ -238,38 +238,6 @@ test('a click on a task box ticks it in Edit mode and does nothing in Read mode'
   expect(s.doc.toString()).toBe('\n- [ ] todo');
 });
 
-/**
- * The median time of 30 keystrokes at the end of `start`, redrawing about a screenful, best of up to
- * 10 runs, stopping at the first inside the budget: a busy machine (the rest of the suite in
- * parallel) slows a run but never speeds one.
- */
-function keystrokeMs(start: EditorState) {
-  let best = Infinity;
-  for (let run = 0; run < 10 && best >= 8; run++) {
-    let s = start;
-    const times: number[] = [];
-    for (let i = 0; i < 30; i++) {
-      const t = performance.now();
-      s = s.update({
-        changes: { from: s.doc.length, insert: 'x' },
-        selection: { anchor: s.doc.length + 1 },
-      }).state;
-      s.field(preview);
-      inline(s, [{ from: s.doc.length - 3000, to: s.doc.length }]);
-      times.push(performance.now() - t);
-    }
-    best = Math.min(best, times.sort((a, b) => a - b)[15]!);
-  }
-  return best;
-}
-
-test('a keystroke in a 100 KB Note redraws the preview well inside a frame', () => {
-  const para =
-    '## Heading\nSome **bold**, *italic* and `code` with a #tag.\n- [ ] a task\n> a quote\n\n';
-  const s = note(para.repeat(Math.ceil(100_000 / para.length)) + '|');
-  expect(keystrokeMs(s)).toBeLessThan(8);
-});
-
 test('a Link shows its Title, underlined; a Broken link is dashed', () => {
   const s = note('|\nSee [[roadmap]] and [[Sync conflicts]].');
   expect(shown(s, 2)).toBe('See roadmap and Sync conflicts.');
@@ -670,12 +638,6 @@ test('moving through a table never rewrites its pipe text', () => {
   for (let at = 0; at <= s.doc.length; at++) s = move(s, at);
   s = s.update({ effects: toggleReadMode.of(null) }).state;
   expect(s.doc.toString()).toBe(text);
-});
-
-test('a keystroke in a 100 KB Note of tables redraws well inside a frame', () => {
-  const block = `${TABLE}\n\nSome text with a #tag.\n\n`;
-  const s = note(block.repeat(Math.ceil(100_000 / block.length)) + '|');
-  expect(keystrokeMs(s)).toBeLessThan(8);
 });
 
 test('Search in Note finds text inside a grid', () => {
