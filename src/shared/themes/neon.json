@@ -22,5 +22,14 @@
     "codeFunction": "#ffcc5c",
     "codeType": "#cf8dfb",
     "codeComment": "#8e9bb8"
+  },
+  "vibrant": {
+    "dark": {
+      "selection": "#2e2560",
+      "focus": "#ff5fb0",
+      "searchMatch": "#5a1748",
+      "fieldBorder": "#22d3ee",
+      "chipBackground": "#1f3818"
+    }
   }
 }

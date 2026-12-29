@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { PAIRS, type ThemeFault } from '../shared/theme';
 import { ALL_ROLES } from '../shared/themeRoles';
 import { faultLines, faultText, fieldText } from './themeFaults';
 
@@ -28,8 +29,8 @@ test('no fault line has a code name in it, but for a name the file itself has wr
       const lines = [
         faultText({ kind: 'colour', scheme, role, value: '"red"' }, both),
         faultText({ kind: 'unknown', scheme, key: `${role.toLowerCase()}s` }, both),
-        ...(['canvas', 'surface', 'codeBackground', 'selection', 'searchMatch'] as const).map(
-          (ground) => faultText({ kind: 'faint', scheme, role, ground, ratio: 2, least: 3 }, both),
+        ...[...new Set(PAIRS.map((pair) => pair.ground))].map((ground) =>
+          faultText({ kind: 'faint', scheme, role, ground, ratio: 2, least: 3 }, both),
         ),
       ];
       expect(lines[1], `${role}`).toContain('Did you mean ');
@@ -98,4 +99,61 @@ test('a long list is cut to five lines and a count', () => {
   expect(faultLines(faults.slice(0, 5), false)).toHaveLength(5);
   expect(faultLines(faults.slice(0, 5), false).at(-1)).toMatch(/^“e” isn’t/);
   expect(faultLines([], false)).toEqual([]);
+});
+
+test('a fault in a vibrant list says it is the vibrant colour', () => {
+  const dark = { scheme: 'dark', vibrant: true } as const;
+  const faint = { kind: 'faint', scheme: 'dark', ratio: 2.19, least: 4.5 } as const;
+  for (const [fault, said] of [
+    [
+      { ...faint, role: 'accent', ground: 'canvas', vibrant: 'accent' },
+      'Links and accents (vibrant): 2.1 to 1 on Window background. It needs 4.5 to 1.',
+    ],
+    [
+      { ...faint, role: 'textFaint', ground: 'selection', vibrant: 'selection' },
+      'Selection (vibrant): 2.1 to 1 under Faint text. It needs 4.5 to 1.',
+    ],
+    [
+      { ...dark, kind: 'colour', role: 'focus', value: '"pink"' },
+      'Focus ring (vibrant): “pink” isn’t a hex colour such as #1c1c1a, so it is ignored.',
+    ],
+    [
+      { ...dark, kind: 'unknown', key: 'acent' },
+      '“acent” (vibrant) isn’t a Theme colour, so it is ignored. Did you mean Links and accents?',
+    ],
+    [
+      { ...dark, kind: 'list', value: '[]' },
+      'vibrant.dark is [], not a list of colours in { }, so it is ignored.',
+    ],
+    [
+      { kind: 'fixed', scheme: 'dark', role: 'text' },
+      'Text (vibrant): Vibrant colours never change it, so it is ignored.',
+    ],
+    [
+      { kind: 'spare', scheme: 'light' },
+      'vibrant has a light list, but the Theme has no light colours, so it is ignored.',
+    ],
+    [
+      { kind: 'vibrant', value: '"#fff"' },
+      'vibrant is "#fff", not a light or dark list of colours in { }, so it is ignored.',
+    ],
+    [
+      { kind: 'stray', key: 'accent' },
+      '“accent” in vibrant isn’t light or dark, so it is ignored.',
+    ],
+  ] as [ThemeFault, string][])
+    expect(faultText(fault, false)).toBe(said);
+  expect(faultText({ kind: 'fixed', scheme: 'dark', role: 'text' }, true)).toMatch(
+    /^Text \(vibrant, dark\): /,
+  );
+});
+
+test('a misspelt name in a vibrant list suggests only a colour that list can have', () => {
+  const said = (vibrant?: true) =>
+    faultText(
+      { kind: 'unknown', scheme: 'dark', key: 'textmuted', ...(vibrant && { vibrant }) },
+      false,
+    );
+  expect(said()).toContain('Did you mean Secondary text?');
+  expect(said(true)).not.toContain('Did you mean');
 });

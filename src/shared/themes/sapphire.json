@@ -15,5 +15,20 @@
     "codeBackground": "#21222c",
     "searchMatch": "#44475a",
     "error": "#dcdde6"
+  },
+  "vibrant": {
+    "dark": {
+      "selection": "#3b3163",
+      "focus": "#ffc46b",
+      "accent": "#ff8fcb",
+      "searchMatch": "#5a2f5e",
+      "fieldBorder": "#5cc8e8",
+      "chipBackground": "#373947",
+      "codeKeyword": "#ff8fcb",
+      "codeString": "#8fe3b0",
+      "codeNumber": "#ffc46b",
+      "codeFunction": "#7dd3f0",
+      "codeType": "#cdb2f7"
+    }
   }
 }
