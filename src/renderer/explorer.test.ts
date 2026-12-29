@@ -484,7 +484,10 @@ test('a Todo counts among the Notes a Selection holds: it is bookmarked as one',
 const table = (nav: Navigation) => (name: string) => {
   const c = commands.find((c) => c.name === name)!;
   const notes = nav.paths.filter((p) => p.endsWith('.md'));
-  return !c.when || c.when(nav, { note: null, tasks: null, split: false, putAway: false, notes });
+  return (
+    !c.when ||
+    c.when(nav, { note: null, tasks: null, split: false, putAway: false, notes, vibrant: false })
+  );
 };
 const inView = (base: Navigation['base'], selected: string, paths: string[] = []): Navigation => ({
   ...restore([], selected),

@@ -115,7 +115,7 @@ import {
   type Loaded,
   type Settings,
 } from '../shared/settings';
-import { STOCK, themeChoices, themeOf, type Theme } from '../shared/theme';
+import { hasVibrant, STOCK, themeChoices, themeOf } from '../shared/theme';
 import type { Lights } from '../shared/window';
 import type { Followed } from './links';
 import { bodyStart } from './livePreview';
@@ -139,7 +139,7 @@ import { created } from './note';
 import { drawingBoardLoader, useDrawingBoard, type DrawingSource } from './drawingLoader';
 import { embedsIn, setEmbeds } from './livePreview';
 import { diskChanged, leftJsonChanged, updatedNotice } from './outside';
-import { Onboarding } from './OnboardingView';
+import { Onboarding, type OnboardingLook } from './OnboardingView';
 import { foldersOf } from './palette';
 import { modifiedOf, useListing, wholeReads } from './listing';
 import { settingsRequests } from './settingsRequests';
@@ -549,8 +549,9 @@ export function App({ saved }: { saved: Opened }) {
   // What Settings says is of the Theme it names, never of one being arrowed through.
   const themeRead = useMemo(() => themeOf(settings.theme, themes), [settings.theme, themes]);
   // Onboarding's second step shows its Theme on the whole window until the overlay closes.
-  const [onboardingTheme, setOnboardingTheme] = useState<Theme | null>(null);
-  const scheme = useLook(onboardingTheme ?? theme);
+  const [onboardingLook, setOnboardingLook] = useState<OnboardingLook | null>(null);
+  const shown = onboardingLook ?? { theme, vibrant: settings.vibrantColours };
+  const scheme = useLook(shown.theme, shown.vibrant);
   const choices: Record<Look, { label: string; value: string }[]> = {
     theme: themeChoices(Object.keys(themes)),
   };
@@ -1537,6 +1538,7 @@ export function App({ saved }: { saved: Opened }) {
         changeListing({ type: 'trash', tree: null });
       }),
     choose: setPalette,
+    toggleVibrantColours: () => void saveSettings((s) => ({ vibrantColours: !s.vibrantColours })),
     toggleBookmark: () => void bookmark(),
     copyPath: () => {
       if (files && showing !== null)
@@ -1576,6 +1578,7 @@ export function App({ saved }: { saved: Opened }) {
     split: split.panes.length > 1,
     putAway: putAway(showing),
     notes,
+    vibrant: hasVibrant(themeRead.theme, schemeOf(themeRead.theme)),
   });
   const applies = (c: Command) => !c.when || c.when(nav, notebook());
   // A Command picked in the palette runs once the palette has closed and given focus back, or
@@ -2240,8 +2243,10 @@ export function App({ saved }: { saved: Opened }) {
                       read={themeRead}
                       scheme={schemeOf(themeRead.theme)}
                       themes={choices.theme}
+                      vibrant={settings.vibrantColours}
                       choiceLocked={loaded.problem !== null}
                       onChoose={(name) => void saveSettings({ theme: name })}
+                      onVibrant={(vibrantColours) => void saveSettings({ vibrantColours })}
                       onEdit={themeColours.change}
                       onSample={() =>
                         void window.neuron
@@ -2256,6 +2261,7 @@ export function App({ saved }: { saved: Opened }) {
                       loaded={loaded}
                       commands={commands}
                       themeRead={themeRead}
+                      scheme={schemeOf(themeRead.theme)}
                       update={update}
                       themes={choices.theme}
                       onSave={saveSettings}
@@ -2486,7 +2492,7 @@ export function App({ saved }: { saved: Opened }) {
           notebook={{ name: saved.name, avatar: settings.avatar }}
         />
       </div>
-      {onboarding && <Onboarding onTheme={setOnboardingTheme} onClose={stopOnboarding} />}
+      {onboarding && <Onboarding onLook={setOnboardingLook} onClose={stopOnboarding} />}
       {palette && (
         <Palette
           notes={entries}
@@ -2603,8 +2609,8 @@ function useOnboarding(open = false) {
 
 /** A window with no Notebook yet: Onboarding opens by itself, and cancelling leaves this to reopen it. */
 export function AddNotebook() {
-  const [theme, setTheme] = useState<Theme | null>(null);
-  useLook(theme ?? STOCK);
+  const [look, setLook] = useState<OnboardingLook | null>(null);
+  useLook(look?.theme ?? STOCK, look?.vibrant ?? false);
   const [onboarding, start, stop] = useOnboarding(true);
   return (
     <div className="grid grid-rows-[40px_1fr] h-screen">
@@ -2619,7 +2625,7 @@ export function AddNotebook() {
           </>
         )}
       </main>
-      {onboarding && <Onboarding onTheme={setTheme} onClose={stop} />}
+      {onboarding && <Onboarding onLook={setLook} onClose={stop} />}
     </div>
   );
 }

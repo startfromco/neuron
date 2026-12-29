@@ -47,6 +47,7 @@ function perform(
   putAway = false,
   code?: string,
   tasks: OpenTaskList | null = null,
+  vibrant = false,
 ) {
   const command = named(name);
   let w = 'panes' in nav ? nav : panesOf(nav);
@@ -58,6 +59,7 @@ function perform(
   const copied: [string, string][] = [];
   let moving = false;
   let choosing: string | undefined;
+  let toggled = false;
   let adding = false;
   let archiving = false;
   let trashing = false;
@@ -87,6 +89,7 @@ function perform(
     copy: (text, what) => void copied.push([text, what]),
     reveal: () => (revealing = true),
     choose: (what) => (choosing = what),
+    toggleVibrantColours: () => (toggled = true),
     move: () => (moving = true),
     note,
     tasks,
@@ -109,6 +112,7 @@ function perform(
       split: w.panes.length > 1,
       putAway,
       notes: context.nav.paths.filter((p) => p.endsWith('.md')),
+      vibrant,
     })
   )
     return null;
@@ -121,6 +125,7 @@ function perform(
     renamed,
     undone,
     choosing,
+    toggled,
     adding,
     moving,
     bookmarked,
@@ -260,11 +265,25 @@ test('Formatting Commands carry their group and apply only to a Note open in Edi
   for (const c of formatting) {
     expect([
       c.name,
-      c.when?.(showingB, { note: null, tasks: null, split: false, putAway: false, notes: [] }),
+      c.when?.(showingB, {
+        note: null,
+        tasks: null,
+        split: false,
+        putAway: false,
+        notes: [],
+        vibrant: false,
+      }),
     ]).toEqual([c.name, false]);
     expect([
       c.name,
-      c.when?.(showingB, { note, tasks: null, split: false, putAway: false, notes: [] }),
+      c.when?.(showingB, {
+        note,
+        tasks: null,
+        split: false,
+        putAway: false,
+        notes: [],
+        vibrant: false,
+      }),
     ]).toEqual([c.name, true]);
   }
   perform('Format: Bold', showingB, note);
@@ -369,6 +388,14 @@ test('Switch theme always applies, Theme files or none; Appearance is no Command
   expect(commands.some((c) => c.name === 'Switch appearance')).toBe(false);
 });
 
+test('Toggle vibrant colours is palette-only and applies while the Theme has some to show', () => {
+  const name = 'Toggle vibrant colours';
+  const run = (vibrant: boolean) => perform(name, threeTabs, null, false, undefined, null, vibrant);
+  expect(named(name).shortcut).toBeUndefined();
+  expect(run(true)?.toggled).toBe(true);
+  expect(run(false)).toBeNull();
+});
+
 test('Themes is palette-only and shows the Themes screen from anywhere', () => {
   expect(named('Themes').shortcut).toBeUndefined();
   for (const nav of [threeTabs, showingB, { ...showingB, search: true }])
@@ -449,6 +476,7 @@ test('every Command named in spec section 12 is there by that name', () => {
     'Remove Notebook',
     'Open Notebook in new window',
     'Switch theme',
+    'Toggle vibrant colours',
     'Themes',
     'Check for updates',
   ])
@@ -879,6 +907,7 @@ test('with the cursor in a Subtask, the palette says what the Task Commands do t
         split: false,
         putAway: false,
         notes: [],
+        vibrant: false,
       }),
     );
   expect(said({ id: 'a', open: true })).toEqual(ON_TASK);

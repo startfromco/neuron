@@ -252,10 +252,15 @@ export type Survey = {
   special: [attachment: string, archive: string, trash: string];
   /** The folder's own Theme, when it was a Notebook on another Mac; Carbon otherwise. */
   theme: Settings['theme'];
+  /** The folder's own Vibrant colours Setting: Onboarding never asks, but step 2 shows it. */
+  vibrantColours: Settings['vibrantColours'];
   /** That Theme's file, as text, when it is one of the folder's Theme files and not a built-in Theme: what step 2 shows the window in. */
   themeFile?: string;
-  /** The Registered Notebooks whose Settings can be copied, with their menu names and the Special folder names and Theme that copying prefills. */
-  notebooks: ({ path: string; label: string } & Pick<Survey, 'special' | 'theme' | 'themeFile'>)[];
+  /** The Registered Notebooks whose Settings can be copied, with their menu names and the Special folder names and look that copying prefills. */
+  notebooks: ({ path: string; label: string } & Pick<
+    Survey,
+    'special' | 'theme' | 'vibrantColours' | 'themeFile'
+  >)[];
 };
 
 /** What Onboarding writes: the Special folder names, the Theme, and the Registered Notebook whose Settings to copy, if any. */

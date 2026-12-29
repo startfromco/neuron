@@ -14,6 +14,7 @@ import {
 const defaults = {
   version: 1,
   theme: 'carbon',
+  vibrantColours: false,
   font: 'system-ui',
   interfaceFont: '',
   monospaceFont: '',
@@ -272,4 +273,15 @@ test('a Launchbar order that is not a list shows the default and is reported as 
     },
     ignored: ['viewIcons', 'actionIcons'],
   });
+});
+
+test('vibrant colours are off unless the file turns them on; anything but true or false is ignored', () => {
+  const read = (vibrantColours: unknown) => readSettings(JSON.stringify({ vibrantColours }));
+  expect(readSettings('{}').settings.vibrantColours).toBe(false);
+  expect(read(true)).toMatchObject({ settings: { vibrantColours: true }, ignored: [] });
+  for (const bad of ['true', 1, null, {}]) {
+    const { settings, ignored } = read(bad);
+    expect(settings.vibrantColours, `${JSON.stringify(bad)}`).toBe(false);
+    expect(ignored, `${JSON.stringify(bad)}`).toHaveLength(1);
+  }
 });

@@ -70,6 +70,7 @@ import {
   PanelRight,
   Paperclip,
   Pilcrow,
+  Rainbow,
   Redo2,
   RefreshCw,
   RemoveFormatting,
@@ -200,6 +201,8 @@ export type Context = {
   reveal: () => void;
   /** Lists a look Setting's choices in the palette, each previewed while arrowing, or every Conflicted copy to open. */
   choose: (what: 'theme' | 'conflicted') => void;
+  /** Turns the Vibrant colours Setting on or off. */
+  toggleVibrantColours: () => void;
   /** Zooms the window one step in (`1`) or out (`-1`), or resets it (`0`). */
   zoom: (step: -1 | 0 | 1) => void;
   /** Shows the Left sidebar beside the Panes, or hides it. */
@@ -230,6 +233,8 @@ export type Notebook = {
   putAway: boolean;
   /** The Notes the Selection holds, a selected Folder counting by the Notes under it. */
   notes: readonly string[];
+  /** The Theme has a vibrant colour to show in the list on screen. */
+  vibrant: boolean;
 };
 
 /** What a right-click on a list lands on: a Note, Drawing or Attachment row, a Folder row, or the space below the rows. */
@@ -790,6 +795,12 @@ export const commands: Command[] = [
   { name: 'Reset Launchbar order', icon: ListRestart, run: (c) => c.resetLaunchbarOrder() },
   { name: 'Themes', icon: Palette, run: (c) => c.dispatch({ type: 'settings', themes: true }) },
   { name: 'Switch theme', icon: SwatchBook, inPalette: true, run: (c) => c.choose('theme') },
+  {
+    name: 'Toggle vibrant colours',
+    icon: Rainbow,
+    when: (_, { vibrant }) => vibrant,
+    run: (c) => c.toggleVibrantColours(),
+  },
   {
     name: 'Show conflicted copies',
     icon: Files,
