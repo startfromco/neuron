@@ -4166,7 +4166,12 @@ const todos: Scenario = {
       await t.check('an Open todo is a Tab again after a relaunch, with its Tasks', async () => {
         await openToEdit(chores);
         const tabs = await page.evaluate<string[]>(TABS);
+        // What "Add a task" holds is saved as a Task on the way out.
+        await page.evaluate(`${ADD}.focus()`);
+        await page.type('Typed at the end');
+        const before = written(chores)!;
         await app.quit();
+        equal(written(chores), ['Typed at the end', ...before], 'the Tasks on disk');
         app = await launch({ notebook, support, env });
         ({ page } = app);
         await page.until(

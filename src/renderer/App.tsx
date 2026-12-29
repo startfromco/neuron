@@ -915,6 +915,15 @@ export function App({ saved }: { saved: Opened }) {
     }
   }, [saver, followMove]);
 
+  /** `leaveField`, and what "Add a task" holds in the Todos showing, or those `at` picks, becomes a Task of each. */
+  const leaveTyping = useCallback(
+    (at: (path: string) => boolean = () => true) => {
+      for (const { current } of taskLists) if (current && at(current.path)) current.take();
+      return leaveField();
+    },
+    [taskLists],
+  );
+
   /**
    * Archive and Trash (spec section 14): the rows or Note mirror into the Archive or trash folder, or
    * back out of it, as one batch with an Undo on the quiet line. Their Tabs close and the selection
@@ -926,12 +935,7 @@ export function App({ saved }: { saved: Opened }) {
       moving.current = true;
       // Their Tabs are about to close: what is typed there is saved first, or it would be written after
       // them, as a new file where they were. Typing done while main moves them goes with them.
-      const leave = () => {
-        for (const { current } of taskLists)
-          if (current && paths.some((p) => current.path === p || isIn(p, current.path)))
-            current.take();
-        return leaveField();
-      };
+      const leave = () => leaveTyping((path) => paths.some((p) => path === p || isIn(p, path)));
       const field = leave();
       try {
         const done = await saver.exclusive(async () => {
@@ -966,7 +970,7 @@ export function App({ saved }: { saved: Opened }) {
         moving.current = false;
       }
     },
-    [saver, acted, taskLists],
+    [saver, acted, leaveTyping],
   );
 
   const onTitle = useCallback(
@@ -1195,7 +1199,7 @@ export function App({ saved }: { saved: Opened }) {
     window.addEventListener('blur', onBlur);
     let field: HTMLElement | null = null;
     const onClosing = async () => {
-      field = leaveField(); // saves what is typed there, before the saves are waited for
+      field = leaveTyping(); // saves what is typed there, before the saves are waited for
       landed.clear(); // from here it says only where these last saves land
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
@@ -1208,7 +1212,7 @@ export function App({ saved }: { saved: Opened }) {
       const lost = tabs.some((t) => !isJson(t) && unwritten.has(t) && !fresh.includes(t));
       const notes = await saver.save();
       // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
-      const leave = () => (field = leaveField() ?? field);
+      const leave = () => (field = leaveTyping() ?? field);
       const colours = await lastSaves(leave, savingSettings, themeColours);
       return notes && !lost && colours && savingSettings.refused() === refused;
     };
@@ -1220,7 +1224,7 @@ export function App({ saved }: { saved: Opened }) {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing, landed, changing, themeColours, savingSettings]);
+  }, [saver, unwritten, writing, landed, changing, themeColours, savingSettings, leaveTyping]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
