@@ -2773,6 +2773,15 @@ const todos: Scenario = {
     // What Add Attachment gets in place of the Mac's Open dialog, and where files outside the Notebook are.
     const choose = join(support, 'choose.json');
     const env = { NEURON_BENCH_CHOOSE: choose };
+    /** The dialog's answer, or a pipe to keep it open; what a check that failed left there would hang the next. */
+    const answered = (text: string) => {
+      rmSync(choose, { force: true });
+      writeFileSync(choose, text);
+    };
+    const unanswered = () => {
+      rmSync(choose, { force: true });
+      execFileSync('mkfifo', [choose]);
+    };
     let app = await launch({ notebook, support, env });
     let { page } = app;
     const BLANK = 'Untitled.todo';
@@ -2814,6 +2823,12 @@ const todos: Scenario = {
       await page.type(title);
       await page.key('Enter');
     };
+    /** Opens a Todo from the Explorer, in Edit mode: a Todo opens in Read mode the first time. */
+    const openToEdit = async (path: string) => {
+      await openInExplorer(page, path);
+      if (!(await page.evaluate<boolean>(`!!${ADD}`))) await page.key('e', { meta: true });
+      await page.until(ADD, 'Edit mode');
+    };
     const focusTask = (title: string) =>
       page.evaluate(
         `(() => { const f = [...document.querySelectorAll('.task-list [data-open-task] textarea[data-field=title]')].find((f) => f.value === ${JSON.stringify(title)}); f.focus(); f.setSelectionRange(f.value.length, f.value.length); })()`,
@@ -2852,6 +2867,9 @@ const todos: Scenario = {
           await showing(BLANK);
           await sleep(1300); // past autosave
           files(kept, 'the files while it is empty');
+          await page.key('e', { meta: true });
+          await sleep(100);
+          equal(await page.evaluate(`!!${ADD}`), true, 'Edit mode, with no file to read');
           await away();
           equal(await page.evaluate(TABS), [], 'the Tabs');
         }
@@ -2941,9 +2959,78 @@ const todos: Scenario = {
         },
       );
       await t.check(
+        'an existing one opens in Read mode, where Tasks are completed and nothing else changes',
+        async () => {
+          const path = 'Read.todo';
+          writeFileSync(
+            file(path),
+            JSON.stringify({
+              type: 'neuron-todo',
+              version: 1,
+              tasks: [
+                task('a', 'Ring', { details: 'See [site](https://a.com) or **https://b.com/x**' }),
+                task('b', 'Write'),
+              ],
+            }),
+          );
+          await explorer(page);
+          await page.until(`${ROWS('Explorer')}.includes('${path}')`, 'its row');
+          await openInExplorer(page, path);
+          const EDITS = `document.querySelectorAll('.task-list :is(input, textarea:not([readonly]), button[aria-label^="More for"], button[aria-label^="Move "])').length`;
+          await page.until(`document.querySelector('[aria-label="Complete Ring"]')`, 'its Tasks');
+          equal(await page.evaluate(EDITS), 0, 'what can be edited');
+          equal(
+            await page.evaluate(
+              `[...document.querySelectorAll('.task-list a')].map((a) => [a.textContent, a.getAttribute('href')])`,
+            ),
+            [
+              ['site', 'https://a.com'],
+              ['https://b.com/x', 'https://b.com/x'],
+            ],
+            'the web addresses',
+          );
+          await page.evaluate(`document.querySelector('[aria-label="Complete Ring"]').click()`);
+          await eventually(() => equalTo(written(path), ['Write', 'Ring ✓']), 'it completed');
+          await page.press('z', 90, { meta: true });
+          await eventually(() => equalTo(written(path), ['Ring', 'Write']), 'the undo');
+          equal(await page.evaluate(EDITS), 0, 'what can be edited after the undo');
+        },
+      );
+      await t.check(
+        'switching to Read mode keeps what "Add a task" holds and drops no row still dragged',
+        async () => {
+          const path = 'Read.todo';
+          const mode = async (edit: boolean) => {
+            await page.key('e', { meta: true });
+            await page.until(`!!${ADD} === ${edit}`, edit ? 'Edit mode' : 'Read mode');
+          };
+          await mode(true);
+          await page.evaluate(`${ADD}.focus()`);
+          await page.type('Half typed');
+          await mode(false);
+          const all = ['Half typed', 'Ring', 'Write'];
+          await eventually(() => equalTo(written(path), all), 'it on disk as a Task');
+          await mode(true);
+          const [x, y, top] = await page.evaluate<number[]>(
+            `(() => { const rows = [...document.querySelectorAll('.task-list [data-open-task]')]; const h = rows[2].querySelector('button[aria-label="Move Write"]').getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, rows[0].getBoundingClientRect().top + 4]; })()`,
+          );
+          await mouse(page, 'mouseMoved', x!, y!, 0);
+          await mouse(page, 'mousePressed', x!, y!, 1);
+          await mouse(page, 'mouseMoved', x!, top!, 1);
+          await open(['Write', 'Half typed', 'Ring']);
+          await mode(false);
+          await mouse(page, 'mouseReleased', x!, top!, 0);
+          await sleep(1300); // past autosave
+          equal(written(path), all, 'the order on disk');
+          await away();
+          rmSync(file(path));
+          await page.until(`!${ROWS('Explorer')}.includes('${path}')`, 'its row gone');
+        },
+      );
+      await t.check(
         'Tasks reorder, complete, delete and reopen, and undo takes each back',
         async () => {
-          await openInExplorer(page, chores);
+          await openToEdit(chores);
           await open(['Sweep', 'Mop', 'Dust']);
           // By its handle, to the top; then back by undo.
           const [x, y, top] = await page.evaluate<number[]>(
@@ -3059,7 +3146,7 @@ const todos: Scenario = {
           writeFileSync(file('Undo too.md'), 'text\n');
           await explorer(page);
           await page.until(`${ROWS('Explorer')}.includes('Undo too.md')`, 'their rows');
-          await openInExplorer(page, 'Undo.todo');
+          await openToEdit('Undo.todo');
           await open(['Keep']);
           await add('More');
           await open(['More', 'Keep']);
@@ -3068,7 +3155,7 @@ const todos: Scenario = {
           await select(page, ['Undo.todo', 'Undo too.md']);
           await page.key('d', { meta: true });
           await page.until(`${NOTICE}.includes('Bookmarked 2 items')`, 'the Bookmarks');
-          await openInExplorer(page, 'Undo.todo');
+          await openToEdit('Undo.todo');
           await open(['More', 'Keep']);
           await page.press('z', 90, { meta: true });
           await open(['Keep']);
@@ -3175,7 +3262,7 @@ const todos: Scenario = {
       await t.check(
         'one changed outside reloads in place, and with unsaved changes keeps both',
         async () => {
-          await openInExplorer(page, chores);
+          await openToEdit(chores);
           await open(['Mop']);
           const next = disk(chores);
           next.tasks.unshift(task('e', 'Iron'));
@@ -3230,7 +3317,7 @@ const todos: Scenario = {
           put([task('a', 'Pack'), task('b', 'Move')]);
           await away();
           await page.until(`${ROWS('Explorer')}.includes('${busy}')`, 'its row');
-          await openInExplorer(page, busy);
+          await openToEdit(busy);
           await open(['Pack', 'Move']);
           await sleep(1000);
           // The very title being typed in is changed outside.
@@ -3280,7 +3367,7 @@ const todos: Scenario = {
           await away();
           rmSync(file(busy));
           await page.until(`!${ROWS('Explorer')}.includes('${busy}')`, 'its row gone');
-          await openInExplorer(page, chores);
+          await openToEdit(chores);
         },
       );
       await t.check('the same Todo in both Panes shows a change made in the other', async () => {
@@ -3323,7 +3410,7 @@ const todos: Scenario = {
         'Trash writes its date into the file and Restore takes it out; in the Trash it cannot change',
         async () => {
           if (!(await page.evaluate<boolean>(`${SHOWING} === ${JSON.stringify(chores)}`)))
-            await openInExplorer(page, chores);
+            await openToEdit(chores);
           await sleep(1100); // every save done
           const was = read(notebook, chores);
           await paletteRun(page, 'Archive');
@@ -3340,7 +3427,7 @@ const todos: Scenario = {
           await page.key('a', { meta: true, shift: true });
           await page.until(`${NOTICE}.includes('Unarchived Chores')`, 'the Unarchived line');
           equal(read(notebook, chores), was, 'the unarchived file');
-          await openInExplorer(page, chores);
+          await openToEdit(chores);
           await paletteRun(page, 'Trash');
           await page.until(`${NOTICE}.includes('Trashed Chores')`, 'the Trashed line');
           const trashed = `.trash/${chores}`;
@@ -3487,7 +3574,7 @@ const todos: Scenario = {
           );
           await explorer(page);
           await page.until(`${ROWS('Explorer')}.includes('${move}')`, 'its row');
-          await openInExplorer(page, move);
+          await openToEdit(move);
           await open(['Passport', 'Boxes', 'Water']);
           await clickOn(`${BLOCK('Passport')}.querySelector('[aria-label="More for Passport"]')`);
           const all = ['Add due date', 'Add subtask', 'Add attachment', 'Delete Task'];
@@ -3650,7 +3737,7 @@ const todos: Scenario = {
           );
           await explorer(page);
           await page.until(`${ROWS('Explorer')}.includes('${keep}')`, 'its row');
-          await openInExplorer(page, keep);
+          await openToEdit(keep);
           await open(['Pack']);
           await focusTask('Pack');
           await paletteRun(page, 'Add Subtask');
@@ -3682,7 +3769,7 @@ const todos: Scenario = {
           equal(existsSync(file(keep)), false, 'a file where it was');
           equal(steps(`.archive/${keep}`), ['Boxes', 'Tape'], 'the Subtasks in the Archive');
           rmSync(file(`.archive/${keep}`));
-          await openInExplorer(page, move);
+          await openToEdit(move);
           await open(['Passport', 'Boxes', 'Water']);
           await page.click('.task-list button', { text: 'Completed1' });
         },
@@ -3765,8 +3852,7 @@ const todos: Scenario = {
           mkdirSync(file('Papers'), { recursive: true });
           writeFileSync(join(outside, 'photo.png'), 'a photo');
           writeFileSync(file('Papers/lease.pdf'), 'a lease');
-          writeFileSync(
-            choose,
+          answered(
             JSON.stringify([join(outside, 'photo.png'), file('Papers/lease.pdf'), file('Plan.md')]),
           );
           await menu(`${BLOCK('Passport')}.querySelector('textarea')`, 'Add attachment');
@@ -3812,8 +3898,7 @@ const todos: Scenario = {
         'files chosen while the Todo is moved go to it, and the palette adds and removes an Attachment',
         async () => {
           // The dialog open until its answer is written, by a pipe in its place.
-          rmSync(choose);
-          execFileSync('mkfifo', [choose]);
+          unanswered();
           await focusTask('Boxes');
           await paletteRun(page, 'Add Attachment');
           await sleep(300);
@@ -3857,7 +3942,7 @@ const todos: Scenario = {
             equal(read(notebook, '.attachment/photo.png'), 'a photo', 'the one in the Notebook');
             equal(readFileSync(photo, 'utf8'), 'a photo', 'the original');
           };
-          execFileSync('mkfifo', [choose]);
+          unanswered();
           await focusTask('Boxes');
           await paletteRun(page, 'Add Attachment');
           await sleep(300);
@@ -3869,7 +3954,7 @@ const todos: Scenario = {
           renameSync(join(support, move), file(move));
           await explorer(page);
           await page.until(`${ROWS('Explorer')}.includes('${move}')`, 'its row again');
-          await openInExplorer(page, move);
+          await openToEdit(move);
           await page.until(`!${said}`, 'the notice gone', 8000);
           await focusTask('Boxes');
           await paletteRun(page, 'Add Attachment');
@@ -3895,10 +3980,10 @@ const todos: Scenario = {
               `!window.before && ${ROWS('Explorer')}.includes('${move}')`,
               'its row again',
             );
-            await openInExplorer(page, move);
+            await openToEdit(move);
             await open(['Passport', 'Boxes', 'Water']);
           };
-          execFileSync('mkfifo', [choose]);
+          unanswered();
           await focusTask('Boxes');
           await paletteRun(page, 'Add Attachment');
           await sleep(300);
@@ -3907,7 +3992,7 @@ const todos: Scenario = {
           await sleep(700); // time enough for a copy to be made
           equal(existsSync(copy), false, 'the copy');
           rmSync(choose);
-          writeFileSync(choose, photo);
+          answered(photo);
           // A reloaded page no one has clicked in hears no field take the focus while another app is in front.
           await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
           await focusTask('Boxes');
@@ -3933,7 +4018,7 @@ const todos: Scenario = {
         'a file a Task took as the page was already reloading stays, and one no Task took goes',
         async () => {
           const copy = file('.attachment/photo 1.png');
-          writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]));
+          answered(JSON.stringify([join(support, 'outside/photo.png')]));
           /** Reloads with a copy just made; `last` is what the page does as it goes, the reload under way by then. */
           const reload = async (last: string) => {
             await page.evaluate(
@@ -3956,7 +4041,7 @@ const todos: Scenario = {
           await reload('');
           await eventually(() => !existsSync(copy), 'the copy no Task took gone');
           rmSync(choose);
-          await openInExplorer(page, move);
+          await openToEdit(move);
           await open(['Passport', 'Boxes', 'Water']);
         },
       );
@@ -4000,7 +4085,7 @@ const todos: Scenario = {
           );
           await away();
           rmSync(file('Moves.md'));
-          await openInExplorer(page, move);
+          await openToEdit(move);
           await open(['Passport', 'Boxes', 'Water']);
         },
       );
@@ -4051,7 +4136,7 @@ const todos: Scenario = {
         },
       );
       await t.check('an Open todo is a Tab again after a relaunch, with its Tasks', async () => {
-        await openInExplorer(page, chores);
+        await openToEdit(chores);
         const tabs = await page.evaluate<string[]>(TABS);
         await app.quit();
         app = await launch({ notebook, support, env });
@@ -4064,7 +4149,7 @@ const todos: Scenario = {
         await page.until(`${TABS}.length && ${SHOWING}?.endsWith('.todo')`, 'a Todo showing');
       });
       await t.check('a file no Task took when Neuron quits leaves no copy behind', async () => {
-        writeFileSync(choose, JSON.stringify([join(support, 'outside/photo.png')]));
+        answered(JSON.stringify([join(support, 'outside/photo.png')]));
         await page.evaluate(`window.neuron.chooseAttachments('${chores}').then(() => {})`);
         equal(existsSync(file('.attachment/photo 1.png')), true, 'the copy made');
         await app.quit();
@@ -4857,10 +4942,16 @@ const scheduledScenario: Scenario = {
       `${RIGHT_PANEL}.querySelector('[data-day="${due}"]:not([data-outside]) button')`;
     const DOTTED = (due: string) => `getComputedStyle(${DAY(due)}, '::after').content !== 'none'`;
     const click = (element: string) => pointAndClick(page, element);
-    /** Pages the calendar to the month `due` is in, from today's. */
+    /** Pages the calendar to the month `due` is in, from the one it shows. */
     const pageTo = async (due: string) => {
-      if (due.slice(0, 7) !== day(0).slice(0, 7))
-        await click(`${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]')`);
+      const shown = await page.evaluate<string>(
+        `${RIGHT_PANEL}.querySelector('[data-day]:not([data-outside])').dataset.day`,
+      );
+      const by = due.slice(0, 7).localeCompare(shown.slice(0, 7));
+      if (by)
+        await click(
+          `${RIGHT_PANEL}.querySelector('[aria-label="Go to the ${by > 0 ? 'Next' : 'Previous'} Month"]')`,
+        );
       await page.until(DAY(due), `${due} in the calendar`);
     };
     /** ⌥⌘→, and the sidebar shown or hidden by it. */
@@ -4952,7 +5043,7 @@ const scheduledScenario: Scenario = {
       await t.check(
         'a circle completes a Task of a Todo that is not open, in its file alone',
         async () => {
-          await pageTo(day(-1)).catch(() => {}); // yesterday may be in the month before
+          await pageTo(day(-1)); // yesterday may be in the month before
           await click(CIRCLE('Potatoes'));
           await rows(FIRST.slice(1));
           await eventually(
@@ -4983,21 +5074,24 @@ const scheduledScenario: Scenario = {
       await t.check('a click on a row opens its Todo with that Task focused', async () => {
         await click(ROW('Books'));
         await page.until(`${SHOWING} === 'Home/Errands.todo'`, 'its Todo');
-        const FOCUSED = `document.activeElement?.matches('.task-list textarea') && document.activeElement.value`;
-        await page.until(`${FOCUSED} === 'Books'`, 'the cursor in Books');
+        // In Read mode, as a Todo opens, the focus is on its checkbox.
+        const FOCUSED = `document.activeElement?.closest('.task-list [data-task]') && document.activeElement.getAttribute('aria-label')`;
+        await page.until(`${FOCUSED} === 'Complete Books'`, 'the focus on Books');
         await click(ROW('Any time'));
-        await page.until(`${FOCUSED} === 'Any time'`, 'the cursor in Any time');
+        await page.until(`${FOCUSED} === 'Complete Any time'`, 'the focus on Any time');
         // Opened again by its Tab, no Task is asked for any more.
         await openByPalette(page, 'Note', 'Note.md');
         await open('Home/Errands.todo');
         await sleep(200);
-        equal(await page.evaluate(FOCUSED), false, 'the cursor in a Task');
+        equal(await page.evaluate(`!!(${FOCUSED})`), false, 'the focus on a Task');
       });
       await t.check(
         'in an Open todo it keeps what is typed and not saved, in the field too, and can be undone',
         async () => {
           const titleOf = (value: string) =>
             `[...document.querySelectorAll('.task-list textarea[data-field=title]')].find((f) => f.value === '${value}')`;
+          await page.key('e', { meta: true });
+          await page.until(titleOf('Books'), 'Edit mode');
           await page.evaluate(`${titleOf('Books')}.focus()`);
           await page.press('End', 35);
           await page.type(' back');
@@ -5075,6 +5169,7 @@ const scheduledScenario: Scenario = {
       await t.check(
         'from the keyboard: Tab goes from the calendar to each circle and row, and completing goes on to the next',
         async () => {
+          await pageTo(day(0));
           await page.evaluate(
             `${RIGHT_PANEL}.querySelector('[aria-label="Go to the Next Month"]').focus()`,
           );
@@ -5125,6 +5220,7 @@ const scheduledScenario: Scenario = {
           'due yesterday',
           6000,
         );
+        await pageTo(day(1));
         await page.until(
           `${RIGHT_PANEL}.querySelector('[data-today]').dataset.day === '${day(1)}'`,
           'the calendar’s today',
