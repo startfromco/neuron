@@ -1129,6 +1129,15 @@ export function App({ saved }: { saved: Opened }) {
   /** New Folder (spec section 13). A Command for the palette. */
   const newFolder = useCallback(() => startDraft('folder'), [startDraft]);
 
+  /** A Todo just made at `path` opens in Edit mode, ready to type in. */
+  const madeTodo = useCallback(
+    (path: string) => {
+      todos.loaded(path, BLANK_TODO, false);
+      saver.opened(path, fileOf(BLANK_TODO));
+    },
+    [todos, saver],
+  );
+
   /** Enter on a new row: a Folder is made and selected; a Note or Drawing is made and opened. */
   const creating = useRef(false);
   const onDraft = useCallback(
@@ -1165,17 +1174,14 @@ export function App({ saved }: { saved: Opened }) {
       }
       try {
         acted(made);
-        if (kind === 'todo') {
-          todos.loaded(made.path, BLANK_TODO, false);
-          saver.opened(made.path, fileOf(BLANK_TODO));
-        }
+        if (kind === 'todo') madeTodo(made.path);
         dispatch({ type: 'open', path: made.path });
       } finally {
         creating.current = false;
         setDraft(null);
       }
     },
-    [draft, acted, todos, saver],
+    [draft, acted, madeTodo],
   );
 
   useEffect(() => {
@@ -1775,10 +1781,7 @@ export function App({ saved }: { saved: Opened }) {
                 created(new Date()),
               );
           acted(made);
-          if (isTodo(broken)) {
-            todos.loaded(made.path, BLANK_TODO, false);
-            saver.opened(made.path, fileOf(BLANK_TODO));
-          }
+          if (isTodo(broken)) madeTodo(made.path);
           path = made.path;
         } catch (e) {
           return setQuiet({ text: `Couldn’t create ${titleOf(broken)}: ${whyNot(e)}` });
@@ -1787,7 +1790,7 @@ export function App({ saved }: { saved: Opened }) {
       setJump({ path, heading: link.heading });
       dispatch({ type: 'in', pane, action: { type: 'open', path } });
     },
-    [acted, todos, saver],
+    [acted, madeTodo],
   );
 
   /** Drag the line between Panes: each keeps at least a quarter of the window. */
@@ -2166,17 +2169,13 @@ export function App({ saved }: { saved: Opened }) {
                       aimed={focused ? aimed : null}
                       onAimed={onAimed}
                       onCommand={(name) => run(commands.find((c) => c.name === name)!)}
-                      shortcutOf={(name) => {
-                        if (name === 'Switch Read mode and Edit mode' && focused) {
-                          const c = commands.find((cmd) => cmd.name === name);
-                          return !onboarding &&
-                            !putAway(shows) &&
-                            (todos.get(shows)?.fault ?? null) === null
-                            ? c?.shortcut
-                            : undefined;
-                        }
-                        return keyOf(name);
-                      }}
+                      shortcutOf={(name) =>
+                        // A Todo just opened draws its Toolbar before the Commands can ask its Task
+                        // list; the Toolbar itself leaves the Shortcut off where the mode is fixed.
+                        name === 'Switch Read mode and Edit mode' && focused && !onboarding
+                          ? commands.find((c) => c.name === name)!.shortcut
+                          : keyOf(name)
+                      }
                       menu={{ held, onOpenChange: onMenuOpenChange }}
                       findFile={fileFor(shows)}
                       readFiles={loadFiles}

@@ -47,9 +47,13 @@ export function openTodos(edited: (path: string, text: string) => void) {
     for (const watcher of watchers) watcher(path, was);
   };
   let openings = 0;
-  const put = (path: string, next: OpenTodo, was = path) => {
+  /** `next` shows wherever the Todo at `path` does. */
+  const show = (path: string, next: OpenTodo) => {
     open.set(path, next);
     for (const listener of listeners.get(path) ?? []) listener();
+  };
+  const put = (path: string, next: OpenTodo, was = path) => {
+    show(path, next);
     tell(path, was);
   };
   /** The Todo at `path` becomes `todo` by a person's doing: it shows, and its file is to be written. */
@@ -139,8 +143,7 @@ export function openTodos(edited: (path: string, text: string) => void) {
     setRead(path: string, read: boolean): boolean {
       const now = open.get(path);
       if (!now || now.fault || now.read === read) return false;
-      open.set(path, { ...now, read });
-      for (const listener of listeners.get(path) ?? []) listener();
+      show(path, { ...now, read }); // no Task changed, so the watchers are not told
       return true;
     },
     /** Takes back the last change; false when there is none. */

@@ -48,7 +48,7 @@ import { DueRow } from './DuePicker';
 import { followDrag } from './rowDrag';
 import type { MenuEntry, MenuState } from './RowMenu';
 import { TagRow } from './TagRow';
-import { DraftField, Field } from './TaskField';
+import { DraftField, Field, type Keeper } from './TaskField';
 import { DotsMenu, RightClickMenu } from './TaskMenu';
 import { FoldWords, TaskWords } from './TaskPeek';
 import { BLOCK, BOX, FOLD, LEAD, ROW, SUBROW } from './taskRow';
@@ -258,7 +258,7 @@ export function TaskList({
   /** What a Subtask just kept mid-typing was typed as: its row goes on with that, a space at the end too. */
   const [carried, setCarried] = useState<{ sub: string; text: string } | null>(null);
   /** Hands on what the field being typed in holds; null when none holds anything. */
-  const keeperRef = useRef<((how?: 'letGo' | 'commit') => void) | null>(null);
+  const keeperRef = useRef<Keeper | null>(null);
   /** The Completed section, folded each time a Todo is opened. */
   const [unfolded, setUnfolded] = useState(false);
   const [was, setWas] = useState(opening);
@@ -470,6 +470,20 @@ export function TaskList({
     const refused = takes ? chosen.failed : [...chosen.names, ...chosen.failed];
     if (refused.length) onRefused(refused);
   };
+  /** What "Add a task" holds, which switching to Read mode, from this Pane or the other, makes a Task. */
+  const untaken = useRef('');
+  const mode = useRef({ opening, editing });
+  const keepUntaken = useEffectEvent(() => {
+    const before = mode.current;
+    mode.current = { opening, editing };
+    if (editing) return;
+    const text = untaken.current;
+    untaken.current = '';
+    // Another Todo that shows in its place is not where it was typed.
+    if (before.editing && before.opening === opening && can)
+      change((todo) => addTask(todo, text, new Date(), taskId(todo)));
+  });
+  useLayoutEffect(() => keepUntaken(), [opening, editing]);
   /** Undo and redo; the cursor goes to the Task when they take the Subtask it was in. */
   const goBack = (by: 'undo' | 'redo') => {
     if (!can) return;
@@ -482,7 +496,7 @@ export function TaskList({
 
   /** Switches between Read mode and Edit mode, flushing any in-progress edits on the way to Read mode. */
   const toggleRead = () => {
-    if (!can) return;
+    if (!can || unwritten) return;
     if (!read) {
       if (
         picking !== null &&
@@ -581,6 +595,7 @@ export function TaskList({
       path,
       readOnly: !can,
       read,
+      unwritten,
       toggleRead: () => latest.current.toggleRead(),
       keep: () => latest.current.keep(),
       letGo: () => latest.current.letGo(),
@@ -596,7 +611,7 @@ export function TaskList({
     return () => {
       if (listRef.current === list) listRef.current = null;
     };
-  }, [listRef, todos, path, can, read]);
+  }, [listRef, todos, path, can, read, unwritten]);
 
   // Switch Pane or a click brings the focus here; a New Todo opens with its Title ready to type over.
   useEffect(() => {
@@ -610,10 +625,9 @@ export function TaskList({
   const aimAt = useEffectEvent(() => {
     const at = { task: aimed!.task };
     const row = rowOf(at);
-    if (can && row) {
-      row.scrollIntoView({ block: 'nearest' });
-      focusRow(at);
-    } else row?.scrollIntoView({ block: 'nearest' });
+    row?.scrollIntoView({ block: 'nearest' });
+    // In a Todo that cannot change nothing of the row takes the focus.
+    if (can && row) focusRow(at);
     onAimed();
   });
   useEffect(() => {
@@ -737,7 +751,8 @@ export function TaskList({
       e,
       { boxes, from, scroller: root.current! },
       (to) => setDrag(to === null ? null : { at, to }),
-      (to) => change((todo) => moved(todo, at, to)),
+      // Let go once the Todo is in Read mode, it drops nothing.
+      (to) => !todos.get(path)?.read && change((todo) => moved(todo, at, to)),
     );
   };
   /** The Open tasks as they show: mid-drag, with the dragged row where it would land. */
@@ -965,19 +980,22 @@ export function TaskList({
                     data-stop
                     data-own-undo
                     onFocus={() => mark(null)}
+                    onChange={(e) => {
+                      untaken.current = e.currentTarget.value;
+                    }}
                     onKeyDown={(e) => {
                       const field = e.currentTarget;
                       if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
                       if (e.key === 'Escape' && field.value) {
                         // Esc first takes back what was typed; the next one puts the Todo away.
                         e.preventDefault();
-                        field.value = '';
+                        field.value = untaken.current = '';
                       }
                       if (e.key !== 'Enter') return;
                       e.preventDefault();
                       // At the top of the Open tasks, the row ready for the next.
                       if (change((todo) => addTask(todo, field.value, new Date(), taskId(todo))))
-                        field.value = '';
+                        field.value = untaken.current = '';
                     }}
                   />
                 </div>

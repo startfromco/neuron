@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { detailsSegments } from './detailsLinks';
+import { detailsSegments } from './detailsText';
+import { NO_LINKS, webAddressAt } from './links';
+import { embedState } from './livePreview';
 
 describe('detailsSegments', () => {
   test('empty and plain text without web addresses', () => {
@@ -61,13 +63,6 @@ describe('detailsSegments', () => {
       { text: 'https://example.com/a[1]', url: 'https://example.com/a[1]' },
       { text: ']' },
     ]);
-    expect(detailsSegments('"https://example.com/a","https://example.com/b"')).toEqual([
-      { text: '"' },
-      { text: 'https://example.com/a', url: 'https://example.com/a' },
-      { text: '","' },
-      { text: 'https://example.com/b', url: 'https://example.com/b' },
-      { text: '"' },
-    ]);
   });
 
   test('bare http(s) addresses require a dot in the host name; <url> does not', () => {
@@ -109,9 +104,6 @@ describe('detailsSegments', () => {
     expect(detailsSegments('[see https://in.example.com](https://out.example.com)')).toEqual([
       { text: 'see https://in.example.com', url: 'https://out.example.com' },
     ]);
-    expect(detailsSegments('[see [1]](https://example.com/ref)')).toEqual([
-      { text: 'see [1]', url: 'https://example.com/ref' },
-    ]);
     expect(detailsSegments('[note [more](https://example.com)]')).toEqual([
       { text: '[note ' },
       { text: 'more', url: 'https://example.com' },
@@ -152,6 +144,32 @@ describe('detailsSegments', () => {
       { text: 'two', url: 'https://two.example.com' },
       { text: '\n' },
       { text: 'https://localhost:3000', url: 'https://localhost:3000' },
+    ]);
+  });
+
+  test('the same addresses open as in a Note', () => {
+    const cases: [string, string[]][] = [
+      ['**https://a.com/x**', ['https://a.com/x']],
+      ['https://a.com,https://b.com', ['https://a.com', 'https://b.com']],
+      ['https://a.com…', ['https://a.com']],
+      ['`https://a.com`', []],
+      ['[label](https://a.com "title")', ['https://a.com']],
+      ['\\[label](https://a.com)', ['https://a.com']],
+      ['![photo](https://a.com/p.png)', []],
+      ['[see [1]](https://a.com)', ['https://a.com']],
+      ['mailto:a@b.com,c@d.com', ['mailto:a@b.com']],
+    ];
+    for (const [text, urls] of cases) {
+      const state = embedState('', text, NO_LINKS);
+      const inNote = new Set(
+        Array.from(text, (_, at) => webAddressAt(state, at)).filter((url) => url !== null),
+      );
+      const inDetails = detailsSegments(text).flatMap(({ url }) => url ?? []);
+      expect([text, inDetails]).toEqual([text, urls]);
+      expect([text, [...inNote]]).toEqual([text, urls]);
+    }
+    expect(detailsSegments('[label](https://a.com "title")')).toEqual([
+      { text: 'label', url: 'https://a.com' },
     ]);
   });
 });

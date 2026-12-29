@@ -4,6 +4,9 @@ import { Textarea } from '@/components/ui/textarea';
 /** How long typing rests before it is kept, as a Note's is. */
 const REST = 1000;
 
+/** Hands on what a field holds: `letGo` as in `OpenTaskList`, `commit` to end the edit now. */
+export type Keeper = (how?: 'letGo' | 'commit') => void;
+
 type FieldProps = {
   /** As the Todo has it. */
   value: string;
@@ -17,8 +20,8 @@ type FieldProps = {
   required?: boolean;
   /** What is typed in it already, as it first shows. */
   carried?: string;
-  /** Set, while it holds typing, to what hands that on: `letGo` as in `OpenTaskList`, `commit` to end the edit now. */
-  keeperRef: RefObject<((how?: 'letGo' | 'commit') => void) | null>;
+  /** Set while it holds typing. */
+  keeperRef: RefObject<Keeper | null>;
   label: string;
   placeholder?: string;
   className?: string;
@@ -72,7 +75,7 @@ export function Field({
     const draft = take();
     if (draft !== null && worded(draft) !== value) onCommit(draft);
   };
-  const keep = (how?: 'letGo' | 'commit') => {
+  const keep: Keeper = (how) => {
     if (how === 'commit') return commit();
     const letGo = how === 'letGo';
     const { draft, value, onCommit } = latest.current;

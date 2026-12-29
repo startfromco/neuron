@@ -762,6 +762,7 @@ const taskList = (task: ReturnType<OpenTaskList['task']>, readOnly = false, read
     path: 'Plan.todo',
     readOnly,
     read,
+    unwritten: false,
     toggleRead: () => void did.push('toggleRead'),
     keep: () => void did.push('keep'),
     letGo: () => void did.push('let go'),
@@ -823,6 +824,12 @@ test('Switch Read mode and Edit mode works on an editable Todo and is disabled o
   const locked = taskList({ id: 'a', open: true }, true, true);
   expect(
     perform('Switch Read mode and Edit mode', onTodo, null, false, undefined, locked.tasks),
+  ).toBeNull();
+
+  // A New Todo with no file yet stays in Edit mode.
+  const blank = { ...taskList(null).tasks, unwritten: true };
+  expect(
+    perform('Switch Read mode and Edit mode', onTodo, null, false, undefined, blank),
   ).toBeNull();
 });
 

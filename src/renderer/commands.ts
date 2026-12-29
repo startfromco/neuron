@@ -131,6 +131,8 @@ export type OpenTaskList = {
   readOnly: boolean;
   /** In Read mode: Tasks and Subtasks can still be completed and reopened; other edits need Edit mode. */
   read: boolean;
+  /** A New Todo with no file yet: it stays in Edit mode, as nothing in it could be read or completed. */
+  unwritten: boolean;
   /** Switches between Read mode and Edit mode. */
   toggleRead: () => void;
   /** What is being typed joins the Todo, with the cursor staying where it is. */
@@ -616,7 +618,7 @@ export const commands: Command[] = [
     board: 'dead',
     shortcut: 'Mod+E',
     when: (_, { note, tasks }) =>
-      (note !== null && !note.readOnly) || (tasks !== null && !tasks.readOnly),
+      (note !== null && !note.readOnly) || (tasks !== null && !tasks.readOnly && !tasks.unwritten),
     run: ({ note, tasks }) => {
       if (note) {
         note.view.dispatch({ effects: toggleReadMode.of(null) });

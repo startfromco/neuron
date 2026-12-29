@@ -1,6 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Fragment, useEffect, useState, type ComponentProps } from 'react';
-import { detailsSegments } from '../shared/detailsLinks';
+import { Fragment, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import {
   completedTasks,
   EMPTY_TODO,
@@ -12,6 +11,7 @@ import {
 import { isOverdue } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import { AttachmentChips, type FindFile } from './AttachmentChips';
+import { detailsSegments } from './detailsText';
 import { DueChip } from './DuePicker';
 import type { MenuState } from './RowMenu';
 import { BLOCK, BOX, CHEVRON, FOLD, LEAD, ROW, SUBROW } from './taskRow';
@@ -96,9 +96,10 @@ export function FoldWords({ unfolded, count }: { unfolded: boolean; count: numbe
 
 /** A Task's Details with web addresses underlined in the accent role and opened on click. */
 function DetailsText({ text, interactive }: { text: string; interactive: boolean }) {
+  const segments = useMemo(() => detailsSegments(text), [text]);
   return (
     <>
-      {detailsSegments(text).map((segment, i) =>
+      {segments.map((segment, i) =>
         segment.url ? (
           <a
             key={i}

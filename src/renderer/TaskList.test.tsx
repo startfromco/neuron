@@ -784,7 +784,7 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     };
   }
 
-  test('existing Todo opens in Read mode with locked Title/Tags, hidden edit controls, live checkboxes, Details links, Attachments, and undo/redo', async () => {
+  test('existing Todo opens in Read mode with locked Title/Tags, hidden edit controls, live checkboxes, web addresses in Details, Attachments, and undo/redo', async () => {
     const h = setup({ 'Plan.todo': writeTodo(sampleTodo) });
     await h.render('Plan.todo');
 
@@ -856,7 +856,7 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
       h.todos.get('Plan.todo')!.todo.tasks.find((t) => t.id === 't2')!.completed,
     ).toBeDefined();
 
-    // Unfold Completed section, verify formatted Details link, and reopen a Completed task.
+    // Unfold Completed section, verify web address in Details, and reopen a Completed task.
     const foldBtn = findAll(
       h.container,
       (n) => n.tagName === 'BUTTON' && n.textContent.includes('Completed'),
@@ -974,7 +974,7 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     expect(h.container.querySelector('[data-due-row]')).toBeNull();
     const scroller = findAll(h.container, (n) => n.className.includes('task-list'))[0]!;
     expect(document.activeElement).toBe(scroller);
-    // And the newly flushed URL is immediately formatted as a link in Read mode!
+    // And the newly flushed URL is immediately shown as a web address in Read mode.
     expect(h.container.querySelector('[data-task="t1"] a')?.getAttribute('href')).toBe(
       'https://new.example.com',
     );
@@ -1011,7 +1011,48 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     await h.unmount();
   });
 
-  test('archived, trashed and locked Todos stay Read mode only with disabled checkboxes, disabled Toolbar mode icon, and clickable Details links', async () => {
+  test('switching to Read mode makes a Task of what "Add a task" holds, in the Todo it was typed in', async () => {
+    const h = setup({
+      'Plan.todo': writeTodo(sampleTodo),
+      'Other.todo': writeTodo({ tags: [], bookmark: false, tasks: [] }),
+    });
+    const toggle = () => React.act(async () => h.listRef.current!.toggleRead());
+    const type = (text: string) =>
+      React.act(async () =>
+        changeValue(h.container.querySelector('input[aria-label="Add a task"]')!, text),
+      );
+    const titles = (path: string) => h.todos.get(path)!.todo.tasks.map((t) => t.title);
+    const before = sampleTodo.tasks.map((t) => t.title);
+    await h.render('Plan.todo');
+    await toggle();
+    await type('Pack a hat');
+    await toggle();
+    expect(titles('Plan.todo')).toEqual(['Pack a hat', ...before]);
+    // Once only, and nothing typed adds nothing.
+    await toggle();
+    await toggle();
+    expect(titles('Plan.todo')).toEqual(['Pack a hat', ...before]);
+
+    // Another Todo that shows in Read mode instead does not get it.
+    await toggle();
+    await type('Mine');
+    await h.render('Other.todo');
+    expect(h.listRef.current?.read).toBe(true);
+    expect(titles('Other.todo')).toEqual([]);
+    await h.unmount();
+  });
+
+  test('a New Todo with no file yet stays in Edit mode', async () => {
+    const h = setup({});
+    await h.render('Untitled.todo', { unwritten: true });
+    expect(h.listRef.current?.unwritten).toBe(true);
+    await React.act(async () => h.listRef.current!.toggleRead());
+    expect(h.listRef.current?.read).toBe(false);
+    expect(h.container.querySelector('input[aria-label="Add a task"]')).not.toBeNull();
+    await h.unmount();
+  });
+
+  test('archived, trashed and locked Todos stay Read mode only with disabled checkboxes, disabled Toolbar mode icon, and clickable web addresses in Details', async () => {
     const lockedFile = JSON.stringify({
       type: 'neuron-todo',
       version: 2,
@@ -1046,7 +1087,7 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     const boxes = findAll(h.container, (n) => n.getAttribute('role') === 'checkbox');
     expect(boxes.length).toBeGreaterThan(0);
     expect(boxes.every((b) => b.disabled)).toBe(true);
-    // Details links still open on click.
+    // web addresses in Details still open on click.
     const link = h.container.querySelector('[data-task="t1"] a')!;
     click(link);
     expect(h.dom.openWebAddress).toHaveBeenCalledWith('https://gov.example.com');
@@ -1158,7 +1199,7 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     });
   });
 
-  test('TaskPeek renders formatted Details links visually with tabIndex=-1 and does not open on click', async () => {
+  test('TaskPeek renders formatted web addresses in Details visually with tabIndex=-1 and does not open on click', async () => {
     dom = installDom(async () => writeTodo(sampleTodo));
     const root = createRoot(dom.container as unknown as Element);
     await React.act(async () => {
