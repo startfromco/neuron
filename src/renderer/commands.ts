@@ -137,11 +137,14 @@ export type OpenTaskList = {
   toggleRead: () => void;
   /** What is being typed joins the Todo, with the cursor staying where it is. */
   keep: () => void;
+  /** What "Add a task" holds becomes a Task now: the file is about to move and the Tab to close. */
+  take: () => void;
   /**
    * As `keep`, but every field lets go of what is typed in it, a title only emptied too: the Todo is
    * about to be read again, and nothing typed over the old text may be written over the new.
+   * With `gone` its file was deleted, and what "Add a task" holds goes with it.
    */
-  letGo: () => void;
+  letGo: (gone?: boolean) => void;
   /** Completes the current Task. */
   complete: () => void;
   /** Deletes the current Task for good. */

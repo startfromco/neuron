@@ -1033,13 +1033,39 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     await toggle();
     expect(titles('Plan.todo')).toEqual(['Pack a hat', ...before]);
 
-    // Another Todo that shows in Read mode instead does not get it.
+    // Another Todo that shows instead, in either mode, does not get it: the one left does.
     await toggle();
     await type('Mine');
     await h.render('Other.todo');
     expect(h.listRef.current?.read).toBe(true);
+    expect(titles('Plan.todo')).toEqual(['Mine', 'Pack a hat', ...before]);
+    await toggle();
+    await h.render('Plan.todo');
+    await type('Also mine');
+    await h.render('Other.todo');
+    expect(h.listRef.current?.read).toBe(false);
+    expect(h.container.querySelector('input[aria-label="Add a task"]')!.value).toBe('');
+    await toggle();
     expect(titles('Other.todo')).toEqual([]);
+    expect(titles('Plan.todo')).toEqual(['Also mine', 'Mine', 'Pack a hat', ...before]);
+
+    // A Todo whose file was deleted takes nothing, or closing its Tab would write the file again.
+    await h.render('Plan.todo');
+    await type('Too late');
+    await React.act(async () => h.listRef.current!.letGo(true));
     await h.unmount();
+    expect(titles('Plan.todo')).not.toContain('Too late');
+  });
+
+  test('a Todo left for something else keeps what "Add a task" holds as a Task', async () => {
+    const h = setup({ 'Plan.todo': writeTodo(sampleTodo) });
+    await h.render('Plan.todo');
+    await React.act(async () => h.listRef.current!.toggleRead());
+    await React.act(async () =>
+      changeValue(h.container.querySelector('input[aria-label="Add a task"]')!, 'Pack a hat'),
+    );
+    await h.unmount();
+    expect(h.todos.get('Plan.todo')!.todo.tasks[0]!.title).toBe('Pack a hat');
   });
 
   test('a New Todo with no file yet stays in Edit mode', async () => {

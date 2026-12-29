@@ -3011,6 +3011,19 @@ const todos: Scenario = {
           const all = ['Half typed', 'Ring', 'Write'];
           await eventually(() => equalTo(written(path), all), 'it on disk as a Task');
           await mode(true);
+          // Another Todo in Edit mode shows instead: it goes to the one it was typed in.
+          const others = written(chores);
+          await openToEdit(chores);
+          await openToEdit(path);
+          await page.evaluate(`${ADD}.focus()`);
+          await page.type('Left');
+          await openToEdit(chores);
+          equal(await page.evaluate(`${ADD}.value`), '', 'the row in the other Todo');
+          await eventually(() => equalTo(written(path), ['Left', ...all]), 'it on disk once left');
+          equal(written(chores), others, 'the other Todo');
+          await openToEdit(path);
+          await page.press('z', 90, { meta: true });
+          await open(all);
           const [x, y, top] = await page.evaluate<number[]>(
             `(() => { const rows = [...document.querySelectorAll('.task-list [data-open-task]')]; const h = rows[2].querySelector('button[aria-label="Move Write"]').getBoundingClientRect(); return [h.left + h.width / 2, h.top + h.height / 2, rows[0].getBoundingClientRect().top + 4]; })()`,
           );
@@ -3768,6 +3781,21 @@ const todos: Scenario = {
           await sleep(1300); // past any save still due
           equal(existsSync(file(keep)), false, 'a file where it was');
           equal(steps(`.archive/${keep}`), ['Boxes', 'Tape'], 'the Subtasks in the Archive');
+          rmSync(file(`.archive/${keep}`));
+          // So does what "Add a task" holds.
+          writeFileSync(
+            file(keep),
+            JSON.stringify({ type: 'neuron-todo', version: 1, tasks: [task('k', 'Pack')] }),
+          );
+          await page.until(`${ROWS('Explorer')}.includes('${keep}')`, 'its row again');
+          await openToEdit(keep);
+          await page.evaluate(`${ADD}.focus()`);
+          await page.type('Label');
+          await page.key('a', { meta: true, shift: true });
+          await eventually(() => existsSync(file(`.archive/${keep}`)), 'it archived');
+          await sleep(1300); // past any save still due
+          equal(existsSync(file(keep)), false, 'a file where it was');
+          equal(written(`.archive/${keep}`), ['Label', 'Pack'], 'the Tasks in the Archive');
           rmSync(file(`.archive/${keep}`));
           await openToEdit(move);
           await open(['Passport', 'Boxes', 'Water']);

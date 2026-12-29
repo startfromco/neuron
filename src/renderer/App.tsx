@@ -926,11 +926,17 @@ export function App({ saved }: { saved: Opened }) {
       moving.current = true;
       // Their Tabs are about to close: what is typed there is saved first, or it would be written after
       // them, as a new file where they were. Typing done while main moves them goes with them.
-      const field = leaveField();
+      const leave = () => {
+        for (const { current } of taskLists)
+          if (current && paths.some((p) => current.path === p || isIn(p, current.path)))
+            current.take();
+        return leaveField();
+      };
+      const field = leave();
       try {
         const done = await saver.exclusive(async () => {
           const done = await window.neuron[op](paths);
-          leaveField();
+          leave();
           // What stayed moved too, when it stopped part-way.
           for (const d of done.moved) {
             dispatch({ type: 'gone', path: d.from });
@@ -960,7 +966,7 @@ export function App({ saved }: { saved: Opened }) {
         moving.current = false;
       }
     },
-    [saver, acted],
+    [saver, acted, taskLists],
   );
 
   const onTitle = useCallback(
@@ -1343,8 +1349,9 @@ export function App({ saved }: { saved: Opened }) {
             ? saver.pending(path)
             : state && saved && !state.doc.eq(saved);
           if (unsaved) continue;
-          // A title only emptied goes with its file: left as the Tab closes, it would write that again.
-          for (const list of listsOf(path)) list.letGo();
+          // A title only emptied, or a Task not yet added, goes with its file: left as the Tab closes,
+          // it would write that again.
+          for (const list of listsOf(path)) list.letGo(true);
           dispatch({ type: 'closeTab', path });
         }
         for (const path of changed) await check(path);

@@ -470,23 +470,18 @@ export function TaskList({
     const refused = takes ? chosen.failed : [...chosen.names, ...chosen.failed];
     if (refused.length) onRefused(refused);
   };
-  /** What "Add a task" holds, which switching to Read mode, from this Pane or the other, makes a Task. */
+  /** What "Add a task" holds. */
   const untaken = useRef('');
-  const mode = useRef({ opening, editing });
-  const keepUntaken = useEffectEvent(() => {
-    const before = mode.current;
-    mode.current = { opening, editing };
-    if (before.opening !== opening) {
-      // Another Todo that shows in its place is not where it was typed.
-      untaken.current = '';
-      return;
-    }
-    if (editing) return;
+  /** Makes it a Task of the Todo it was typed in, wherever that is by now. */
+  const take = useCallback(() => {
     const text = untaken.current;
     untaken.current = '';
-    if (before.editing && can) change((todo) => addTask(todo, text, new Date(), taskId(todo)));
-  });
-  useLayoutEffect(() => keepUntaken(), [opening, editing]);
+    if (adder.current) adder.current.value = '';
+    const at = opening === undefined ? undefined : todos.pathOf(opening);
+    if (at !== undefined) todos.change(at, (todo) => addTask(todo, text, new Date(), taskId(todo)));
+  }, [todos, opening]);
+  // Leaving Edit mode, from this Pane or the other, or the Todo itself keeps it, as a field left does.
+  useLayoutEffect(() => (editing ? take : undefined), [editing, take]);
   /** Undo and redo; the cursor goes to the Task when they take the Subtask it was in. */
   const goBack = (by: 'undo' | 'redo') => {
     if (!can) return;
@@ -531,7 +526,9 @@ export function TaskList({
     present,
     toggleRead,
     keep: () => (adding ? keepDraft() : keeperRef.current?.()),
-    letGo: () => {
+    take,
+    letGo: (gone?: boolean) => {
+      if (gone) untaken.current = '';
       keepDraft();
       keeperRef.current?.('letGo');
     },
@@ -601,7 +598,8 @@ export function TaskList({
       unwritten,
       toggleRead: () => latest.current.toggleRead(),
       keep: () => latest.current.keep(),
-      letGo: () => latest.current.letGo(),
+      take: () => latest.current.take(),
+      letGo: (gone) => latest.current.letGo(gone),
       complete: () => latest.current.complete(),
       remove: () => latest.current.remove(),
       move: (by) => latest.current.move(by),
@@ -929,13 +927,14 @@ export function TaskList({
             }}
             onChange={(e) => typeName(e.currentTarget)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !unwritten && !read) {
+              if (e.key === 'Escape' && read) return; // nothing typed to take back: it puts the Todo away
+              if (e.key === 'Escape' && !unwritten) {
                 // Esc takes back what was typed in a written Todo's Title, and the Todo stays.
                 e.preventDefault();
                 e.currentTarget.value = titleOf(path);
                 return root.current!.focus({ preventScroll: true });
               }
-              if (e.key === 'Escape' && !read) commitTitle(e.currentTarget); // and Esc puts the Todo away
+              if (e.key === 'Escape') commitTitle(e.currentTarget); // and Esc puts the Todo away
               if (e.key !== 'Enter') return;
               e.preventDefault();
               if (!read) commitTitle(e.currentTarget);

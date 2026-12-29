@@ -765,6 +765,7 @@ const taskList = (task: ReturnType<OpenTaskList['task']>, readOnly = false, read
     unwritten: false,
     toggleRead: () => void did.push('toggleRead'),
     keep: () => void did.push('keep'),
+    take: () => void did.push('take'),
     letGo: () => void did.push('let go'),
     complete: () => void did.push('complete'),
     remove: () => void did.push('delete'),
