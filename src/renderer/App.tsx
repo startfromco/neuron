@@ -548,6 +548,10 @@ export function App({ saved }: { saved: Opened }) {
   const { theme } = useMemo(() => themeOf(look.theme, themes), [look.theme, themes]);
   // What Settings says is of the Theme it names, never of one being arrowed through.
   const themeRead = useMemo(() => themeOf(settings.theme, themes), [settings.theme, themes]);
+  // Once a render, not in `notebook()`: asking the Mac for its light or dark lays the page out, and
+  // `notebook()` is asked for every Command.
+  const themeScheme = schemeOf(themeRead.theme);
+  const vibrant = hasVibrant(themeRead.theme, themeScheme);
   // Onboarding's second step shows its Theme on the whole window until the overlay closes.
   const [onboardingLook, setOnboardingLook] = useState<OnboardingLook | null>(null);
   const shown = onboardingLook ?? { theme, vibrant: settings.vibrantColours };
@@ -1578,7 +1582,7 @@ export function App({ saved }: { saved: Opened }) {
     split: split.panes.length > 1,
     putAway: putAway(showing),
     notes,
-    vibrant: hasVibrant(themeRead.theme, schemeOf(themeRead.theme)),
+    vibrant,
   });
   const applies = (c: Command) => !c.when || c.when(nav, notebook());
   // A Command picked in the palette runs once the palette has closed and given focus back, or
@@ -2241,7 +2245,7 @@ export function App({ saved }: { saved: Opened }) {
                     <ThemesView
                       name={settings.theme}
                       read={themeRead}
-                      scheme={schemeOf(themeRead.theme)}
+                      scheme={themeScheme}
                       themes={choices.theme}
                       vibrant={settings.vibrantColours}
                       choiceLocked={loaded.problem !== null}
@@ -2261,7 +2265,7 @@ export function App({ saved }: { saved: Opened }) {
                       loaded={loaded}
                       commands={commands}
                       themeRead={themeRead}
-                      scheme={schemeOf(themeRead.theme)}
+                      scheme={themeScheme}
                       update={update}
                       themes={choices.theme}
                       onSave={saveSettings}
