@@ -17,8 +17,8 @@ type FieldProps = {
   required?: boolean;
   /** What is typed in it already, as it first shows. */
   carried?: string;
-  /** Set, while it holds typing, to what hands that on with the cursor staying where it is; `letGo` as in `OpenTaskList`. */
-  keeperRef: RefObject<((letGo?: boolean) => void) | null>;
+  /** Set, while it holds typing, to what hands that on: `letGo` as in `OpenTaskList`, `commit` to end the edit now. */
+  keeperRef: RefObject<((how?: 'letGo' | 'commit') => void) | null>;
   label: string;
   placeholder?: string;
   className?: string;
@@ -72,7 +72,9 @@ export function Field({
     const draft = take();
     if (draft !== null && worded(draft) !== value) onCommit(draft);
   };
-  const keep = (letGo = false) => {
+  const keep = (how?: 'letGo' | 'commit') => {
+    if (how === 'commit') return commit();
+    const letGo = how === 'letGo';
     const { draft, value, onCommit } = latest.current;
     if (draft === null) return;
     // An emptied title is still being typed: emptying it deletes only once the edit ends.

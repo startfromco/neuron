@@ -755,12 +755,14 @@ test('a Command that turns the palette into a choice list is marked to run with 
 const plans = restore(['A.md', 'Plan.todo'], null);
 const onTodo = { ...plans, active: 1 };
 /** The Task list of the Todo that shows, with `task` its current Task, and what was done to it. */
-const taskList = (task: ReturnType<OpenTaskList['task']>, readOnly = false) => {
+const taskList = (task: ReturnType<OpenTaskList['task']>, readOnly = false, read = readOnly) => {
   const did: string[] = [];
   const tasks: OpenTaskList = {
     task: () => task,
     path: 'Plan.todo',
     readOnly,
+    read,
+    toggleRead: () => void did.push('toggleRead'),
     keep: () => void did.push('keep'),
     letGo: () => void did.push('let go'),
     complete: () => void did.push('complete'),
@@ -804,16 +806,49 @@ test("while a Todo shows, the Commands for a Note's text are hidden", () => {
   const hidden = commands.filter(
     (c) =>
       /^(Format|Paragraph|Insert|Editing): /.test(c.name) ||
-      [
-        'Switch Read mode and Edit mode',
-        'Search in Note',
-        'Copy Markdown',
-        'Copy Code block',
-      ].includes(c.name),
+      ['Search in Note', 'Copy Markdown', 'Copy Code block'].includes(c.name),
   );
   const { tasks } = taskList({ id: 'a', open: true });
   for (const { name } of hidden)
     expect([name, perform(name, onTodo, null, false, undefined, tasks)]).toEqual([name, null]);
+});
+
+test('Switch Read mode and Edit mode works on an editable Todo and is disabled on a readOnly one', () => {
+  const editable = taskList({ id: 'a', open: true }, false, true);
+  expect(
+    perform('Switch Read mode and Edit mode', onTodo, null, false, undefined, editable.tasks),
+  ).not.toBeNull();
+  expect(editable.did).toEqual(['toggleRead']);
+
+  const locked = taskList({ id: 'a', open: true }, true, true);
+  expect(
+    perform('Switch Read mode and Edit mode', onTodo, null, false, undefined, locked.tasks),
+  ).toBeNull();
+});
+
+test('in Todo Read mode, Rename and Task editing Commands are disabled while file Commands stay available', () => {
+  const { tasks } = taskList({ id: 'a', open: true, attachment: 'lease.pdf' }, false, true);
+  for (const name of ['Rename', ...ON_TASK, 'Remove Attachment'])
+    expect([name, perform(name, onTodo, null, false, undefined, tasks)]).toEqual([name, null]);
+  for (const name of [
+    'Switch Read mode and Edit mode',
+    'Toggle Bookmark',
+    'Put away',
+    'Close',
+    'Save now',
+    'Move',
+    'Archive',
+    'Trash',
+    'Copy Path',
+    'Split',
+  ])
+    expect([name, perform(name, onTodo, null, false, undefined, tasks) !== null]).toEqual([
+      name,
+      true,
+    ]);
+  // In Edit mode, Rename is enabled again.
+  const editMode = taskList({ id: 'a', open: true }, false, false);
+  expect(perform('Rename', onTodo, null, false, undefined, editMode.tasks)?.renamed).toBe(true);
 });
 
 /** The Commands that act on the current Task when it is an Open one. */

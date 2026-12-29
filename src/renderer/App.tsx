@@ -1165,13 +1165,17 @@ export function App({ saved }: { saved: Opened }) {
       }
       try {
         acted(made);
+        if (kind === 'todo') {
+          todos.loaded(made.path, BLANK_TODO, false);
+          saver.opened(made.path, fileOf(BLANK_TODO));
+        }
         dispatch({ type: 'open', path: made.path });
       } finally {
         creating.current = false;
         setDraft(null);
       }
     },
-    [draft, acted],
+    [draft, acted, todos, saver],
   );
 
   useEffect(() => {
@@ -1771,6 +1775,10 @@ export function App({ saved }: { saved: Opened }) {
                 created(new Date()),
               );
           acted(made);
+          if (isTodo(broken)) {
+            todos.loaded(made.path, BLANK_TODO, false);
+            saver.opened(made.path, fileOf(BLANK_TODO));
+          }
           path = made.path;
         } catch (e) {
           return setQuiet({ text: `Couldn’t create ${titleOf(broken)}: ${whyNot(e)}` });
@@ -1779,7 +1787,7 @@ export function App({ saved }: { saved: Opened }) {
       setJump({ path, heading: link.heading });
       dispatch({ type: 'in', pane, action: { type: 'open', path } });
     },
-    [acted],
+    [acted, todos, saver],
   );
 
   /** Drag the line between Panes: each keeps at least a quarter of the window. */
@@ -2158,7 +2166,17 @@ export function App({ saved }: { saved: Opened }) {
                       aimed={focused ? aimed : null}
                       onAimed={onAimed}
                       onCommand={(name) => run(commands.find((c) => c.name === name)!)}
-                      shortcutOf={keyOf}
+                      shortcutOf={(name) => {
+                        if (name === 'Switch Read mode and Edit mode' && focused) {
+                          const c = commands.find((cmd) => cmd.name === name);
+                          return !onboarding &&
+                            !putAway(shows) &&
+                            (todos.get(shows)?.fault ?? null) === null
+                            ? c?.shortcut
+                            : undefined;
+                        }
+                        return keyOf(name);
+                      }}
                       menu={{ held, onOpenChange: onMenuOpenChange }}
                       findFile={fileFor(shows)}
                       readFiles={loadFiles}

@@ -31,6 +31,8 @@ export type OpenTodo = {
   todo: Todo;
   /** `locked`: the file failed its check, so nothing in it can change; `unreadable`: it is not JSON at all. */
   fault: 'locked' | 'unreadable' | null;
+  /** Read mode (spec section 27): existing Todos open in it, New Todos in Edit mode. */
+  read: boolean;
   /** The Todo before each change since it was opened, oldest first, and those undone, latest first. */
   past: readonly Todo[];
   future: readonly Todo[];
@@ -57,13 +59,18 @@ export function openTodos(edited: (path: string, text: string) => void) {
     return true;
   };
 
-  /** `text` is what the file at `path` holds, as just read or as Neuron wrote it: it shows, and undo starts afresh. */
-  const loaded = (path: string, text: string) => {
-    const read = readTodo(text);
+  /**
+   * `text` is what the file at `path` holds, as just read or as Neuron wrote it: it shows, and undo
+   * starts afresh. An already-open Todo keeps its Read/Edit mode; a newly opened one starts in
+   * `read` (Read mode by default).
+   */
+  const loaded = (path: string, text: string, read?: boolean) => {
+    const got = readTodo(text);
     put(path, {
       opening: open.get(path)?.opening ?? ++openings,
-      todo: read.todo ?? EMPTY_TODO,
-      fault: read.fault ?? null,
+      todo: got.todo ?? EMPTY_TODO,
+      fault: got.fault ?? null,
+      read: open.get(path)?.read ?? read ?? true,
       past: [],
       future: [],
     });
@@ -127,6 +134,14 @@ export function openTodos(edited: (path: string, text: string) => void) {
       const todo = change(now.todo);
       if (todo === now.todo) return false;
       return set(path, { ...now, todo, past: [...now.past, now.todo], future: [] });
+    },
+    /** Switches the Todo at `path` between Read mode and Edit mode; false when it is not open or failed its check. */
+    setRead(path: string, read: boolean): boolean {
+      const now = open.get(path);
+      if (!now || now.fault || now.read === read) return false;
+      open.set(path, { ...now, read });
+      for (const listener of listeners.get(path) ?? []) listener();
+      return true;
     },
     /** Takes back the last change; false when there is none. */
     undo(path: string): boolean {

@@ -15,7 +15,7 @@ import {
 } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { linkText, markdownTarget, parseLink, webAddress } from '../shared/links';
+import { linkText, markdownTarget, parseLink, webAddress, withoutClosing } from '../shared/links';
 import { isJson, kindOf, parentOf, titleOf } from '../shared/notebook';
 import { resolverOf, type Resolver } from '../shared/resolver';
 
@@ -120,25 +120,6 @@ function onItsOwn(url: SyntaxNode) {
   for (let node = url.parent; node; node = node.parent)
     if ((node.name === 'Link' || node.name === 'Image') && addressOf(node)) return false;
   return true;
-}
-
-/**
- * `text` without what closes around an address but the parser may keep on its end: punctuation,
- * a quote, a semicolon, or a `)` or `]` the address does not open.
- */
-function withoutClosing(text: string) {
-  const count = (c: string) => text.split(c).length;
-  for (;;) {
-    const last = text.at(-1);
-    const closes =
-      last === ')'
-        ? count(')') > count('(')
-        : last === ']'
-          ? count(']') > count('[')
-          : /[.,!?:"';]$/.test(text);
-    if (!closes) return text;
-    text = text.slice(0, -1);
-  }
 }
 
 /**
