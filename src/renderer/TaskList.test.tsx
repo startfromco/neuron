@@ -1199,6 +1199,67 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     });
   });
 
+  test('"Add a task" draft does not carry over when switching to another Todo in Edit mode', async () => {
+    const other: Todo = {
+      tags: [],
+      bookmark: false,
+      tasks: [{ id: 'o1', title: 'Other task', created: '2026-12-28T09:00' }],
+    };
+    const h = setup({
+      'Plan.todo': writeTodo(sampleTodo),
+      'Other.todo': writeTodo(other),
+    });
+
+    // Put both Todos into Edit mode.
+    await h.render('Plan.todo');
+    await React.act(async () => {
+      h.listRef.current!.toggleRead();
+    });
+    await h.render('Other.todo');
+    await React.act(async () => {
+      h.listRef.current!.toggleRead();
+    });
+    await h.render('Plan.todo');
+
+    // Type an unsubmitted task in Plan.todo, then switch to Other.todo (still in Edit mode).
+    const planAdder = h.container.querySelector('input[aria-label="Add a task"]')!;
+    await React.act(async () => {
+      changeValue(planAdder, 'Belongs to Plan');
+    });
+    await h.render('Other.todo');
+
+    // Other.todo gets a fresh empty "Add a task" field and switching it to Read mode adds nothing.
+    const otherAdder = h.container.querySelector('input[aria-label="Add a task"]')!;
+    expect(otherAdder.value).toBe('');
+    await React.act(async () => {
+      h.listRef.current!.toggleRead();
+    });
+    expect(h.todos.get('Other.todo')!.todo.tasks.map((t) => t.title)).toEqual(['Other task']);
+
+    await h.unmount();
+  });
+
+  test('Read mode keeps locked Title out of Tab order and lets Escape put the Todo away', async () => {
+    const h = setup({ 'Plan.todo': writeTodo(sampleTodo) });
+    await h.render('Plan.todo');
+
+    const readTitle = h.container.querySelector('textarea[aria-label="Title"]')!;
+    expect(readTitle.getAttribute('tabindex')).toBe('-1');
+    const readEsc = keyDownOn(readTitle, 'Escape');
+    expect(readEsc.defaultPrevented).toBe(false);
+
+    // In Edit mode, Title returns to Tab order and Escape cancels typing without putting the Todo away.
+    await React.act(async () => {
+      h.listRef.current!.toggleRead();
+    });
+    const editTitle = h.container.querySelector('textarea[aria-label="Title"]')!;
+    expect(editTitle.getAttribute('tabindex')).toBeNull();
+    const editEsc = keyDownOn(editTitle, 'Escape');
+    expect(editEsc.defaultPrevented).toBe(true);
+
+    await h.unmount();
+  });
+
   test('TaskPeek renders formatted web addresses in Details visually with tabIndex=-1 and does not open on click', async () => {
     dom = installDom(async () => writeTodo(sampleTodo));
     const root = createRoot(dom.container as unknown as Element);

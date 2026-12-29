@@ -476,12 +476,15 @@ export function TaskList({
   const keepUntaken = useEffectEvent(() => {
     const before = mode.current;
     mode.current = { opening, editing };
+    if (before.opening !== opening) {
+      // Another Todo that shows in its place is not where it was typed.
+      untaken.current = '';
+      return;
+    }
     if (editing) return;
     const text = untaken.current;
     untaken.current = '';
-    // Another Todo that shows in its place is not where it was typed.
-    if (before.editing && before.opening === opening && can)
-      change((todo) => addTask(todo, text, new Date(), taskId(todo)));
+    if (before.editing && can) change((todo) => addTask(todo, text, new Date(), taskId(todo)));
   });
   useLayoutEffect(() => keepUntaken(), [opening, editing]);
   /** Undo and redo; the cursor goes to the Task when they take the Subtask it was in. */
@@ -919,19 +922,20 @@ export function TaskList({
             data-own-undo
             defaultValue={titleOf(path)}
             readOnly={read}
+            tabIndex={read ? -1 : undefined}
             onFocus={() => {
               mark(null);
               titled.current = ''; // back in the field, the same Title is meant again: the rename was undone, or failed
             }}
             onChange={(e) => typeName(e.currentTarget)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !unwritten) {
+              if (e.key === 'Escape' && !unwritten && !read) {
                 // Esc takes back what was typed in a written Todo's Title, and the Todo stays.
                 e.preventDefault();
                 e.currentTarget.value = titleOf(path);
                 return root.current!.focus({ preventScroll: true });
               }
-              if (e.key === 'Escape') commitTitle(e.currentTarget); // and Esc puts the Todo away
+              if (e.key === 'Escape' && !read) commitTitle(e.currentTarget); // and Esc puts the Todo away
               if (e.key !== 'Enter') return;
               e.preventDefault();
               if (!read) commitTitle(e.currentTarget);
@@ -974,6 +978,7 @@ export function TaskList({
                   </span>
                   <Input
                     ref={adder}
+                    key={opening}
                     className="h-auto w-auto flex-1 rounded-none border-0 bg-transparent p-0"
                     aria-label="Add a task"
                     placeholder="Add a task"
