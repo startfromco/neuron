@@ -831,12 +831,12 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   },
   // A web address written on its own or as `<address>`. Code holds no URL nodes, so one there stays plain text.
   URL(n, r) {
-    const own = ownAddress(r.state, n.node);
+    const own = ownAddress(r.state.sliceDoc(n.from, n.to), n.node);
     if (own) r.add(span('md-link').range(n.from, own.to));
   },
   Autolink(n, r) {
     const url = n.node.getChild('URL');
-    if (!url || !ownAddress(r.state, url)) return;
+    if (!url || !ownAddress(r.state.sliceDoc(url.from, url.to), url)) return;
     r.mark(n.from, url.from);
     r.mark(url.to, n.to);
   },
@@ -1175,17 +1175,21 @@ const codeHighlight = [
   syntaxHighlighting(codeHighlighter),
 ];
 
+const noteMarkdown = markdown({
+  base: markdownLanguage,
+  codeLanguages: codeLanguage,
+  extensions: [highlight, tag, wikiLink],
+  addKeymap: false,
+  completeHTMLTags: false,
+  pasteURLAsLink: false,
+});
+/** Reads text as a Note's is read. */
+export const noteParser = noteMarkdown.language.parser;
+
 /** Everything that draws a Note; an embedded Note gets only this. */
 const rendering = [
   codeHighlight,
-  markdown({
-    base: markdownLanguage,
-    codeLanguages: codeLanguage,
-    extensions: [highlight, tag, wikiLink],
-    addKeymap: false,
-    completeHTMLTags: false,
-    pasteURLAsLink: false,
-  }),
+  noteMarkdown,
   readMode,
   bodyStart,
   preview,

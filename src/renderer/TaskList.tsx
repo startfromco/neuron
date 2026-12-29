@@ -48,7 +48,7 @@ import { DueRow } from './DuePicker';
 import { followDrag } from './rowDrag';
 import type { MenuEntry, MenuState } from './RowMenu';
 import { TagRow } from './TagRow';
-import { DraftField, Field } from './TaskField';
+import { DraftField, Field, type Keeper } from './TaskField';
 import { DotsMenu, RightClickMenu } from './TaskMenu';
 import { FoldWords, TaskWords } from './TaskPeek';
 import { BLOCK, BOX, FOLD, LEAD, ROW, SUBROW } from './taskRow';
@@ -140,15 +140,19 @@ export function TaskList({
   );
   const todo = shown?.todo ?? EMPTY_TODO;
   const fault = shown?.fault ?? null;
-  /** Whether anything here can change. */
+  /** Whether anything here can change (not archived, trashed or locked). */
   const can = !readOnly && shown !== undefined && fault === null;
+  /** Read mode (spec section 27): existing Todos open in it, New Todos in Edit mode; read-only Todos stay in it. */
+  const read = readOnly || fault !== null || (shown ? shown.read : !unwritten);
+  /** Whether the Task list is in Edit mode and can change. */
+  const editing = can && !read;
   const open = openTasks(todo);
   const completed = completedTasks(todo);
 
   // The file is read once for as long as the Todo stays open; after that the Open todos hold it.
   useEffect(() => {
     if (todos.get(path)) return;
-    if (unwritten) return todos.loaded(path, BLANK_TODO);
+    if (unwritten) return todos.loaded(path, BLANK_TODO, false);
     let current = true;
     loadTodo({ todos, saver, read: window.neuron.readTodo }, path, () => current).catch(
       () => current && onUnreadable(path),
@@ -171,17 +175,17 @@ export function TaskList({
   const missing = attached.filter((name) => findFile(name) === null).join('/');
   const sought = useRef(new Set<string>()); // the missing ones a read has looked for
   const opening = shown?.opening;
-  const read = useEffectEvent(() => {
+  const refreshFiles = useEffectEvent(() => {
     if (!attached.length) return;
     sought.current = new Set(missing.split('/'));
     void readFiles();
   });
-  useEffect(() => read(), [opening, path]); // a Folder renamed may hold the files as well
+  useEffect(() => refreshFiles(), [opening, path]); // a Folder renamed may hold the files as well
   useEffect(() => {
-    if (missing && missing.split('/').some((name) => !sought.current.has(name))) read();
+    if (missing && missing.split('/').some((name) => !sought.current.has(name))) refreshFiles();
   }, [missing]);
   useEffect(() => {
-    const onFocus = () => read();
+    const onFocus = () => refreshFiles();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, []);
@@ -254,7 +258,7 @@ export function TaskList({
   /** What a Subtask just kept mid-typing was typed as: its row goes on with that, a space at the end too. */
   const [carried, setCarried] = useState<{ sub: string; text: string } | null>(null);
   /** Hands on what the field being typed in holds; null when none holds anything. */
-  const keeperRef = useRef<((letGo?: boolean) => void) | null>(null);
+  const keeperRef = useRef<Keeper | null>(null);
   /** The Completed section, folded each time a Todo is opened. */
   const [unfolded, setUnfolded] = useState(false);
   const [was, setWas] = useState(opening);
@@ -265,6 +269,15 @@ export function TaskList({
     setPicking(null);
     setAdding(null);
     setCurrent(null);
+  }
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (wasEditing !== editing) {
+    setWasEditing(editing);
+    if (!editing) {
+      setPicking(null);
+      setAdding(null);
+      setCurrent(null);
+    }
   }
   useEffect(
     () => () => {
@@ -285,10 +298,11 @@ export function TaskList({
     root.current?.querySelector<HTMLElement>(
       `[data-task="${CSS.escape(task)}"] ${sub === undefined ? '[data-row]' : `[data-subtask="${CSS.escape(sub)}"]`}`,
     ) ?? null;
-  /** Puts the cursor at `cursor` in the row's title, or at its end, or on a Completed task's checkbox. */
+  /** Puts the cursor at `cursor` in the row's title, or at its end, or on a checkbox, or on "Add a task". */
   const focusRow = (at: Place | null, cursor?: [number, number]) => {
     const row = at && rowOf(at);
-    if (!row) return adder.current?.focus();
+    if (!row)
+      return adder.current ? adder.current.focus() : root.current?.focus({ preventScroll: true });
     const field = row.querySelector<HTMLTextAreaElement>('textarea');
     if (!field) return row.querySelector<HTMLElement>('[role="checkbox"]')?.focus();
     field.focus();
@@ -456,8 +470,53 @@ export function TaskList({
     const refused = takes ? chosen.failed : [...chosen.names, ...chosen.failed];
     if (refused.length) onRefused(refused);
   };
+  /** What "Add a task" holds. */
+  const untaken = useRef('');
+  /** Makes it a Task of the Todo of `forOpening`, wherever that is by now. */
+  const takeFor = useCallback(
+    (forOpening: number | undefined) => {
+      const text = untaken.current;
+      untaken.current = '';
+      if (adder.current) adder.current.value = '';
+      if (!text.trim() || forOpening === undefined) return;
+      const at = todos.pathOf(forOpening);
+      if (at !== undefined)
+        todos.change(at, (todo) => addTask(todo, text, new Date(), taskId(todo)));
+    },
+    [todos],
+  );
+  const take = useCallback(() => {
+    if (can) takeFor(opening);
+    else {
+      untaken.current = '';
+      if (adder.current) adder.current.value = '';
+    }
+  }, [can, opening, takeFor]);
+  // Leaving Edit mode, from this Pane or the other, or the Todo itself keeps it, as a field left does.
+  const prev = useRef({ opening, editing, can });
+  useLayoutEffect(() => {
+    const before = prev.current;
+    prev.current = { opening, editing, can };
+    if (!before.editing) return;
+    if (before.opening !== opening) {
+      if (before.can) takeFor(before.opening);
+    } else if (!editing) {
+      if (can) takeFor(opening);
+      else {
+        untaken.current = '';
+        if (adder.current) adder.current.value = '';
+      }
+    }
+  }, [opening, editing, can, takeFor]);
+  useLayoutEffect(
+    () => () => {
+      if (prev.current.editing && prev.current.can) takeFor(prev.current.opening);
+    },
+    [takeFor],
+  );
   /** Undo and redo; the cursor goes to the Task when they take the Subtask it was in. */
   const goBack = (by: 'undo' | 'redo') => {
+    if (!can) return;
     todos[by](path);
     const at = currentRef.current;
     if (!at?.sub || present()) return;
@@ -465,13 +524,45 @@ export function TaskList({
       go({ task: at.task });
   };
 
+  /** Switches between Read mode and Edit mode, flushing any in-progress edits on the way to Read mode. */
+  const toggleRead = () => {
+    if (!can || unwritten) return;
+    if (!read) {
+      if (
+        picking !== null &&
+        document.activeElement instanceof HTMLElement &&
+        !root.current?.contains(document.activeElement)
+      )
+        document.activeElement.blur();
+      setPicking(null);
+      if (adding) {
+        endDraft('gone');
+        setAdding(null);
+      }
+      keeperRef.current?.('commit');
+      if (title.current) commitTitle(title.current);
+      setDrag(null);
+      currentRef.current = null;
+      setCurrent(null);
+      const at = opening === undefined ? path : (todos.pathOf(opening) ?? path);
+      todos.setRead(at, true);
+      root.current?.focus({ preventScroll: true });
+      return;
+    }
+    todos.setRead(path, false);
+    want(present());
+  };
+
   // The Task Commands, run from the palette or by their Shortcuts, act on the current Task.
   const actions = {
     present,
+    toggleRead,
     keep: () => (adding ? keepDraft() : keeperRef.current?.()),
-    letGo: () => {
+    take,
+    letGo: (gone?: boolean) => {
+      if (gone) untaken.current = '';
       keepDraft();
-      keeperRef.current?.(true);
+      keeperRef.current?.('letGo');
     },
     complete: () => {
       const at = acting();
@@ -515,7 +606,7 @@ export function TaskList({
   useEffect(() => {
     latest.current = actions;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list: OpenTaskList = {
       task: () => {
         const at = latest.current.present();
@@ -535,8 +626,12 @@ export function TaskList({
       },
       path,
       readOnly: !can,
+      read,
+      unwritten,
+      toggleRead: () => latest.current.toggleRead(),
       keep: () => latest.current.keep(),
-      letGo: () => latest.current.letGo(),
+      take: () => latest.current.take(),
+      letGo: (gone) => latest.current.letGo(gone),
       complete: () => latest.current.complete(),
       remove: () => latest.current.remove(),
       move: (by) => latest.current.move(by),
@@ -549,13 +644,13 @@ export function TaskList({
     return () => {
       if (listRef.current === list) listRef.current = null;
     };
-  }, [listRef, todos, path, can]);
+  }, [listRef, todos, path, can, read, unwritten]);
 
   // Switch Pane or a click brings the focus here; a New Todo opens with its Title ready to type over.
   useEffect(() => {
     if (!focused || root.current!.contains(document.activeElement)) return;
     if (unwritten) title.current?.select();
-    else root.current!.focus();
+    else root.current!.focus({ preventScroll: true });
   }, [focused, unwritten, path]);
 
   // The Todo may still be read: its Task takes the focus once its row is there.
@@ -563,9 +658,9 @@ export function TaskList({
   const aimAt = useEffectEvent(() => {
     const at = { task: aimed!.task };
     const row = rowOf(at);
-    if (row?.querySelector('textarea')) focusRow(at);
-    // In a Todo that cannot change nothing of the row takes the cursor: it is brought into view.
-    else row?.scrollIntoView({ block: 'nearest' });
+    row?.scrollIntoView({ block: 'nearest' });
+    // In a Todo that cannot change nothing of the row takes the focus.
+    if (can && row) focusRow(at);
     onAimed();
   });
   useEffect(() => {
@@ -602,21 +697,25 @@ export function TaskList({
       const mod = e.metaKey && !e.ctrlKey && !e.altKey;
       if (mod && e.key.toLowerCase() === 'z') {
         // In a field that holds typing, and in the Title and the tag field, it is the field's own.
-        // "Add a task" and the tag field with nothing typed have nothing of their own to take back.
-        const own = target.closest('[data-own-undo]') && (target as HTMLInputElement).value;
+        // "Add a task", the tag field with nothing typed, and a readOnly Title have nothing of their own.
+        const own =
+          target.closest('[data-own-undo]') &&
+          !(target as HTMLInputElement).readOnly &&
+          (target as HTMLInputElement).value;
         if (inside && (target.dataset.dirty || own)) return;
         e.preventDefault();
         return goBack(e.shiftKey ? 'redo' : 'undo');
       }
       if (mod && !e.shiftKey && e.key === 'Enter') {
         const at = present();
-        if (!can || !at || taskIn(todo, at.task)?.completed !== undefined) return;
+        if (!editing || !at || taskIn(todo, at.task)?.completed !== undefined) return;
         e.preventDefault();
         // What is being typed in it is kept first.
         if (inside && target.dataset.field && at.sub !== DRAFT) target.blur();
         return actions.complete();
       }
       if (
+        !editing ||
         (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') ||
         e.metaKey ||
         e.ctrlKey ||
@@ -659,6 +758,7 @@ export function TaskList({
 
   /** A handle pressed: the Task or Subtask and the place among its own it would drop at, until its release. */
   const [drag, setDrag] = useState<{ at: Place; to: number } | null>(null);
+  if (!editing && drag !== null) setDrag(null);
   const startDrag = (e: PointerEvent<HTMLElement>, grabbedAt: Place) => {
     if (e.button !== 0) return;
     e.preventDefault(); // no text is selected on the way
@@ -684,7 +784,8 @@ export function TaskList({
       e,
       { boxes, from, scroller: root.current! },
       (to) => setDrag(to === null ? null : { at, to }),
-      (to) => change((todo) => moved(todo, at, to)),
+      // Let go once the Todo is in Read mode, it drops nothing.
+      (to) => !todos.get(path)?.read && change((todo) => moved(todo, at, to)),
     );
   };
   /** The Open tasks as they show: mid-drag, with the dragged row where it would land. */
@@ -850,27 +951,31 @@ export function TaskList({
             aria-multiline="false"
             data-own-undo
             defaultValue={titleOf(path)}
-            readOnly={readOnly}
+            readOnly={read}
+            tabIndex={read ? -1 : undefined}
             onFocus={() => {
               mark(null);
               titled.current = ''; // back in the field, the same Title is meant again: the rename was undone, or failed
             }}
             onChange={(e) => typeName(e.currentTarget)}
             onKeyDown={(e) => {
+              if (e.key === 'Escape' && read) return; // nothing typed to take back: it puts the Todo away
               if (e.key === 'Escape' && !unwritten) {
                 // Esc takes back what was typed in a written Todo's Title, and the Todo stays.
                 e.preventDefault();
                 e.currentTarget.value = titleOf(path);
-                return root.current!.focus();
+                return root.current!.focus({ preventScroll: true });
               }
               if (e.key === 'Escape') commitTitle(e.currentTarget); // and Esc puts the Todo away
               if (e.key !== 'Enter') return;
               e.preventDefault();
-              commitTitle(e.currentTarget);
-              if (can) adder.current?.focus();
-              else root.current!.focus();
+              if (!read) commitTitle(e.currentTarget);
+              if (editing) adder.current?.focus();
+              else root.current!.focus({ preventScroll: true });
             }}
-            onBlur={(e) => commitTitle(e.currentTarget)}
+            onBlur={(e) => {
+              if (!read) commitTitle(e.currentTarget);
+            }}
           />
           {/* A new Todo gets its file once something is typed, so tags wait until then. */}
           {!unwritten && shown && fault !== 'unreadable' && (
@@ -879,7 +984,7 @@ export function TaskList({
               <TagRow
                 key={path}
                 tags={todo.tags}
-                readOnly={!can}
+                readOnly={!editing}
                 onAdd={(tag) => change((todo) => setTags(todo, [...todo.tags, tag]))}
                 onRemove={(tag) =>
                   change((todo) =>
@@ -897,32 +1002,36 @@ export function TaskList({
             <p className="text-small text-pencil">This Todo can’t be read</p>
           ) : (
             <>
-              {can && (
+              {editing && (
                 <div className={cn(BLOCK, ROW)}>
                   <span className={LEAD}>
                     <Plus size={16} strokeWidth={1.5} className="text-graphite" aria-hidden />
                   </span>
                   <Input
                     ref={adder}
+                    key={opening}
                     className="h-auto w-auto flex-1 rounded-none border-0 bg-transparent p-0"
                     aria-label="Add a task"
                     placeholder="Add a task"
                     data-stop
                     data-own-undo
                     onFocus={() => mark(null)}
+                    onChange={(e) => {
+                      untaken.current = e.currentTarget.value;
+                    }}
                     onKeyDown={(e) => {
                       const field = e.currentTarget;
                       if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
                       if (e.key === 'Escape' && field.value) {
                         // Esc first takes back what was typed; the next one puts the Todo away.
                         e.preventDefault();
-                        field.value = '';
+                        field.value = untaken.current = '';
                       }
                       if (e.key !== 'Enter') return;
                       e.preventDefault();
                       // At the top of the Open tasks, the row ready for the next.
                       if (change((todo) => addTask(todo, field.value, new Date(), taskId(todo))))
-                        field.value = '';
+                        field.value = untaken.current = '';
                     }}
                   />
                 </div>
@@ -931,7 +1040,7 @@ export function TaskList({
               <div key={opening}>
                 {listed.map((task) => {
                   const at = { task: task.id };
-                  if (!can)
+                  if (!editing)
                     return (
                       <TaskWords
                         key={task.id}
@@ -939,6 +1048,12 @@ export function TaskList({
                         now={now}
                         findFile={findFile}
                         menu={rowMenu}
+                        onFocus={can ? () => mark(at) : undefined}
+                        onFocusSubtask={can ? (sub) => mark({ task: task.id, sub }) : undefined}
+                        onToggleTask={can ? () => complete(at) : undefined}
+                        onToggleSubtask={
+                          can ? (sub) => complete({ task: task.id, sub }) : undefined
+                        }
                       />
                     );
                   const lit = same(current, at) || picking === task.id;
@@ -1060,7 +1175,7 @@ export function TaskList({
                         <RightClickMenu
                           key={task.id}
                           menu={rowMenu}
-                          disabled={!can}
+                          disabled={!editing}
                           entries={() => entriesOf(task)}
                           onOpen={() => aim({ task: task.id })}
                         >
@@ -1070,7 +1185,7 @@ export function TaskList({
                             findFile={findFile}
                             menu={rowMenu}
                             onFocus={() => mark({ task: task.id })}
-                            onReopen={can ? () => reopen(task.id) : undefined}
+                            onToggleTask={can ? () => reopen(task.id) : undefined}
                           />
                         </RightClickMenu>
                       ))}
@@ -1090,7 +1205,8 @@ export function TaskList({
       {!unwritten && shown && fault !== 'unreadable' && (
         <Toolbar
           todo
-          read={false}
+          read={read}
+          readOnly={!can}
           bookmarked={todo.bookmark}
           onCommand={onCommand}
           shortcutOf={shortcutOf}
