@@ -1,4 +1,3 @@
-import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
 import {
@@ -17,6 +16,7 @@ import {
   table,
 } from './formatting';
 import { livePreview } from './livePreview';
+import { parsed } from './parsed';
 
 /**
  * Applies `transform` to `text`, where `^` is the cursor and `{…}` the selection, and returns the
@@ -37,7 +37,7 @@ function apply(transform: (s: EditorState) => TransactionSpec, text: string) {
     selection: EditorSelection.create(ranges.map((r) => EditorSelection.range(r.anchor, r.head))),
     extensions: [livePreview, EditorState.allowMultipleSelections.of(true)],
   });
-  ensureSyntaxTree(state, state.doc.length);
+  state = parsed(state, 5000);
   state = state.update(transform(state)).state;
   let out = state.doc.toString();
   for (const r of [...state.selection.ranges].reverse())

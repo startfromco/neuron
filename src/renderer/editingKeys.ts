@@ -49,6 +49,12 @@ function lastChildList(item: SyntaxNode): SyntaxNode | null {
   return found;
 }
 
+/** The block at the top of the Note that holds `node`. */
+function outermost(node: SyntaxNode) {
+  while (node.parent?.parent) node = node.parent;
+  return node;
+}
+
 /** Sets every item of the numbered list at `pos` to count up from `start` (its own first number by default). */
 function renumber(
   state: EditorState,
@@ -135,7 +141,9 @@ const nest =
       }
     }
     const moved = state.update({ changes });
-    const next = parsed(moved.state);
+    // Only as far as the lists that change reach, so even a long Note has the time to get there.
+    const end = Math.max(...moves.map(({ item }) => outermost(item).to));
+    const next = parsed(moved.state, 500, moved.changes.mapPos(end, 1));
     const numbers: ChangeSpec[] = [];
     const seen = new Set<number>();
     const movedFrom = new Set(moves.map((m) => m.item.from));

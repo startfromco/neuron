@@ -1,5 +1,4 @@
 import { history, insertNewlineAndIndent, undo } from '@codemirror/commands';
-import { ensureSyntaxTree } from '@codemirror/language';
 import {
   EditorSelection,
   EditorState,
@@ -28,7 +27,7 @@ function press(text: string, ...keys: string[]) {
       state = state.update(state.replaceSelection(key)).state;
       continue;
     }
-    ensureSyntaxTree(state, state.doc.length);
+    state = parsed(state, 5000);
     const [shift, name] = key.startsWith('Shift-') ? [true, key.slice(6)] : [false, key];
     let done = false;
     const dispatch = (tr: Transaction) => (state = tr.state);
@@ -113,7 +112,7 @@ test('Tab on selected list lines nests each item', () => {
     selection: EditorSelection.range(4, 11),
     extensions: [livePreview, editingKeys],
   });
-  ensureSyntaxTree(state, state.doc.length);
+  state = parsed(state, 5000);
   const run = editingBindings.find((b) => b.key === 'Tab')!.run as StateCommand;
   run({ state, dispatch: (tr: Transaction) => (state = tr.state) });
   expect(state.doc.toString()).toBe('- a\n  - b\n  - c');
@@ -309,7 +308,7 @@ test('Enter preserves tab indentation on nested list items as a single atomic un
     selection: { anchor: 10 },
     extensions: [livePreview, history()],
   });
-  ensureSyntaxTree(state, state.doc.length);
+  state = parsed(state, 5000);
   const dispatch = (tr: Transaction) => (state = tr.state);
   const enter = editingBindings.filter((b) => b.key === 'Enter');
   for (const b of enter) {
@@ -491,7 +490,7 @@ test('multi-line selection Tab and Shift-Tab on ordered lists renumbers without 
       selection: EditorSelection.range(from, to),
       extensions: [livePreview, editingKeys],
     });
-    ensureSyntaxTree(state, state.doc.length);
+    state = parsed(state, 5000);
     const binding = editingBindings.find((b) => b.key === 'Tab')!;
     const run = (shift ? binding.shift : binding.run) as StateCommand;
     run({ state, dispatch: (tr: Transaction) => (state = tr.state) });
@@ -607,7 +606,7 @@ test('Read mode: the keys edit nothing', () => {
     extensions: [livePreview, editingKeys],
   });
   state = state.update({ effects: toggleReadMode.of(null) }).state;
-  ensureSyntaxTree(state, state.doc.length);
+  state = parsed(state, 5000);
   for (const b of editingBindings)
     for (const run of [b.run, b.shift] as StateCommand[])
       run?.({ state, dispatch: (tr: Transaction) => (state = tr.state) });

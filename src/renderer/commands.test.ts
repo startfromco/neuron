@@ -15,6 +15,7 @@ import {
   type OpenTaskList,
 } from './commands';
 import { livePreview, toggleReadMode } from './livePreview';
+import { parsed } from './parsed';
 import { panesOf, reducePanes, restore, type Navigation, type Panes } from './navigation';
 
 /** A keydown as macOS reports it. */
@@ -235,11 +236,14 @@ test('a Command applies only where it can act', () => {
 
 /** A Note open in the Editor, showing `doc` with `doc` selected (the parts of a view Commands use). */
 function open(doc: string): OpenNote {
-  let state = EditorState.create({
-    doc,
-    selection: { anchor: 0, head: doc.length },
-    extensions: [livePreview, history()],
-  });
+  let state = parsed(
+    EditorState.create({
+      doc,
+      selection: { anchor: 0, head: doc.length },
+      extensions: [livePreview, history()],
+    }),
+    5000,
+  );
   const view = {
     get state() {
       return state;

@@ -1,5 +1,5 @@
 import { history, redo, undo } from '@codemirror/commands';
-import { ensureSyntaxTree, LanguageDescription } from '@codemirror/language';
+import { LanguageDescription, syntaxTree } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { highlightTree } from '@lezer/highlight';
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
@@ -37,6 +37,7 @@ import {
   walkIn,
   turned,
 } from './livePreview';
+import { parsed } from './parsed';
 import { markLines, pressed, released } from './press';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
@@ -45,7 +46,7 @@ const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
 /** A Note at Work/Plan.md with the cursor at `|` (removed from the text). */
 function note(text: string, notes = NOTES) {
   const at = text.indexOf('|');
-  return EditorState.create({
+  const state = EditorState.create({
     doc: text.replace('|', ''),
     selection: { anchor: Math.max(at, 0) },
     extensions: [
@@ -57,6 +58,7 @@ function note(text: string, notes = NOTES) {
       })),
     ],
   });
+  return parsed(state, 5000); // a busy Mac may cut the first parse short
 }
 
 /** What one line shows: its text with hidden ranges dropped and widgets as [name]. */
@@ -142,7 +144,7 @@ test('code in a fenced block is highlighted by its language; the markdown around
   await LanguageDescription.matchLanguageName(languages, 'js')!.load();
   const s = note('|# Title <!-- aside -->\n[a](b.md "c")\n\n```js\nconst a = "b"; // note\n```');
   const styled = new Map<string, string>();
-  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to, cls) =>
+  highlightTree(syntaxTree(s), codeHighlighter, (from, to, cls) =>
     styled.set(s.sliceDoc(from, to), cls),
   );
   const code = ['const', '"b"', '// note'].map((text) => styled.get(text));
@@ -157,7 +159,7 @@ test('each kind of token in a code block is styled apart: keyword, string, numbe
   await LanguageDescription.matchLanguageName(languages, 'ts')!.load();
   const s = note('|\n```ts\nclass Box { size = 42; }\nfunction run() { return "x"; } // note\n```');
   const styled = new Map<string, string>();
-  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to, cls) =>
+  highlightTree(syntaxTree(s), codeHighlighter, (from, to, cls) =>
     styled.set(s.sliceDoc(from, to), cls),
   );
   const kinds = ['class', '"x"', '42', 'run', 'Box', '// note'].map((text) => styled.get(text));
@@ -187,9 +189,7 @@ test('code in a block fenced by a file extension is highlighted', async () => {
   await codeLanguage('py')!.load();
   const s = note('|\n```py\ndef f(x):\n    return 1\n```');
   const styled: string[] = [];
-  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to) =>
-    styled.push(s.sliceDoc(from, to)),
-  );
+  highlightTree(syntaxTree(s), codeHighlighter, (from, to) => styled.push(s.sliceDoc(from, to)));
   expect(styled).toEqual(['def', 'f', 'return', '1']);
 });
 
@@ -244,7 +244,6 @@ test('a click on a task box ticks it in Edit mode and does nothing in Read mode'
  * parallel) slows a run but never speeds one.
  */
 function keystrokeMs(start: EditorState) {
-  ensureSyntaxTree(start, start.doc.length, 5000);
   let best = Infinity;
   for (let run = 0; run < 10 && best >= 8; run++) {
     let s = start;
@@ -888,7 +887,6 @@ test('every list item line hangs from where its text starts, outside quotes and 
     'plain',
   ].join('\n');
   const state = note(text);
-  ensureSyntaxTree(state, state.doc.length);
   const got = [...itemLines(state, [{ from: 0, to: state.doc.length }])].map(([line, start]) =>
     state.sliceDoc(line, start),
   );
@@ -899,7 +897,6 @@ test('every list item line hangs from where its text starts, outside quotes and 
     [' - x', [' - ']],
   ] as const) {
     const s = note(text);
-    ensureSyntaxTree(s, s.doc.length);
     const lines = [...itemLines(s, [{ from: 0, to: s.doc.length }])];
     expect(lines.map(([line, start]) => s.sliceDoc(line, start))).toEqual(want);
   }
