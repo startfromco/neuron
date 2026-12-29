@@ -1286,6 +1286,57 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     await h.unmount();
   });
 
+  test('a Todo that becomes read-only does not gain unfinished "Add a task" text, while take() flushes editable Todos', async () => {
+    const h = setup({
+      'Plan.todo': writeTodo(sampleTodo),
+      'Archive/Old.todo': writeTodo({
+        tags: [],
+        bookmark: false,
+        tasks: [{ id: 'a1', title: 'Archived task', created: '2026-12-28T09:00' }],
+      }),
+    });
+
+    await h.render('Plan.todo');
+    await React.act(async () => {
+      h.listRef.current!.toggleRead();
+    });
+    const adder = h.container.querySelector('input[aria-label="Add a task"]')!;
+    await React.act(async () => {
+      changeValue(adder, 'Saved on close');
+    });
+    // Explicit take() (used when quitting or moving) adds the typed task and clears the field.
+    await React.act(async () => {
+      h.listRef.current!.take();
+    });
+    expect(adder.value).toBe('');
+    expect(h.todos.get('Plan.todo')!.todo.tasks[0]?.title).toBe('Saved on close');
+
+    // Type again, then switch to an archived Todo: Plan.todo still keeps what was typed in it.
+    await React.act(async () => {
+      changeValue(adder, 'Before switching to archive');
+    });
+    await h.render('Archive/Old.todo', { readOnly: true });
+    expect(h.todos.get('Plan.todo')!.todo.tasks[0]?.title).toBe('Before switching to archive');
+    expect(h.todos.get('Archive/Old.todo')!.todo.tasks.map((t) => t.title)).toEqual([
+      'Archived task',
+    ]);
+
+    // If the same Todo itself becomes readOnly (archived/trashed), unfinished text is discarded, not written.
+    await h.render('Plan.todo');
+    const adder2 = h.container.querySelector('input[aria-label="Add a task"]')!;
+    await React.act(async () => {
+      changeValue(adder2, 'Must not write to read-only');
+    });
+    const beforeCount = h.todos.get('Plan.todo')!.todo.tasks.length;
+    await h.render('Plan.todo', { readOnly: true });
+    expect(h.todos.get('Plan.todo')!.todo.tasks).toHaveLength(beforeCount);
+    expect(
+      h.todos.get('Plan.todo')!.todo.tasks.some((t) => t.title === 'Must not write to read-only'),
+    ).toBe(false);
+
+    await h.unmount();
+  });
+
   test('TaskPeek renders formatted web addresses in Details visually with tabIndex=-1 and does not open on click', async () => {
     dom = installDom(async () => writeTodo(sampleTodo));
     const root = createRoot(dom.container as unknown as Element);

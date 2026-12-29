@@ -472,16 +472,48 @@ export function TaskList({
   };
   /** What "Add a task" holds. */
   const untaken = useRef('');
-  /** Makes it a Task of the Todo it was typed in, wherever that is by now. */
+  /** Makes it a Task of the Todo of `forOpening`, wherever that is by now. */
+  const takeFor = useCallback(
+    (forOpening: number | undefined) => {
+      const text = untaken.current;
+      untaken.current = '';
+      if (adder.current) adder.current.value = '';
+      if (!text.trim() || forOpening === undefined) return;
+      const at = todos.pathOf(forOpening);
+      if (at !== undefined)
+        todos.change(at, (todo) => addTask(todo, text, new Date(), taskId(todo)));
+    },
+    [todos],
+  );
   const take = useCallback(() => {
-    const text = untaken.current;
-    untaken.current = '';
-    if (adder.current) adder.current.value = '';
-    const at = opening === undefined ? undefined : todos.pathOf(opening);
-    if (at !== undefined) todos.change(at, (todo) => addTask(todo, text, new Date(), taskId(todo)));
-  }, [todos, opening]);
+    if (can) takeFor(opening);
+    else {
+      untaken.current = '';
+      if (adder.current) adder.current.value = '';
+    }
+  }, [can, opening, takeFor]);
   // Leaving Edit mode, from this Pane or the other, or the Todo itself keeps it, as a field left does.
-  useLayoutEffect(() => (editing ? take : undefined), [editing, take]);
+  const prev = useRef({ opening, editing, can });
+  useLayoutEffect(() => {
+    const before = prev.current;
+    prev.current = { opening, editing, can };
+    if (!before.editing) return;
+    if (before.opening !== opening) {
+      if (before.can) takeFor(before.opening);
+    } else if (!editing) {
+      if (can) takeFor(opening);
+      else {
+        untaken.current = '';
+        if (adder.current) adder.current.value = '';
+      }
+    }
+  }, [opening, editing, can, takeFor]);
+  useLayoutEffect(
+    () => () => {
+      if (prev.current.editing && prev.current.can) takeFor(prev.current.opening);
+    },
+    [takeFor],
+  );
   /** Undo and redo; the cursor goes to the Task when they take the Subtask it was in. */
   const goBack = (by: 'undo' | 'redo') => {
     if (!can) return;
