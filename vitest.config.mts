@@ -1,6 +1,6 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
-const TIMING = '**/*.timing.test.ts';
+const TIMING = '**/*.timing.test.{ts,tsx}';
 
 export default defineConfig({
   test: {

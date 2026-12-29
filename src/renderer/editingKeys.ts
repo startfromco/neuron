@@ -49,10 +49,25 @@ function lastChildList(item: SyntaxNode): SyntaxNode | null {
   return found;
 }
 
-/** The block at the top of the Note that holds `node`. */
-function outermost(node: SyntaxNode) {
-  while (node.parent?.parent) node = node.parent;
-  return node;
+/** A line that opens a list item. */
+const LIST_LINE = /^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)/;
+
+/**
+ * Where the lists from `pos` on end, told from the text alone: before the first line past a blank
+ * one that is neither indented nor a list item. A list right below another counts as the same.
+ */
+function listsEnd({ doc }: EditorState, pos: number) {
+  let last = doc.lineAt(pos);
+  for (let n = last.number + 1, blank = false; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    if (!line.text.trim()) blank = true;
+    else if (blank && !/^[ \t]/.test(line.text) && !LIST_LINE.test(line.text)) break;
+    else {
+      last = line;
+      blank = false;
+    }
+  }
+  return last.to;
 }
 
 /** Sets every item of the numbered list at `pos` to count up from `start` (its own first number by default). */
@@ -84,8 +99,20 @@ const nest =
   (inward: boolean): StateCommand =>
   ({ state: shown, dispatch }) => {
     if (shown.readOnly) return false;
-    // Read from whole parses: a pause while one ran would leave an item out, or number it wrong.
-    const state = parsed(shown);
+    const { doc, selection } = shown;
+    const onList = selection.ranges.some((r) => {
+      for (let pos = r.from; pos <= r.to;) {
+        const line = doc.lineAt(pos);
+        if (LIST_LINE.test(line.text)) return true;
+        pos = line.to + 1;
+      }
+      return false;
+    });
+    if (!onList) return false;
+    // A parse cut short by a pause would leave an item out, or number it wrong. It goes only as far
+    // as the lists that can change, so even a long Note has the time to get there.
+    const end = listsEnd(shown, Math.max(...selection.ranges.map((r) => r.to)));
+    const state = parsed(shown, 500, end);
     const moves: { item: SyntaxNode; to: string }[] = [];
     let onItem = false;
     for (const r of state.selection.ranges)
@@ -141,8 +168,6 @@ const nest =
       }
     }
     const moved = state.update({ changes });
-    // Only as far as the lists that change reach, so even a long Note has the time to get there.
-    const end = Math.max(...moves.map(({ item }) => outermost(item).to));
     const next = parsed(moved.state, 500, moved.changes.mapPos(end, 1));
     const numbers: ChangeSpec[] = [];
     const seen = new Set<number>();

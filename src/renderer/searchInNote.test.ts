@@ -1,5 +1,6 @@
 import { EditorState } from '@codemirror/state';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
+import { onSlowClock } from '../test/slowClock';
 import { livePreview } from './livePreview';
 import { findIn, searchInNote, setSearch, stepSearch, visible } from './searchInNote';
 
@@ -36,13 +37,8 @@ test('skips markdown marks, which Read mode hides', () => {
 });
 
 test('skips hidden text in a Note whose first parse was cut short', () => {
-  // Each look at the clock is 30 ms on, more than the first parse gets.
-  const now = Date.now();
-  let asked = 0;
-  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now + 30 * asked++);
   const doc = `${'Some text\n\n'.repeat(5)}a [label](https://hidden.com)\n\n![hidden](b.png)`;
-  const s = note(doc);
-  clock.mockRestore();
+  const s = onSlowClock(() => note(doc));
   expect(findIn(search(note(doc), 'hidden'))!.matches).toEqual([]);
   expect(findIn(search(s, 'hidden'))!.matches).toEqual([]);
   expect(findIn(search(s, 'label'))!.matches).toHaveLength(1);

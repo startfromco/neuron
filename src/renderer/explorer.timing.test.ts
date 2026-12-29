@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fastest } from '../shared/fastest';
+import { fastest } from '../test/fastest';
 import type { Folder, Item } from '../shared/notebook';
 import { press, visibleRows, type Selection } from './explorer';
 

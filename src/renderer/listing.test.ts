@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fastest } from '../shared/fastest';
+import { fastest } from '../test/fastest';
 import type { Folder, Item } from '../shared/notebook';
 import { applyChanges, applySpecial, type ListingChanges } from '../shared/changes';
 import { listingOf, modifiedOf, reduceListing, wholeReads, type Listing } from './listing';

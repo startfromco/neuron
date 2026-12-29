@@ -6,10 +6,11 @@ import {
   type Transaction,
 } from '@codemirror/state';
 import type { KeyBinding } from '@codemirror/view';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { editingBindings, editingKeys } from './editingKeys';
 import { livePreview, toggleReadMode } from './livePreview';
 import { parsed } from './parsed';
+import { onSlowClock } from '../test/slowClock';
 
 /**
  * Presses `keys` in a Note written with `|` at the cursor, through the editing keys in order (then
@@ -118,20 +119,7 @@ test('Tab on selected list lines nests each item', () => {
   expect(state.doc.toString()).toBe('- a\n  - b\n  - c');
 });
 
-/** Runs `act` on a Mac that stops for 30 ms in the middle of it, which cuts CodeMirror's first parse short. */
-function interrupted<T>(act: () => T): T {
-  const now = Date.now;
-  // The first two times are when the change is made and when its parse starts; the third is mid-parse.
-  let asked = 0;
-  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + (++asked > 2 ? 30 : 0));
-  try {
-    return act();
-  } finally {
-    clock.mockRestore();
-  }
-}
-
-test('Tab numbers the lists right on a Mac that stops for a moment', () => {
+test('Tab numbers the lists right on a busy Mac', () => {
   const doc = '1. one\n2. two\n3. three';
   const state = parsed(
     EditorState.create({ doc, selection: { anchor: 13 }, extensions: [livePreview] }),
@@ -139,16 +127,31 @@ test('Tab numbers the lists right on a Mac that stops for a moment', () => {
   );
   const run = editingBindings.find((b) => b.key === 'Tab')!.run as StateCommand;
   let after = '';
-  interrupted(() => run({ state, dispatch: (tr) => (after = tr.state.doc.toString()) }));
+  onSlowClock(() => run({ state, dispatch: (tr) => (after = tr.state.doc.toString()) }));
   expect(after).toBe('1. one\n   1. two\n2. three');
 });
 
-test('Tab right after typing nests the item on a Mac that stopped while it was typed', () => {
+test('Shift+Tab into the numbered list below counts that one on, on a busy Mac', () => {
+  // Past the part of a Note that CodeMirror parses first.
+  const above = `${'Some text above. '.repeat(300)}\n\n`;
+  const list = '- a\n  1. b\n1. c\n2. d';
+  const anchor = above.length + list.indexOf('b');
+  const state = parsed(
+    EditorState.create({ doc: above + list, selection: { anchor }, extensions: [livePreview] }),
+    5000,
+  );
+  const run = editingBindings.find((b) => b.key === 'Tab')!.shift as StateCommand;
+  let after = '';
+  onSlowClock(() => run({ state, dispatch: (tr) => (after = tr.state.sliceDoc(above.length)) }));
+  expect(after).toBe('- a\n1. b\n2. c\n3. d');
+});
+
+test('Tab right after typing nests the item on a busy Mac', () => {
   const start = parsed(
     EditorState.create({ doc: '- one\n', selection: { anchor: 6 }, extensions: [livePreview] }),
     5000,
   );
-  const state = interrupted(() => start.update(start.replaceSelection('- two')).state);
+  const state = onSlowClock(() => start.update(start.replaceSelection('- two')).state);
   const run = editingBindings.find((b) => b.key === 'Tab')!.run as StateCommand;
   let after = '';
   run({ state, dispatch: (tr) => (after = tr.state.doc.toString()) });

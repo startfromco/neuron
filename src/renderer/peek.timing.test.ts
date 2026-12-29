@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fastest } from '../shared/fastest';
+import { fastest } from '../test/fastest';
 import { resolverOf } from '../shared/resolver';
 import { peekState } from './peek';
 import { findIn } from './searchInNote';

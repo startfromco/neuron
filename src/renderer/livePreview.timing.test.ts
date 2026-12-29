@@ -15,8 +15,7 @@ function note(block: string) {
 
 /**
  * The median time of 30 keystrokes at the end of `start`, redrawing about a screenful, best of up to
- * 10 runs, stopping at the first inside the budget: a busy machine (the rest of the suite in
- * parallel) slows a run but never speeds one.
+ * 10 runs, stopping at the first inside the budget: a busy machine slows a run but never speeds one.
  */
 function keystrokeMs(start: EditorState) {
   let best = Infinity;

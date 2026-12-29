@@ -1,5 +1,5 @@
 /**
- * For tests: the best time of `run` in milliseconds, over up to 10 tries, stopping at the first
+ * The best time of `run` in milliseconds, over up to 10 tries, stopping at the first
  * under `limit`. A busy machine slows a try but never speeds one.
  */
 export function fastest(limit: number, run: () => void): number {
