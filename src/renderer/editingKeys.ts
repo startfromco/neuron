@@ -6,7 +6,7 @@
  */
 import { indentLess, indentMore, insertTab } from '@codemirror/commands';
 import { deleteMarkupBackward, insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { syntaxTree } from '@codemirror/language';
 import {
   EditorSelection,
   type ChangeSpec,
@@ -17,6 +17,7 @@ import {
 } from '@codemirror/state';
 import { keymap, type KeyBinding } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
+import { parsed } from './parsed';
 
 const markStart = (item: SyntaxNode) => item.getChild('ListMark')?.from ?? item.from;
 
@@ -75,8 +76,10 @@ function renumber(
 /** Tab (`in`) or Shift+Tab (out) on list items: moves each item with its children one level. */
 const nest =
   (inward: boolean): StateCommand =>
-  ({ state, dispatch }) => {
-    if (state.readOnly) return false;
+  ({ state: shown, dispatch }) => {
+    if (shown.readOnly) return false;
+    // Read from whole parses: a pause while one ran would leave an item out, or number it wrong.
+    const state = parsed(shown);
     const moves: { item: SyntaxNode; to: string }[] = [];
     let onItem = false;
     for (const r of state.selection.ranges)
@@ -132,8 +135,7 @@ const nest =
       }
     }
     const moved = state.update({ changes });
-    const next = moved.state;
-    ensureSyntaxTree(next, next.doc.length, 50);
+    const next = parsed(moved.state);
     const numbers: ChangeSpec[] = [];
     const seen = new Set<number>();
     const movedFrom = new Set(moves.map((m) => m.item.from));
@@ -155,7 +157,7 @@ const nest =
     const renumbered = next.update({ changes: numbers });
     const all = moved.changes.compose(renumbered.changes);
     dispatch(
-      state.update({
+      shown.update({
         changes: all,
         selection: state.selection.map(all, 1),
         scrollIntoView: true,
