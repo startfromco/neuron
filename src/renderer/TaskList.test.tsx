@@ -1286,7 +1286,7 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
     await h.unmount();
   });
 
-  test('a Todo that becomes read-only does not gain unfinished "Add a task" text, while take() flushes editable Todos', async () => {
+  test('what "Add a task" holds becomes a Task on take() and when the Todo turns read-only, unless its file fails the check', async () => {
     const h = setup({
       'Plan.todo': writeTodo(sampleTodo),
       'Archive/Old.todo': writeTodo({
@@ -1294,6 +1294,7 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
         bookmark: false,
         tasks: [{ id: 'a1', title: 'Archived task', created: '2026-12-28T09:00' }],
       }),
+      'Broken.todo': writeTodo(sampleTodo),
     });
 
     await h.render('Plan.todo');
@@ -1321,18 +1322,26 @@ describe('TaskList Read mode, Edit mode and Details web addresses', () => {
       'Archived task',
     ]);
 
-    // If the same Todo itself becomes readOnly (archived/trashed), unfinished text is discarded, not written.
+    // The Todo turns read-only, as when its Folder is made the Archive in Settings: the text is kept.
     await h.render('Plan.todo');
     const adder2 = h.container.querySelector('input[aria-label="Add a task"]')!;
     await React.act(async () => {
-      changeValue(adder2, 'Must not write to read-only');
+      changeValue(adder2, 'Typed before');
     });
-    const beforeCount = h.todos.get('Plan.todo')!.todo.tasks.length;
     await h.render('Plan.todo', { readOnly: true });
-    expect(h.todos.get('Plan.todo')!.todo.tasks).toHaveLength(beforeCount);
-    expect(
-      h.todos.get('Plan.todo')!.todo.tasks.some((t) => t.title === 'Must not write to read-only'),
-    ).toBe(false);
+    expect(h.todos.get('Plan.todo')!.todo.tasks[0]?.title).toBe('Typed before');
+
+    // The Todo's file is replaced by one that fails the check: nothing is written over that file.
+    await h.render('Broken.todo');
+    await React.act(async () => {
+      h.listRef.current!.toggleRead();
+    });
+    await React.act(async () => {
+      changeValue(h.container.querySelector('input[aria-label="Add a task"]')!, 'Too late');
+    });
+    const written = h.edits.length;
+    await React.act(async () => h.todos.loaded('Broken.todo', '{ "version": 99 }'));
+    expect(h.edits).toHaveLength(written);
 
     await h.unmount();
   });

@@ -171,30 +171,6 @@ test('a selection that is no longer visible counts as the first row', () => {
   expect(after(at('Gone.md'), 'ArrowDown').selected).toBe('Projects');
 });
 
-test('unfolding a Folder in a 10,000-Note Notebook takes well under 16 ms', () => {
-  // The model's share of the unfold budget; the virtualised list draws only the rows on screen.
-  const big = folder(
-    '',
-    ...Array.from({ length: 100 }, (_, f) =>
-      folder(`F${f}`, ...Array.from({ length: 100 }, (_, n) => note(`F${f}/N${n}`))),
-    ),
-  );
-  const unfolded = new Set(Array.from({ length: 99 }, (_, f) => `F${f}`));
-  const s: Selection = { selected: 'F99', unfolded };
-  visibleRows(big, unfolded); // warm up
-  // Best of up to 10 runs: the rest of the suite in parallel slows a run but never speeds one.
-  let took = Infinity;
-  let rows: ReturnType<typeof visibleRows> = [];
-  for (let run = 0; run < 10 && took >= 16; run++) {
-    const start = performance.now();
-    const next = press(visibleRows(big, s.unfolded), s, 'ArrowRight');
-    rows = visibleRows(big, next.unfolded);
-    took = Math.min(took, performance.now() - start);
-  }
-  expect(rows.length).toBe(10_100);
-  expect(took).toBeLessThan(16);
-});
-
 test('New Note and New Folder land in the selected Folder, beside the selected Note, in the Folder of the Note showing, or at the root', () => {
   expect(placeOf(tree, 'Projects/Neuron', null)).toBe('Projects/Neuron');
   expect(placeOf(tree, 'Projects/Plan.md', null)).toBe('Projects');

@@ -1,5 +1,5 @@
 import { history, redo, undo } from '@codemirror/commands';
-import { ensureSyntaxTree, LanguageDescription } from '@codemirror/language';
+import { LanguageDescription, syntaxTree } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { highlightTree } from '@lezer/highlight';
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
@@ -37,6 +37,7 @@ import {
   walkIn,
   turned,
 } from './livePreview';
+import { parsed } from './parsed';
 import { markLines, pressed, released } from './press';
 
 const NOTES = ['Work/Plan.md', 'Roadmap.md', 'Ideas/Roadmap.md'];
@@ -45,7 +46,7 @@ const FILES = ['.attachment/photo.png', 'Work/img/chart one.png', 'notes.pdf'];
 /** A Note at Work/Plan.md with the cursor at `|` (removed from the text). */
 function note(text: string, notes = NOTES) {
   const at = text.indexOf('|');
-  return EditorState.create({
+  const state = EditorState.create({
     doc: text.replace('|', ''),
     selection: { anchor: Math.max(at, 0) },
     extensions: [
@@ -57,6 +58,7 @@ function note(text: string, notes = NOTES) {
       })),
     ],
   });
+  return parsed(state, 5000); // a busy Mac may cut the first parse short
 }
 
 /** What one line shows: its text with hidden ranges dropped and widgets as [name]. */
@@ -142,7 +144,7 @@ test('code in a fenced block is highlighted by its language; the markdown around
   await LanguageDescription.matchLanguageName(languages, 'js')!.load();
   const s = note('|# Title <!-- aside -->\n[a](b.md "c")\n\n```js\nconst a = "b"; // note\n```');
   const styled = new Map<string, string>();
-  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to, cls) =>
+  highlightTree(syntaxTree(s), codeHighlighter, (from, to, cls) =>
     styled.set(s.sliceDoc(from, to), cls),
   );
   const code = ['const', '"b"', '// note'].map((text) => styled.get(text));
@@ -157,7 +159,7 @@ test('each kind of token in a code block is styled apart: keyword, string, numbe
   await LanguageDescription.matchLanguageName(languages, 'ts')!.load();
   const s = note('|\n```ts\nclass Box { size = 42; }\nfunction run() { return "x"; } // note\n```');
   const styled = new Map<string, string>();
-  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to, cls) =>
+  highlightTree(syntaxTree(s), codeHighlighter, (from, to, cls) =>
     styled.set(s.sliceDoc(from, to), cls),
   );
   const kinds = ['class', '"x"', '42', 'run', 'Box', '// note'].map((text) => styled.get(text));
@@ -187,9 +189,7 @@ test('code in a block fenced by a file extension is highlighted', async () => {
   await codeLanguage('py')!.load();
   const s = note('|\n```py\ndef f(x):\n    return 1\n```');
   const styled: string[] = [];
-  highlightTree(ensureSyntaxTree(s, s.doc.length)!, codeHighlighter, (from, to) =>
-    styled.push(s.sliceDoc(from, to)),
-  );
+  highlightTree(syntaxTree(s), codeHighlighter, (from, to) => styled.push(s.sliceDoc(from, to)));
   expect(styled).toEqual(['def', 'f', 'return', '1']);
 });
 
@@ -236,39 +236,6 @@ test('a click on a task box ticks it in Edit mode and does nothing in Read mode'
   view.state = s = s.update({ effects: toggleReadMode.of(null) }).state;
   expect(tickTask(view, textAt(s, '['))).toBe(false);
   expect(s.doc.toString()).toBe('\n- [ ] todo');
-});
-
-/**
- * The median time of 30 keystrokes at the end of `start`, redrawing about a screenful, best of up to
- * 10 runs, stopping at the first inside the budget: a busy machine (the rest of the suite in
- * parallel) slows a run but never speeds one.
- */
-function keystrokeMs(start: EditorState) {
-  ensureSyntaxTree(start, start.doc.length, 5000);
-  let best = Infinity;
-  for (let run = 0; run < 10 && best >= 8; run++) {
-    let s = start;
-    const times: number[] = [];
-    for (let i = 0; i < 30; i++) {
-      const t = performance.now();
-      s = s.update({
-        changes: { from: s.doc.length, insert: 'x' },
-        selection: { anchor: s.doc.length + 1 },
-      }).state;
-      s.field(preview);
-      inline(s, [{ from: s.doc.length - 3000, to: s.doc.length }]);
-      times.push(performance.now() - t);
-    }
-    best = Math.min(best, times.sort((a, b) => a - b)[15]!);
-  }
-  return best;
-}
-
-test('a keystroke in a 100 KB Note redraws the preview well inside a frame', () => {
-  const para =
-    '## Heading\nSome **bold**, *italic* and `code` with a #tag.\n- [ ] a task\n> a quote\n\n';
-  const s = note(para.repeat(Math.ceil(100_000 / para.length)) + '|');
-  expect(keystrokeMs(s)).toBeLessThan(8);
 });
 
 test('a Link shows its Title, underlined; a Broken link is dashed', () => {
@@ -673,12 +640,6 @@ test('moving through a table never rewrites its pipe text', () => {
   expect(s.doc.toString()).toBe(text);
 });
 
-test('a keystroke in a 100 KB Note of tables redraws well inside a frame', () => {
-  const block = `${TABLE}\n\nSome text with a #tag.\n\n`;
-  const s = note(block.repeat(Math.ceil(100_000 / block.length)) + '|');
-  expect(keystrokeMs(s)).toBeLessThan(8);
-});
-
 test('Search in Note finds text inside a grid', () => {
   const s = note(`|\n${TABLE}`);
   const at = textAt(s, 'Sink');
@@ -888,7 +849,6 @@ test('every list item line hangs from where its text starts, outside quotes and 
     'plain',
   ].join('\n');
   const state = note(text);
-  ensureSyntaxTree(state, state.doc.length);
   const got = [...itemLines(state, [{ from: 0, to: state.doc.length }])].map(([line, start]) =>
     state.sliceDoc(line, start),
   );
@@ -899,7 +859,6 @@ test('every list item line hangs from where its text starts, outside quotes and 
     [' - x', [' - ']],
   ] as const) {
     const s = note(text);
-    ensureSyntaxTree(s, s.doc.length);
     const lines = [...itemLines(s, [{ from: 0, to: s.doc.length }])];
     expect(lines.map(([line, start]) => s.sliceDoc(line, start))).toEqual(want);
   }

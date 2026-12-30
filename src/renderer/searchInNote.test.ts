@@ -1,5 +1,6 @@
 import { EditorState } from '@codemirror/state';
 import { expect, test } from 'vitest';
+import { onSlowClock } from '../test/slowClock';
 import { livePreview } from './livePreview';
 import { findIn, searchInNote, setSearch, stepSearch, visible } from './searchInNote';
 
@@ -33,6 +34,14 @@ test('skips markdown marks, which Read mode hides', () => {
   expect(findIn(search(s, '#'))!.matches).toEqual([]);
   expect(findIn(search(s, '- '))!.matches).toEqual([]);
   expect(findIn(search(s, 'b'))!.matches).toEqual([{ from: 7, to: 8 }]);
+});
+
+test('skips hidden text in a Note whose first parse was cut short', () => {
+  const doc = `${'Some text\n\n'.repeat(5)}a [label](https://hidden.com)\n\n![hidden](b.png)`;
+  const s = onSlowClock(() => note(doc));
+  expect(findIn(search(note(doc), 'hidden'))!.matches).toEqual([]);
+  expect(findIn(search(s, 'hidden'))!.matches).toEqual([]);
+  expect(findIn(search(s, 'label'))!.matches).toHaveLength(1);
 });
 
 test('starts at the first match at or after the cursor, steps both ways and wraps', () => {
