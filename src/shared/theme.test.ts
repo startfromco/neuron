@@ -414,7 +414,7 @@ test('with vibrant colours off, every built-in Theme shows the colours it had be
     }
 });
 
-test('with vibrant colours on, a built-in Theme shows its vibrant list over its own, and its chips stay grey', () => {
+test('with vibrant colours on, a built-in Theme shows its vibrant list over its own, and its chips keep its own Selection', () => {
   for (const name of NAMES)
     for (const more of [false, true]) {
       const plain = coloursOf(built(name), false, more).colours;
@@ -485,7 +485,7 @@ test("a Theme file's vibrant colours go over its own colours for the scheme on s
   expect([hasVibrant(theme, 'light'), hasVibrant(theme, 'dark')]).toEqual([true, true]);
 });
 
-test('chips keep the grey of a Theme whose vibrant list colours only the selection', () => {
+test("a Theme's chips keep its own Selection when its vibrant list colours only that", () => {
   const vibrant = { dark: { selection: '#331742' } };
   const shown = (dark: object) =>
     coloursOf(read({ dark, vibrant }).theme, true, false, true).colours.chipBackground;

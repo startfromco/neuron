@@ -670,11 +670,11 @@ From [Theming model](https://github.com/startfromco/neuron/issues/21), [Editor l
 | `searchMatch` | Search matches | highlighted matches | `#333333` | `#454541` | `#44475a` | `#2f4a00` | `#d9d9d2` |
 | `error` | Error messages | error messages | `#d4d4d4` | `#c9c9c4` | `#dcdde6` | `#c5d1eb` | `#3a3a37` |
 
-**Field edges.** `fieldBorder` is optional and draws the edges of fields, bordered buttons and checkboxes, a done checkbox's fill, the slider, the quote bar and the line under a table's headings. A Theme that leaves it out shows them in `textFaint`, and checkboxes and the slider in `textMuted`. Of the built-in Themes only Neon sets it, to `#9fef00`.
+**Field edges.** `fieldBorder` is optional and draws the edges of fields, bordered buttons and checkboxes, a done checkbox's fill, the slider, the quote bar and the line under a table's headings. A Theme that leaves it out shows them in `textFaint`, and checkboxes and the slider in `textMuted`. Of the built-in Themes only Neon sets it, to `#9fef00`, but for their vibrant colours.
 
 **Chips.** `chipBackground` is optional and fills the chips of Due dates and Attachments. A Theme that leaves it out shows them in `selection`, and in `searchMatch` on a Task being dragged, whose row is `selection`; one that sets it shows them in it always. No built-in Theme sets it, but for its vibrant colours.
 
-**Code roles.** Six more roles colour the code in a code block whose fence names a language. Each is optional, role by role: a Theme that leaves one out shows that kind of token in greys, as below, and nothing fills it in from another Theme. Of the built-in Themes only Neon sets them.
+**Code roles.** Six more roles colour the code in a code block whose fence names a language. Each is optional, role by role: a Theme that leaves one out shows that kind of token in greys, as below, and nothing fills it in from another Theme. Of the built-in Themes only Neon sets them, but for their vibrant colours.
 
 | Role | On screen | Colours | Left out | Neon |
 |---|---|---|---|---|
@@ -711,7 +711,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - They are decoration and carry no meaning. A person turns them on, and nothing on screen is said by one alone: a Link is still underlined, a keyword bold, a comment italic, an Overdue chip semibold, an error a grey.
 - Only these twelve roles can be vibrant. Backgrounds, text, lines and errors are the Theme's own, so the page keeps its ground and its greys. No icon in a list and no Tag takes a colour.
 - A role the list leaves out keeps the Theme's own colour, and nothing fills it in from another Theme: Neon keeps its lime `accent` and its code colours. A list that sets `selection` but not `chipBackground` leaves chips as they were, not in the vibrant selection.
-- Chips stay grey in every built-in Theme: each sets `chipBackground` to its own `selection`.
+- Chips keep the Theme's own Selection colour in every built-in Theme: each sets `chipBackground` to its own `selection`.
 - Each built-in Theme meets the same contrast with them as without, with Increase Contrast on too, which moves no vibrant colour.
 - In each built-in Theme a Search match stands out from the Selection at least as much with them as without: on the selected result of Search a match is painted on the Selection, and is never told from it by hue alone.
 
