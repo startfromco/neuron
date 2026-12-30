@@ -178,3 +178,26 @@ test('a colour changed once closing has saved everything waits: it is sent only 
   edits.reopen();
   expect(saves.map((s) => s.colour)).toEqual(['#111111']);
 });
+
+test('a colour and the vibrant one of the same role, changed at once, are both shown and both saved', () => {
+  const window = { files: { Mine: file({}) } as Record<string, string> };
+  const save = vi.fn<(edit: ThemeEdit) => Promise<Record<string, string>>>(
+    () => new Promise(() => {}),
+  );
+  const edits = themeEdits(window.files, {
+    save,
+    show: (files) => (window.files = files),
+    refused: () => {},
+  });
+  const plain = { name: 'Mine', scheme: 'dark', role: 'accent', colour: '#111111' } as const;
+  const vibrant = { ...plain, colour: '#eeaa11', vibrant: true } as const;
+  edits.change(plain);
+  edits.change(vibrant);
+  expect(JSON.parse(window.files.Mine!)).toEqual({
+    version: 1,
+    dark: { accent: '#111111' },
+    vibrant: { dark: { accent: '#eeaa11' } },
+  });
+  vi.advanceTimersByTime(250);
+  expect(save.mock.calls).toEqual([[plain], [vibrant]]);
+});

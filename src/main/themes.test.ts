@@ -158,7 +158,9 @@ test('a sample is the built-in Theme as shipped under the name chosen, and its c
   expect(await themes.saveSample('sapphire', join(themesDir(), 'Dusk.json'), unheard)).toBeNull();
   expect(await readdir(themesDir())).toEqual(['Dusk.json']); // nothing left behind
   const files = await themes.read();
-  expect(JSON.parse(files.Dusk!)).toEqual({ ...sapphire, name: 'Dusk' });
+  // Every colour that can be vibrant is there to change: the one Sapphire leaves out as it shows.
+  const vibrant = { dark: { ...sapphire.vibrant.dark, codeComment: sapphire.dark.textMuted } };
+  expect(JSON.parse(files.Dusk!)).toEqual({ ...sapphire, name: 'Dusk', vibrant });
   expect(themeOf('Dusk', files)).toMatchObject({ problem: null, faults: [] });
   await themes.setColour({ name: 'Dusk', scheme: 'dark', role: 'canvas', colour: '#101010' });
   expect(JSON.parse((await themes.read()).Dusk!).dark.canvas).toBe('#101010');

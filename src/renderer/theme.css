@@ -30,6 +30,12 @@
   /* The edge of a field, and of a checkbox: the Theme's `fieldBorder`, or a grey without one. */
   --color-field: var(--field-border, var(--text-faint));
   --color-box-edge: var(--field-border, var(--text-muted));
+  /*
+   * A Due date's or an Attachment's chip, and one on a Task being dragged: the Theme's
+   * `chipBackground`, or a grey without one, a lighter one where the row under it is the selection.
+   */
+  --color-chip: var(--chip-background, var(--selection));
+  --color-chip-lifted: var(--chip-background, var(--search-match));
 
   /*
    * The Theme bridge: shadcn's colour tokens, each one of the thirteen roles, so the components
@@ -106,7 +112,8 @@
    * variables by `look.ts` from a built-in Theme in `src/shared/themes` or the Notebook's Theme file:
    * --canvas --surface --text --text-muted --text-faint --border --note-border --selection --focus
    * --accent --code-background --search-match --error. `--note-border` draws the lines in a Note.
-   * A Theme may also set --field-border, the edges of fields, checkboxes and the quote bar.
+   * A Theme may also set --field-border, the edges of fields, checkboxes and the quote bar,
+   * and --chip-background, the chips of Due dates and Attachments.
    * A Theme that colours code also sets some of --code-keyword --code-string --code-number
    * --code-function --code-type --code-comment, which only the code in a code block reads.
    */

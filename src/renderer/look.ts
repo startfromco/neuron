@@ -15,10 +15,11 @@ const subscribe = (changed: () => void) => {
 
 /**
  * Sets each colour role as a CSS variable on the page (`textMuted` → `--text-muted`), and clears
- * each optional role the Theme leaves out, so the last Theme's colours never stay.
+ * each optional role the Theme leaves out, so the last Theme's colours never stay. With `vibrant`,
+ * the Theme's vibrant colours are over its own.
  */
-function paint(theme: Theme, dark = mac.matches, more = contrast.matches) {
-  const { scheme, colours } = coloursOf(theme, dark, more);
+function paint(theme: Theme, vibrant: boolean, dark: boolean, more: boolean) {
+  const { scheme, colours } = coloursOf(theme, dark, more, vibrant);
   const style = document.documentElement.style;
   style.colorScheme = scheme; // scrollbars and form controls follow the Theme, not the Mac
   for (const role of OPTIONAL_ROLES) if (!colours[role]) style.removeProperty(variable(role));
@@ -33,9 +34,9 @@ export const schemeOf = (theme: Theme) => coloursOf(theme, mac.matches).scheme;
  * Theme has both lists. Returns the scheme on screen, for the parts that are not painted by CSS
  * variables alone.
  */
-export function useLook(theme: Theme) {
+export function useLook(theme: Theme, vibrant: boolean) {
   const dark = useSyncExternalStore(subscribe, () => mac.matches);
   const more = useSyncExternalStore(subscribe, () => contrast.matches);
-  useLayoutEffect(() => paint(theme, dark, more), [theme, dark, more]);
+  useLayoutEffect(() => paint(theme, vibrant, dark, more), [theme, vibrant, dark, more]);
   return coloursOf(theme, dark, more).scheme;
 }

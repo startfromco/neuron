@@ -30,10 +30,10 @@ import { cn } from '@/lib/utils';
 /** A Task's Due date and Repeat, as its file holds them. */
 export type Schedule = { due?: string; repeat?: Repeat };
 
-/** A chip (DESIGN.md "Task list"): 12px words on the highlight, 6px corners. Its row sets the size: a button takes its font whole from around it. */
+/** A chip (DESIGN.md "Task list"): 12px words on the chip colour, 6px corners. Its row sets the size: a button takes its font whole from around it. */
 const CHIP = 'h-[22px] gap-1 rounded-row px-2 tabular-nums';
-/** A Due date's chip, on a lighter grey while its Task is dragged on the highlight. */
-const SET = 'bg-highlight group-data-dragging/task:bg-found';
+/** A Due date's chip, on a lighter grey while its Task is dragged on the highlight, unless the Theme colours its chips. */
+const SET = 'bg-chip group-data-dragging/task:bg-chip-lifted';
 /** Heavier as well as darker: "Today 09:00" reads the same before its time has passed and after. Over the font a Button takes whole from around it. */
 const OVERDUE = 'font-semibold! text-error-ink';
 const CHIPS = 'mt-1.5 flex items-center gap-1.5 font-ui text-label leading-none';

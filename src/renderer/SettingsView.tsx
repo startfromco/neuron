@@ -23,7 +23,7 @@ import {
   type Loaded,
   type Settings,
 } from '../shared/settings';
-import type { ThemeRead } from '../shared/theme';
+import { hasVibrant, type Scheme, type ThemeRead } from '../shared/theme';
 import { ChoiceField, ChoiceLabel } from './ChoiceField';
 import { useFieldKeys } from './fieldKeys';
 import { faultLines, problemText } from './themeFaults';
@@ -53,6 +53,8 @@ type Props = {
   commands: Command[];
   /** The Theme the `theme` Setting names, why it is not shown if it is not, and what is wrong in its file. */
   themeRead: ThemeRead;
+  /** The list of that Theme on screen. */
+  scheme: Scheme;
   /** A newer released version, when the update check found one. */
   update: string | null;
   /** The built-in Themes, then those in .neuron/themes: the palette's own list. */
@@ -123,6 +125,64 @@ export function ThemeChoice({
         options={
           themes.some((t) => t.value === name) ? themes : [{ label: name, value: name }, ...themes]
         }
+      />
+    </div>
+  );
+}
+
+/**
+ * The row that turns Vibrant colours on and off, under the one that chooses the Theme. A Theme with
+ * none to show locks it, and it keeps the Setting's value for the next Theme.
+ */
+export function VibrantChoice({
+  on,
+  read: { theme, problem },
+  scheme,
+  addThem,
+  disabled,
+  invalid,
+  onChange,
+}: {
+  /** The `vibrantColours` Setting. */
+  on: boolean;
+  read: ThemeRead;
+  /** The list of the Theme on screen. */
+  scheme: Scheme;
+  /** Where the Theme's vibrant colours are added, as a sentence. */
+  addThem: string;
+  disabled?: boolean;
+  /** The value in the file is not one, which the row's own line below says. */
+  invalid?: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const id = useId();
+  const none = !hasVibrant(theme, scheme);
+  // The Theme's other list may have some: they show once the Mac turns.
+  const which = theme.vibrant ? `${scheme} ` : '';
+  const why = `This Theme has no ${which}vibrant colours.`;
+  return (
+    <div className={ROW}>
+      <span className="min-w-0">
+        <Label htmlFor={id}>Vibrant colours</Label>
+        {none && (
+          <span id={`${id}-why`} className="block text-small text-pencil">
+            {/* A Theme file from a newer Neuron is never changed here. */}
+            {problem ? why : `${why} ${addThem}`}
+          </span>
+        )}
+      </span>
+      <Checkbox
+        id={id}
+        data-setting="vibrantColours"
+        className="self-center"
+        checked={on}
+        disabled={disabled || none}
+        aria-invalid={invalid || undefined}
+        aria-describedby={
+          [none && `${id}-why`, invalid && 'vibrantColours-problem'].filter(Boolean).join(' ') ||
+          undefined
+        }
+        onCheckedChange={(on) => onChange(on === true)}
       />
     </div>
   );
@@ -328,6 +388,7 @@ export function SettingsView({
   loaded,
   commands,
   themeRead,
+  scheme,
   update,
   themes,
   onSave,
@@ -455,6 +516,15 @@ export function SettingsView({
                   <FaultList lines={faults} />
                 </div>
               )}
+              <VibrantChoice
+                on={s.vibrantColours}
+                read={themeRead}
+                scheme={scheme}
+                addThem="Add them on the Themes screen."
+                invalid={problemOf('vibrantColours') !== null}
+                onChange={(vibrantColours) => onSave({ vibrantColours })}
+              />
+              <Problem id="vibrantColours-problem" message={problemOf('vibrantColours')} />
               <Field
                 id="editorWidth"
                 label="Editor width (px)"

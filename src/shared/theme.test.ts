@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { PAIRS, contrast, coloursOf, themeChoices, themeOf } from './theme';
-import { CODE_ROLES, OPTIONAL_ROLES } from './themeRoles';
+import { PAIRS, contrast, coloursOf, hasVibrant, sampleOf, themeChoices, themeOf } from './theme';
+import { CODE_ROLES, OPTIONAL_ROLES, REQUIRED_ROLES, VIBRANT_ROLES } from './themeRoles';
 import carbonFile from './themes/carbon.json';
 import neonFile from './themes/neon.json';
 import paperFile from './themes/paper.json';
@@ -11,6 +11,13 @@ import sapphireFile from './themes/sapphire.json';
 const [paper, pencil, carbon] = [paperFile.light, pencilFile.dark, carbonFile.dark];
 const [sapphire, neon] = [sapphireFile.dark, neonFile.dark];
 const NAMES = ['carbon', 'pencil', 'sapphire', 'neon', 'paper'] as const;
+const FILES = {
+  carbon: carbonFile,
+  pencil: pencilFile,
+  sapphire: sapphireFile,
+  neon: neonFile,
+  paper: paperFile,
+} as const;
 /** The built-in Themes with no accent colour and no coloured code: every one but Neon. */
 const GREYS = NAMES.filter((name) => name !== 'neon');
 const built = (name: string) => themeOf(name, {}).theme;
@@ -45,14 +52,19 @@ test('a built-in Theme keeps its colours whatever the Mac shows', () => {
     expect(coloursOf(built(name), true)).toEqual(coloursOf(built(name), false));
 });
 
-test('every role of a built-in Theme stands out enough on each background it sits on, with or without Increase Contrast', () => {
+test('every role of a built-in Theme stands out enough on each background it sits on, with or without Increase Contrast and vibrant colours', () => {
+  const ways = [false, true].flatMap((more) => [false, true].map((vibrant) => [more, vibrant]));
   const faint = NAMES.flatMap((name) =>
-    [false, true].flatMap((more) => {
-      const { colours } = coloursOf(built(name), false, more);
+    ways.flatMap(([more, vibrant]) => {
+      const { colours } = coloursOf(built(name), false, more, vibrant);
       return PAIRS.filter(
         ({ role, ground, least }) =>
-          colours[role] && contrast(colours[role], colours[ground]) < least,
-      ).map(({ role, ground }) => `${name}${more ? ' more' : ''}: ${role} on ${ground}`);
+          // An optional background left out is `selection`, which is checked itself.
+          colours[role] && colours[ground] && contrast(colours[role], colours[ground]) < least,
+      ).map(
+        ({ role, ground }) =>
+          `${name}${more ? ' more' : ''}${vibrant ? ' vibrant' : ''}: ${role} on ${ground}`,
+      );
     }),
   );
   expect(faint).toEqual([]);
@@ -253,9 +265,7 @@ test('lines are faint on purpose, so they are never checked', () => {
 test('each list of a Theme file is judged on its own', () => {
   const pale = { textFaint: '#999999' };
   const files = { both: JSON.stringify({ version: 1, light: pale, dark: pale }) };
-  expect(themeOf('both', files).faults.map((f) => [f.scheme, f.kind])).toEqual([
-    ['light', 'faint'],
-  ]);
+  expect(themeOf('both', files).faults).toMatchObject([{ scheme: 'light', kind: 'faint' }]);
 });
 
 test('a colour Neuron cannot read and a name it does not know are ignored, and named', () => {
@@ -379,4 +389,314 @@ test('a list that is not an object is named, and the other list still shows', ()
     expect(problem).toBeNull();
     expect(faults).toEqual([{ kind: 'list', scheme: 'dark', value }]);
   }
+});
+
+const VIBRANT = {
+  carbon: carbonFile.vibrant.dark,
+  pencil: pencilFile.vibrant.dark,
+  sapphire: sapphireFile.vibrant.dark,
+  neon: neonFile.vibrant.dark,
+  paper: paperFile.vibrant.light,
+};
+/** The Theme file `t` with `file` in it. */
+const read = (file: object) => themeOf('t', { t: JSON.stringify({ version: 1, ...file }) });
+
+test('with vibrant colours off, every built-in Theme shows the colours it had before there were any', () => {
+  const lists = { carbon, pencil, sapphire, neon, paper };
+  for (const name of NAMES)
+    for (const more of [false, true]) {
+      const { vibrant, ...plain } = built(name);
+      expect(vibrant).toBeDefined();
+      expect(coloursOf(built(name), false, more)).toEqual(coloursOf(plain, false, more));
+      // The Theme's own list never took one in.
+      expect(coloursOf(built(name), false).colours).toEqual(lists[name]);
+      expect(coloursOf(built(name), false).colours.chipBackground).toBeUndefined();
+    }
+});
+
+test('with vibrant colours on, a built-in Theme shows its vibrant list over its own, and its chips keep its own Selection', () => {
+  for (const name of NAMES)
+    for (const more of [false, true]) {
+      const plain = coloursOf(built(name), false, more).colours;
+      const { colours } = coloursOf(built(name), false, more, true);
+      expect(colours, `${name}`).toEqual({ ...plain, ...VIBRANT[name] });
+      expect(colours.chipBackground, `${name}`).toBe(plain.selection);
+    }
+});
+
+test('a Search match stands out from the selected row as much with vibrant colours on as off', () => {
+  // On the selected result of Search a match is painted on the selection, and must not be told by hue alone.
+  for (const name of NAMES) {
+    const own = coloursOf(built(name), false).colours;
+    const { colours } = coloursOf(built(name), false, false, true);
+    expect(contrast(colours.searchMatch, colours.selection), `${name}`).toBeGreaterThanOrEqual(
+      contrast(own.searchMatch, own.selection),
+    );
+  }
+});
+
+test('Neon keeps its lime and its code colours with vibrant colours on', () => {
+  const { colours } = coloursOf(built('neon'), false, false, true);
+  const { accent, border, noteBorder } = neon;
+  expect(colours).toMatchObject({ accent, border, noteBorder });
+  for (const role of CODE_ROLES)
+    expect(colours[role as keyof typeof CODE]).toBe(neon[role as keyof typeof CODE]);
+});
+
+test('vibrant colours never change a background, text, divider or error', () => {
+  expect(REQUIRED_ROLES.filter((role) => !(VIBRANT_ROLES as string[]).includes(role))).toEqual([
+    'canvas',
+    'surface',
+    'text',
+    'textMuted',
+    'textFaint',
+    'border',
+    'noteBorder',
+    'codeBackground',
+    'error',
+  ]);
+});
+
+test("a Theme file's vibrant colours go over its own colours for the scheme on screen, with none filled in", () => {
+  const { theme, faults } = read({
+    light: { accent: '#111111' },
+    dark: { accent: '#eeeeee', chipBackground: '#202020' },
+    vibrant: {
+      light: { accent: '#0a4fd0' },
+      dark: { selection: '#331742', codeString: '#4fb3b3' },
+    },
+  });
+  expect(faults).toEqual([]);
+  expect(coloursOf(theme, false, false, true)).toEqual({
+    scheme: 'light',
+    colours: { ...paper, accent: '#0a4fd0' },
+  });
+  expect(coloursOf(theme, true, false, true)).toEqual({
+    scheme: 'dark',
+    colours: {
+      ...carbon,
+      accent: '#eeeeee',
+      chipBackground: '#202020',
+      selection: '#331742',
+      codeString: '#4fb3b3',
+    },
+  });
+  expect(coloursOf(theme, true).colours.selection).toBe(carbon.selection);
+  expect([hasVibrant(theme, 'light'), hasVibrant(theme, 'dark')]).toEqual([true, true]);
+});
+
+test("a Theme's chips keep its own Selection when its vibrant list colours only that", () => {
+  const vibrant = { dark: { selection: '#331742' } };
+  const shown = (dark: object) =>
+    coloursOf(read({ dark, vibrant }).theme, true, false, true).colours.chipBackground;
+  expect(shown({})).toBe(carbon.selection);
+  expect(shown({ selection: '#222222' })).toBe('#222222');
+  expect(shown({ chipBackground: '#333333' })).toBe('#333333');
+});
+
+test('a Theme file without vibrant colours reads as it always did, and looks the same with the Setting on', () => {
+  for (const file of [{ dark: { canvas: '#101010' } }, { light: {}, dark: {} }]) {
+    const { theme, problem, faults } = read(file);
+    expect({ theme, problem, faults }).toEqual({ theme: file, problem: null, faults: [] });
+    for (const dark of [false, true]) {
+      expect(coloursOf(theme, dark, false, true)).toEqual(coloursOf(theme, dark));
+      expect(hasVibrant(theme, dark ? 'dark' : 'light')).toBe(false);
+    }
+  }
+});
+
+test('a missing or broken Theme file shows Carbon, its vibrant colours too', () => {
+  for (const files of [{}, { gone: '{ bad' }] as Record<string, string>[])
+    expect(coloursOf(themeOf('gone', files).theme, false, false, true)).toEqual(
+      coloursOf(built('carbon'), false, false, true),
+    );
+});
+
+test('a vibrant list for a scheme the Theme has no colours for is named, and never makes it follow the Mac', () => {
+  const { theme, faults } = read({ dark: {}, vibrant: { light: { accent: '#0a4fd0' } } });
+  expect(faults).toEqual([{ kind: 'spare', scheme: 'light' }]);
+  expect(theme).toEqual({ dark: {} });
+  for (const dark of [false, true])
+    expect(coloursOf(theme, dark, false, true)).toEqual({ scheme: 'dark', colours: carbon });
+  // Lists of its own are still what a Theme file must have.
+  expect(read({ vibrant: { light: { accent: '#0a4fd0' } } }).problem).toBe('invalid');
+});
+
+test('what a vibrant list has wrong is named, and the rest of it still shows', () => {
+  const { theme, problem, faults } = read({
+    dark: {},
+    vibrant: {
+      dark: { text: '#ffffff', canvas: 'red', focus: 'pink', acent: '#ffffff', accent: '#eeaa11' },
+    },
+  });
+  expect(problem).toBeNull();
+  expect(theme).toEqual({ dark: {}, vibrant: { dark: { accent: '#eeaa11' } } });
+  expect(faults).toEqual([
+    { kind: 'fixed', scheme: 'dark', role: 'text' },
+    { kind: 'fixed', scheme: 'dark', role: 'canvas' },
+    { kind: 'colour', scheme: 'dark', role: 'focus', value: '"pink"', vibrant: true },
+    { kind: 'unknown', scheme: 'dark', key: 'acent', vibrant: true },
+  ]);
+});
+
+test('a vibrant that is no object, or holds something other than light and dark lists, is named', () => {
+  const faults = (vibrant: unknown) => {
+    const { theme, faults } = read({ dark: {}, vibrant });
+    expect(theme).toEqual({ dark: {} });
+    return faults;
+  };
+  expect(faults('#ffffff')).toEqual([{ kind: 'vibrant', value: '"#ffffff"' }]);
+  expect(faults(null)).toEqual([{ kind: 'vibrant', value: 'null' }]);
+  expect(faults({ accent: '#eeaa11' })).toEqual([{ kind: 'stray', key: 'accent' }]);
+  expect(faults({ dark: [] })).toEqual([
+    { kind: 'list', scheme: 'dark', value: '[]', vibrant: true },
+  ]);
+  expect(faults({ dark: {} })).toEqual([]);
+});
+
+test('a vibrant colour that does not stand out is named once, and the Theme under it is not', () => {
+  const faint = (vibrant: object, dark: object = {}) =>
+    read({ dark, vibrant: { dark: vibrant } }).faults;
+  expect(faint({ accent: '#442200' })).toMatchObject([
+    { kind: 'faint', role: 'accent', vibrant: 'accent', least: 4.5 },
+  ]);
+  // The greys are the Theme's own and fine there: the vibrant background under them is what is wrong.
+  expect(faint({ selection: '#aa8844' })).toMatchObject([
+    { kind: 'faint', ground: 'selection', vibrant: 'selection', least: 4.5 },
+  ]);
+  expect(faint({ chipBackground: '#aa8844' })).toMatchObject([
+    { kind: 'faint', ground: 'chipBackground', vibrant: 'chipBackground' },
+  ]);
+  // A faint colour of the Theme's own is told once, as its own.
+  expect(faint({ accent: '#eeaa11' }, { focus: '#010101' })).toMatchObject([
+    { kind: 'faint', role: 'focus' },
+  ]);
+  expect(faint({ accent: '#eeaa11' }, { focus: '#010101' })[0]).not.toHaveProperty('vibrant');
+});
+
+/** A list with no faults. Its Search match is see-through, so what it shows as depends on what is under it. */
+const SEE_THROUGH = {
+  canvas: '#101010',
+  surface: '#101010',
+  text: '#e0e0e0',
+  textMuted: '#b0b0b0',
+  textFaint: '#b0b0b0',
+  codeBackground: '#101010',
+  selection: '#181818',
+  searchMatch: '#ffffff24',
+  error: '#e0e0e0',
+};
+const MUTED_ON_MATCH = {
+  ...{ kind: 'faint', scheme: 'dark', role: 'textMuted', ground: 'searchMatch', least: 4.5 },
+};
+
+test('a vibrant selection is named when it makes text too faint on a see-through Search match over it', () => {
+  const faults = (vibrant: object, own: object = {}) =>
+    read({ dark: { ...SEE_THROUGH, ...own }, vibrant: { dark: vibrant } }).faults;
+  expect(read({ dark: SEE_THROUGH }).faults).toEqual([]);
+  // The text is fine on the vibrant selection itself (6.1 to 1), and only fails on a match over it.
+  const [fault, ...rest] = faults({ selection: '#3a2a4a' });
+  expect(fault).toMatchObject({
+    kind: 'faint',
+    role: 'textMuted',
+    ground: 'searchMatch',
+    vibrant: 'selection',
+    least: 4.5,
+  });
+  expect(fault).toHaveProperty('ratio', expect.closeTo(3.86, 2));
+  expect(rest).toEqual([]);
+  // A vibrant selection that leaves the match readable is not named.
+  expect(faults({ selection: '#1c1420' })).toEqual([]);
+  // Nor is one over which the Theme's own faint text reads no worse: that is told once, as the Theme's own.
+  const own = faults({ selection: '#141414' }, { selection: '#3a2a4a' });
+  expect(own).toMatchObject([{ kind: 'faint', role: 'textMuted', ground: 'searchMatch' }]);
+  expect(own[0]).not.toHaveProperty('vibrant');
+});
+
+test('a vibrant selection is not named for a chip it does not show through', () => {
+  // A chip left out is in the Theme's own selection, which is opaque in each of these.
+  for (const [dark, selection] of [
+    [{ selection: '#3a3a3a' }, '#111111'],
+    [{ textFaint: '#a1a1a1', textMuted: '#a1a1a1', selection: '#404040' }, '#222222'],
+  ] as const) {
+    const { faults } = read({ dark, vibrant: { dark: { selection } } });
+    expect(faults).toEqual(read({ dark }).faults);
+    // The Theme's own secondary text is too faint on its own selection, and told as that.
+    expect(faults).not.toEqual([]);
+  }
+  // Nor for a chip that is set, faint and opaque.
+  const dark = { ...SEE_THROUGH, chipBackground: '#606060' };
+  const { faults } = read({ dark, vibrant: { dark: { selection: '#352a40' } } });
+  expect(faults.filter((f) => f.kind === 'faint' && f.ground === 'chipBackground')).toHaveLength(1);
+  expect(faults[0]).not.toHaveProperty('vibrant');
+});
+
+test("a vibrant selection is named beside a fault of the Theme's own on the same Search match", () => {
+  const dark = { ...SEE_THROUGH, selection: '#101010', codeBackground: '#303030' };
+  const { faults } = read({ dark, vibrant: { dark: { selection: '#352a40' } } });
+  // White at 0x24 / 255 = 0.141 over #303030 is #4d4d4d, and over #352a40 is #52485b. Their luminances
+  // are 0.0742 and 0.0718, and that of the text, #b0b0b0, is 0.4342:
+  // (0.4342 + 0.05) / (0.0742 + 0.05) = 3.90, and / (0.0718 + 0.05) = 3.97.
+  expect(faults).toEqual([
+    { ...MUTED_ON_MATCH, ratio: expect.closeTo(3.898, 2) },
+    { ...MUTED_ON_MATCH, ratio: expect.closeTo(3.974, 2), vibrant: 'selection' },
+  ]);
+});
+
+test('a vibrant selection is named when it makes text too faint on a see-through chip over it', () => {
+  const dark = { ...SEE_THROUGH, searchMatch: '#202020', chipBackground: '#ffffff24' };
+  expect(read({ dark }).faults).toEqual([]);
+  // White at 0x24 / 255 = 0.141 over #3a2a4a is #564864, of luminance 0.0753, and #b0b0b0 has 0.4342:
+  // (0.4342 + 0.05) / (0.0753 + 0.05) = 3.86. On the selection itself it is 6.1 to 1.
+  expect(read({ dark, vibrant: { dark: { selection: '#3a2a4a' } } }).faults).toEqual([
+    {
+      ...MUTED_ON_MATCH,
+      ground: 'chipBackground',
+      ratio: expect.closeTo(3.863, 2),
+      vibrant: 'selection',
+    },
+  ]);
+});
+
+test('a sample of a built-in Theme lists every colour that can be vibrant, and shows as the Theme does', () => {
+  for (const name of NAMES) {
+    const text = sampleOf(name, 'Mine');
+    const { vibrant, ...file } = JSON.parse(text);
+    const [scheme] = Object.keys(vibrant);
+    // The Theme's own list is as shipped: nothing is filled in there.
+    expect(file, `${name}`).toEqual({ ...FILES[name], vibrant: undefined, name: 'Mine' });
+    expect(Object.keys(vibrant), `${name}`).toEqual(['light' in FILES[name] ? 'light' : 'dark']);
+    expect(Object.keys(vibrant[scheme!]), `${name}`).toEqual(VIBRANT_ROLES);
+    const sample = themeOf('Mine', { Mine: text });
+    expect(sample, `${name}`).toMatchObject({ problem: null, faults: [] });
+    for (const more of [false, true])
+      expect(coloursOf(sample.theme, false, more), `${name}`).toEqual(
+        coloursOf(built(name), false, more),
+      );
+    // A comment in code is in the secondary grey where no Theme colours it. The one written in the
+    // sample keeps it with Increase Contrast on, where the built-in Theme's steps up to the text.
+    const own = coloursOf(built(name), false).colours;
+    for (const more of [false, true]) {
+      const on = coloursOf(built(name), false, more, true).colours;
+      expect(on.textMuted, `${name}`).toBe(more ? own.text : own.textMuted);
+      expect(coloursOf(sample.theme, false, more, true).colours, `${name}`).toEqual({
+        ...on,
+        codeComment: own.codeComment ?? own.textMuted,
+      });
+    }
+  }
+  // One a built-in Theme leaves out is the colour that shows there today: Neon's own lime and code colours.
+  const { accent, codeKeyword, codeComment } = JSON.parse(sampleOf('neon', 'Mine')).vibrant.dark;
+  expect({ accent, codeKeyword, codeComment }).toEqual({
+    accent: '#9fef00',
+    codeKeyword: neon.codeKeyword,
+    codeComment: neon.codeComment,
+  });
+  expect(JSON.parse(sampleOf('carbon', 'Mine')).vibrant.dark.codeComment).toBe(carbon.textMuted);
+});
+
+test('text on a chip of its own colour must stand out too', () => {
+  const [fault] = faultsIn({ chipBackground: '#777777' });
+  expect(fault).toMatchObject({ kind: 'faint', ground: 'chipBackground', least: 4.5 });
+  expect(fault).not.toHaveProperty('vibrant');
 });

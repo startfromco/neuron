@@ -1327,7 +1327,7 @@ const rendering = [
       height: '22px',
       padding: '0 8px',
       borderRadius: '6px',
-      background: 'var(--selection)',
+      background: 'var(--chip-background, var(--selection))',
       color: 'var(--text-muted)',
       fontFamily: 'var(--font-ui)',
       fontVariantNumeric: 'tabular-nums',

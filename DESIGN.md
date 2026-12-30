@@ -65,6 +65,55 @@ colors:
   neon-code-function: '#ffcc5c'
   neon-code-type: '#cf8dfb'
   neon-code-comment: '#8e9bb8'
+  vibrant-selection: '#ece0f5'
+  vibrant-focus: '#7b3fb5'
+  vibrant-accent: '#2457b8'
+  vibrant-search-match: '#f7d263'
+  vibrant-field-border: '#1f7f7c'
+  vibrant-chip-background: '#e6e6e1'
+  vibrant-code-keyword: '#b0246e'
+  vibrant-code-string: '#17696a'
+  vibrant-code-number: '#9a4a00'
+  vibrant-code-function: '#2457b8'
+  vibrant-code-type: '#7038a8'
+  night-vibrant-selection: '#4a251c'
+  night-vibrant-focus: '#6fa9d6'
+  night-vibrant-accent: '#f2937a'
+  night-vibrant-search-match: '#55431a'
+  night-vibrant-field-border: '#8db580'
+  night-vibrant-chip-background: '#2f2f2d'
+  night-vibrant-code-keyword: '#f2937a'
+  night-vibrant-code-string: '#9cc48e'
+  night-vibrant-code-number: '#e3b95b'
+  night-vibrant-code-function: '#86b9e0'
+  night-vibrant-code-type: '#cba3d6'
+  carbon-vibrant-selection: '#331742'
+  carbon-vibrant-focus: '#bb3381'
+  carbon-vibrant-accent: '#eeaa11'
+  carbon-vibrant-search-match: '#631c45'
+  carbon-vibrant-field-border: '#4fb3b3'
+  carbon-vibrant-chip-background: '#1e1e1e'
+  carbon-vibrant-code-keyword: '#e77db6'
+  carbon-vibrant-code-string: '#4fb3b3'
+  carbon-vibrant-code-number: '#eeaa11'
+  carbon-vibrant-code-function: '#e7e4de'
+  carbon-vibrant-code-type: '#c39be0'
+  sapphire-vibrant-selection: '#3b3163'
+  sapphire-vibrant-focus: '#ffc46b'
+  sapphire-vibrant-accent: '#ff8fcb'
+  sapphire-vibrant-search-match: '#653569'
+  sapphire-vibrant-field-border: '#5cc8e8'
+  sapphire-vibrant-chip-background: '#373947'
+  sapphire-vibrant-code-keyword: '#ff8fcb'
+  sapphire-vibrant-code-string: '#8fe3b0'
+  sapphire-vibrant-code-number: '#ffc46b'
+  sapphire-vibrant-code-function: '#7dd3f0'
+  sapphire-vibrant-code-type: '#cdb2f7'
+  neon-vibrant-selection: '#2e2560'
+  neon-vibrant-focus: '#ff5fb0'
+  neon-vibrant-search-match: '#701d59'
+  neon-vibrant-field-border: '#22d3ee'
+  neon-vibrant-chip-background: '#1f3818'
 typography:
   note-title:
     fontFamily: 'system-ui, -apple-system, sans-serif'
@@ -208,11 +257,11 @@ Neuron is a ledger kept in pencil and ink on warm paper. Everything on screen is
 
 The page is one centred column in one Pane (two in a Split). The chrome is a 40px top bar with the View icons, a divider, the Action icons, a sidebar icon and an avatar, a Left sidebar with the numbered Tab list and a Right sidebar, each hidden until shown or called up at its edge. There is no banner; the only right-click menus are the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions on a misspelled word, and the only toolbars are the Note's icons and the Explorer header. Every action is a Command reached from the keyboard, so the screen does not need to advertise actions. Hierarchy comes from weight and shade of grey, never from hue.
 
-Colour never carries meaning. The palette is one ramp of greys in five built-in Themes (Carbon, Pencil, Sapphire, Neon and Paper), plain in three, cast indigo in Sapphire and cast navy in Neon, and every text role clears 4.5 to 1 on every background it sits on. Neon alone adds colour on top of its greys, a lime on every edge, on links and on what is lit, and six colours in code, and never relies on it. Themes may change the thirteen roles, light the edges of fields through an optional one, and colour code through six more, and nothing else; type, size and column width are separate Settings.
+Colour never carries meaning. The palette is one ramp of greys in five built-in Themes (Carbon, Pencil, Sapphire, Neon and Paper), plain in three, cast indigo in Sapphire and cast navy in Neon, and every text role clears 4.5 to 1 on every background it sits on. Neon alone adds colour on top of its greys, a lime on every edge, on links and on what is lit, and six colours in code, and never relies on it. Themes may change the thirteen roles, light the edges of fields and fill chips through two optional ones, and colour code through six more, and nothing else. Vibrant colours, a Setting that is off by default, lays a few brighter colours over a Theme for looks alone; type, size and column width are separate Settings.
 
 **Key Characteristics:**
 
-- Greys only, outside Neon: links are underlined, destructive Commands are plain words, focus is an ink ring. In Neon the underline is lime and the ring white, and they are still an underline and a ring.
+- Greys only, outside Neon and until Vibrant colours is turned on: links are underlined, destructive Commands are plain words, focus is an ink ring. In Neon the underline is lime and the ring white, and they are still an underline and a ring.
 - One column, centred, at the Editor width (680px by default); the canvas runs edge to edge as one flat colour.
 - The system font everywhere; hierarchy by weight (400, 600, 650, 700) and by shade.
 - Flat: depth appears only on things that float above the page (the Command palette, Search in Note).
@@ -252,13 +301,27 @@ Only Neon has these. Each meets 4.5 to 1 on every background it sits on. Under a
 - **Focus white** ({colors.neon-focus}): the focus ring and a focused field's edge. White, not lime: every edge around it is lime already, so a lime ring would not show.
 - **Code colours**, through the six code roles, in a code block whose fence names a language: keywords and HTML tag names ({colors.neon-code-keyword}), strings ({colors.neon-code-string}), numbers, booleans, constants and attribute names ({colors.neon-code-number}), function names ({colors.neon-code-function}), type and class names ({colors.neon-code-type}) and comments ({colors.neon-code-comment}). Keywords stay 650 and comments italic, as in every Theme.
 
+### Vibrant colours
+
+What the Vibrant colours Setting lays over a Theme, and the one place colour is for looks. It is off by default, and off, nothing here shows. (It has nothing to do with macOS vibrancy, the see-through material, which Neuron does not use.) Each colour gives its value in Carbon, then Pencil, then Sapphire, then Neon, then Paper; Neon keeps its own lime and code colours, so it has none for those.
+
+- **Accent** ({colors.carbon-vibrant-accent}; {colors.night-vibrant-accent}; {colors.sapphire-vibrant-accent}; {colors.vibrant-accent}): links, still underlined, the bars over the current View and Pane, filled buttons and the caret.
+- **Field edges** ({colors.carbon-vibrant-field-border}; {colors.night-vibrant-field-border}; {colors.sapphire-vibrant-field-border}; {colors.neon-vibrant-field-border}; {colors.vibrant-field-border}): fields, bordered buttons, checkboxes and their fill, the slider, the quote bar, the line under a table's headings.
+- **Focus** ({colors.carbon-vibrant-focus}; {colors.night-vibrant-focus}; {colors.sapphire-vibrant-focus}; {colors.neon-vibrant-focus}; {colors.vibrant-focus}): the focus ring and a focused field's edge.
+- **Selection** ({colors.carbon-vibrant-selection}; {colors.night-vibrant-selection}; {colors.sapphire-vibrant-selection}; {colors.neon-vibrant-selection}; {colors.vibrant-selection}): what Highlight is.
+- **Search matches** ({colors.carbon-vibrant-search-match}; {colors.night-vibrant-search-match}; {colors.sapphire-vibrant-search-match}; {colors.neon-vibrant-search-match}; {colors.vibrant-search-match}): what Found is. As far in shade from the vibrant Highlight as Found is from Highlight, so a match on a selected row is never told by hue alone.
+- **Code**: keywords ({colors.carbon-vibrant-code-keyword}; {colors.night-vibrant-code-keyword}; {colors.sapphire-vibrant-code-keyword}; {colors.vibrant-code-keyword}), strings ({colors.carbon-vibrant-code-string}; {colors.night-vibrant-code-string}; {colors.sapphire-vibrant-code-string}; {colors.vibrant-code-string}), numbers ({colors.carbon-vibrant-code-number}; {colors.night-vibrant-code-number}; {colors.sapphire-vibrant-code-number}; {colors.vibrant-code-number}), functions ({colors.carbon-vibrant-code-function}; {colors.night-vibrant-code-function}; {colors.sapphire-vibrant-code-function}; {colors.vibrant-code-function}) and types ({colors.carbon-vibrant-code-type}; {colors.night-vibrant-code-type}; {colors.sapphire-vibrant-code-type}; {colors.vibrant-code-type}). Comments stay grey. Keywords stay 650 and comments italic.
+- **Chips** ({colors.carbon-vibrant-chip-background}; {colors.night-vibrant-chip-background}; {colors.sapphire-vibrant-chip-background}; {colors.neon-vibrant-chip-background}; {colors.vibrant-chip-background}): the Theme's own Highlight, so a chip looks the same with the Setting on or off.
+
+Paper, sheet, the greys of text, the lines and error ink never change, and neither does an icon in a list or a Tag. A Theme file can carry vibrant colours of its own.
+
 ### Named Rules
 
-**The No Hue Rule.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast, and nothing in it is a different colour from its neighbours: links and the focus ring are ink, errors are a grey. Neon is the one Theme with an accent colour and with coloured code, and it never relies on either: its lime edges are where every Theme has an edge, a lime link is underlined, a coloured keyword is bold, a comment is italic, and its errors are a grey, not red. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.
+**The No Hue Rule.** No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast, and nothing in it is a different colour from its neighbours: links and the focus ring are ink, errors are a grey. Neon is the one Theme with an accent colour and with coloured code, and it never relies on either: its lime edges are where every Theme has an edge, a lime link is underlined, a coloured keyword is bold, a comment is italic, and its errors are a grey, not red. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong. The one exception to the greys is Vibrant colours: off by default, and carrying no meaning when on. With it on, everything above still says what it says without the colour: links underlined, keywords bold, comments italic, Overdue semibold in ink, errors grey.
 
-**The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. The accent meets it on paper and highlight, and the focus ring and a Theme's own field edges meet 3 to 1 on paper and sheet. Two things fall under it on purpose, both faded to say they are not the ones to read: in the Picker's and the Right sidebar's calendars the days of other months, graphite at 60%, whose own month is one click away; and what is off, at 50%. Settings names each colour of a Theme file that breaks this, by its name on the Themes screen. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite unless it already stands out more, as Sapphire's lavender and Neon's lime do.
+**The 4.5 Floor Rule.** In every built-in Theme, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. Pencil and error ink also meet it on a chip. The accent meets it on paper and highlight, and the focus ring and a Theme's own field edges meet 3 to 1 on paper and sheet. Two things fall under it on purpose, both faded to say they are not the ones to read: in the Picker's and the Right sidebar's calendars the days of other months, graphite at 60%, whose own month is one click away; and what is off, at 50%. All of this holds with Vibrant colours on. Settings names each colour of a Theme file that breaks this, by its name on the Themes screen. With Increase Contrast on, each grey steps one place toward ink: pencil shows as ink, graphite as pencil, rule as graphite unless it already stands out more, as Sapphire's lavender and Neon's lime do.
 
-**The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth. Two things take optional roles instead, where a Theme sets them. `--field-border` draws the edges of fields, checkboxes and the quote bar, which are graphite or pencil without it. The six code roles (`--code-keyword`, `--code-string`, `--code-number`, `--code-function`, `--code-type`, `--code-comment`) colour the code in a code block, and nothing else may use them.
+**The Thirteen Roles Rule.** Every colour in the UI is one of the thirteen Theme roles, set as CSS variables (`--canvas`, `--surface`, `--text`, `--text-muted`, `--text-faint`, `--border`, `--note-border`, `--selection`, `--focus`, `--accent`, `--code-background`, `--search-match`, `--error`). A rebuild introduces no fourteenth. Three things take optional roles instead, where a Theme sets them. `--field-border` draws the edges of fields, checkboxes and the quote bar, which are graphite or pencil without it. `--chip-background` fills the chips of Due dates and Attachments, which are highlight without it. The six code roles (`--code-keyword`, `--code-string`, `--code-number`, `--code-function`, `--code-type`, `--code-comment`) colour the code in a code block, and nothing else may use them. Vibrant colours adds no role: it gives twelve of these another value.
 
 ## Typography
 
@@ -336,7 +399,8 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Style:** 1px graphite edge, no fill (Search) or sheet fill (Settings), 4 to 6px corners, the inherited font.
 - **Settings fields:** 240px wide, 28px tall, select and text inputs identical. A field keeps its width in a narrow Pane; its label wraps instead.
 - **Dropdowns:** every choice from a list is shadcn's Select, or its combobox (Popover and Command) where the list is searched, as for a font. Both open from the same box, a field with a 16px graphite chevron 6px from its right edge and what it holds cut with an ellipsis, into the same float: under the box, 4px away and exactly as wide, sheet with a rule edge, 8px corners and the Float shadow, 6px padding, its list at most 280px tall and then scrolling, never past the window's edge; a Select with more above or below says so with a graphite chevron. It opens on the choice in force. A click on the label goes to the field and opens nothing. Rows are the Row menu's: 6px corners, 5px by 8px padding, the one under the pointer or the keys on highlight, the chosen one with a 16px pencil tick on its right. A searched one has its field on top: a 16px search glass 14px from the left, the text starting 38px in, a rule line beneath. Never the Mac's own menu.
-- **Colour rows** (Themes screen): a 28px square of the colour, 3px inside a field's edge and corners, then 8px and the hex field, together the width of a Settings field. The square opens a colour picker, keeps the focus ring, and is empty when no colour is set. The role goes by its plain name, such as Faint text, never its key in the file (`textFaint`); what else it colours follows in 13px pencil, where the name does not already say it. A built-in Theme's rows are locked: the same row with a rule edge and no fill, the colour in full and never faded, the hex in ink to be read and copied.
+- **Colour rows** (Themes screen): a 28px square of the colour, 3px inside a field's edge and corners, then 8px and the hex field, together the width of a Settings field. The square opens a colour picker, keeps the focus ring, and is empty when no colour is set. The role goes by its plain name, such as Faint text, never its key in the file (`textFaint`); what else it colours follows in 13px pencil, where the name does not already say it. The rows of the Vibrant colours section, last, are the same. A built-in Theme's rows are locked: the same row with a rule edge and no fill, the colour in full and never faded, the hex in ink to be read and copied.
+- **Vibrant colours** (Settings, Themes screen): the row under Theme, its label and a checkbox at the right edge, centred. Where the Theme has none to show, the checkbox is off limits at 50% and why is under the label in 13px pencil.
 - **Alert** (Themes screen): says why what is below cannot be changed. A sheet box with a 1px rule edge, 6px corners and 10px by 12px padding; a 14px icon in pencil (a lock for a built-in Theme), then the reason in 13px ink at weight 500 and what to do about it in 13px pencil, where a text button may do it. No hue and no filled ground: the words say it.
 - **Search field:** full column width, 15px text, 8px by 10px padding; the native clear button is replaced by a grey cross.
 - **Focus:** the edge turns ink. Fields with a caret keep their caret as the focus cue and skip the ring.
@@ -403,12 +467,12 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 - **Column:** the Editor's centred column, Title and Tag row as a Note's, then the rows in the Note's font and size.
 - **Row:** 6px above and below, 6px corners, no rule between rows. A 16px square checkbox (the Live Markdown checkbox at full size: 1.5px pencil edge, 3px corners) at the middle of the title's first line, 10px, then the Task title in ink. Details under it in 13px pencil, line height 1.5; the chips 6px under those, the Due date's and then the Attachments'. A long title wraps.
 - **Add a task:** the first row, a graphite 16px plus where the checkbox goes and "Add a task" in graphite; typed text is ink.
-- **Handle:** a graphite 14px "grip-vertical" in the gutter left of the checkbox, stroke 2, shown under the pointer and on the Task or Subtask with the cursor. The row being dragged, a Task's with its Subtasks, takes the highlight fill and the grabbing cursor, its handle in ink and its chips on the found grey; the others jump to their places. No ghost, no insertion line, no motion.
+- **Handle:** a graphite 14px "grip-vertical" in the gutter left of the checkbox, stroke 2, shown under the pointer and on the Task or Subtask with the cursor. The row being dragged, a Task's with its Subtasks, takes the highlight fill and the grabbing cursor, its handle in ink and its chips on the found grey, or their own colour where the Theme sets one; the others jump to their places. No ghost, no insertion line, no motion.
 - **Task menu:** three dots at the row's right edge, a graphite 14px "ellipsis" in a 24px square, 6px corners, shown under the pointer and on the Task with the cursor, in one of its Subtasks too, their room kept while they are not; ink on code paper under the pointer and while their menu is open. The menu hangs 4px under them, right edges in line, and is the Row menu's float, rows and Shortcut key caps. A right-click opens the same one at the pointer; on a Subtask it holds "Delete subtask" alone, and on an Attachment chip "Remove attachment" alone. No row moves while one is open.
 - **Subtask:** a row under its Task, 3px above and below, its 16px checkbox under the Task title's first letter, then 10px and its title in the Task title's size. A done one is filled and struck through in pencil. The one being added is an empty box and "Subtask" in graphite.
 - **Attachment chip:** the Due date chip's height, corners and fill, 0 7px padding, a 12px icon of the file's kind at stroke 2, 5px, then its name in pencil, cut past 200px. Chips sit 6px apart and wrap. One whose file is missing has no fill, a 1px dashed field edge and graphite words.
 - **Completed:** one 30px row, a 14px pencil chevron, "Completed" in 13px pencil and its count in graphite, 16px under the Open tasks. Its Tasks have the checkbox filled with no tick, as a done one in Live Markdown, the title struck through in pencil. Their Subtasks' titles are in pencil too, the checkboxes faded to 50%, since only the Task's works.
-- **Chip:** 12px, 22px tall, 0 8px padding, 6px corners. A Due date's is the highlight fill with pencil words, in error ink at weight 600 when Overdue, a 12px repeat icon after the words of a repeating one. "Today" and "Tomorrow" are the same shape with no fill and a 1px field edge; the clock beside them is a graphite 14px icon in a 24px square.
+- **Chip:** 12px, 22px tall, 0 8px padding, 6px corners. A Due date's is the highlight fill, or the Theme's own for chips, with pencil words, in error ink at weight 600 when Overdue, a 12px repeat icon after the words of a repeating one. "Today" and "Tomorrow" are the same shape with no fill and a 1px field edge; the clock beside them is a graphite 14px icon in a 24px square.
 - **Picker:** a 256px Popover on sheet under the scheduling row, 8px padding, never taller than the room it has. The calendar is 34px by 30px cells with a 28px day inside, 6px corners, all in 12px: today on the highlight at weight 600, the chosen day on the lit fill in paper at weight 600, days of other months in graphite at 60%; narrow weekday letters in graphite, each over its days, the month in pencil at weight 600 with its two chevrons at the right. Under a 1px rule, 8px apart, rows of a 14px ink label and a 120px field: Time, Repeat, and for Custom "Every" with a 40px number before its unit, then seven 28px weekday toggles, graphite until picked. What is under the pointer, a day, a chevron, a weekday or "Clear", is on the highlight, which shows on sheet in every Theme where code paper does not. "Clear" is a full-width bordered button at the bottom, there once a day is chosen.
 - **Toolbar:** as the Editor's, at the top right of the column: the mode icon (pencil in Edit mode, open book in Read mode; dimmed when the Todo stays in Read mode only) above the Bookmark icon.
 - **Read mode:** no "Add a task" row, no handles, no dots, no "+ tag"; checkboxes on Open tasks, their Subtasks and Completed tasks stay live, Attachments and web addresses in Details (underlined in the accent role, as Links are) still open on click, and Due date chips stay visible without opening the picker. On an archived or trashed Todo, or one that failed the check, checkboxes are faded to 50% and do nothing; one that failed the check says so in 12px error ink, centred, 48px under the list.
@@ -440,7 +504,7 @@ The controls are shadcn/ui components kept as source in `src/renderer/components
 
 ### Don't:
 
-- **Don't** use hue to say anything in a built-in Theme: no blue links, no red errors, no coloured badges.
+- **Don't** use hue to say anything in a built-in Theme: no blue links, no red errors, no coloured badges. Vibrant colours may colour a link; it may not be what makes it one.
 - **Don't** add a sidebar beyond the Left and the Right one, a toolbar or banner, or a right-click menu beyond the three there are: the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions on a misspelled word.
 - **Don't** put shadows or boxes on anything that is part of the page, but for the Alert's 1px edge.
 - **Don't** use rule-coloured edges on fields that can be changed; they are too faint to find.

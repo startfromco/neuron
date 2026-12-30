@@ -93,7 +93,7 @@ export function themeEdits(
       show();
     },
     change(edit: ThemeEdit) {
-      unsaved.set(JSON.stringify([edit.name, edit.scheme, edit.role]), edit);
+      unsaved.set(JSON.stringify([edit.name, edit.scheme, edit.role, edit.vibrant]), edit);
       show();
       if (closing) return; // `close` or `reopen` sends it
       clearTimeout(timer);
