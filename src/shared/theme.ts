@@ -50,7 +50,10 @@ export type ThemeFault =
       ground: Ground;
       ratio: number;
       least: number;
-      /** The vibrant colour it is put down to: `role`, or `ground` where that alone is vibrant. */
+      /**
+       * The vibrant colour it is put down to: `role`, or `ground` where that alone is vibrant, or a
+       * vibrant background that shows through a see-through `ground`.
+       */
       vibrant?: VibrantRole;
     }
   /** `value` is not a plain hex colour, so `role` is left out. */
@@ -264,23 +267,26 @@ const shown = (colours: Colours, bg: Ground): string[] => {
 /**
  * The roles of `theme`'s `scheme` list that do not stand out enough, each on the background it is
  * faintest on. With `vibrant`, those colours are laid over the list, and only what they change is
- * judged: each of them once, as text or an edge, or as the background it is.
+ * judged: each of them once, as text or an edge, as the background it is, or as what shows through
+ * a see-through background painted on it.
  */
 function faintIn(theme: Theme, scheme: Scheme, vibrant?: Vibrant): ThemeFault[] {
-  const { colours } = coloursOf(
-    { [scheme]: theme[scheme], ...(vibrant && { vibrant: { [scheme]: vibrant } }) },
-    false,
-    false,
-    !!vibrant,
-  );
+  const own = coloursOf({ [scheme]: theme[scheme] }, false).colours;
+  const { colours } = vibrant
+    ? coloursOf({ [scheme]: theme[scheme], vibrant: { [scheme]: vibrant } }, false, false, true)
+    : { colours: own };
+  const faintest = (from: Colours, role: AnyRole, ground: Ground) =>
+    Math.min(...shown(from, ground).map((under) => contrast(from[role]!, under)));
   const worst = new Map<AnyRole, ThemeFault & { kind: 'faint' }>();
   for (const { role, ground, least } of PAIRS) {
-    if (vibrant && !(role in vibrant) && !(ground in vibrant)) continue;
-    const colour = colours[role];
-    if (!colour) continue;
-    const ratio = Math.min(...shown(colours, ground).map((under) => contrast(colour, under)));
-    // Where only the background is vibrant, it is what is wrong, not the Theme's own text on it.
-    const at = vibrant && !(role in vibrant) ? (ground as VibrantRole) : role;
+    if (!colours[role]) continue;
+    // What is wrong: the vibrant text or edge, else the vibrant background under it, else a vibrant
+    // background that one is painted on, where it shows through and the text reads worse for it.
+    const below = vibrant && !(role in vibrant) && !(ground in vibrant) && beneath(ground, vibrant);
+    const at = !vibrant || role in vibrant ? role : ground in vibrant ? ground : below;
+    if (!at) continue;
+    const ratio = faintest(colours, role, ground);
+    if (below && ratio >= faintest(own, role, ground)) continue;
     if (ratio < least && ratio < (worst.get(at)?.ratio ?? Infinity))
       worst.set(at, {
         ...{ kind: 'faint', scheme, role, ground, ratio, least },
@@ -289,6 +295,10 @@ function faintIn(theme: Theme, scheme: Scheme, vibrant?: Vibrant): ThemeFault[] 
   }
   return [...worst.values()];
 }
+/** The first vibrant background that `ground` is painted on, straight or through another. */
+const beneath = (ground: Ground, vibrant: Vibrant): Ground | undefined =>
+  UNDER[ground].find((under) => under in vibrant) ??
+  UNDER[ground].map((under) => beneath(under, vibrant)).find(Boolean);
 
 /**
  * The colours to show: a Theme with one list stays in it; one with both follows the Mac. With

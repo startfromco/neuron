@@ -63,9 +63,11 @@ export function faultText(fault: ThemeFault, both: boolean): string {
   switch (fault.kind) {
     case 'faint': {
       const needs = `It needs ${fault.least} to 1.`;
-      return fault.vibrant && fault.vibrant !== fault.role
-        ? `${ROLES[fault.ground].label}${where}: ${cut(fault.ratio)} to 1 under ${ROLES[fault.role].label}. ${needs}`
-        : `${ROLES[fault.role].label}${where}: ${cut(fault.ratio)} to 1 on ${ROLES[fault.ground].label}. ${needs}`;
+      if (!fault.vibrant || fault.vibrant === fault.role)
+        return `${ROLES[fault.role].label}${where}: ${cut(fault.ratio)} to 1 on ${ROLES[fault.ground].label}. ${needs}`;
+      // A vibrant background under the text, or one showing through the background the text is on.
+      const through = fault.vibrant === fault.ground ? '' : ` on ${ROLES[fault.ground].label}`;
+      return `${ROLES[fault.vibrant].label}${where}: ${cut(fault.ratio)} to 1 under ${ROLES[fault.role].label}${through}. ${needs}`;
     }
     case 'colour':
       return `${ROLES[fault.role].label}${where}: “${brief(fieldText(fault))}” isn’t a hex colour such as #1c1c1a, so it is ignored.`;
