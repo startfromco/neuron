@@ -673,12 +673,17 @@ test('a sample of a built-in Theme lists every colour that can be vibrant, and s
       expect(coloursOf(sample.theme, false, more), `${name}`).toEqual(
         coloursOf(built(name), false, more),
       );
-    const on = coloursOf(built(name), false, false, true).colours;
-    // A comment in code is in the secondary grey where no Theme colours it.
-    expect(coloursOf(sample.theme, false, false, true).colours, `${name}`).toEqual({
-      ...on,
-      codeComment: on.codeComment ?? on.textMuted,
-    });
+    // A comment in code is in the secondary grey where no Theme colours it. The one written in the
+    // sample keeps it with Increase Contrast on, where the built-in Theme's steps up to the text.
+    const own = coloursOf(built(name), false).colours;
+    for (const more of [false, true]) {
+      const on = coloursOf(built(name), false, more, true).colours;
+      expect(on.textMuted, `${name}`).toBe(more ? own.text : own.textMuted);
+      expect(coloursOf(sample.theme, false, more, true).colours, `${name}`).toEqual({
+        ...on,
+        codeComment: own.codeComment ?? own.textMuted,
+      });
+    }
   }
   // One a built-in Theme leaves out is the colour that shows there today: Neon's own lime and code colours.
   const { accent, codeKeyword, codeComment } = JSON.parse(sampleOf('neon', 'Mine')).vibrant.dark;

@@ -91,7 +91,9 @@ export const builtInLabel = (name: string) => BUILT_IN[name.toLowerCase()]!.name
 /**
  * A built-in Theme as the text of a Theme file called `name`, to be changed by hand: its `vibrant`
  * list has every colour that can be vibrant. One the Theme leaves out is the colour that shows there
- * anyway, so the sample looks as the Theme does until it is changed.
+ * anyway, so the sample looks as the Theme does until it is changed. The one exception: with the
+ * Mac's Increase Contrast and Vibrant colours both on, a comment in code keeps the grey written in
+ * the sample, where the Theme's own steps up to `text`. (Neon's never does: it sets `codeComment`.)
  */
 export function sampleOf(builtIn: string, name: string) {
   const theme = BUILT_IN[builtIn.toLowerCase()]!;
