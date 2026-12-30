@@ -825,6 +825,9 @@ export function notebookIndex({
         ...changes.removed,
         ...changes.moved.filter(({ to }) => !shown(to)).map(({ from }) => from),
       ];
+      const cloud = new Set(changes.online);
+      /** Moved, and here to read; the rest of `moved` is online-only, and what is known of each follows it. */
+      const local = moved.filter(({ to }) => !cloud.has(to));
       const put: Item[] = [];
       const gone: string[] = [];
       const indexed: { path: string; text: string; modified: number }[] = [];
@@ -844,7 +847,7 @@ export function notebookIndex({
       const there: string[] = [];
       /** No longer linking or resolving: told to the Link index at once, so a batch costs its paths. */
       const unlinked: string[] = [];
-      for (const path of [...removed, ...moved.map(({ from }) => from)]) {
+      for (const path of [...removed, ...local.map(({ from }) => from)]) {
         if ((await modifiedOf(path)) !== null && (await otherCaseOf(notebook, path)) === null) {
           if (shown(path)) there.push(path);
           continue;
@@ -856,7 +859,21 @@ export function notebookIndex({
         unlinked.push(path);
       }
       links.gone(...unlinked.splice(0));
-      for (const path of [...changed, ...moved.map(({ to }) => to), ...there]) {
+      const followed = moved
+        .filter(({ to }) => cloud.has(to))
+        .map(({ from, to }) => [from, to] as const);
+      for (const [from, to] of followed) {
+        gone.push(from);
+        onlineOnly.delete(from);
+        const hash = drawings.get(from);
+        if (hash !== undefined) drawings.set(to, hash);
+        drawings.delete(from);
+      }
+      links.moved(followed);
+      // One Search never read stays out of it: following it would read it.
+      const searchable = followed.filter(([from]) => search.hashOf(from) !== undefined);
+      if (searchable.length) await search.apply({ moved: searchable }).catch(() => {}); // shortcut: as in reindex, the next reconcile catches what failed
+      for (const path of [...changed, ...local.map(({ to }) => to), ...there]) {
         onlineOnly.delete(path); // read: so downloaded, or never online-only
         const modified = await modifiedOf(path);
         const text =

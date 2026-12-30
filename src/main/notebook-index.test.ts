@@ -133,7 +133,7 @@ async function detect(...paths: string[]) {
           (s) => s.mtimeMs,
           () => null,
         ),
-      linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => []),
+      linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
       online: async () => new Set(),
       otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
@@ -149,7 +149,10 @@ async function detect(...paths: string[]) {
  * Runs the change detector over file events at `paths`, wired to the index as main wires it, and
  * returns what the index made of the changes; null when nothing was reported. `disk` counts each file the detector reads.
  */
-async function outsideChange(paths: string[], disk: { reads: string[] } = { reads: [] }) {
+async function outsideChange(
+  paths: string[],
+  disk: { reads: string[]; online?: string[] } = { reads: [] },
+) {
   let outside: Outside | null = null;
   const detector = changeDetector(
     {
@@ -163,7 +166,7 @@ async function outsideChange(paths: string[], disk: { reads: string[] } = { read
           () => null,
         ),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
-      online: async () => new Set(),
+      online: async (paths) => new Set(paths.filter((p) => disk.online?.includes(p))),
       otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     index,
@@ -212,7 +215,7 @@ function gatedLook(path: string, at: 'before' | 'after' = 'before') {
         }
         return text;
       },
-      linkablesUnder: async () => [],
+      linkablesUnder: async () => null,
       online: async () => new Set(),
       otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
@@ -1423,6 +1426,31 @@ describe('a rename that changes only case (#268)', () => {
     expect(await outsideChange([from, to])).toBeNull();
   });
 
+  test('of a Folder of online-only Notes keeps their text and Links, and reads none', async () => {
+    const held = ['plan.md', 'map.excalidraw', 'list.todo', 'sub/deep.md'];
+    const before = held.map((path) => `work/${path}`);
+    const online = held.map((path) => `Work/${path}`);
+    await outsideChange(before, { reads: [], online: before });
+    const drawing = index.hashOf('work/map.excalidraw');
+    expect(drawing).toBe(ONLINE_ONLY);
+    await move(join(notebook, 'work'), join(notebook, 'Work'));
+    reads = [];
+    const disk = { reads: [] as string[], online };
+    const outside = await outsideChange(['work', 'Work'], disk);
+
+    expect([...disk.reads, ...reads]).toEqual([]);
+    // As moves, so the Tabs and Neuron's own copies follow.
+    expect(outside!.moved.map(({ to }) => to).sort()).toEqual([...online].sort());
+    expect(outside!.removed).toEqual([]);
+    tree = applyChanges(tree, outside!.listing);
+    expect(linkablesIn(tree).sort()).toEqual(linkablesIn(await walked()).sort());
+    expect(await found('deep')).toEqual(['Work/sub/deep.md']);
+    expect(index.linksTo(['Work/plan.md'])).toEqual(['Work/sub/deep.md']);
+    expect(online.map((path) => index.hashOf(path))).toEqual(online.map(() => ONLINE_ONLY));
+    expect(before.map((path) => index.hashOf(path))).toEqual(before.map(() => undefined));
+    expect(await outsideChange(['work', 'Work'], disk)).toBeNull();
+  });
+
   test('of a Drawing never opened leaves it listed once', async () => {
     index.seen('work/map.excalidraw', null);
     await move(join(notebook, 'work/map.excalidraw'), join(notebook, 'work/Map.excalidraw'));
@@ -1441,6 +1469,21 @@ describe('a rename that changes only case (#268)', () => {
     await listsWhatIsThere();
   });
 });
+
+test.each(['V1.md', 'v2.md'])(
+  'a Folder named as a Note is, renamed outside to %s, is listed there with what it holds',
+  async (to) => {
+    await put({ 'v1.md/Plan.md': 'plan' });
+    open();
+    const tree = await index.reconcile();
+    await index.settled();
+    await move(join(notebook, 'v1.md'), join(notebook, to));
+    const outside = await outsideChange(['v1.md', to]);
+    expect(applyChanges(tree, outside!.listing)).toEqual(await walked());
+    expect(outside!.moved).toEqual([{ from: 'v1.md/Plan.md', to: `${to}/Plan.md` }]);
+    await agreesWithDisk(['plan']);
+  },
+);
 
 test('a Drawing never opened leaves its old place when renamed or removed outside (#268)', async () => {
   await put({ 'Map.excalidraw': '{}', 'Old.excalidraw': '{"elements":[]}', 'Plan.md': 'plan' });

@@ -367,9 +367,9 @@ function watchNotebook(notebook: string) {
       if (process.env.NEURON_BENCH)
         console.log(`neuron:noticed ${performance.timeOrigin + performance.now()}`);
       const keep = keeperOf(notebook);
+      keep.moved(changes.moved.map(({ from, to }) => [from, to])); // first, so a copy is at its new path before its download is fetched
       // Cloud sync took their downloads away, or they are new from another Mac: fetched, and looked at again once here.
       keep.fetch(changes.online);
-      keep.moved(changes.moved.map(({ from, to }) => [from, to]));
       keep.gone(changes.removed);
       // Read again for the copies: a copy's date and size must be the ones its text was read at (`keep.ts`).
       void keep.refresh(changes.changed);

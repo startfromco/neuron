@@ -279,7 +279,7 @@ test("Neuron's own Settings, Theme and state files are never looked at", async (
   detector = changeDetector(
     {
       read: async (path) => (read.push(path), files.get(path) ?? null),
-      linkablesUnder: async () => [],
+      linkablesUnder: async () => null,
       online: async () => new Set(),
       otherCaseOf: async () => null,
     },
@@ -310,7 +310,10 @@ test('a Note that goes or appears online-only is reported without being read; de
   detector = changeDetector(
     {
       read: async (path) => (read.push(path), files.get(path) ?? null),
-      linkablesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
+      linkablesUnder: async (dir) => {
+        const inside = [...files.keys()].filter((p) => p.startsWith(`${dir}/`));
+        return inside.length ? inside : null;
+      },
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
       otherCaseOf: async () => null,
     },

@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto';
 import { kindOf } from '../shared/notebook';
+import { fold } from '../shared/resolver';
 
 /** What changed outside Neuron in one batch of file events, by the paths of Notes and Drawings. */
 export type Changes = {
   /** Notes and Drawings added or changed. */
   changed: string[];
   removed: string[];
-  /** Notes and Drawings that disappeared as a file with identical contents appeared (spec section 23). */
+  /**
+   * Notes and Drawings that disappeared as a file with identical contents appeared (spec section 23),
+   * and online-only ones renamed by case only, whose `to` is in `online` too: never read.
+   */
   moved: { from: string; to: string }[];
   /** Notes and Drawings that went or appeared online-only (spec section 16): never read, their downloads are fetched. */
   online: string[];
@@ -122,12 +126,13 @@ export function changeDetector(
     const folders: string[] = [];
     const { paths, misnamed } = await named(events);
     for (const path of paths) {
-      if (kindOf(path)) linkables.add(path);
+      const now = misnamed.has(path) ? null : await disk.linkablesUnder(path);
+      // A Folder may be named as a Note is (`v1.md`), so the name alone does not tell.
+      if (kindOf(path) && now === null && !known.folder?.(path)) linkables.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
       else {
         const before = known.under(path);
         if (misnamed.has(path)) for (const item of before) misnamed.add(item);
-        const now = misnamed.has(path) ? null : await disk.linkablesUnder(path);
         for (const item of [...before, ...(now ?? [])]) linkables.add(item);
         const was = known.folder ? known.folder(path) : before.length > 0;
         // One Neuron cannot tell about is reported either way: walking or removing it again is harmless.
@@ -140,6 +145,7 @@ export function changeDetector(
     const texts = new Map<string, string>();
     const gone = new Map<string, string | undefined>(); // path → its hash before, if seen
     const online = await disk.online([...linkables].filter((path) => !misnamed.has(path)));
+    const onlineAt = new Map([...online].map((path) => [fold(path), path]));
     for (const path of linkables) {
       const was = known.hashOf(path);
       if (online.has(path)) {
@@ -151,7 +157,12 @@ export function changeDetector(
       // time (`cp -p`, `rsync -t`, a restore), so a later look reads the file.
       const left = known.ownUnlooked?.(path); // asked of every path, so a moved-from one is forgotten too
       if (misnamed.has(path)) {
-        if (was !== undefined || known.listed?.(path)) gone.set(path, was);
+        if (was === undefined && !known.listed?.(path)) continue;
+        // Online-only, its contents cannot tell where it went, but its name does.
+        const to = onlineAt.get(fold(path));
+        if (to !== undefined && known.hashOf(to) === undefined)
+          changes.moved.push({ from: path, to });
+        else gone.set(path, was);
         continue;
       }
       const seenAt = was === undefined || !left ? undefined : known.seenModified?.(path);
