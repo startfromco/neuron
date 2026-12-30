@@ -556,6 +556,41 @@ test('a vibrant colour that does not stand out is named once, and the Theme unde
   expect(faint({ accent: '#eeaa11' }, { focus: '#010101' })[0]).not.toHaveProperty('vibrant');
 });
 
+test('a vibrant selection is named when it makes text too faint on a see-through Search match over it', () => {
+  // Fine as it is: its Search match is see-through, so what it shows as depends on the selection under it.
+  const dark = {
+    canvas: '#101010',
+    surface: '#101010',
+    text: '#e0e0e0',
+    textMuted: '#b0b0b0',
+    textFaint: '#b0b0b0',
+    codeBackground: '#101010',
+    selection: '#181818',
+    searchMatch: '#ffffff24',
+    error: '#e0e0e0',
+  };
+  const faults = (vibrant: object, own: object = {}) =>
+    read({ dark: { ...dark, ...own }, vibrant: { dark: vibrant } }).faults;
+  expect(read({ dark }).faults).toEqual([]);
+  // The text is fine on the vibrant selection itself (6.1 to 1), and only fails on a match over it.
+  const [fault, ...rest] = faults({ selection: '#3a2a4a' });
+  expect(fault).toMatchObject({
+    kind: 'faint',
+    role: 'textMuted',
+    ground: 'searchMatch',
+    vibrant: 'selection',
+    least: 4.5,
+  });
+  expect(fault).toHaveProperty('ratio', expect.closeTo(3.86, 2));
+  expect(rest).toEqual([]);
+  // A vibrant selection that leaves the match readable is not named.
+  expect(faults({ selection: '#1c1420' })).toEqual([]);
+  // Nor is one over which the Theme's own faint text reads no worse: that is told once, as the Theme's own.
+  const own = faults({ selection: '#141414' }, { selection: '#3a2a4a' });
+  expect(own).toMatchObject([{ kind: 'faint', role: 'textMuted', ground: 'searchMatch' }]);
+  expect(own[0]).not.toHaveProperty('vibrant');
+});
+
 test('text on a chip of its own colour must stand out too', () => {
   const [fault] = faultsIn({ chipBackground: '#777777' });
   expect(fault).toMatchObject({ kind: 'faint', ground: 'chipBackground', least: 4.5 });

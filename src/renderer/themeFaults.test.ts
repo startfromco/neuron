@@ -114,6 +114,10 @@ test('a fault in a vibrant list says it is the vibrant colour', () => {
       'Selection (vibrant): 2.1 to 1 under Faint text. It needs 4.5 to 1.',
     ],
     [
+      { ...faint, role: 'textMuted', ground: 'searchMatch', vibrant: 'selection' },
+      'Selection (vibrant): 2.1 to 1 under Secondary text on Search matches. It needs 4.5 to 1.',
+    ],
+    [
       { ...dark, kind: 'colour', role: 'focus', value: '"pink"' },
       'Focus ring (vibrant): “pink” isn’t a hex colour such as #1c1c1a, so it is ignored.',
     ],
