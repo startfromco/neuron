@@ -57,6 +57,8 @@ type Known = {
   ownUnlooked?: (path: string) => boolean;
   /** The Notes and Drawings Neuron has seen under a Folder. */
   under: (dir: string) => string[];
+  /** Whether Neuron lists an item at `path`, though it may not have seen its contents: a Drawing's it sees once opened. */
+  listed?: (path: string) => boolean;
   /** Whether Neuron lists a Folder at `path`, undefined when it cannot tell; without it, whether it has seen anything under it. */
   folder?: (path: string) => boolean | undefined;
   /** How many of Neuron's own actions (a move, an archive, an undo) have begun. */
@@ -121,7 +123,7 @@ export function changeDetector(
     const added: { path: string; hash: string }[] = [];
     const changes: Changes = { changed: [], removed: [], moved: [], online: [], folders };
     const texts = new Map<string, string>();
-    const gone = new Map<string, string>(); // path → its hash before
+    const gone = new Map<string, string | undefined>(); // path → its hash before, if seen
     const online = await disk.online([...linkables].filter((path) => !left.has(path)));
     for (const path of linkables) {
       const was = known.hashOf(path);
@@ -139,13 +141,16 @@ export function changeDetector(
       const writing = known.writing(path);
       const text = left.has(path) ? null : await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
-      if (hash === was) continue;
+      if (hash === was) {
+        if (text === null && known.listed?.(path)) gone.set(path, was);
+        continue;
+      }
       // Neuron's own save, read before it was recorded or recorded while this read.
       const ours = (h: string) =>
         writing.includes(h) || h === known.hashOf(path) || known.writing(path).includes(h);
       if (hash !== undefined && ours(hash)) continue;
       if (text !== null) texts.set(path, text);
-      if (text === null) gone.set(path, was!);
+      if (text === null) gone.set(path, was);
       else if (was === undefined) added.push({ path, hash: hash! });
       else changes.changed.push(path);
     }

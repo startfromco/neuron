@@ -1428,6 +1428,21 @@ describe('a rename that changes only case (#268)', () => {
   });
 });
 
+test('a Drawing never opened leaves its old place when renamed or removed outside (#268)', async () => {
+  await put({ 'Map.excalidraw': '{}', 'Old.excalidraw': '{"elements":[]}', 'Plan.md': 'plan' });
+  open();
+  const tree = await index.reconcile();
+  await index.settled();
+  await move(join(notebook, 'Map.excalidraw'), join(notebook, 'Harbour.excalidraw'));
+  await rm(join(notebook, 'Old.excalidraw'));
+  const events = ['Map.excalidraw', 'Harbour.excalidraw', 'Old.excalidraw'];
+  const outside = await outsideChange(events);
+  expect(applyChanges(tree, outside!.listing)).toEqual(await walked());
+  await agreesWithDisk(['plan']);
+  // A path that was never listed is not reported gone.
+  expect(await outsideChange([...events, 'Never.excalidraw'])).toBeNull();
+});
+
 /** Walks as `readTree` does, then marks the Notes at `online` online-only, as Dropbox leaves them. */
 const walkWith =
   (online: string[]) =>

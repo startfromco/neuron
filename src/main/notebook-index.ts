@@ -1012,6 +1012,9 @@ export function notebookIndex({
     folder: (path: string): boolean | undefined =>
       listing ? itemAt(listing, path)?.kind === 'folder' : under(path).length > 0 || undefined,
 
+    /** Whether the listing holds an item at `path`; false without a listing. */
+    listed: (path: string): boolean => !!listing && itemAt(listing, path) !== undefined,
+
     /** The hashes of what Neuron is writing to the Note or Drawing at `path` now, not yet recorded by `hashOf`. */
     writing: (path: string): readonly string[] => writes.get(path) ?? [],
 

@@ -357,6 +357,7 @@ function watchNotebook(notebook: string) {
       writing: (path) => indexOf(notebook).writing(path),
       under: (dir) => indexOf(notebook).under(dir),
       folder: (path) => indexOf(notebook).folder(path),
+      listed: (path) => indexOf(notebook).listed(path),
       ownBegun: () => indexOf(notebook).actions().begun,
       ownDone: () => indexOf(notebook).actions().done,
     },
