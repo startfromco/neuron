@@ -106,6 +106,24 @@ test('a change fired several times is one change', async () => {
   expect(reports).toEqual([{ ...none, changed: ['a.md'] }]);
 });
 
+test.each([
+  ['while the look reads', 0],
+  ['after it', 40],
+])('a Note moved just after a save is a move, its new path heard of %s', async (_when, late) => {
+  seen('a.md', 'one');
+  // The save's event is looked at with the file already moved, and the move's own events are still to come.
+  moveOnDisk('a.md', 'Home/a.md');
+  onRead = () => {
+    onRead = undefined;
+    const heard = () => ['a.md', 'Home/a.md'].forEach((path) => detector.event(path));
+    if (late) setTimeout(heard, late);
+    else heard();
+  };
+  await play('a.md');
+  await new Promise((resolve) => setTimeout(resolve, 250)); // what a second look would say
+  expect(reports).toEqual([{ ...none, moved: [{ from: 'a.md', to: 'Home/a.md' }] }]);
+});
+
 test("Dropbox's swapped-in file is a change to the same Note", async () => {
   seen('Projects/a.md', 'one');
   files.set('Projects/a.md', 'two');

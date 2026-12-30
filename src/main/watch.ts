@@ -86,17 +86,32 @@ export function changeDetector(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve();
 
+  /** The paths evented and not looked at yet, now taken to be. */
+  function evented() {
+    const events = new Set(pending);
+    pending.clear();
+    return events;
+  }
+
   /**
    * Compares what the events touched once none of Neuron's own actions is under way, so a file it is
    * moving, or that the index has yet to be told of, is never taken for an outside change; again if one
-   * began while it compared.
+   * began while it compared. What it finds gone may have moved, with the event of its new path still
+   * to come (a move just after a save): it looks once more after a quiet time, with the events since.
    */
-  async function look(events: string[]) {
+  async function look(events: Set<string>) {
+    const waitedFor = new Set<string>();
     for (;;) {
       await known.ownDone?.();
       const begun = known.ownBegun?.();
-      const { changes, texts } = await compare(events);
+      const { changes, texts } = await compare([...events]);
       if (known.ownBegun?.() !== begun) continue;
+      if (changes.removed.some((path) => !waitedFor.has(path))) {
+        for (const path of changes.removed) waitedFor.add(path);
+        await new Promise((resolve) => setTimeout(resolve, QUIET));
+        for (const path of evented()) events.add(path);
+        continue;
+      }
       if (Object.values(changes).some((list) => list.length)) await report(changes, texts);
       return;
     }
@@ -200,10 +215,9 @@ export function changeDetector(
   /** Looks at the paths evented so far; batches run one after another. */
   function flush() {
     clearTimeout(timer);
-    const events = [...pending];
-    pending.clear();
-    // A batch that failed (a file unreadable mid-swap) does not stop the next.
-    return (queue = queue.catch(() => {}).then(() => look(events)));
+    // A batch that failed (a file unreadable mid-swap) does not stop the next. Its events are taken
+    // at its turn, as the look before it may take them in.
+    return (queue = queue.catch(() => {}).then(() => look(evented())));
   }
 
   return {
