@@ -6,7 +6,7 @@
  */
 import { indentLess, indentMore, insertTab } from '@codemirror/commands';
 import { deleteMarkupBackward, insertNewlineContinueMarkup } from '@codemirror/lang-markdown';
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { syntaxTree } from '@codemirror/language';
 import {
   EditorSelection,
   type ChangeSpec,
@@ -17,6 +17,7 @@ import {
 } from '@codemirror/state';
 import { keymap, type KeyBinding } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
+import { parsed } from './parsed';
 
 const markStart = (item: SyntaxNode) => item.getChild('ListMark')?.from ?? item.from;
 
@@ -48,6 +49,27 @@ function lastChildList(item: SyntaxNode): SyntaxNode | null {
   return found;
 }
 
+/** A line that opens a list item. */
+const LIST_LINE = /^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)/;
+
+/**
+ * Where the lists from `pos` on end, told from the text alone: before the first line past a blank
+ * one that is neither indented nor a list item. A list right below another counts as the same.
+ */
+function listsEnd({ doc }: EditorState, pos: number) {
+  let last = doc.lineAt(pos);
+  for (let n = last.number + 1, blank = false; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    if (!line.text.trim()) blank = true;
+    else if (blank && !/^[ \t]/.test(line.text) && !LIST_LINE.test(line.text)) break;
+    else {
+      last = line;
+      blank = false;
+    }
+  }
+  return last.to;
+}
+
 /** Sets every item of the numbered list at `pos` to count up from `start` (its own first number by default). */
 function renumber(
   state: EditorState,
@@ -75,8 +97,22 @@ function renumber(
 /** Tab (`in`) or Shift+Tab (out) on list items: moves each item with its children one level. */
 const nest =
   (inward: boolean): StateCommand =>
-  ({ state, dispatch }) => {
-    if (state.readOnly) return false;
+  ({ state: shown, dispatch }) => {
+    if (shown.readOnly) return false;
+    const { doc, selection } = shown;
+    const onList = selection.ranges.some((r) => {
+      for (let pos = r.from; pos <= r.to;) {
+        const line = doc.lineAt(pos);
+        if (LIST_LINE.test(line.text)) return true;
+        pos = line.to + 1;
+      }
+      return false;
+    });
+    if (!onList) return false;
+    // A parse cut short by a pause would leave an item out, or number it wrong. It goes only as far
+    // as the lists that can change, so even a long Note has the time to get there.
+    const end = listsEnd(shown, Math.max(...selection.ranges.map((r) => r.to)));
+    const state = parsed(shown, 500, end);
     const moves: { item: SyntaxNode; to: string }[] = [];
     let onItem = false;
     for (const r of state.selection.ranges)
@@ -132,8 +168,7 @@ const nest =
       }
     }
     const moved = state.update({ changes });
-    const next = moved.state;
-    ensureSyntaxTree(next, next.doc.length, 50);
+    const next = parsed(moved.state, 500, moved.changes.mapPos(end, 1));
     const numbers: ChangeSpec[] = [];
     const seen = new Set<number>();
     const movedFrom = new Set(moves.map((m) => m.item.from));
@@ -155,7 +190,7 @@ const nest =
     const renumbered = next.update({ changes: numbers });
     const all = moved.changes.compose(renumbered.changes);
     dispatch(
-      state.update({
+      shown.update({
         changes: all,
         selection: state.selection.map(all, 1),
         scrollIntoView: true,

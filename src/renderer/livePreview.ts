@@ -24,7 +24,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import type { SyntaxNodeRef } from '@lezer/common';
+import type { SyntaxNodeRef, Tree } from '@lezer/common';
 import { tags, type Highlighter } from '@lezer/highlight';
 import type { MarkdownConfig } from '@lezer/markdown';
 import { frontmatterEnd } from '../shared/frontmatter';
@@ -831,12 +831,12 @@ export const renderers: Record<string, (node: SyntaxNodeRef, r: Render) => void>
   },
   // A web address written on its own or as `<address>`. Code holds no URL nodes, so one there stays plain text.
   URL(n, r) {
-    const own = ownAddress(r.state, n.node);
+    const own = ownAddress(r.state.sliceDoc(n.from, n.to), n.node);
     if (own) r.add(span('md-link').range(n.from, own.to));
   },
   Autolink(n, r) {
     const url = n.node.getChild('URL');
-    if (!url || !ownAddress(r.state, url)) return;
+    if (!url || !ownAddress(r.state.sliceDoc(url.from, url.to), url)) return;
     r.mark(n.from, url.from);
     r.mark(url.to, n.to);
   },
@@ -911,8 +911,8 @@ function run(
   r: Render,
   ranges: readonly { from: number; to: number }[],
   blocks: boolean,
+  tree: Tree,
 ) {
-  const tree = syntaxTree(state);
   const body = state.field(bodyStart);
   for (const { from, to } of ranges)
     tree.iterate({
@@ -926,7 +926,7 @@ function run(
 }
 
 /** The decorations that change line heights, for the whole Note. */
-function blocks(state: EditorState): DecorationSet {
+function blocks(state: EditorState, tree = syntaxTree(state)): DecorationSet {
   const out: Range<Decoration>[] = [];
   const block = (range: Range<Decoration>) => out.push(range);
   const body = state.field(bodyStart);
@@ -951,6 +951,7 @@ function blocks(state: EditorState): DecorationSet {
     },
     [{ from: 0, to: state.doc.length }],
     true,
+    tree,
   );
   return Decoration.set(out, true);
 }
@@ -960,6 +961,7 @@ export function inline(
   state: EditorState,
   ranges: readonly { from: number; to: number }[],
   spans = activeLines(state),
+  tree = syntaxTree(state),
 ) {
   const out: Range<Decoration>[] = [];
   const active = (pos: number) => {
@@ -980,18 +982,23 @@ export function inline(
     },
     ranges,
     false,
+    tree,
   );
   return Decoration.set(out, true);
 }
 
-/** What Read mode leaves out of the text: the Frontmatter, hidden marks, and text a widget replaces. */
-export function hiddenRanges(state: EditorState): { from: number; to: number }[] {
+/**
+ * What Read mode leaves out of the text: the Frontmatter, hidden marks, and text a widget replaces.
+ * `tree` is a parse of the Note that went further than the state's own.
+ */
+export function hiddenRanges(state: EditorState, tree = syntaxTree(state)) {
   const out = [{ from: 0, to: state.field(bodyStart) }];
-  state.field(preview).between(0, state.doc.length, (from, to, d) => {
+  const drawn = tree === syntaxTree(state) ? state.field(preview) : blocks(state, tree);
+  drawn.between(0, state.doc.length, (from, to, d) => {
     // A grid shows its cells' text, so Search in Note still finds it.
     if (d.spec.widget && !(d.spec.widget instanceof TableWidget)) out.push({ from, to });
   });
-  inline(state, [{ from: 0, to: state.doc.length }], []).between(
+  inline(state, [{ from: 0, to: state.doc.length }], [], tree).between(
     0,
     state.doc.length,
     (from, to, d) => {
@@ -1175,17 +1182,21 @@ const codeHighlight = [
   syntaxHighlighting(codeHighlighter),
 ];
 
+const noteMarkdown = markdown({
+  base: markdownLanguage,
+  codeLanguages: codeLanguage,
+  extensions: [highlight, tag, wikiLink],
+  addKeymap: false,
+  completeHTMLTags: false,
+  pasteURLAsLink: false,
+});
+/** Reads text as a Note's is read. */
+export const noteParser = noteMarkdown.language.parser;
+
 /** Everything that draws a Note; an embedded Note gets only this. */
 const rendering = [
   codeHighlight,
-  markdown({
-    base: markdownLanguage,
-    codeLanguages: codeLanguage,
-    extensions: [highlight, tag, wikiLink],
-    addKeymap: false,
-    completeHTMLTags: false,
-    pasteURLAsLink: false,
-  }),
+  noteMarkdown,
   readMode,
   bodyStart,
   preview,

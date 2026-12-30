@@ -195,3 +195,41 @@ test('a Bookmark toggled before main wrote one leaves no undo that does nothing'
   expect(todos.undo('Moving.todo')).toBe(true);
   expect(titles(todos, 'Moving.todo')).toEqual([]);
 });
+
+test('an existing Todo opens in Read mode, a New Todo can open in Edit mode, and the mode stays until closed', () => {
+  const { todos, edits } = opened();
+  expect(todos.get('Moving.todo')!.read).toBe(true);
+
+  todos.loaded('Untitled.todo', BLANK_TODO, false);
+  expect(todos.get('Untitled.todo')!.read).toBe(false);
+
+  let told = 0;
+  todos.subscribe('Moving.todo', () => told++);
+  expect(todos.setRead('Moving.todo', false)).toBe(true);
+  expect(todos.get('Moving.todo')!.read).toBe(false);
+  expect(told).toBe(1);
+  // Toggling mode writes no file and adds no undo step.
+  expect(edits).toEqual([]);
+  expect(todos.undo('Moving.todo')).toBe(false);
+  expect(todos.setRead('Moving.todo', false)).toBe(false);
+
+  // Mode survives edits, undo/redo, reloads, rewrites, and renames.
+  add(todos, 'Book the van');
+  todos.undo('Moving.todo');
+  todos.redo('Moving.todo');
+  const was = todos.text('Moving.todo');
+  todos.rewritten('Moving.todo', bookmarked(was), was);
+  todos.loaded('Moving.todo', was);
+  todos.moved('Moving.todo', 'House.todo');
+  expect(todos.get('House.todo')!.read).toBe(false);
+
+  // Closing forgets the mode, so reopening starts in Read mode again.
+  todos.closed('House.todo');
+  todos.loaded('House.todo', BLANK_TODO);
+  expect(todos.get('House.todo')!.read).toBe(true);
+
+  // A Todo that failed its check or is not open cannot switch mode.
+  todos.loaded('Later.todo', '{"type":"neuron-todo","version":2,"tasks":[]}');
+  expect(todos.setRead('Later.todo', false)).toBe(false);
+  expect(todos.setRead('Missing.todo', false)).toBe(false);
+});

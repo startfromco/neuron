@@ -7,14 +7,14 @@ import { iconOf } from './commands';
 import { Tip } from './Tip';
 
 type Props = {
-  /** The Note is in Read mode. */
+  /** The Note or Todo is in Read mode. */
   read: boolean;
   bookmarked: boolean;
-  /** An archived or trashed Note: it stays in Read mode. */
+  /** An archived, trashed or locked Note or Todo: it stays in Read mode. */
   readOnly?: boolean;
-  /** A Todo shows (spec section 27): the Bookmark icon alone. */
+  /** A Todo shows (spec section 27): sets the toolbar's accessible label. */
   todo?: boolean;
-  /** Runs the Command `name` on the Note. */
+  /** Runs the Command `name` on the Note or Todo. */
   onCommand: (name: string) => void;
   /** The Shortcut of the Command `name`, when it has one that works. */
   shortcutOf: (name: string) => RegisterableHotkeyChord | undefined;
@@ -43,7 +43,7 @@ export function Toolbar({ read, bookmarked, readOnly, todo, onCommand, shortcutO
       children: icon,
     } as const;
     return (
-      <Tip label={label} hotkey={shortcutOf(command)} side="left">
+      <Tip label={label} hotkey={more?.disabled ? undefined : shortcutOf(command)} side="left">
         {more?.pressed === undefined ? (
           <Button type="button" {...shared} />
         ) : (
@@ -67,13 +67,12 @@ export function Toolbar({ read, bookmarked, readOnly, todo, onCommand, shortcutO
       aria-label={todo ? 'Todo' : 'Note'}
       aria-orientation="vertical"
     >
-      {!todo &&
-        button(
-          'Switch Read mode and Edit mode',
-          readOnly ? 'Read mode only' : read ? 'Switch to Edit mode' : 'Switch to Read mode',
-          createElement(read ? iconOf('Switch Read mode and Edit mode') : Pencil, ICON),
-          { disabled: readOnly },
-        )}
+      {button(
+        'Switch Read mode and Edit mode',
+        readOnly ? 'Read mode only' : read ? 'Switch to Edit mode' : 'Switch to Read mode',
+        createElement(read ? iconOf('Switch Read mode and Edit mode') : Pencil, ICON),
+        { disabled: readOnly },
+      )}
       {button(
         'Toggle Bookmark',
         bookmarked ? 'Remove Bookmark' : 'Bookmark',

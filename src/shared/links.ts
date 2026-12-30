@@ -45,6 +45,25 @@ export function webAddress(url: string): string | null {
     : null;
 }
 
+/**
+ * `text` without what closes around an address: sentence-ending punctuation, a quote, a semicolon,
+ * or a `)` or `]` the address does not open.
+ */
+export function withoutClosing(text: string): string {
+  const count = (c: string) => text.split(c).length;
+  for (;;) {
+    const last = text.at(-1);
+    const closes =
+      last === ')'
+        ? count(')') > count('(')
+        : last === ']'
+          ? count(']') > count('[')
+          : /[.,!?:"';]$/.test(text);
+    if (!closes) return text;
+    text = text.slice(0, -1);
+  }
+}
+
 const LINKS = /(!?)\[\[([^\]\n]+)\]\]|(!?)\[[^\]\n]*\]\(([^)\s]+\.md)\)/g;
 
 /** Every Link and Note Embed target in a Note's text, in order, for rename. Images are not Links. */
