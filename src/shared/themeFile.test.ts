@@ -66,21 +66,21 @@ test('only plain hex, or nothing, for a role a Theme has, is an edit', () => {
   expect(withColour('{"version":1,"dark":{}}', { ...edit, colour: 'red' })).toBeNull();
 });
 
-const vivid = { scheme: 'dark', role: 'accent', colour: '#eeaa11', vibrant: true } as const;
+const vibrantEdit = { scheme: 'dark', role: 'accent', colour: '#eeaa11', vibrant: true } as const;
 
 test('a vibrant colour goes in the vibrant list of its scheme, and nothing else in the file changes', () => {
   const text = '{"name":"Mine","dark":{"accent":"#ffffff"},"light":{},"version":1,"later":{"a":1}}';
-  const first = withColour(text, vivid)!;
+  const first = withColour(text, vibrantEdit)!;
   expect(JSON.stringify(JSON.parse(first))).toBe(
     text.replace(/}$/, ',"vibrant":{"dark":{"accent":"#eeaa11"}}}'),
   );
-  const both = withColour(first, { ...vivid, scheme: 'light', role: 'focus' })!;
+  const both = withColour(first, { ...vibrantEdit, scheme: 'light', role: 'focus' })!;
   expect(JSON.parse(both).vibrant).toEqual({
     dark: { accent: '#eeaa11' },
     light: { focus: '#eeaa11' },
   });
   // The Theme's own colour of that role is another one.
-  const { vibrant: _, ...own } = vivid;
+  const { vibrant: _, ...own } = vibrantEdit;
   expect(JSON.parse(withColour(both, { ...own, colour: '#123456' })!)).toEqual({
     ...JSON.parse(both),
     dark: { accent: '#123456' },
@@ -90,16 +90,16 @@ test('a vibrant colour goes in the vibrant list of its scheme, and nothing else 
 test('a vibrant colour is changed in place, beside keys Neuron does not know', () => {
   const text =
     '{"vibrant":{"later":2,"dark":{"later":1,"accent":"#000000","focus":"#ffffff"}},"version":1,"dark":{}}';
-  expect(JSON.stringify(JSON.parse(withColour(text, vivid)!))).toBe(
+  expect(JSON.stringify(JSON.parse(withColour(text, vibrantEdit)!))).toBe(
     text.replace('#000000', '#eeaa11'),
   );
 });
 
 test('clearing the last vibrant colour leaves the file as it was before the first', () => {
   const text = '{"version":1,"dark":{"text":"#ffffff"},"light":{}}';
-  const off = { ...vivid, colour: null };
-  const one = withColour(text, vivid)!;
-  const two = withColour(one, { ...vivid, scheme: 'light' })!;
+  const off = { ...vibrantEdit, colour: null };
+  const one = withColour(text, vibrantEdit)!;
+  const two = withColour(one, { ...vibrantEdit, scheme: 'light' })!;
   expect(JSON.parse(withColour(two, off)!).vibrant).toEqual({ light: { accent: '#eeaa11' } });
   expect(JSON.stringify(JSON.parse(withColour(one, off)!))).toBe(text);
   expect(JSON.stringify(JSON.parse(withColour(text, off)!))).toBe(text);
@@ -110,15 +110,17 @@ test('clearing the last vibrant colour leaves the file as it was before the firs
 test('a vibrant that is no object is replaced by the colour set in it', () => {
   for (const vibrant of ['x', [], { dark: 'x' }]) {
     const text = JSON.stringify({ version: 1, dark: {}, vibrant });
-    expect(JSON.parse(withColour(text, vivid)!).vibrant).toEqual({ dark: { accent: '#eeaa11' } });
+    expect(JSON.parse(withColour(text, vibrantEdit)!).vibrant).toEqual({
+      dark: { accent: '#eeaa11' },
+    });
   }
   // Only where the Theme has that list: a vibrant list alone shows nothing.
-  expect(withColour('{"version":1,"light":{}}', vivid)).toBeNull();
-  expect(withColour('{"version":2,"dark":{}}', vivid)).toBeNull();
+  expect(withColour('{"version":1,"light":{}}', vibrantEdit)).toBeNull();
+  expect(withColour('{"version":2,"dark":{}}', vibrantEdit)).toBeNull();
 });
 
 test('only a role vibrant colours can change is a vibrant edit', () => {
-  const good = { ...vivid, name: 'Mine' };
+  const good = { ...vibrantEdit, name: 'Mine' };
   for (const role of ['accent', 'chipBackground', 'codeComment'])
     expect(isThemeEdit({ ...good, role }), `${role}`).toBe(true);
   for (const role of ['text', 'canvas', 'error', 'border'])

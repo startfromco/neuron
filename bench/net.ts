@@ -21,7 +21,7 @@ import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
 import { dayOf } from '../src/shared/due.ts';
 import type { Work } from '../src/shared/notebook.ts';
-import { VIBRANT_ROLES } from '../src/shared/themeRoles.ts';
+import { VIBRANT_ROLES, variable } from '../src/shared/themeRoles.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
 if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
@@ -1192,9 +1192,10 @@ const outsideChanges: Scenario = {
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
 const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
-/** A built-in Theme's colours, from its file, which Node cannot import as the app does. */
+/** A built-in Theme's whole file, read from disk: Node cannot import it as the app does. */
 const builtInFile = (name: string) =>
   JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'));
+/** Its own colours. */
 const builtInColours = (name: string): Record<string, string> => {
   const { light, dark } = builtInFile(name);
   return light ?? dark;
@@ -2255,7 +2256,7 @@ const vibrantScenario: Scenario = {
     const why = `document.getElementById(${box}?.getAttribute('aria-describedby'))?.textContent`;
     const title = `document.querySelector('h1')?.textContent`;
     const css = (role: string) =>
-      `document.documentElement.style.getPropertyValue('--${role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}')`;
+      `document.documentElement.style.getPropertyValue('${variable(role)}')`;
     /** The window shows exactly `colours`, and nothing of the last Theme's. */
     const shown = async (colours: Record<string, string>, what: string) => {
       const roles = [
