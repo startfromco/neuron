@@ -19,7 +19,7 @@ import type { Folder, Moved } from '../shared/notebook';
 import { textHash } from '../shared/hash';
 import { stamp } from '../shared/frontmatter';
 import { DEFAULTS, type Settings } from '../shared/settings';
-import { readTree, underOtherCase, writeConflictedCopy, writeJson, writeNote } from './notebook';
+import { otherCaseOf, readTree, writeConflictedCopy, writeJson, writeNote } from './notebook';
 import {
   notebookIndex,
   type NotebookIndex,
@@ -135,7 +135,7 @@ async function detect(...paths: string[]) {
         ),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => []),
       online: async () => new Set(),
-      underOtherCase: (path) => underOtherCase(notebook, path),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     index,
     async (changes) => void (reported = changes),
@@ -157,9 +157,14 @@ async function outsideChange(paths: string[], disk: { reads: string[] } = { read
         disk.reads.push(path);
         return readFile(join(notebook, path), 'utf8').catch(() => null);
       },
+      modified: (path) =>
+        stat(join(notebook, path)).then(
+          (s) => s.mtimeMs,
+          () => null,
+        ),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
       online: async () => new Set(),
-      underOtherCase: (path) => underOtherCase(notebook, path),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     index,
     async (changes, texts) => void (outside = await index.changedOutside(changes, texts)),
@@ -209,7 +214,7 @@ function gatedLook(path: string, at: 'before' | 'after' = 'before') {
       },
       linkablesUnder: async () => [],
       online: async () => new Set(),
-      underOtherCase: (path) => underOtherCase(notebook, path),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     index,
     async (changes) => void (reported = changes),
@@ -346,7 +351,7 @@ test('a new Note, Drawing or Conflicted copy is Neuron’s own from before its w
       read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
       online: async () => new Set(),
-      underOtherCase: (path) => underOtherCase(notebook, path),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     {
       ...index,
@@ -1418,6 +1423,15 @@ describe('a rename that changes only case (#268)', () => {
     expect(await outsideChange([from, to])).toBeNull();
   });
 
+  test('of a Drawing never opened leaves it listed once', async () => {
+    index.seen('work/map.excalidraw', null);
+    await move(join(notebook, 'work/map.excalidraw'), join(notebook, 'work/Map.excalidraw'));
+    const outside = await outsideChange(['work/map.excalidraw', 'work/Map.excalidraw']);
+    tree = applyChanges(tree, outside!.listing);
+    expect(outside!.removed).toEqual(['work/map.excalidraw']);
+    await listsWhatIsThere();
+  });
+
   test('of a Folder is followed when a Note in it changed just before', async () => {
     await put({ 'work/plan.md': 'plan changed' });
     await move(join(notebook, 'work'), join(notebook, 'Work'));
@@ -1439,7 +1453,9 @@ test('a Drawing never opened leaves its old place when renamed or removed outsid
   const outside = await outsideChange(events);
   expect(applyChanges(tree, outside!.listing)).toEqual(await walked());
   await agreesWithDisk(['plan']);
-  // A path that was never listed is not reported gone.
+  // One that is there but cannot be read is not reported gone, nor is a path that was never listed.
+  await chmod(join(notebook, 'Harbour.excalidraw'), 0o000);
+  index.seen('Harbour.excalidraw', null);
   expect(await outsideChange([...events, 'Never.excalidraw'])).toBeNull();
 });
 

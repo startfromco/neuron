@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -42,6 +43,7 @@ import {
   readAttachments,
   readJson,
   readTree,
+  otherCaseOf,
   renameItem,
   saveAttachment,
   stamp,
@@ -399,6 +401,20 @@ test('renameItem takes a name that differs only in case, or in how its accent is
   expect(await renameItem(notebook, stored, 'Caf\u00e9')).toBe('Caf\u00e9');
   await mkdir(join(notebook, 'the\u0301'));
   expect(await renameItem(notebook, 'the\u0301', 'th\u00e9')).toBe('the\u0301');
+});
+
+test('otherCaseOf gives the name on disk of an item its path opens in another case, and nothing else', async () => {
+  await mkdir(join(notebook, 'Work/Caf\u00e9'), { recursive: true });
+  await writeFile(join(notebook, 'Work/Caf\u00e9/Plan.md'), '');
+  // A disk that minds case opens nothing at the other name.
+  const ignored = existsSync(join(notebook, 'WORK'));
+  expect(await otherCaseOf(notebook, 'work')).toBe(ignored ? 'Work' : null);
+  expect(await otherCaseOf(notebook, 'work/Caf\u00e9/plan.md')).toBe(
+    ignored ? 'Work/Caf\u00e9/Plan.md' : null,
+  );
+  expect(await otherCaseOf(notebook, 'Work/Caf\u00e9/Plan.md')).toBeNull();
+  expect(await otherCaseOf(notebook, 'Work/Cafe\u0301/Plan.md')).toBeNull();
+  expect(await otherCaseOf(notebook, 'Missing.md')).toBeNull();
 });
 
 test('renameItem refuses banned names, the Notebook itself and paths outside it', async () => {

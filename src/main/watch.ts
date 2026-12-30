@@ -39,8 +39,8 @@ type Disk = {
   online: (paths: string[]) => Promise<Set<string>>;
   /** When a file was last modified, as `stat` gives it, never reading it; null when it is gone or not a file. */
   modified?: (path: string) => Promise<number | null>;
-  /** Whether what `path` opens is there under a name of another case, so nothing is at `path` itself. */
-  underOtherCase: (path: string) => Promise<boolean>;
+  /** The path on disk of what `path` opens when it differs in case, so nothing is at `path` itself; else null. */
+  otherCaseOf: (path: string) => Promise<string | null>;
 };
 type Known = {
   /** The hash of a Note's or Drawing's contents as Neuron last saw them, `ONLINE_ONLY` for one it knows is online-only, or undefined for one it has not seen. */
@@ -98,21 +98,36 @@ export function changeDetector(
     }
   }
 
+  /**
+   * The paths to look at for `events`, and those of them (`misnamed`) that open an item only because the
+   * disk ignores case, as its old name does after a rename that changed only case (#268): nothing is
+   * at such a path, and the item is looked at under its name on disk, whether or not that had an event.
+   */
+  async function named(events: string[]) {
+    const paths = events.filter(watched);
+    const names = await Promise.all(paths.map((path) => disk.otherCaseOf(path)));
+    const misnamed = new Set(paths.filter((_, i) => names[i] !== null));
+    // An accent may be stored one way in the event and another in the name: that is the same path.
+    const having = new Set(paths.map((path) => path.normalize('NFC')));
+    for (const name of names) {
+      if (name === null || having.has(name.normalize('NFC'))) continue;
+      having.add(name.normalize('NFC'));
+      paths.push(name);
+    }
+    return { paths, misnamed };
+  }
+
   async function compare(events: string[]) {
     const linkables = new Set<string>();
     const folders: string[] = [];
-    // A rename that changed only case reports the old name too, which still opens the item (#268): it is gone from there.
-    const seen = events.filter(watched);
-    const others = await Promise.all(seen.map((path) => disk.underOtherCase(path)));
-    const left = new Set(seen.filter((_, i) => others[i]));
-    for (const path of seen) {
+    const { paths, misnamed } = await named(events);
+    for (const path of paths) {
       if (kindOf(path)) linkables.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
       else {
         const before = known.under(path);
-        const renamed = left.has(path);
-        if (renamed) for (const item of before) left.add(item);
-        const now = renamed ? null : await disk.linkablesUnder(path);
+        if (misnamed.has(path)) for (const item of before) misnamed.add(item);
+        const now = misnamed.has(path) ? null : await disk.linkablesUnder(path);
         for (const item of [...before, ...(now ?? [])]) linkables.add(item);
         const was = known.folder ? known.folder(path) : before.length > 0;
         // One Neuron cannot tell about is reported either way: walking or removing it again is harmless.
@@ -124,7 +139,7 @@ export function changeDetector(
     const changes: Changes = { changed: [], removed: [], moved: [], online: [], folders };
     const texts = new Map<string, string>();
     const gone = new Map<string, string | undefined>(); // path → its hash before, if seen
-    const online = await disk.online([...linkables].filter((path) => !left.has(path)));
+    const online = await disk.online([...linkables].filter((path) => !misnamed.has(path)));
     for (const path of linkables) {
       const was = known.hashOf(path);
       if (online.has(path)) {
@@ -134,21 +149,26 @@ export function changeDetector(
       // Moved or saved by Neuron and unmodified since, so it holds what Neuron saw: not read. Only
       // on the first look after it: another program can replace the contents and keep the modified
       // time (`cp -p`, `rsync -t`, a restore), so a later look reads the file.
-      const own = known.ownUnlooked?.(path); // asked of every path, so a moved-from one is forgotten too
-      const seenAt = was === undefined || !own ? undefined : known.seenModified?.(path);
-      if (!left.has(path) && seenAt !== undefined && (await disk.modified?.(path)) === seenAt)
+      const left = known.ownUnlooked?.(path); // asked of every path, so a moved-from one is forgotten too
+      if (misnamed.has(path)) {
+        if (was !== undefined || known.listed?.(path)) gone.set(path, was);
         continue;
+      }
+      const seenAt = was === undefined || !left ? undefined : known.seenModified?.(path);
+      if (seenAt !== undefined && (await disk.modified?.(path)) === seenAt) continue;
       const writing = known.writing(path);
-      const text = left.has(path) ? null : await disk.read(path);
+      const text = await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
       if (hash === was) {
-        if (text === null && known.listed?.(path)) gone.set(path, was);
+        // Not read, and never seen: gone if it was listed, unless it is there and only cannot be read.
+        if (text === null && known.listed?.(path) && (await disk.modified?.(path)) == null)
+          gone.set(path, was);
         continue;
       }
       // Neuron's own save, read before it was recorded or recorded while this read.
-      const ours = (h: string) =>
+      const own = (h: string) =>
         writing.includes(h) || h === known.hashOf(path) || known.writing(path).includes(h);
-      if (hash !== undefined && ours(hash)) continue;
+      if (hash !== undefined && own(hash)) continue;
       if (text !== null) texts.set(path, text);
       if (text === null) gone.set(path, was);
       else if (was === undefined) added.push({ path, hash: hash! });

@@ -56,7 +56,7 @@ const fileName = (target: string) =>
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const depth = (path: string) => path.split('/').length;
-/** `name` as names are compared: case ignored, and an accent one letter however it is spelled. */
+/** `name`, a Title, file name or path, as names are compared: case ignored, and an accent one letter however it is spelled. */
 export const fold = (name: string) => name.normalize('NFC').toLowerCase();
 /** What two file names the Mac takes for one share. */
 export const nameKey = (path: string) => fold(path.slice(path.lastIndexOf('/') + 1));

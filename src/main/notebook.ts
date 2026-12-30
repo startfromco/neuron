@@ -422,19 +422,20 @@ export async function createFolder(notebook: string, parent: string, name: strin
 }
 
 /**
- * Whether what `path` opens is on disk under a name of another case: a Mac's disk ignores case, so an
- * item's old name still opens it once a rename changed only its case (#268). A difference in how an
- * accent is stored does not count, as some disks list an accent one way and resolve it the other.
- * False when nothing is there. Never reads the file.
+ * The path on disk of the item `path` opens, when that differs from `path` in case; else null, as when
+ * nothing is there. A Mac's disk ignores case, so an item's old name still opens it once a rename
+ * changed only its case (#268). A difference in how an accent is stored does not count, as some disks
+ * list an accent one way and resolve it the other. Never reads the file.
  */
-export async function underOtherCase(notebook: string, path: string): Promise<boolean> {
+export async function otherCaseOf(notebook: string, path: string): Promise<string | null> {
   const real = await realpath(join(notebook, path)).catch(() => null);
-  if (real === null) return false;
+  if (real === null) return null;
   const there = real.split(sep).slice(-path.split('/').length).join('/');
-  return fold(there) === fold(path) && there.normalize('NFC') !== path.normalize('NFC');
+  const other = fold(there) === fold(path) && there.normalize('NFC') !== path.normalize('NFC');
+  return other ? there : null;
 }
 
-/** Renames the Note, Drawing, Todo or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" before the extension. Never replaces anything. */
+/** Renames the Note, Drawing, Todo or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" before the extension. The name it has, with its accents stored another way, changes nothing. Never replaces anything. */
 export async function renameItem(
   notebook: string,
   path: string,
@@ -453,7 +454,6 @@ export async function renameItem(
     throw new Error(`A Folder cannot go into itself: ${path}`);
   check(notebook, parent, name);
   await lstat(from); // a missing source fails here, not as a clash
-  // The name it has, its accents typed the other way: nothing to rename.
   if (join(parent, name + ext).normalize('NFC') === path.normalize('NFC')) return path;
   const free = await firstFree(notebook, parent, name, async (file) => {
     const to = file + ext;

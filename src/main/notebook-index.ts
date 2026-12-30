@@ -22,7 +22,7 @@ import type { ScheduledTodos } from '../shared/todo';
 import { fold } from '../shared/resolver';
 import { specialFolders, specialsDiffer, specialsOf, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
-import { dataless, readTree, underOtherCase } from './notebook';
+import { dataless, otherCaseOf, readTree } from './notebook';
 import { searchIndex, type KeptCopy } from './search';
 import { contentHash, ONLINE_ONLY, watched, type Changes } from './watch';
 
@@ -835,7 +835,7 @@ export function notebookIndex({
 
       // Folders first: what they hold now comes whole, and the Notes in them below follow.
       for (const path of changes.folders.filter(shown)) {
-        const renamed = await underOtherCase(notebook, path);
+        const renamed = (await otherCaseOf(notebook, path)) !== null;
         const folder = renamed ? null : await walk([], path).catch(() => null);
         if (folder) put.push(folder);
         else if (renamed || (await modifiedOf(path)) === null) gone.push(path);
@@ -845,7 +845,7 @@ export function notebookIndex({
       /** No longer linking or resolving: told to the Link index at once, so a batch costs its paths. */
       const unlinked: string[] = [];
       for (const path of [...removed, ...moved.map(({ from }) => from)]) {
-        if ((await modifiedOf(path)) !== null && !(await underOtherCase(notebook, path))) {
+        if ((await modifiedOf(path)) !== null && (await otherCaseOf(notebook, path)) === null) {
           if (shown(path)) there.push(path);
           continue;
         }
