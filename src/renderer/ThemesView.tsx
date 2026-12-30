@@ -160,68 +160,52 @@ export function ThemesView({
     false,
   );
   const vibrantList = theme.vibrant?.[scheme] ?? {};
-  const section = (title: string, roles: readonly AnyRole[]) => (
-    <section>
-      <h2 className="mt-6 mx-0 mb-2 text-pencil text-label font-semibold">{title}</h2>
-      {roles.map((role) => {
-        const fault = faults.find(
-          (f) =>
-            (f.kind === 'colour' || f.kind === 'faint') &&
-            !f.vibrant &&
-            f.scheme === scheme &&
-            f.role === role,
-        );
-        return (
-          <Colour
-            key={`${name} ${role}`}
-            role={role}
-            scheme={scheme}
-            value={list[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
-            shown={colours[role]}
-            problem={fault ? faultText(fault, false) : null}
-            locked={builtIn}
-            onChange={(colour, scheme) => onEdit({ name, scheme, role, colour })}
-          />
-        );
-      })}
-    </section>
-  );
+  /** One section of rows. `within` is the id of the Vibrant colours heading, whose rows are of that list. */
+  const section = (title: string, roles: readonly AnyRole[], within?: 'vibrant') => {
+    const own: Partial<Record<AnyRole, string>> = within ? vibrantList : list;
+    // A vibrant colour left out is no colour of its own: the Theme's shows, in the row above.
+    const shown: typeof own = within ? vibrantList : colours;
+    return (
+      <section>
+        <h2 id={within} className="mt-6 mx-0 mb-2 text-pencil text-label font-semibold">
+          {title}
+        </h2>
+        {within && !vibrant && (
+          <p className="mt-0 text-pencil">
+            Vibrant colours is off, so these don’t change the window.
+          </p>
+        )}
+        {roles.map((role) => {
+          const fault = faults.find(
+            (f) =>
+              (f.kind === 'colour' || f.kind === 'faint') &&
+              f.scheme === scheme &&
+              !!f.vibrant === !!within &&
+              // One that is faint is told in the row of the vibrant colour it is put down to.
+              (f.kind === 'faint' && f.vibrant ? f.vibrant : f.role) === role,
+          );
+          return (
+            <Colour
+              key={`${name} ${role}`}
+              role={role}
+              within={within}
+              scheme={scheme}
+              value={own[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
+              shown={shown[role]}
+              problem={fault ? faultText(fault, false) : null}
+              locked={builtIn}
+              onChange={(colour, scheme) =>
+                onEdit({ name, scheme, role, colour, ...(within && { vibrant: true }) })
+              }
+            />
+          );
+        })}
+      </section>
+    );
+  };
   const vibrantRoles = builtIn
     ? VIBRANT_ROLES.filter((role) => role in vibrantList)
     : VIBRANT_ROLES;
-  const vibrantSection = (
-    <section>
-      <h2 id="vibrant" className="mt-6 mx-0 mb-2 text-pencil text-label font-semibold">
-        Vibrant colours
-      </h2>
-      {!vibrant && (
-        <p className="mt-0 text-pencil">
-          Vibrant colours is off, so these don’t change the window.
-        </p>
-      )}
-      {vibrantRoles.map((role) => {
-        const fault = faults.find((f) =>
-          f.kind === 'faint'
-            ? f.scheme === scheme && f.vibrant === role
-            : f.kind === 'colour' && f.vibrant && f.scheme === scheme && f.role === role,
-        );
-        return (
-          <Colour
-            key={`${name} vibrant ${role}`}
-            role={role}
-            within="vibrant"
-            scheme={scheme}
-            value={vibrantList[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
-            // Left out, it is no colour of its own: the Theme's shows, in the row above.
-            shown={vibrantList[role]}
-            problem={fault ? faultText(fault, false) : null}
-            locked={builtIn}
-            onChange={(colour, scheme) => onEdit({ name, scheme, role, colour, vibrant: true })}
-          />
-        );
-      })}
-    </section>
-  );
   return (
     <div ref={root} data-fields className={VIEW} tabIndex={-1}>
       <div className={COLUMN}>
@@ -274,7 +258,7 @@ export function ThemesView({
             {others.length > 0 && <FaultList lines={others} />}
             {section('Colours', REQUIRED_ROLES)}
             {section('Optional colours', OPTIONAL_ROLES)}
-            {vibrantSection}
+            {section('Vibrant colours', vibrantRoles, 'vibrant')}
           </>
         )}
       </div>
