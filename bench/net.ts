@@ -704,6 +704,18 @@ const renameAndMove: Scenario = {
         await undo(page);
         equal(await settled(notebook), before, 'the checksum');
       });
+      await t.check(
+        'a Folder renamed by case only is listed once, and so it is once undone (#268)',
+        async () => {
+          const rows = `${ROWS('Explorer')}.filter((path) => path.toLowerCase() === 'work')`;
+          await rename(page, 'Work', 'WORK');
+          await sleep(1000); // time for the file events at both names to be looked at
+          equal(await page.evaluate(rows), ['WORK'], 'the rows after the rename');
+          await undo(page);
+          await sleep(1000);
+          equal(await page.evaluate(rows), ['Work'], 'the rows after the undo');
+        },
+      );
       await openInExplorer(page, 'Projects/Plan.md');
       await t.check('moving a Folder keeps Links, Tabs and Bookmarks following', async () => {
         await select(page, ['Projects']);

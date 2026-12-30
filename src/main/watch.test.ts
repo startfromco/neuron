@@ -17,6 +17,8 @@ let detector: ReturnType<typeof changeDetector>;
 let begun: number;
 let action: Promise<void> | null;
 let onRead: ((path: string) => void) | undefined;
+/** The names on disk of what other names open, as on a disk that ignores case. */
+let otherCases: Map<string, string>;
 
 beforeEach(() => {
   files = new Map();
@@ -25,6 +27,7 @@ beforeEach(() => {
   begun = 0;
   action = null;
   onRead = undefined;
+  otherCases = new Map();
   detector = changeDetector(
     {
       read: async (path) => {
@@ -38,6 +41,7 @@ beforeEach(() => {
         return inside.length ? inside.filter((p) => p.endsWith('.md')) : null;
       },
       online: async () => new Set(),
+      otherCaseOf: async (path) => otherCases.get(path) ?? null,
     },
     {
       hashOf: (path) => known.get(path),
@@ -100,6 +104,24 @@ test('a change fired several times is one change', async () => {
   files.set('a.md', 'two');
   await play('a.md', 'a.md', 'a.md');
   expect(reports).toEqual([{ ...none, changed: ['a.md'] }]);
+});
+
+test.each([
+  ['while the look reads', 0],
+  ['after it', 40],
+])('a Note moved just after a save is a move, its new path heard of %s', async (_when, late) => {
+  seen('a.md', 'one');
+  // The save's event is looked at with the file already moved, and the move's own events are still to come.
+  moveOnDisk('a.md', 'Home/a.md');
+  onRead = () => {
+    onRead = undefined;
+    const heard = () => ['a.md', 'Home/a.md'].forEach((path) => detector.event(path));
+    if (late) setTimeout(heard, late);
+    else heard();
+  };
+  await play('a.md');
+  await new Promise((resolve) => setTimeout(resolve, 250)); // what a second look would say
+  expect(reports).toEqual([{ ...none, moved: [{ from: 'a.md', to: 'Home/a.md' }] }]);
 });
 
 test("Dropbox's swapped-in file is a change to the same Note", async () => {
@@ -193,6 +215,29 @@ test('a Folder renamed outside moves every Note in it', async () => {
   ]);
 });
 
+test('a name that opens an item only in another case is gone, and the item is looked at under its own name', async () => {
+  // Work was work: both names had an event, or only the old one.
+  for (const events of [['work', 'Work'], ['work']]) {
+    reports.length = 0;
+    known.clear();
+    known.set('work/a.md', contentHash('one'));
+    files.set('Work/a.md', 'one');
+    otherCases.set('work', 'Work');
+    await play(...events);
+    expect(reports).toEqual([
+      { ...none, moved: [{ from: 'work/a.md', to: 'Work/a.md' }], folders: ['work', 'Work'] },
+    ]);
+  }
+
+  // Another program replaced Plan.md through the name PLAN.md: the disk keeps the old name.
+  reports.length = 0;
+  seen('Plan.md', 'before');
+  files.set('Plan.md', 'after');
+  otherCases.set('PLAN.md', 'Plan.md');
+  await play('PLAN.md');
+  expect(reports).toEqual([{ ...none, changed: ['Plan.md'] }]);
+});
+
 test('a Folder that appears or disappears outside is reported, empty or not; one already so is not', async () => {
   files.set('Fresh/.keep', '');
   seen('Gone/x.md', 'x');
@@ -213,6 +258,7 @@ test('the report carries the text of each changed Note as read, so nothing reads
       read: async (path) => files.get(path) ?? null,
       linkablesUnder: async () => null,
       online: async () => new Set(),
+      otherCaseOf: async () => null,
     },
     { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
     async (_, texts) => void (given = texts),
@@ -251,8 +297,9 @@ test("Neuron's own Settings, Theme and state files are never looked at", async (
   detector = changeDetector(
     {
       read: async (path) => (read.push(path), files.get(path) ?? null),
-      linkablesUnder: async () => [],
+      linkablesUnder: async () => null,
       online: async () => new Set(),
+      otherCaseOf: async () => null,
     },
     { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
     async (changes) => void reports.push(changes),
@@ -281,8 +328,12 @@ test('a Note that goes or appears online-only is reported without being read; de
   detector = changeDetector(
     {
       read: async (path) => (read.push(path), files.get(path) ?? null),
-      linkablesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
+      linkablesUnder: async (dir) => {
+        const inside = [...files.keys()].filter((p) => p.startsWith(`${dir}/`));
+        return inside.length ? inside : null;
+      },
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
+      otherCaseOf: async () => null,
     },
     // Neuron lists Projects already: only what is in it changed.
     {
@@ -331,6 +382,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
         read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
         linkablesUnder: async () => null,
         online: async () => new Set(),
+        otherCaseOf: async () => null,
       },
       { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
       async (changes) => {

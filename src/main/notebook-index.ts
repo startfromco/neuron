@@ -19,9 +19,10 @@ import {
   type SearchResults,
 } from '../shared/notebook';
 import type { ScheduledTodos } from '../shared/todo';
+import { fold } from '../shared/resolver';
 import { specialFolders, specialsDiffer, specialsOf, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
-import { dataless, readTree } from './notebook';
+import { dataless, otherCaseOf, readTree } from './notebook';
 import { searchIndex, type KeptCopy } from './search';
 import { contentHash, ONLINE_ONLY, watched, type Changes } from './watch';
 
@@ -322,8 +323,7 @@ export function notebookIndex({
     };
     const folderLeft = async (path: string) => {
       // A case-only rename leaves the same Folder: only a Folder still there under its old name stays.
-      const stays =
-        !kindOf(path) && !now.some((p) => p !== path && p.toLowerCase() === path.toLowerCase());
+      const stays = !kindOf(path) && !now.some((p) => p !== path && fold(p) === fold(path));
       return stays && (await modified(path)) !== null ? there(path) : gone(path);
     };
     await Promise.all([...new Set(left)].filter((p) => !now.includes(p)).map(folderLeft));
@@ -825,6 +825,9 @@ export function notebookIndex({
         ...changes.removed,
         ...changes.moved.filter(({ to }) => !shown(to)).map(({ from }) => from),
       ];
+      const cloud = new Set(changes.online);
+      /** Moved, and here to read; the rest of `moved` is online-only, and what is known of each follows it. */
+      const local = moved.filter(({ to }) => !cloud.has(to));
       const put: Item[] = [];
       const gone: string[] = [];
       const indexed: { path: string; text: string; modified: number }[] = [];
@@ -835,16 +838,17 @@ export function notebookIndex({
 
       // Folders first: what they hold now comes whole, and the Notes in them below follow.
       for (const path of changes.folders.filter(shown)) {
-        const folder = await walk([], path).catch(() => null);
+        const renamed = (await otherCaseOf(notebook, path)) !== null;
+        const folder = renamed ? null : await walk([], path).catch(() => null);
         if (folder) put.push(folder);
-        else if ((await modifiedOf(path)) === null) gone.push(path);
+        else if (renamed || (await modifiedOf(path)) === null) gone.push(path);
       }
       /** Reported gone, yet still on disk: read again, as a change. */
       const there: string[] = [];
       /** No longer linking or resolving: told to the Link index at once, so a batch costs its paths. */
       const unlinked: string[] = [];
-      for (const path of [...removed, ...moved.map(({ from }) => from)]) {
-        if ((await modifiedOf(path)) !== null) {
+      for (const path of [...removed, ...local.map(({ from }) => from)]) {
+        if ((await modifiedOf(path)) !== null && (await otherCaseOf(notebook, path)) === null) {
           if (shown(path)) there.push(path);
           continue;
         }
@@ -855,7 +859,21 @@ export function notebookIndex({
         unlinked.push(path);
       }
       links.gone(...unlinked.splice(0));
-      for (const path of [...changed, ...moved.map(({ to }) => to), ...there]) {
+      const followed = moved
+        .filter(({ to }) => cloud.has(to))
+        .map(({ from, to }) => [from, to] as const);
+      for (const [from, to] of followed) {
+        gone.push(from);
+        onlineOnly.delete(from);
+        const hash = drawings.get(from);
+        if (hash !== undefined) drawings.set(to, hash);
+        drawings.delete(from);
+      }
+      links.moved(followed);
+      // One Search never read stays out of it: following it would read it.
+      const searchable = followed.filter(([from]) => search.hashOf(from) !== undefined);
+      if (searchable.length) await search.apply({ moved: searchable }).catch(() => {}); // shortcut: as in reindex, the next reconcile catches what failed
+      for (const path of [...changed, ...local.map(({ to }) => to), ...there]) {
         onlineOnly.delete(path); // read: so downloaded, or never online-only
         const modified = await modifiedOf(path);
         const text =
@@ -1010,6 +1028,9 @@ export function notebookIndex({
      */
     folder: (path: string): boolean | undefined =>
       listing ? itemAt(listing, path)?.kind === 'folder' : under(path).length > 0 || undefined,
+
+    /** Whether the listing holds an item at `path`; false without a listing. */
+    listed: (path: string): boolean => !!listing && itemAt(listing, path) !== undefined,
 
     /** The hashes of what Neuron is writing to the Note or Drawing at `path` now, not yet recorded by `hashOf`. */
     writing: (path: string): readonly string[] => writes.get(path) ?? [],

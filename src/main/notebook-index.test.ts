@@ -19,7 +19,7 @@ import type { Folder, Moved } from '../shared/notebook';
 import { textHash } from '../shared/hash';
 import { stamp } from '../shared/frontmatter';
 import { DEFAULTS, type Settings } from '../shared/settings';
-import { readTree, writeConflictedCopy, writeJson, writeNote } from './notebook';
+import { otherCaseOf, readTree, writeConflictedCopy, writeJson, writeNote } from './notebook';
 import {
   notebookIndex,
   type NotebookIndex,
@@ -133,8 +133,9 @@ async function detect(...paths: string[]) {
           (s) => s.mtimeMs,
           () => null,
         ),
-      linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => []),
+      linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
       online: async () => new Set(),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     index,
     async (changes) => void (reported = changes),
@@ -148,7 +149,10 @@ async function detect(...paths: string[]) {
  * Runs the change detector over file events at `paths`, wired to the index as main wires it, and
  * returns what the index made of the changes; null when nothing was reported. `disk` counts each file the detector reads.
  */
-async function outsideChange(paths: string[], disk: { reads: string[] } = { reads: [] }) {
+async function outsideChange(
+  paths: string[],
+  disk: { reads: string[]; online?: string[] } = { reads: [] },
+) {
   let outside: Outside | null = null;
   const detector = changeDetector(
     {
@@ -156,8 +160,14 @@ async function outsideChange(paths: string[], disk: { reads: string[] } = { read
         disk.reads.push(path);
         return readFile(join(notebook, path), 'utf8').catch(() => null);
       },
+      modified: (path) =>
+        stat(join(notebook, path)).then(
+          (s) => s.mtimeMs,
+          () => null,
+        ),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
-      online: async () => new Set(),
+      online: async (paths) => new Set(paths.filter((p) => disk.online?.includes(p))),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     index,
     async (changes, texts) => void (outside = await index.changedOutside(changes, texts)),
@@ -205,8 +215,9 @@ function gatedLook(path: string, at: 'before' | 'after' = 'before') {
         }
         return text;
       },
-      linkablesUnder: async () => [],
+      linkablesUnder: async () => null,
       online: async () => new Set(),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     index,
     async (changes) => void (reported = changes),
@@ -343,6 +354,7 @@ test('a new Note, Drawing or Conflicted copy is Neuron’s own from before its w
       read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
       online: async () => new Set(),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
     },
     {
       ...index,
@@ -1345,6 +1357,149 @@ test('Folders added, renamed or removed outside, empty or not, change the listin
   await index.created('', async () => 'Inbox.md');
   await rm(join(notebook, 'Later'), { recursive: true });
   expect((await outsideChange(['Later']))?.listing).toEqual({ removed: ['Later'], put: [] });
+});
+
+describe('a rename that changes only case (#268)', () => {
+  /** An item's path before, its new name, and its path after. */
+  const renames: [what: string, from: string, name: string, to: string][] = [
+    ['a Folder', 'work', 'Work', 'Work'],
+    ['a nested Folder', 'work/sub', 'Sub', 'work/Sub'],
+    ['an empty Folder', 'empty', 'Empty', 'Empty'],
+    ['a Folder with an accent', 'caf\u00e9', 'CAF\u00c9', 'CAF\u00c9'],
+    ['a Folder with its accent stored the other way', 'the\u0301', 'Th\u00e9', 'Th\u00e9'],
+    ['a Note', 'work/plan.md', 'Plan', 'work/Plan.md'],
+    ['a Drawing', 'work/map.excalidraw', 'Map', 'work/Map.excalidraw'],
+    ['a Todo', 'work/list.todo', 'List', 'work/List.todo'],
+  ];
+  let tree: Folder;
+  beforeEach(async () => {
+    await put({
+      'work/plan.md': 'plan',
+      'work/map.excalidraw': '{"elements":[]}',
+      'work/list.todo': '{"tasks":[]}',
+      'work/sub/deep.md': 'deep [[plan]]',
+      'caf\u00e9/menu.md': 'menu',
+      'the\u0301/leaf.md': 'leaf',
+    });
+    await mkdir(join(notebook, 'empty'));
+    open();
+    tree = await index.reconcile();
+    await index.settled();
+    // A Drawing's contents are known once it was opened.
+    index.seen('work/map.excalidraw', '{"elements":[]}');
+  });
+  /** The window's listing, and the index's own, are what a walk finds, each item once. */
+  const listsWhatIsThere = async () => {
+    expect(tree).toEqual(await walked());
+    expect(await index.listing()).toEqual(tree);
+    await agreesWithDisk(['plan', 'deep', 'menu', 'leaf']);
+  };
+
+  test.each(renames)('in Neuron leaves %s listed once, and so does its undo', async (...row) => {
+    const [, from, name, to] = row;
+    const marks = index.ownWrites();
+    const done = await rename(notebook, from, name, marks.links);
+    expect(done.to).toBe(to);
+    tree = applyChanges(tree, (await index.moved([done])).notebook);
+    marks.end();
+    // The Mac reports the item at both names, just after.
+    expect(await outsideChange([from, to])).toBeNull();
+    await listsWhatIsThere();
+
+    const undone = await done.undo();
+    expect(undone.to).toBe(from);
+    tree = applyChanges(tree, (await index.moved([undone])).notebook);
+    expect(await outsideChange([from, to])).toBeNull();
+    await listsWhatIsThere();
+  });
+
+  test.each(renames)('outside Neuron leaves %s listed once', async (...row) => {
+    const [, from, , to] = row;
+    await move(join(notebook, from), join(notebook, to));
+    const outside = await outsideChange([from, to]);
+    tree = applyChanges(tree, outside!.listing);
+    // What it held moved with it, so an Open note follows.
+    const held = (await answers(index, [])).listing.filter((path) => `${path}/`.startsWith(to));
+    expect(outside!.moved.map((moved) => moved.to).sort()).toEqual(held);
+    expect(outside!.removed).toEqual([]);
+    await listsWhatIsThere();
+    expect(await outsideChange([from, to])).toBeNull();
+  });
+
+  test('of a Folder of online-only Notes keeps their text and Links, and reads none', async () => {
+    const held = ['plan.md', 'map.excalidraw', 'list.todo', 'sub/deep.md'];
+    const before = held.map((path) => `work/${path}`);
+    const online = held.map((path) => `Work/${path}`);
+    await outsideChange(before, { reads: [], online: before });
+    const drawing = index.hashOf('work/map.excalidraw');
+    expect(drawing).toBe(ONLINE_ONLY);
+    await move(join(notebook, 'work'), join(notebook, 'Work'));
+    reads = [];
+    const disk = { reads: [] as string[], online };
+    const outside = await outsideChange(['work', 'Work'], disk);
+
+    expect([...disk.reads, ...reads]).toEqual([]);
+    // As moves, so the Tabs and Neuron's own copies follow.
+    expect(outside!.moved.map(({ to }) => to).sort()).toEqual([...online].sort());
+    expect(outside!.removed).toEqual([]);
+    tree = applyChanges(tree, outside!.listing);
+    expect(linkablesIn(tree).sort()).toEqual(linkablesIn(await walked()).sort());
+    expect(await found('deep')).toEqual(['Work/sub/deep.md']);
+    expect(index.linksTo(['Work/plan.md'])).toEqual(['Work/sub/deep.md']);
+    expect(online.map((path) => index.hashOf(path))).toEqual(online.map(() => ONLINE_ONLY));
+    expect(before.map((path) => index.hashOf(path))).toEqual(before.map(() => undefined));
+    expect(await outsideChange(['work', 'Work'], disk)).toBeNull();
+  });
+
+  test('of a Drawing never opened leaves it listed once', async () => {
+    index.seen('work/map.excalidraw', null);
+    await move(join(notebook, 'work/map.excalidraw'), join(notebook, 'work/Map.excalidraw'));
+    const outside = await outsideChange(['work/map.excalidraw', 'work/Map.excalidraw']);
+    tree = applyChanges(tree, outside!.listing);
+    expect(outside!.removed).toEqual(['work/map.excalidraw']);
+    await listsWhatIsThere();
+  });
+
+  test('of a Folder is followed when a Note in it changed just before', async () => {
+    await put({ 'work/plan.md': 'plan changed' });
+    await move(join(notebook, 'work'), join(notebook, 'Work'));
+    const outside = await outsideChange(['work/plan.md', 'work', 'Work']);
+    expect(outside).not.toBeNull();
+    tree = applyChanges(tree, outside!.listing);
+    await listsWhatIsThere();
+  });
+});
+
+test.each(['V1.md', 'v2.md'])(
+  'a Folder named as a Note is, renamed outside to %s, is listed there with what it holds',
+  async (to) => {
+    await put({ 'v1.md/Plan.md': 'plan' });
+    open();
+    const tree = await index.reconcile();
+    await index.settled();
+    await move(join(notebook, 'v1.md'), join(notebook, to));
+    const outside = await outsideChange(['v1.md', to]);
+    expect(applyChanges(tree, outside!.listing)).toEqual(await walked());
+    expect(outside!.moved).toEqual([{ from: 'v1.md/Plan.md', to: `${to}/Plan.md` }]);
+    await agreesWithDisk(['plan']);
+  },
+);
+
+test('a Drawing never opened leaves its old place when renamed or removed outside (#268)', async () => {
+  await put({ 'Map.excalidraw': '{}', 'Old.excalidraw': '{"elements":[]}', 'Plan.md': 'plan' });
+  open();
+  const tree = await index.reconcile();
+  await index.settled();
+  await move(join(notebook, 'Map.excalidraw'), join(notebook, 'Harbour.excalidraw'));
+  await rm(join(notebook, 'Old.excalidraw'));
+  const events = ['Map.excalidraw', 'Harbour.excalidraw', 'Old.excalidraw'];
+  const outside = await outsideChange(events);
+  expect(applyChanges(tree, outside!.listing)).toEqual(await walked());
+  await agreesWithDisk(['plan']);
+  // One that is there but cannot be read is not reported gone, nor is a path that was never listed.
+  await chmod(join(notebook, 'Harbour.excalidraw'), 0o000);
+  index.seen('Harbour.excalidraw', null);
+  expect(await outsideChange([...events, 'Never.excalidraw'])).toBeNull();
 });
 
 /** Walks as `readTree` does, then marks the Notes at `online` online-only, as Dropbox leaves them. */

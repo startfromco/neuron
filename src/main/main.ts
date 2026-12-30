@@ -49,6 +49,7 @@ import {
   newFileProblem,
   inNotebook,
   newJson,
+  otherCaseOf,
   itemFile,
   noteFile,
   attachFiles,
@@ -342,6 +343,7 @@ function watchNotebook(notebook: string) {
           () => null, // not a Folder, or gone
         ),
       online: (paths) => dataless(notebook, paths),
+      otherCaseOf: (path) => otherCaseOf(notebook, path),
       modified: (path) =>
         stat(join(notebook, path)).then(
           (file) => (file.isFile() ? file.mtimeMs : null),
@@ -355,6 +357,7 @@ function watchNotebook(notebook: string) {
       writing: (path) => indexOf(notebook).writing(path),
       under: (dir) => indexOf(notebook).under(dir),
       folder: (path) => indexOf(notebook).folder(path),
+      listed: (path) => indexOf(notebook).listed(path),
       ownBegun: () => indexOf(notebook).actions().begun,
       ownDone: () => indexOf(notebook).actions().done,
     },
@@ -364,9 +367,9 @@ function watchNotebook(notebook: string) {
       if (process.env.NEURON_BENCH)
         console.log(`neuron:noticed ${performance.timeOrigin + performance.now()}`);
       const keep = keeperOf(notebook);
+      keep.moved(changes.moved.map(({ from, to }) => [from, to])); // first, so a copy is at its new path before its download is fetched
       // Cloud sync took their downloads away, or they are new from another Mac: fetched, and looked at again once here.
       keep.fetch(changes.online);
-      keep.moved(changes.moved.map(({ from, to }) => [from, to]));
       keep.gone(changes.removed);
       // Read again for the copies: a copy's date and size must be the ones its text was read at (`keep.ts`).
       void keep.refresh(changes.changed);
