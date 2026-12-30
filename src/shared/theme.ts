@@ -88,9 +88,19 @@ const BUILT_IN: Record<string, Theme & { name: string }> = {
 export const isBuiltIn = (name: string) => Object.hasOwn(BUILT_IN, name.toLowerCase());
 /** A built-in Theme's name on screen. */
 export const builtInLabel = (name: string) => BUILT_IN[name.toLowerCase()]!.name;
-/** A built-in Theme as the text of a Theme file called `name`. */
-export const sampleOf = (builtIn: string, name: string) =>
-  `${JSON.stringify({ ...BUILT_IN[builtIn.toLowerCase()], name }, null, 2)}\n`;
+/**
+ * A built-in Theme as the text of a Theme file called `name`, to be changed by hand: its `vibrant`
+ * list has every colour that can be vibrant. One the Theme leaves out is the colour that shows there
+ * anyway, so the sample looks as the Theme does until it is changed.
+ */
+export function sampleOf(builtIn: string, name: string) {
+  const theme = BUILT_IN[builtIn.toLowerCase()]!;
+  const { scheme, colours } = coloursOf(theme, false, false, true);
+  // Only a comment in code is in none of a built-in Theme's colours: it shows in the secondary grey.
+  const all = VIBRANT_ROLES.map((role) => [role, colours[role] ?? colours.textMuted]);
+  const vibrant = { [scheme]: Object.fromEntries(all) };
+  return `${JSON.stringify({ ...theme, name, vibrant }, null, 2)}\n`;
+}
 /** Whether Neuron never offers a Theme file called `name`: it is a built-in Theme's name, in any case, or the old `default`. */
 export const isReserved = (name: string) => isBuiltIn(name) || name === 'default';
 /**
