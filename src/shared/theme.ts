@@ -270,9 +270,22 @@ const UNDER: Record<Ground, readonly Ground[]> = {
 const shown = (colours: Colours, bg: Ground): string[] => {
   const colour = colours[bg];
   if (!colour) return [];
-  const under = UNDER[bg].flatMap((below) => shown(colours, below));
-  return under.length ? [...new Set(under.map((below) => over(colour, below)))] : [colour];
+  const painted = UNDER[bg].flatMap((below) => shownOver(colours, bg, below));
+  return painted.length ? [...new Set(painted)] : [colour];
 };
+/** Every colour the background `bg` can show as where it is painted on `below`. */
+const shownOver = (colours: Colours, bg: Ground, below: Ground) =>
+  shown(colours, below).map((under) => over(colours[bg]!, under));
+/** What fills a chip: a Theme that leaves `chipBackground` out shows it in its own `selection`. */
+const chipOf = (colours: Colours) => colours.chipBackground ?? colours.selection;
+
+/**
+ * The vibrant colour to blame where `role` is too faint on `ground`: the text or edge itself, else
+ * the background under it, else one that background is painted on, which may show through it. None
+ * where all of them are the Theme's own.
+ */
+const blamed = (role: AnyRole, ground: Ground, vibrant: Vibrant) =>
+  [role, ground, ...UNDER[ground]].find((r): r is VibrantRole => r in vibrant);
 
 /**
  * The roles of `theme`'s `scheme` list that do not stand out enough, each on the background it is
@@ -285,18 +298,23 @@ function faintIn(theme: Theme, scheme: Scheme, vibrant?: Vibrant): ThemeFault[] 
   const { colours } = vibrant
     ? coloursOf({ [scheme]: theme[scheme], vibrant: { [scheme]: vibrant } }, false, false, true)
     : { colours: own };
-  const faintest = (from: Colours, role: AnyRole, ground: Ground) =>
-    Math.min(...shown(from, ground).map((under) => contrast(from[role]!, under)));
+  const faintest = (role: AnyRole, grounds: string[]) =>
+    Math.min(...grounds.map((ground) => contrast(colours[role]!, ground)));
   const worst = new Map<AnyRole, ThemeFault & { kind: 'faint' }>();
   for (const { role, ground, least } of PAIRS) {
     if (!colours[role]) continue;
-    // What is wrong: the vibrant text or edge, else the vibrant background under it, else a vibrant
-    // background that one is painted on, where it shows through and the text reads worse for it.
-    const below = vibrant && !(role in vibrant) && !(ground in vibrant) && beneath(ground, vibrant);
-    const at = !vibrant || role in vibrant ? role : ground in vibrant ? ground : below;
+    const at = vibrant ? blamed(role, ground, vibrant) : role;
     if (!at) continue;
-    const ratio = faintest(colours, role, ground);
-    if (below && ratio >= faintest(own, role, ground)) continue;
+    let ratio: number;
+    if (at === role || at === ground) ratio = faintest(role, shown(colours, ground));
+    else {
+      // Both are the Theme's own, so only what shows through `ground` where it is painted on the
+      // vibrant one counts, and only if the text reads worse there than over the Theme's own.
+      const below = at as Ground;
+      ratio = faintest(role, shownOver(colours, ground, below));
+      const before = { ...own, chipBackground: chipOf(own) };
+      if (ratio >= faintest(role, shownOver(before, ground, below))) continue;
+    }
     if (ratio < least && ratio < (worst.get(at)?.ratio ?? Infinity))
       worst.set(at, {
         ...{ kind: 'faint', scheme, role, ground, ratio, least },
@@ -305,10 +323,6 @@ function faintIn(theme: Theme, scheme: Scheme, vibrant?: Vibrant): ThemeFault[] 
   }
   return [...worst.values()];
 }
-/** The first vibrant background that `ground` is painted on, straight or through another. */
-const beneath = (ground: Ground, vibrant: Vibrant): Ground | undefined =>
-  UNDER[ground].find((under) => under in vibrant) ??
-  UNDER[ground].map((under) => beneath(under, vibrant)).find(Boolean);
 
 /**
  * The colours to show: a Theme with one list stays in it; one with both follows the Mac. With
@@ -341,8 +355,7 @@ export function coloursOf(
   const over = vibrant && theme.vibrant?.[scheme];
   if (over) {
     // Chips stay as they are when only the selection they share turns vibrant.
-    const chipBackground = colours.chipBackground ?? colours.selection;
-    Object.assign(colours, over.selection && { chipBackground }, over);
+    Object.assign(colours, over.selection && { chipBackground: chipOf(colours) }, over);
   }
   return { scheme, colours };
 }
