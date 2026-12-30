@@ -20,6 +20,7 @@ type Props = {
 /** The tag row (DESIGN.md "Tag row") under a Title: plain muted `#tag` words, then a faint "+ tag". */
 export function TagRow({ tags, readOnly, onAdd, onRemove, onDone }: Props) {
   const [adding, setAdding] = useState(false);
+  if (readOnly && adding) setAdding(false);
   const addTagButton = useRef<HTMLButtonElement>(null);
   // The "+ tag" field: what is typed, the Notebook's Tags as fetched when it opened, the highlighted one.
   const [typed, setTyped] = useState('');

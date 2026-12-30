@@ -210,11 +210,11 @@ The key combination that runs a Command. Each has a default, and a Notebook's Se
 _Avoid_: Hotkey, keybinding, key binding
 
 **Edit mode**:
-The state of an open Note in which it can be changed.
+The state of an Open note or an Open todo in which it can be changed.
 _Avoid_: Write mode, source mode
 
 **Read mode**:
-The state of an open Note in which it renders the same but cannot be changed.
+The state of an Open note in which it renders the same but cannot be changed, or of an Open todo in which Tasks and Subtasks can still be completed and reopened while any other edit requires Edit mode.
 _Avoid_: Read-only mode, preview, view mode
 
 **Open note**:
@@ -268,7 +268,7 @@ The order of the View icons and of the Action icons, which a person can change. 
 _Avoid_: Layout, arrangement, icon position
 
 **Toolbar**:
-The vertical column of icons at the top right of the Editor, each running a Command on the Open note. The Task list has one too, with Toggle Bookmark alone.
+The vertical column of icons at the top right of the Editor or the Task list, each running a Command on the Open note or Open todo: the mode toggle and Toggle Bookmark.
 _Avoid_: Action bar, note menu, Launchbar
 
 **Pane**:

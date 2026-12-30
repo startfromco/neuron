@@ -15,7 +15,7 @@ import {
 } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { linkText, markdownTarget, parseLink, webAddress } from '../shared/links';
+import { linkText, markdownTarget, parseLink, webAddress, withoutClosing } from '../shared/links';
 import { isJson, kindOf, parentOf, titleOf } from '../shared/notebook';
 import { resolverOf, type Resolver } from '../shared/resolver';
 
@@ -123,31 +123,11 @@ function onItsOwn(url: SyntaxNode) {
 }
 
 /**
- * `text` without what closes around an address but the parser may keep on its end: punctuation,
- * a quote, a semicolon, or a `)` or `]` the address does not open.
+ * The http, https or mailto address of a URL node, which reads `text`, written on its own or as
+ * `<address>`, and where it ends; null if it is neither. Outside `<...>` it ends before what closes around it.
  */
-function withoutClosing(text: string) {
-  const count = (c: string) => text.split(c).length;
-  for (;;) {
-    const last = text.at(-1);
-    const closes =
-      last === ')'
-        ? count(')') > count('(')
-        : last === ']'
-          ? count(']') > count('[')
-          : /[.,!?:"';]$/.test(text);
-    if (!closes) return text;
-    text = text.slice(0, -1);
-  }
-}
-
-/**
- * The http, https or mailto address of a URL node written on its own or as `<address>`, and where
- * it ends; null if it is neither. Outside `<...>` it ends before what closes around it.
- */
-export function ownAddress(state: EditorState, url: SyntaxNode) {
+export function ownAddress(text: string, url: SyntaxNode) {
   if (!onItsOwn(url)) return null;
-  const text = state.sliceDoc(url.from, url.to);
   const address = webAddress(url.parent?.name === 'Autolink' ? text : withoutClosing(text));
   return address && { address, to: url.from + address.length };
 }
@@ -160,7 +140,7 @@ export function webAddressAt(state: EditorState, pos: number): string | null {
     node = node.parent
   ) {
     const own = node.name === 'URL' ? node : node.name === 'Autolink' && node.getChild('URL');
-    const found = own && ownAddress(state, own);
+    const found = own && ownAddress(state.sliceDoc(own.from, own.to), own);
     if (found) return pos < found.to ? found.address : null;
     if (node.name === 'Link') {
       const url = addressOf(node);

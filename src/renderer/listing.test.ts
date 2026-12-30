@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { fastest } from '../test/fastest';
 import type { Folder, Item } from '../shared/notebook';
 import { applyChanges, applySpecial, type ListingChanges } from '../shared/changes';
 import { listingOf, modifiedOf, reduceListing, wholeReads, type Listing } from './listing';
@@ -478,7 +479,7 @@ test('a save, or an outside change to one Note, costs that Note, not the Noteboo
           ),
         );
   const tree = level('', 3);
-  let started = performance.now();
+  const started = performance.now();
   let listing = reduceListing(listingOf(tree), {
     type: 'bookmarks',
     paths: ['F0/F0/F0/N1.md', 'F9/F9/F9/N99.md'],
@@ -486,15 +487,15 @@ test('a save, or an outside change to one Note, costs that Note, not the Noteboo
   const relisting = performance.now() - started;
   const { paths, entries, online, links } = listing;
 
-  started = performance.now();
-  for (let i = 0; i < 100; i++) {
-    listing = reduceListing(listing, { type: 'saved', path: 'F1/F2/F3/N4.md', modified: 2 + i });
-    listing = reduceListing(listing, {
-      type: 'changes',
-      changes: { removed: [], put: [note(`F5/F6/F7/N${i}`, 3 + i, i % 10 === 0 || undefined)] },
-    });
-  }
-  const changes = performance.now() - started;
+  const changes = fastest(relisting, () => {
+    for (let i = 0; i < 100; i++) {
+      listing = reduceListing(listing, { type: 'saved', path: 'F1/F2/F3/N4.md', modified: 2 + i });
+      listing = reduceListing(listing, {
+        type: 'changes',
+        changes: { removed: [], put: [note(`F5/F6/F7/N${i}`, 3 + i, i % 10 === 0 || undefined)] },
+      });
+    }
+  });
 
   expect(modifiedOf(listing, 'F1/F2/F3/N4.md')).toBe(101);
   expect(modifiedOf(listing, 'F5/F6/F7/N99.md')).toBe(102);

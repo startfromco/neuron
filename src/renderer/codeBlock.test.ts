@@ -1,14 +1,16 @@
-import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { expect, test } from 'vitest';
 import { codeBlockAt } from './codeBlock';
 import { livePreview } from './livePreview';
+import { parsed } from './parsed';
 
 /** The code block at `|` (removed from the text) of a Note, parsed to its end. */
 function at(text: string) {
   const pos = text.indexOf('|');
-  const state = EditorState.create({ doc: text.replace('|', ''), extensions: [livePreview] });
-  ensureSyntaxTree(state, state.doc.length, 5000);
+  const state = parsed(
+    EditorState.create({ doc: text.replace('|', ''), extensions: [livePreview] }),
+    5000,
+  );
   return codeBlockAt(state, pos);
 }
 

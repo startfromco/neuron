@@ -920,6 +920,15 @@ export function App({ saved }: { saved: Opened }) {
     }
   }, [saver, followMove]);
 
+  /** `leaveField`, and what "Add a task" holds in the Todos showing, or those `at` picks, becomes a Task of each. */
+  const leaveTyping = useCallback(
+    (at: (path: string) => boolean = () => true) => {
+      for (const { current } of taskLists) if (current && at(current.path)) current.take();
+      return leaveField();
+    },
+    [taskLists],
+  );
+
   /**
    * Archive and Trash (spec section 14): the rows or Note mirror into the Archive or trash folder, or
    * back out of it, as one batch with an Undo on the quiet line. Their Tabs close and the selection
@@ -931,11 +940,12 @@ export function App({ saved }: { saved: Opened }) {
       moving.current = true;
       // Their Tabs are about to close: what is typed there is saved first, or it would be written after
       // them, as a new file where they were. Typing done while main moves them goes with them.
-      const field = leaveField();
+      const leave = () => leaveTyping((path) => paths.some((p) => path === p || isIn(p, path)));
+      const field = leave();
       try {
         const done = await saver.exclusive(async () => {
           const done = await window.neuron[op](paths);
-          leaveField();
+          leave();
           // What stayed moved too, when it stopped part-way.
           for (const d of done.moved) {
             dispatch({ type: 'gone', path: d.from });
@@ -965,7 +975,7 @@ export function App({ saved }: { saved: Opened }) {
         moving.current = false;
       }
     },
-    [saver, acted],
+    [saver, acted, leaveTyping],
   );
 
   const onTitle = useCallback(
@@ -1134,6 +1144,15 @@ export function App({ saved }: { saved: Opened }) {
   /** New Folder (spec section 13). A Command for the palette. */
   const newFolder = useCallback(() => startDraft('folder'), [startDraft]);
 
+  /** A Todo just made at `path` opens in Edit mode, ready to type in. */
+  const madeTodo = useCallback(
+    (path: string) => {
+      todos.loaded(path, BLANK_TODO, false);
+      saver.opened(path, fileOf(BLANK_TODO));
+    },
+    [todos, saver],
+  );
+
   /** Enter on a new row: a Folder is made and selected; a Note or Drawing is made and opened. */
   const creating = useRef(false);
   const onDraft = useCallback(
@@ -1170,13 +1189,14 @@ export function App({ saved }: { saved: Opened }) {
       }
       try {
         acted(made);
+        if (kind === 'todo') madeTodo(made.path);
         dispatch({ type: 'open', path: made.path });
       } finally {
         creating.current = false;
         setDraft(null);
       }
     },
-    [draft, acted],
+    [draft, acted, madeTodo],
   );
 
   useEffect(() => {
@@ -1184,7 +1204,7 @@ export function App({ saved }: { saved: Opened }) {
     window.addEventListener('blur', onBlur);
     let field: HTMLElement | null = null;
     const onClosing = async () => {
-      field = leaveField(); // saves what is typed there, before the saves are waited for
+      field = leaveTyping(); // saves what is typed there, before the saves are waited for
       landed.clear(); // from here it says only where these last saves land
       const { tabs, selected } = latest.current.nav;
       const fresh = latest.current.split.panes.map((p) => p.fresh);
@@ -1197,7 +1217,7 @@ export function App({ saved }: { saved: Opened }) {
       const lost = tabs.some((t) => !isJson(t) && unwritten.has(t) && !fresh.includes(t));
       const notes = await saver.save();
       // Last, with nothing to wait for after it: what was changed meanwhile, in a field or not, is saved too.
-      const leave = () => (field = leaveField() ?? field);
+      const leave = () => (field = leaveTyping() ?? field);
       const colours = await lastSaves(leave, savingSettings, themeColours);
       return notes && !lost && colours && savingSettings.refused() === refused;
     };
@@ -1209,7 +1229,7 @@ export function App({ saved }: { saved: Opened }) {
       window.removeEventListener('blur', onBlur);
       stop();
     };
-  }, [saver, unwritten, writing, landed, changing, themeColours, savingSettings]);
+  }, [saver, unwritten, writing, landed, changing, themeColours, savingSettings, leaveTyping]);
 
   // Notes changed outside Neuron (spec section 16): the Explorer redraws, Open notes follow, reload or keep a Conflicted copy.
   useEffect(() => {
@@ -1338,8 +1358,9 @@ export function App({ saved }: { saved: Opened }) {
             ? saver.pending(path)
             : state && saved && !state.doc.eq(saved);
           if (unsaved) continue;
-          // A title only emptied goes with its file: left as the Tab closes, it would write that again.
-          for (const list of listsOf(path)) list.letGo();
+          // A title only emptied, or a Task not yet added, goes with its file: left as the Tab closes,
+          // it would write that again.
+          for (const list of listsOf(path)) list.letGo(true);
           dispatch({ type: 'closeTab', path });
         }
         for (const path of changed) await check(path);
@@ -1778,6 +1799,7 @@ export function App({ saved }: { saved: Opened }) {
                 created(new Date()),
               );
           acted(made);
+          if (isTodo(broken)) madeTodo(made.path);
           path = made.path;
         } catch (e) {
           return setQuiet({ text: `Couldn’t create ${titleOf(broken)}: ${whyNot(e)}` });
@@ -1786,7 +1808,7 @@ export function App({ saved }: { saved: Opened }) {
       setJump({ path, heading: link.heading });
       dispatch({ type: 'in', pane, action: { type: 'open', path } });
     },
-    [acted],
+    [acted, madeTodo],
   );
 
   /** Drag the line between Panes: each keeps at least a quarter of the window. */
@@ -2165,7 +2187,13 @@ export function App({ saved }: { saved: Opened }) {
                       aimed={focused ? aimed : null}
                       onAimed={onAimed}
                       onCommand={(name) => run(commands.find((c) => c.name === name)!)}
-                      shortcutOf={keyOf}
+                      shortcutOf={(name) =>
+                        // A Todo just opened draws its Toolbar before the Commands can ask its Task
+                        // list; the Toolbar itself leaves the Shortcut off where the mode is fixed.
+                        name === 'Switch Read mode and Edit mode' && focused && !onboarding
+                          ? commands.find((c) => c.name === name)!.shortcut
+                          : keyOf(name)
+                      }
                       menu={{ held, onOpenChange: onMenuOpenChange }}
                       findFile={fileFor(shows)}
                       readFiles={loadFiles}

@@ -39,12 +39,13 @@ export function visible(matches: readonly Match[], hidden: readonly Match[]): Ma
 function matchesOf(state: EditorState, query: string): Match[] {
   if (!query) return [];
   const re = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
-  if (state.facet(finishParse)) ensureSyntaxTree(state, state.doc.length, 200); // marks come from the parse, so finish it if quick
+  // Marks come from the parse, so finish it if quick. The state itself still holds the one it was made with.
+  const whole = state.facet(finishParse) ? ensureSyntaxTree(state, state.doc.length, 200) : null;
   const found = Array.from(state.doc.toString().matchAll(re), (m) => ({
     from: m.index,
     to: m.index + m[0].length,
   }));
-  return visible(found, hiddenRanges(state));
+  return visible(found, hiddenRanges(state, whole ?? undefined));
 }
 
 /** The first match at or after `pos`, else the first. */

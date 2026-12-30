@@ -130,13 +130,22 @@ export type OpenTaskList = {
   } | null;
   /** An archived or trashed Todo, or one whose file failed its check: nothing in it can change. */
   readOnly: boolean;
+  /** In Read mode: Tasks and Subtasks can still be completed and reopened; other edits need Edit mode. */
+  read: boolean;
+  /** A New Todo with no file yet: it stays in Edit mode, as nothing in it could be read or completed. */
+  unwritten: boolean;
+  /** Switches between Read mode and Edit mode. */
+  toggleRead: () => void;
   /** What is being typed joins the Todo, with the cursor staying where it is. */
   keep: () => void;
+  /** What "Add a task" holds becomes a Task now: the file is about to move, or the window to close. */
+  take: () => void;
   /**
    * As `keep`, but every field lets go of what is typed in it, a title only emptied too: the Todo is
    * about to be read again, and nothing typed over the old text may be written over the new.
+   * With `gone` its file was deleted, and what "Add a task" holds goes with it.
    */
-  letGo: () => void;
+  letGo: (gone?: boolean) => void;
   /** Completes the current Task. */
   complete: () => void;
   /** Deletes the current Task for good. */
@@ -286,8 +295,9 @@ const codeAtCursor = (note: OpenNote | null) =>
   note && codeBlockAt(note.view.state, note.view.state.selection.main.head);
 /** A Todo shows in the Task list (spec section 27). */
 const onTodo = (nav: Navigation) => showing(nav) && isTodo(nav.tabs[nav.active!]);
-/** The current Task of a Task list that can change, when it has one. */
-const currentTask = ({ tasks }: Notebook) => (tasks && !tasks.readOnly ? tasks.task() : null);
+/** The current Task of a Task list in Edit mode, when it has one. */
+const currentTask = ({ tasks }: Notebook) =>
+  tasks && !tasks.readOnly && !tasks.read ? tasks.task() : null;
 const onOpenTask = (_: Navigation, notebook: Notebook) => !!currentTask(notebook)?.open;
 /** The words of a Task Command while a Subtask is current, which is what it then acts on. */
 const forSubtask = (words: string) => (notebook: Notebook) =>
@@ -457,9 +467,13 @@ export const commands: Command[] = [
     menu: { explorer: ['file', 'folder'] },
     board: 'neuron',
     shortcut: 'Mod+Shift+R',
-    // Rows are renamed in place in the Explorer only.
-    when: (nav) =>
-      !nav.search && !nav.settings && (showing(nav) || nav.base === 'explorer') && !several(nav),
+    // Rows are renamed in place in the Explorer only; a Todo's Title is locked in Read mode.
+    when: (nav, { tasks }) =>
+      !nav.search &&
+      !nav.settings &&
+      (showing(nav) || nav.base === 'explorer') &&
+      !several(nav) &&
+      !(onTodo(nav) && tasks?.read),
     run: (c) => c.rename(),
   },
   {
@@ -611,10 +625,15 @@ export const commands: Command[] = [
     icon: BookOpen,
     board: 'dead',
     shortcut: 'Mod+E',
-    when: (_, { note }) => note !== null && !note.readOnly,
-    run: ({ note }) => {
-      note!.view.dispatch({ effects: toggleReadMode.of(null) });
-      if (!note!.view.state.readOnly) note!.view.focus();
+    when: (_, { note, tasks }) =>
+      (note !== null && !note.readOnly) || (tasks !== null && !tasks.readOnly && !tasks.unwritten),
+    run: ({ note, tasks }) => {
+      if (note) {
+        note.view.dispatch({ effects: toggleReadMode.of(null) });
+        if (!note.view.state.readOnly) note.view.focus();
+      } else {
+        tasks!.toggleRead();
+      }
     },
   },
   {

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useEffect, useState, type ComponentProps } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import {
   completedTasks,
   EMPTY_TODO,
@@ -11,6 +11,7 @@ import {
 import { isOverdue } from '../shared/due';
 import { titleOf } from '../shared/notebook';
 import { AttachmentChips, type FindFile } from './AttachmentChips';
+import { detailsSegments } from './detailsText';
 import { DueChip } from './DuePicker';
 import type { MenuState } from './RowMenu';
 import { BLOCK, BOX, CHEVRON, FOLD, LEAD, ROW, SUBROW } from './taskRow';
@@ -93,25 +94,63 @@ export function FoldWords({ unfolded, count }: { unfolded: boolean; count: numbe
   );
 }
 
+/** A Task's Details with web addresses underlined in the accent role and opened on click. */
+function DetailsText({ text, interactive }: { text: string; interactive: boolean }) {
+  const segments = useMemo(() => detailsSegments(text), [text]);
+  return (
+    <>
+      {segments.map((segment, i) =>
+        segment.url ? (
+          <a
+            key={i}
+            href={segment.url}
+            tabIndex={interactive ? undefined : -1}
+            className={cn(
+              'text-lit underline decoration-1 underline-offset-[3px]',
+              interactive && 'cursor-pointer',
+            )}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (interactive) void window.neuron.openWebAddress(segment.url!);
+            }}
+            onAuxClick={(e) => e.preventDefault()}
+          >
+            {segment.text}
+          </a>
+        ) : (
+          <Fragment key={i}>{segment.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
 /**
- * A Task that cannot be edited, as words: a Completed task's title is struck through in muted text,
- * and only its checkbox works, with `onReopen`. Without `menu` nothing in it takes keys, as in the Peek.
+ * A Task shown as words (Read mode, Completed tasks, read-only Todos, and the Peek): a Completed
+ * task's title is struck through in muted text. Checkboxes work only when `onToggleTask` /
+ * `onToggleSubtask` are given. Without `menu`, nothing in it takes clicks or keys, as in the Peek.
  */
 export function TaskWords({
   task,
   now,
   findFile,
   menu,
-  onReopen,
+  onToggleTask,
+  onToggleSubtask,
+  onFocusSubtask,
   ...props
 }: {
   task: Task;
   now: Date;
   findFile: FindFile;
   menu?: MenuState;
-  onReopen?: () => void;
+  onToggleTask?: () => void;
+  onToggleSubtask?: (subtaskId: string) => void;
+  onFocusSubtask?: (subtaskId: string) => void;
 } & Omit<ComponentProps<'div'>, 'children' | 'className'>) {
   const completed = task.completed !== undefined;
+  const interactive = menu !== undefined;
   const words = 'min-w-0 flex-1 break-words whitespace-pre-wrap';
   return (
     <div
@@ -126,15 +165,19 @@ export function TaskWords({
             className={BOX}
             tick={false}
             checked={completed}
-            disabled={!onReopen}
-            aria-label={onReopen ? `Reopen ${task.title}` : task.title}
-            onCheckedChange={onReopen}
+            disabled={!onToggleTask}
+            aria-label={
+              onToggleTask ? `${completed ? 'Reopen' : 'Complete'} ${task.title}` : task.title
+            }
+            onCheckedChange={onToggleTask}
           />
         </span>
         <div className={words}>
           <div className={cn(completed && 'text-pencil line-through')}>{task.title}</div>
           {task.details !== undefined && (
-            <div className="text-small leading-normal text-pencil">{task.details}</div>
+            <div className="text-small leading-normal text-pencil">
+              <DetailsText text={task.details} interactive={interactive} />
+            </div>
           )}
           {task.due !== undefined && (
             <DueChip
@@ -149,28 +192,46 @@ export function TaskWords({
           )}
         </div>
       </div>
-      {task.subtasks?.map(({ id, title, completed: done }) => (
-        <div key={id} className={SUBROW} data-subtask={id}>
-          <span className={LEAD}>
-            <Checkbox
-              className={BOX}
-              tick={false}
-              checked={done !== undefined}
-              disabled
-              aria-label={title}
-            />
-          </span>
+      {task.subtasks?.map(({ id, title, completed: done }) => {
+        const canSubtask = !completed && onToggleSubtask !== undefined;
+        return (
           <div
-            className={cn(
-              words,
-              (completed || done !== undefined) && 'text-pencil',
-              done !== undefined && 'line-through',
-            )}
+            key={id}
+            className={SUBROW}
+            data-subtask={id}
+            onFocus={
+              onFocusSubtask
+                ? (e) => {
+                    e.stopPropagation();
+                    onFocusSubtask(id);
+                  }
+                : undefined
+            }
           >
-            {title}
+            <span className={LEAD}>
+              <Checkbox
+                className={BOX}
+                tick={false}
+                checked={done !== undefined}
+                disabled={!canSubtask}
+                aria-label={
+                  canSubtask ? `${done !== undefined ? 'Reopen' : 'Complete'} ${title}` : title
+                }
+                onCheckedChange={canSubtask ? () => onToggleSubtask(id) : undefined}
+              />
+            </span>
+            <div
+              className={cn(
+                words,
+                (completed || done !== undefined) && 'text-pencil',
+                done !== undefined && 'line-through',
+              )}
+            >
+              {title}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
