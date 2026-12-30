@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PAIRS, contrast, coloursOf, hasVibrant, themeChoices, themeOf } from './theme';
+import { PAIRS, contrast, coloursOf, hasVibrant, sampleOf, themeChoices, themeOf } from './theme';
 import { CODE_ROLES, OPTIONAL_ROLES, REQUIRED_ROLES, VIBRANT_ROLES } from './themeRoles';
 import carbonFile from './themes/carbon.json';
 import neonFile from './themes/neon.json';
@@ -11,6 +11,13 @@ import sapphireFile from './themes/sapphire.json';
 const [paper, pencil, carbon] = [paperFile.light, pencilFile.dark, carbonFile.dark];
 const [sapphire, neon] = [sapphireFile.dark, neonFile.dark];
 const NAMES = ['carbon', 'pencil', 'sapphire', 'neon', 'paper'] as const;
+const FILES = {
+  carbon: carbonFile,
+  pencil: pencilFile,
+  sapphire: sapphireFile,
+  neon: neonFile,
+  paper: paperFile,
+} as const;
 /** The built-in Themes with no accent colour and no coloured code: every one but Neon. */
 const GREYS = NAMES.filter((name) => name !== 'neon');
 const built = (name: string) => themeOf(name, {}).theme;
@@ -600,6 +607,38 @@ test('a vibrant selection is named when it makes text too faint on a see-through
   const own = faults({ selection: '#141414' }, { selection: '#3a2a4a' });
   expect(own).toMatchObject([{ kind: 'faint', role: 'textMuted', ground: 'searchMatch' }]);
   expect(own[0]).not.toHaveProperty('vibrant');
+});
+
+test('a sample of a built-in Theme lists every colour that can be vibrant, and shows as the Theme does', () => {
+  for (const name of NAMES) {
+    const text = sampleOf(name, 'Mine');
+    const { vibrant, ...file } = JSON.parse(text);
+    const [scheme] = Object.keys(vibrant);
+    // The Theme's own list is as shipped: nothing is filled in there.
+    expect(file, `${name}`).toEqual({ ...FILES[name], vibrant: undefined, name: 'Mine' });
+    expect(Object.keys(vibrant), `${name}`).toEqual(['light' in FILES[name] ? 'light' : 'dark']);
+    expect(Object.keys(vibrant[scheme!]), `${name}`).toEqual(VIBRANT_ROLES);
+    const sample = themeOf('Mine', { Mine: text });
+    expect(sample, `${name}`).toMatchObject({ problem: null, faults: [] });
+    for (const more of [false, true])
+      expect(coloursOf(sample.theme, false, more), `${name}`).toEqual(
+        coloursOf(built(name), false, more),
+      );
+    const on = coloursOf(built(name), false, false, true).colours;
+    // A comment in code is in the secondary grey where no Theme colours it.
+    expect(coloursOf(sample.theme, false, false, true).colours, `${name}`).toEqual({
+      ...on,
+      codeComment: on.codeComment ?? on.textMuted,
+    });
+  }
+  // One a built-in Theme leaves out is the colour that shows there today: Neon's own lime and code colours.
+  const { accent, codeKeyword, codeComment } = JSON.parse(sampleOf('neon', 'Mine')).vibrant.dark;
+  expect({ accent, codeKeyword, codeComment }).toEqual({
+    accent: '#9fef00',
+    codeKeyword: neon.codeKeyword,
+    codeComment: neon.codeComment,
+  });
+  expect(JSON.parse(sampleOf('carbon', 'Mine')).vibrant.dark.codeComment).toBe(carbon.textMuted);
 });
 
 test('text on a chip of its own colour must stand out too', () => {

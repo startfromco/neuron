@@ -21,6 +21,7 @@ import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
 import { dayOf } from '../src/shared/due.ts';
 import type { Work } from '../src/shared/notebook.ts';
+import { VIBRANT_ROLES } from '../src/shared/themeRoles.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
 if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
@@ -2460,7 +2461,13 @@ const themeSamples: Scenario = {
           await offered('My Neon');
           equal(readdirSync(folder), ['My Neon.json'], 'the Theme files');
           const file = () => JSON.parse(readFileSync(join(folder, 'My Neon.json'), 'utf8'));
-          equal(file(), { ...builtInFile('neon'), name: 'My Neon' }, 'the Theme file');
+          // All twelve colours that can be vibrant, those Neon leaves out as its own.
+          const neon = builtInFile('neon');
+          const vibrant = Object.fromEntries(
+            VIBRANT_ROLES.map((role) => [role, neon.vibrant.dark[role] ?? neon.dark[role]]),
+          );
+          equal(Object.keys(vibrant).length, 12, 'the colours that can be vibrant');
+          equal(file(), { ...neon, name: 'My Neon', vibrant: { dark: vibrant } }, 'the Theme file');
           await page.until(`!!${link}`, 'still the built-in Theme on screen');
           await pickTheme(page, 'My Neon');
           const field = `document.querySelector('[aria-labelledby=canvas-label]').nextElementSibling`;
