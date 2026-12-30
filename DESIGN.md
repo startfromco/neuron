@@ -68,7 +68,7 @@ colors:
   vibrant-selection: '#ece0f5'
   vibrant-focus: '#7b3fb5'
   vibrant-accent: '#2457b8'
-  vibrant-search-match: '#ffd966'
+  vibrant-search-match: '#f7d263'
   vibrant-field-border: '#1f7f7c'
   vibrant-chip-background: '#e6e6e1'
   vibrant-code-keyword: '#b0246e'
@@ -79,7 +79,7 @@ colors:
   night-vibrant-selection: '#4a251c'
   night-vibrant-focus: '#6fa9d6'
   night-vibrant-accent: '#f2937a'
-  night-vibrant-search-match: '#54421a'
+  night-vibrant-search-match: '#55431a'
   night-vibrant-field-border: '#8db580'
   night-vibrant-chip-background: '#2f2f2d'
   night-vibrant-code-keyword: '#f2937a'
@@ -90,7 +90,7 @@ colors:
   carbon-vibrant-selection: '#331742'
   carbon-vibrant-focus: '#bb3381'
   carbon-vibrant-accent: '#eeaa11'
-  carbon-vibrant-search-match: '#5c1a40'
+  carbon-vibrant-search-match: '#631c45'
   carbon-vibrant-field-border: '#4fb3b3'
   carbon-vibrant-chip-background: '#1e1e1e'
   carbon-vibrant-code-keyword: '#e77db6'
@@ -101,7 +101,7 @@ colors:
   sapphire-vibrant-selection: '#3b3163'
   sapphire-vibrant-focus: '#ffc46b'
   sapphire-vibrant-accent: '#ff8fcb'
-  sapphire-vibrant-search-match: '#5a2f5e'
+  sapphire-vibrant-search-match: '#653569'
   sapphire-vibrant-field-border: '#5cc8e8'
   sapphire-vibrant-chip-background: '#373947'
   sapphire-vibrant-code-keyword: '#ff8fcb'
@@ -111,7 +111,7 @@ colors:
   sapphire-vibrant-code-type: '#cdb2f7'
   neon-vibrant-selection: '#2e2560'
   neon-vibrant-focus: '#ff5fb0'
-  neon-vibrant-search-match: '#5a1748'
+  neon-vibrant-search-match: '#701d59'
   neon-vibrant-field-border: '#22d3ee'
   neon-vibrant-chip-background: '#1f3818'
 typography:
@@ -309,7 +309,7 @@ What the Vibrant colours Setting lays over a Theme, and the one place colour is 
 - **Field edges** ({colors.carbon-vibrant-field-border}; {colors.night-vibrant-field-border}; {colors.sapphire-vibrant-field-border}; {colors.neon-vibrant-field-border}; {colors.vibrant-field-border}): fields, bordered buttons, checkboxes and their fill, the slider, the quote bar, the line under a table's headings.
 - **Focus** ({colors.carbon-vibrant-focus}; {colors.night-vibrant-focus}; {colors.sapphire-vibrant-focus}; {colors.neon-vibrant-focus}; {colors.vibrant-focus}): the focus ring and a focused field's edge.
 - **Selection** ({colors.carbon-vibrant-selection}; {colors.night-vibrant-selection}; {colors.sapphire-vibrant-selection}; {colors.neon-vibrant-selection}; {colors.vibrant-selection}): what Highlight is.
-- **Search matches** ({colors.carbon-vibrant-search-match}; {colors.night-vibrant-search-match}; {colors.sapphire-vibrant-search-match}; {colors.neon-vibrant-search-match}; {colors.vibrant-search-match}): what Found is.
+- **Search matches** ({colors.carbon-vibrant-search-match}; {colors.night-vibrant-search-match}; {colors.sapphire-vibrant-search-match}; {colors.neon-vibrant-search-match}; {colors.vibrant-search-match}): what Found is. As far in shade from the vibrant Highlight as Found is from Highlight, so a match on a selected row is never told by hue alone.
 - **Code**: keywords ({colors.carbon-vibrant-code-keyword}; {colors.night-vibrant-code-keyword}; {colors.sapphire-vibrant-code-keyword}; {colors.vibrant-code-keyword}), strings ({colors.carbon-vibrant-code-string}; {colors.night-vibrant-code-string}; {colors.sapphire-vibrant-code-string}; {colors.vibrant-code-string}), numbers ({colors.carbon-vibrant-code-number}; {colors.night-vibrant-code-number}; {colors.sapphire-vibrant-code-number}; {colors.vibrant-code-number}), functions ({colors.carbon-vibrant-code-function}; {colors.night-vibrant-code-function}; {colors.sapphire-vibrant-code-function}; {colors.vibrant-code-function}) and types ({colors.carbon-vibrant-code-type}; {colors.night-vibrant-code-type}; {colors.sapphire-vibrant-code-type}; {colors.vibrant-code-type}). Comments stay grey. Keywords stay 650 and comments italic.
 - **Chips** ({colors.carbon-vibrant-chip-background}; {colors.night-vibrant-chip-background}; {colors.sapphire-vibrant-chip-background}; {colors.neon-vibrant-chip-background}; {colors.vibrant-chip-background}): the Theme's own Highlight, so a chip stays grey.
 
