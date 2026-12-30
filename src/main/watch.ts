@@ -39,6 +39,8 @@ type Disk = {
   online: (paths: string[]) => Promise<Set<string>>;
   /** When a file was last modified, as `stat` gives it, never reading it; null when it is gone or not a file. */
   modified?: (path: string) => Promise<number | null>;
+  /** Whether what `path` opens is there under a name of another case, so nothing is at `path` itself. */
+  underOtherCase: (path: string) => Promise<boolean>;
 };
 type Known = {
   /** The hash of a Note's or Drawing's contents as Neuron last saw them, `ONLINE_ONLY` for one it knows is online-only, or undefined for one it has not seen. */
@@ -97,13 +99,18 @@ export function changeDetector(
   async function compare(events: string[]) {
     const linkables = new Set<string>();
     const folders: string[] = [];
-    for (const path of events) {
-      if (!watched(path)) continue;
-      else if (kindOf(path)) linkables.add(path);
+    // A rename that changed only case reports the old name too, which still opens the item (#268): it is gone from there.
+    const seen = events.filter(watched);
+    const others = await Promise.all(seen.map((path) => disk.underOtherCase(path)));
+    const left = new Set(seen.filter((_, i) => others[i]));
+    for (const path of seen) {
+      if (kindOf(path)) linkables.add(path);
       // A Folder added, removed or renamed reports only itself: look at every Note and Drawing in it, before and after.
       else {
         const before = known.under(path);
-        const now = await disk.linkablesUnder(path);
+        const renamed = left.has(path);
+        if (renamed) for (const item of before) left.add(item);
+        const now = renamed ? null : await disk.linkablesUnder(path);
         for (const item of [...before, ...(now ?? [])]) linkables.add(item);
         const was = known.folder ? known.folder(path) : before.length > 0;
         // One Neuron cannot tell about is reported either way: walking or removing it again is harmless.
@@ -115,7 +122,7 @@ export function changeDetector(
     const changes: Changes = { changed: [], removed: [], moved: [], online: [], folders };
     const texts = new Map<string, string>();
     const gone = new Map<string, string>(); // path → its hash before
-    const online = await disk.online([...linkables]);
+    const online = await disk.online([...linkables].filter((path) => !left.has(path)));
     for (const path of linkables) {
       const was = known.hashOf(path);
       if (online.has(path)) {
@@ -125,17 +132,18 @@ export function changeDetector(
       // Moved or saved by Neuron and unmodified since, so it holds what Neuron saw: not read. Only
       // on the first look after it: another program can replace the contents and keep the modified
       // time (`cp -p`, `rsync -t`, a restore), so a later look reads the file.
-      const left = known.ownUnlooked?.(path); // asked of every path, so a moved-from one is forgotten too
-      const seenAt = was === undefined || !left ? undefined : known.seenModified?.(path);
-      if (seenAt !== undefined && (await disk.modified?.(path)) === seenAt) continue;
+      const own = known.ownUnlooked?.(path); // asked of every path, so a moved-from one is forgotten too
+      const seenAt = was === undefined || !own ? undefined : known.seenModified?.(path);
+      if (!left.has(path) && seenAt !== undefined && (await disk.modified?.(path)) === seenAt)
+        continue;
       const writing = known.writing(path);
-      const text = await disk.read(path);
+      const text = left.has(path) ? null : await disk.read(path);
       const hash = text === null ? undefined : contentHash(text);
       if (hash === was) continue;
       // Neuron's own save, read before it was recorded or recorded while this read.
-      const own = (h: string) =>
+      const ours = (h: string) =>
         writing.includes(h) || h === known.hashOf(path) || known.writing(path).includes(h);
-      if (hash !== undefined && own(hash)) continue;
+      if (hash !== undefined && ours(hash)) continue;
       if (text !== null) texts.set(path, text);
       if (text === null) gone.set(path, was!);
       else if (was === undefined) added.push({ path, hash: hash! });

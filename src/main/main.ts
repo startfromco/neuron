@@ -63,6 +63,7 @@ import {
   readTree,
   saveAttachment,
   stamp,
+  underOtherCase,
   writeConflictedCopy,
   writeNote,
 } from './notebook';
@@ -342,6 +343,7 @@ function watchNotebook(notebook: string) {
           () => null, // not a Folder, or gone
         ),
       online: (paths) => dataless(notebook, paths),
+      underOtherCase: (path) => underOtherCase(notebook, path),
       modified: (path) =>
         stat(join(notebook, path)).then(
           (file) => (file.isFile() ? file.mtimeMs : null),

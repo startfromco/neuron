@@ -19,9 +19,10 @@ import {
   type SearchResults,
 } from '../shared/notebook';
 import type { ScheduledTodos } from '../shared/todo';
+import { fold } from '../shared/resolver';
 import { specialFolders, specialsDiffer, specialsOf, type Specials } from '../shared/settings';
 import { linkIndex } from './links';
-import { dataless, readTree } from './notebook';
+import { dataless, readTree, underOtherCase } from './notebook';
 import { searchIndex, type KeptCopy } from './search';
 import { contentHash, ONLINE_ONLY, watched, type Changes } from './watch';
 
@@ -322,8 +323,7 @@ export function notebookIndex({
     };
     const folderLeft = async (path: string) => {
       // A case-only rename leaves the same Folder: only a Folder still there under its old name stays.
-      const stays =
-        !kindOf(path) && !now.some((p) => p !== path && p.toLowerCase() === path.toLowerCase());
+      const stays = !kindOf(path) && !now.some((p) => p !== path && fold(p) === fold(path));
       return stays && (await modified(path)) !== null ? there(path) : gone(path);
     };
     await Promise.all([...new Set(left)].filter((p) => !now.includes(p)).map(folderLeft));
@@ -835,16 +835,17 @@ export function notebookIndex({
 
       // Folders first: what they hold now comes whole, and the Notes in them below follow.
       for (const path of changes.folders.filter(shown)) {
-        const folder = await walk([], path).catch(() => null);
+        const renamed = await underOtherCase(notebook, path);
+        const folder = renamed ? null : await walk([], path).catch(() => null);
         if (folder) put.push(folder);
-        else if ((await modifiedOf(path)) === null) gone.push(path);
+        else if (renamed || (await modifiedOf(path)) === null) gone.push(path);
       }
       /** Reported gone, yet still on disk: read again, as a change. */
       const there: string[] = [];
       /** No longer linking or resolving: told to the Link index at once, so a batch costs its paths. */
       const unlinked: string[] = [];
       for (const path of [...removed, ...moved.map(({ from }) => from)]) {
-        if ((await modifiedOf(path)) !== null) {
+        if ((await modifiedOf(path)) !== null && !(await underOtherCase(notebook, path))) {
           if (shown(path)) there.push(path);
           continue;
         }

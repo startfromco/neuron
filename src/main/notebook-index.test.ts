@@ -19,7 +19,7 @@ import type { Folder, Moved } from '../shared/notebook';
 import { textHash } from '../shared/hash';
 import { stamp } from '../shared/frontmatter';
 import { DEFAULTS, type Settings } from '../shared/settings';
-import { readTree, writeConflictedCopy, writeJson, writeNote } from './notebook';
+import { readTree, underOtherCase, writeConflictedCopy, writeJson, writeNote } from './notebook';
 import {
   notebookIndex,
   type NotebookIndex,
@@ -135,6 +135,7 @@ async function detect(...paths: string[]) {
         ),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => []),
       online: async () => new Set(),
+      underOtherCase: (path) => underOtherCase(notebook, path),
     },
     index,
     async (changes) => void (reported = changes),
@@ -158,6 +159,7 @@ async function outsideChange(paths: string[], disk: { reads: string[] } = { read
       },
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
       online: async () => new Set(),
+      underOtherCase: (path) => underOtherCase(notebook, path),
     },
     index,
     async (changes, texts) => void (outside = await index.changedOutside(changes, texts)),
@@ -207,6 +209,7 @@ function gatedLook(path: string, at: 'before' | 'after' = 'before') {
       },
       linkablesUnder: async () => [],
       online: async () => new Set(),
+      underOtherCase: (path) => underOtherCase(notebook, path),
     },
     index,
     async (changes) => void (reported = changes),
@@ -343,6 +346,7 @@ test('a new Note, Drawing or Conflicted copy is Neuron’s own from before its w
       read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
       linkablesUnder: (dir) => readTree(notebook, [], dir).then(linkablesIn, () => null),
       online: async () => new Set(),
+      underOtherCase: (path) => underOtherCase(notebook, path),
     },
     {
       ...index,
@@ -1345,6 +1349,83 @@ test('Folders added, renamed or removed outside, empty or not, change the listin
   await index.created('', async () => 'Inbox.md');
   await rm(join(notebook, 'Later'), { recursive: true });
   expect((await outsideChange(['Later']))?.listing).toEqual({ removed: ['Later'], put: [] });
+});
+
+describe('a rename that changes only case (#268)', () => {
+  /** An item's path before, its new name, and its path after. */
+  const renames: [what: string, from: string, name: string, to: string][] = [
+    ['a Folder', 'work', 'Work', 'Work'],
+    ['a nested Folder', 'work/sub', 'Sub', 'work/Sub'],
+    ['an empty Folder', 'empty', 'Empty', 'Empty'],
+    ['a Folder with an accent', 'caf\u00e9', 'CAF\u00c9', 'CAF\u00c9'],
+    ['a Folder with its accent stored the other way', 'the\u0301', 'Th\u00e9', 'Th\u00e9'],
+    ['a Note', 'work/plan.md', 'Plan', 'work/Plan.md'],
+    ['a Drawing', 'work/map.excalidraw', 'Map', 'work/Map.excalidraw'],
+    ['a Todo', 'work/list.todo', 'List', 'work/List.todo'],
+  ];
+  let tree: Folder;
+  beforeEach(async () => {
+    await put({
+      'work/plan.md': 'plan',
+      'work/map.excalidraw': '{"elements":[]}',
+      'work/list.todo': '{"tasks":[]}',
+      'work/sub/deep.md': 'deep [[plan]]',
+      'caf\u00e9/menu.md': 'menu',
+      'the\u0301/leaf.md': 'leaf',
+    });
+    await mkdir(join(notebook, 'empty'));
+    open();
+    tree = await index.reconcile();
+    await index.settled();
+    // A Drawing's contents are known once it was opened.
+    index.seen('work/map.excalidraw', '{"elements":[]}');
+  });
+  /** The window's listing, and the index's own, are what a walk finds, each item once. */
+  const listsWhatIsThere = async () => {
+    expect(tree).toEqual(await walked());
+    expect(await index.listing()).toEqual(tree);
+    await agreesWithDisk(['plan', 'deep', 'menu', 'leaf']);
+  };
+
+  test.each(renames)('in Neuron leaves %s listed once, and so does its undo', async (...row) => {
+    const [, from, name, to] = row;
+    const marks = index.ownWrites();
+    const done = await rename(notebook, from, name, marks.links);
+    expect(done.to).toBe(to);
+    tree = applyChanges(tree, (await index.moved([done])).notebook);
+    marks.end();
+    // The Mac reports the item at both names, just after.
+    expect(await outsideChange([from, to])).toBeNull();
+    await listsWhatIsThere();
+
+    const undone = await done.undo();
+    expect(undone.to).toBe(from);
+    tree = applyChanges(tree, (await index.moved([undone])).notebook);
+    expect(await outsideChange([from, to])).toBeNull();
+    await listsWhatIsThere();
+  });
+
+  test.each(renames)('outside Neuron leaves %s listed once', async (...row) => {
+    const [, from, , to] = row;
+    await move(join(notebook, from), join(notebook, to));
+    const outside = await outsideChange([from, to]);
+    tree = applyChanges(tree, outside!.listing);
+    // What it held moved with it, so an Open note follows.
+    const held = (await answers(index, [])).listing.filter((path) => `${path}/`.startsWith(to));
+    expect(outside!.moved.map((moved) => moved.to).sort()).toEqual(held);
+    expect(outside!.removed).toEqual([]);
+    await listsWhatIsThere();
+    expect(await outsideChange([from, to])).toBeNull();
+  });
+
+  test('of a Folder is followed when a Note in it changed just before', async () => {
+    await put({ 'work/plan.md': 'plan changed' });
+    await move(join(notebook, 'work'), join(notebook, 'Work'));
+    const outside = await outsideChange(['work/plan.md', 'work', 'Work']);
+    expect(outside).not.toBeNull();
+    tree = applyChanges(tree, outside!.listing);
+    await listsWhatIsThere();
+  });
 });
 
 /** Walks as `readTree` does, then marks the Notes at `online` online-only, as Dropbox leaves them. */

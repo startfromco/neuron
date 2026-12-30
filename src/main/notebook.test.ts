@@ -393,6 +393,14 @@ test('renameItem renames a Note or Folder in place, appending " 2" on a clash an
   expect(await readdir(join(notebook, 'Life'))).toEqual(['x.md']);
 });
 
+test('renameItem takes a name that differs only in case, or in how its accent is stored, for the same item', async () => {
+  const stored = 'cafe\u0301';
+  await mkdir(join(notebook, stored));
+  expect(await renameItem(notebook, stored, 'Caf\u00e9')).toBe('Caf\u00e9');
+  await mkdir(join(notebook, 'the\u0301'));
+  expect(await renameItem(notebook, 'the\u0301', 'th\u00e9')).toBe('the\u0301');
+});
+
 test('renameItem refuses banned names, the Notebook itself and paths outside it', async () => {
   await put('Plan.md');
   await expect(renameItem(notebook, 'Plan.md', 'a:b')).rejects.toThrow('Not a name');

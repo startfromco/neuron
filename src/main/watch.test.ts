@@ -38,6 +38,7 @@ beforeEach(() => {
         return inside.length ? inside.filter((p) => p.endsWith('.md')) : null;
       },
       online: async () => new Set(),
+      underOtherCase: async () => false,
     },
     {
       hashOf: (path) => known.get(path),
@@ -213,6 +214,7 @@ test('the report carries the text of each changed Note as read, so nothing reads
       read: async (path) => files.get(path) ?? null,
       linkablesUnder: async () => null,
       online: async () => new Set(),
+      underOtherCase: async () => false,
     },
     { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
     async (_, texts) => void (given = texts),
@@ -253,6 +255,7 @@ test("Neuron's own Settings, Theme and state files are never looked at", async (
       read: async (path) => (read.push(path), files.get(path) ?? null),
       linkablesUnder: async () => [],
       online: async () => new Set(),
+      underOtherCase: async () => false,
     },
     { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
     async (changes) => void reports.push(changes),
@@ -283,6 +286,7 @@ test('a Note that goes or appears online-only is reported without being read; de
       read: async (path) => (read.push(path), files.get(path) ?? null),
       linkablesUnder: async (dir) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)),
       online: async (paths) => new Set(paths.filter((p) => online.has(p))),
+      underOtherCase: async () => false,
     },
     // Neuron lists Projects already: only what is in it changed.
     {
@@ -331,6 +335,7 @@ describe('an Open drawing changed outside, on a temp Notebook', () => {
         read: (path) => readFile(join(notebook, path), 'utf8').catch(() => null),
         linkablesUnder: async () => null,
         online: async () => new Set(),
+        underOtherCase: async () => false,
       },
       { hashOf: (path) => known.get(path), writing: () => [], under: () => [] },
       async (changes) => {

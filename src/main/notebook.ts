@@ -30,7 +30,7 @@ import {
   type Folder,
   type Item,
 } from '../shared/notebook';
-import { nameKey, resolverOf } from '../shared/resolver';
+import { fold, nameKey, resolverOf } from '../shared/resolver';
 import { DEFAULTS, sameFolder, type Settings, type Specials } from '../shared/settings';
 import { BLANK_TODO, isAttachmentName } from '../shared/todo';
 import { replaceFile } from './replace-file';
@@ -421,6 +421,19 @@ export async function createFolder(notebook: string, parent: string, name: strin
   return firstFree(notebook, parent, name, (dir) => mkdir(dir));
 }
 
+/**
+ * Whether what `path` opens is on disk under a name of another case: a Mac's disk ignores case, so an
+ * item's old name still opens it once a rename changed only its case (#268). A difference in how an
+ * accent is stored does not count, as some disks list an accent one way and resolve it the other.
+ * False when nothing is there. Never reads the file.
+ */
+export async function underOtherCase(notebook: string, path: string): Promise<boolean> {
+  const real = await realpath(join(notebook, path)).catch(() => null);
+  if (real === null) return false;
+  const there = real.split(sep).slice(-path.split('/').length).join('/');
+  return fold(there) === fold(path) && there.normalize('NFC') !== path.normalize('NFC');
+}
+
 /** Renames the Note, Drawing, Todo or Folder at `path` to `name` in `parent` (its own Folder unless given) and returns its new path; a clash gets " 2" before the extension. Never replaces anything. */
 export async function renameItem(
   notebook: string,
@@ -440,11 +453,13 @@ export async function renameItem(
     throw new Error(`A Folder cannot go into itself: ${path}`);
   check(notebook, parent, name);
   await lstat(from); // a missing source fails here, not as a clash
+  // The name it has, its accents typed the other way: nothing to rename.
+  if (join(parent, name + ext).normalize('NFC') === path.normalize('NFC')) return path;
   const free = await firstFree(notebook, parent, name, async (file) => {
     const to = file + ext;
     // A change of case only is the same file on a Mac's disk, not a clash.
     // shortcut: something made at `to` between this check and the rename is replaced; fine for one user.
-    if (to.toLowerCase() !== from.toLowerCase() && (await lstat(to).catch(() => null)))
+    if (fold(to) !== fold(from) && (await lstat(to).catch(() => null)))
       throw Object.assign(new Error(`Exists: ${to}`), { code: 'EEXIST' });
     await rename(from, to);
   });
