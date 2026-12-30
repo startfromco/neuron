@@ -21,7 +21,7 @@ Neuron is a local-first Markdown notes app for people and AI. A Notebook is a pl
 Three things together, with equal weight:
 
 - **Instant.** Every action meets a numeric budget on a 10,000-Note Notebook (`docs/spec.md` section 3).
-- **Calm.** Monochrome and single-column, with next to no chrome: a Left and a Right sidebar, both hidden until asked for, no toolbar, no banners. The right-click menus are the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions.
+- **Calm.** Monochrome unless asked otherwise, and single-column, with next to no chrome: a Left and a Right sidebar, both hidden until asked for, no toolbar, no banners. The right-click menus are the Row menu on a list row, the Task menu in the Task list and the Mac's spelling suggestions.
 - **Plain files that suit agents.** Notes, Settings (JSON) and Themes are files in the Notebook that an agent can edit as easily as the person can. Neuron changes only the lines it owns and picks up changes made outside it within about a second.
 
 ## Operating Context
@@ -35,7 +35,7 @@ Three things together, with equal weight:
 ## Capabilities and Constraints
 
 - `docs/spec.md` is the source of truth for v1 behaviour, the later tier (section 20) and what is left out (section 21).
-- No hue carries meaning in the UI. Five Themes are built in: Carbon (the default), Pencil, Sapphire, Neon and Paper; all are greys, Sapphire's cast indigo and Neon's navy, and Neon alone adds colour, lime edges and accents and coloured code, without relying on it. A Notebook's own Theme is a light list, a dark list or both, of thirteen colours and seven optional ones, for the edges of fields and for code, kept in `.neuron/themes/`. There is no custom CSS.
+- No hue carries meaning in the UI. Five Themes are built in: Carbon (the default), Pencil, Sapphire, Neon and Paper; all are greys, Sapphire's cast indigo and Neon's navy, and Neon alone adds colour, lime edges and accents and coloured code, without relying on it. A person can turn on Vibrant colours, off by default, which lays a few brighter colours over the Theme for looks alone; they carry no meaning either. A Notebook's own Theme is a light list, a dark list or both, of thirteen colours and eight optional ones, for the edges of fields, for chips and for code, and vibrant colours of its own if it likes, kept in `.neuron/themes/`. There is no custom CSS.
 - The only prompts are Empty Trash and quitting with a failed save.
 - Performance budgets are release gates, so new UI must not cost frames or launch time.
 - Left out: AI inside the app, plugins, accounts, a server or sync engine, other platforms, drag and drop, a backlinks panel and a property editor.

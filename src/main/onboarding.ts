@@ -19,7 +19,7 @@ const themeFileOf = (folder: string, theme: string) =>
     ? undefined
     : join(folder, '.neuron', 'themes', `${theme}.json`);
 
-/** The Special folder names and Theme a folder's Settings prefill Onboarding with. */
+/** The Special folder names and look a folder's Settings prefill Onboarding with. */
 const prefill = async (folder: string) => {
   const settings = await settingsIn(folder);
   const special: Survey['special'] = [
@@ -29,7 +29,8 @@ const prefill = async (folder: string) => {
   ];
   const file = themeFileOf(folder, settings.theme);
   const themeFile = file && (await readFile(file, 'utf8').catch(() => undefined));
-  return { special, theme: settings.theme, ...(themeFile !== undefined && { themeFile }) };
+  const { theme, vibrantColours } = settings;
+  return { special, theme, vibrantColours, ...(themeFile !== undefined && { themeFile }) };
 };
 
 /**

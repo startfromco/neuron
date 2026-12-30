@@ -11,6 +11,8 @@ export type Settings = {
   version: number;
   /** A built-in Theme (`carbon`, `pencil`, `sapphire`, `neon`, `paper`), or a Theme file's name under `.neuron/themes/`. */
   theme: string;
+  /** The Theme's vibrant colours show over its own; nothing changes in a Theme that has none. */
+  vibrantColours: boolean;
   /** The Text font, as a CSS font family; `system-ui` means unset, which follows the Interface font. */
   font: string;
   /** The Interface font, as a CSS font family; empty is the Mac's system font. */
@@ -59,6 +61,7 @@ export type Loaded = { settings: Settings; problem: Problem; ignored: (keyof Set
 export const DEFAULTS: Settings = {
   version: VERSION,
   theme: 'carbon',
+  vibrantColours: false,
   font: 'system-ui',
   interfaceFont: '',
   monospaceFont: '',
@@ -170,6 +173,7 @@ const whole: Check = (v) => Number.isInteger(v) && (v as number) >= 0;
 const checks: { [K in keyof Settings]: Check } = {
   version: whole,
   theme: text,
+  vibrantColours: (v) => typeof v === 'boolean',
   font: text,
   interfaceFont: (v) => typeof v === 'string',
   monospaceFont: (v) => typeof v === 'string',
@@ -199,6 +203,7 @@ export const accepts = (key: keyof Settings, value: unknown) => checks[key](valu
 export const TAKES: { [K in keyof Settings]: string } = {
   version: 'A whole number',
   theme: 'A Theme’s name',
+  vibrantColours: 'On or off',
   font: 'A font’s name',
   interfaceFont: 'A font’s name',
   monospaceFont: 'A font’s name',

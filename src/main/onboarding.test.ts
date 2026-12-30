@@ -33,6 +33,7 @@ test('the survey counts the Notes and each root folder’s Notes, writing nothin
     onlineOnly: false,
     special: ['.attachment', '.archive', '.trash'],
     theme: 'carbon',
+    vibrantColours: false,
   });
   expect(found).not.toHaveProperty('avatar');
   expect(found).not.toHaveProperty('themeFile');
@@ -84,7 +85,7 @@ test('the survey gives each Notebook it can copy from its Special folder names a
     await mkdir(join(other, '.neuron'));
     await writeFile(
       join(other, '.neuron', 'settings.json'),
-      JSON.stringify({ theme: 'paper', archiveFolder: 'Old' }),
+      JSON.stringify({ theme: 'paper', vibrantColours: true, archiveFolder: 'Old' }),
     );
 
     const { notebooks } = await survey(folder, [{ path: other, label: 'Other' }]);
@@ -95,6 +96,7 @@ test('the survey gives each Notebook it can copy from its Special folder names a
         label: 'Other',
         special: ['.attachment', 'Old', '.trash'],
         theme: 'paper',
+        vibrantColours: true,
       },
     ]);
   } finally {

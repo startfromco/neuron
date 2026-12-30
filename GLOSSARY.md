@@ -288,8 +288,12 @@ The View that shows the colours of the Notebook's Theme and, for a Theme file, l
 _Avoid_: Theme editor, Themes View
 
 **Theme**:
-The set of colours a Notebook is shown in. Neuron has five built-in Themes, Carbon (the default), Pencil, Sapphire, Neon and Paper, and a Notebook can carry others as Theme files. Carbon, Pencil, Sapphire and Neon are dark; Paper is light. A Theme can also colour the code in a code block; of the built-in Themes only Neon does, and it is also the only one with an accent colour, which draws its links and every edge. The Themes screen changes the colours of a Theme file; a built-in Theme never changes.
+The set of colours a Notebook is shown in. Neuron has five built-in Themes, Carbon (the default), Pencil, Sapphire, Neon and Paper, and a Notebook can carry others as Theme files. Carbon, Pencil, Sapphire and Neon are dark; Paper is light. A Theme can also colour the code in a code block; of the built-in Themes only Neon does, and it is also the only one with an accent colour of its own, which draws its links and every edge. The Themes screen changes the colours of a Theme file; a built-in Theme never changes.
 _Avoid_: Skin, colour scheme, palette
+
+**Vibrant colours**:
+Brighter colours a Theme can carry beside its own, shown over them while the Setting of the same name is on. They are for looks and never carry meaning. Every built-in Theme has some, and a Theme file can; a Theme with none looks the same either way. Not the Mac's vibrancy, the see-through window material, which Neuron never uses.
+_Avoid_: Vibrancy, vivid mode, accent colours
 
 **Appearance**:
 Whether a Theme shows light or dark. It is the Theme's own, not a Setting: each built-in Theme has one, and only a Theme file with both a light and a dark list follows the Mac.

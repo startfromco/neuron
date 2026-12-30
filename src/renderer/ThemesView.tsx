@@ -11,9 +11,25 @@ import {
   type ThemeRead,
 } from '../shared/theme';
 import type { ThemeEdit } from '../shared/themeFile';
-import { OPTIONAL_ROLES, REQUIRED_ROLES, specOf, type AnyRole } from '../shared/themeRoles';
+import {
+  OPTIONAL_ROLES,
+  REQUIRED_ROLES,
+  specOf,
+  VIBRANT_ROLES,
+  type AnyRole,
+} from '../shared/themeRoles';
 import { useFieldKeys } from './fieldKeys';
-import { COLUMN, FaultList, Problem, ROW, SLOT, ThemeChoice, TITLE, VIEW } from './SettingsView';
+import {
+  COLUMN,
+  FaultList,
+  Problem,
+  ROW,
+  SLOT,
+  ThemeChoice,
+  TITLE,
+  VibrantChoice,
+  VIEW,
+} from './SettingsView';
 import { faultLines, faultText, fieldText, problemText } from './themeFaults';
 import { useTypedField } from './typedField';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -31,9 +47,12 @@ type Props = {
   scheme: Scheme;
   /** The built-in Themes, then those in .neuron/themes. */
   themes: { label: string; value: string }[];
-  /** The Settings file cannot be saved, so no other Theme can be chosen. */
+  /** The `vibrantColours` Setting. */
+  vibrant: boolean;
+  /** The Settings file cannot be saved, so neither of the two can be changed. */
   choiceLocked: boolean;
   onChoose: (name: string) => void;
+  onVibrant: (on: boolean) => void;
   onEdit: (edit: ThemeEdit) => void;
   /** Saves the built-in Theme that shows as a Theme file to edit. */
   onSample: () => void;
@@ -46,6 +65,8 @@ type Props = {
  */
 function Colour(props: {
   role: AnyRole;
+  /** The id of its section's heading, where a role is in another section too: the heading joins its name. */
+  within?: string;
   scheme: Scheme;
   /** As the file has it, a value that is no colour included; empty when it is left out. */
   value: string;
@@ -56,7 +77,7 @@ function Colour(props: {
   /** A colour chosen for the list `scheme`: the Mac may turn light or dark while one is typed. */
   onChange: (colour: string | null, scheme: Scheme) => void;
 }) {
-  const { role, scheme, value, shown, locked } = props;
+  const { role, scheme, value, shown, locked, within } = props;
   const { label, use } = specOf(role);
   const hex = useTypedField({
     value,
@@ -69,17 +90,19 @@ function Colour(props: {
   });
   const problem = hex.refused ?? props.problem;
   const long = shown && longHex(shown);
+  const id = within ? `${within}-${role}` : role;
+  const named = within ? `${id}-label ${within}` : `${id}-label`;
   return (
     <>
       {/* Centred: a swatch has no baseline for the label to sit on. */}
       <div className={cn(ROW, 'items-center')}>
-        <span id={`${role}-label`}>
+        <span id={`${id}-label`}>
           {label}
           {use && <span className="text-small text-pencil"> {use}</span>}
         </span>
         <span className={SLOT}>
           <ColourInput
-            aria-labelledby={`${role}-label`}
+            aria-labelledby={named}
             value={long?.slice(0, 7)}
             chosen={isColour(value)}
             disabled={locked}
@@ -94,16 +117,16 @@ function Colour(props: {
           <Input
             {...hex.input}
             className="w-auto flex-1"
-            aria-labelledby={`${role}-label`}
+            aria-labelledby={named}
             aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? `${role}-problem` : undefined}
+            aria-describedby={problem ? `${id}-problem` : undefined}
             placeholder="Not set"
             readOnly={locked}
             spellCheck={false}
           />
         </span>
       </div>
-      <Problem id={`${role}-problem`} message={problem} />
+      <Problem id={`${id}-problem`} message={problem} />
     </>
   );
 }
@@ -114,8 +137,10 @@ export function ThemesView({
   read,
   scheme,
   themes,
+  vibrant,
   choiceLocked,
   onChoose,
+  onVibrant,
   onEdit,
   onSample,
   onClose,
@@ -128,40 +153,76 @@ export function ThemesView({
   const { colours } = coloursOf(theme, scheme === 'dark');
   // What no row below can say: a name that is no role, or a whole list that is not one.
   const others = faultLines(
-    faults.filter((f) => f.kind === 'list' || (f.kind === 'unknown' && f.scheme === scheme)),
+    faults.filter((f) => {
+      if (f.kind === 'colour' || f.kind === 'faint') return false;
+      return f.kind === 'unknown' || f.kind === 'fixed' ? f.scheme === scheme : true;
+    }),
     false,
   );
-  const section = (title: string, roles: readonly AnyRole[]) => (
-    <section>
-      <h2 className="mt-6 mx-0 mb-2 text-pencil text-label font-semibold">{title}</h2>
-      {roles.map((role) => {
-        const fault = faults.find(
-          (f) =>
-            (f.kind === 'colour' || f.kind === 'faint') && f.scheme === scheme && f.role === role,
-        );
-        return (
-          <Colour
-            key={`${name} ${role}`}
-            role={role}
-            scheme={scheme}
-            value={list[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
-            shown={colours[role]}
-            problem={fault ? faultText(fault, false) : null}
-            locked={builtIn}
-            onChange={(colour, scheme) => onEdit({ name, scheme, role, colour })}
-          />
-        );
-      })}
-    </section>
-  );
+  const vibrantList = theme.vibrant?.[scheme] ?? {};
+  /** One section of rows. `within` is the id of the Vibrant colours heading, whose rows are of that list. */
+  const section = (title: string, roles: readonly AnyRole[], within?: 'vibrant') => {
+    const own: Partial<Record<AnyRole, string>> = within ? vibrantList : list;
+    // A vibrant colour left out is no colour of its own: the Theme's shows, in the row above.
+    const shown: typeof own = within ? vibrantList : colours;
+    return (
+      <section>
+        <h2 id={within} className="mt-6 mx-0 mb-2 text-pencil text-label font-semibold">
+          {title}
+        </h2>
+        {within && !vibrant && (
+          <p className="mt-0 text-pencil">
+            Vibrant colours is off, so these don’t change the window.
+          </p>
+        )}
+        {roles.map((role) => {
+          const fault = faults.find(
+            (f) =>
+              (f.kind === 'colour' || f.kind === 'faint') &&
+              f.scheme === scheme &&
+              !!f.vibrant === !!within &&
+              // One that is faint is told in the row of the vibrant colour it is put down to.
+              (f.kind === 'faint' && f.vibrant ? f.vibrant : f.role) === role,
+          );
+          return (
+            <Colour
+              key={`${name} ${role}`}
+              role={role}
+              within={within}
+              scheme={scheme}
+              value={own[role] ?? (fault?.kind === 'colour' ? fieldText(fault) : '')}
+              shown={shown[role]}
+              problem={fault ? faultText(fault, false) : null}
+              locked={builtIn}
+              onChange={(colour, scheme) =>
+                onEdit({ name, scheme, role, colour, ...(within && { vibrant: true }) })
+              }
+            />
+          );
+        })}
+      </section>
+    );
+  };
+  const vibrantRoles = builtIn
+    ? VIBRANT_ROLES.filter((role) => role in vibrantList)
+    : VIBRANT_ROLES;
   return (
     <div ref={root} data-fields className={VIEW} tabIndex={-1}>
       <div className={COLUMN}>
         <h1 className={TITLE}>Themes</h1>
         <ThemeChoice name={name} themes={themes} disabled={choiceLocked} onChoose={onChoose} />
+        <VibrantChoice
+          on={vibrant}
+          read={read}
+          scheme={scheme}
+          addThem="Add them below."
+          disabled={choiceLocked}
+          onChange={onVibrant}
+        />
         {choiceLocked && (
           <p className="text-pencil">
-            Neuron can’t save .neuron/settings.json, so no other Theme can be chosen.
+            Neuron can’t save .neuron/settings.json, so the Theme and Vibrant colours can’t be
+            changed.
           </p>
         )}
         {problem ? (
@@ -197,6 +258,7 @@ export function ThemesView({
             {others.length > 0 && <FaultList lines={others} />}
             {section('Colours', REQUIRED_ROLES)}
             {section('Optional colours', OPTIONAL_ROLES)}
+            {section('Vibrant colours', vibrantRoles, 'vibrant')}
           </>
         )}
       </div>

@@ -7,6 +7,7 @@ import {
   CODE_ROLES,
   REQUIRED_ROLES,
   specOf,
+  VIBRANT_ROLES,
   variable,
   type AnyRole,
   type Role,
@@ -17,12 +18,13 @@ const root = join(import.meta.dirname, '../..');
 const spec = readFileSync(join(root, 'docs/spec.md'), 'utf8');
 const design = readFileSync(join(root, 'DESIGN.md'), 'utf8');
 type Listed = Partial<Record<AnyRole, string>>;
-type File = { name: string; version: number; light?: Listed; dark?: Listed };
+type Lists = { light?: Listed; dark?: Listed };
+type File = Lists & { name: string; version: number; vibrant: Lists };
 const files = readdirSync(join(import.meta.dirname, 'themes')).map((file) => ({
   id: file.replace('.json', ''),
   ...(JSON.parse(readFileSync(join(import.meta.dirname, 'themes', file), 'utf8')) as File),
 }));
-const coloursIn = ({ light, dark }: File) => (light ?? dark)!;
+const coloursIn = ({ light, dark }: Lists) => (light ?? dark)!;
 
 /** The spec's Markdown table whose heading row starts with `head`: its headings, then its rows, each a list of cells. */
 const table = (head: string) => {
@@ -48,6 +50,10 @@ test('every built-in Theme file is offered, holds one list, and sets every requi
     const keys = Object.keys(coloursIn(file));
     expect(keys, `${file.id}`).toEqual(expect.arrayContaining(REQUIRED_ROLES));
     expect(ALL_ROLES, `${file.id}`).toEqual(expect.arrayContaining(keys));
+    // Its vibrant colours are for the same list, in the order the Themes screen has them.
+    expect(Object.keys(file.vibrant), `${file.id}`).toEqual([file.light ? 'light' : 'dark']);
+    const vibrant = Object.keys(coloursIn(file.vibrant));
+    expect(vibrant, `${file.id}`).toEqual(VIBRANT_ROLES.filter((role) => vibrant.includes(role)));
   }
 });
 
@@ -60,7 +66,11 @@ test('spec section 18 gives each role the name the screen has for it', () => {
     ['| Role | On screen | Colours |', CODE_ROLES],
   ] as const)
     expect(table(head).rows.map((cells) => cells.slice(0, 2))).toEqual(named(roles));
-  expect(spec).toContain(`**${specOf('fieldBorder').label}.** \`fieldBorder\` is optional`);
+  expect(table('| Role | On screen | Carbon |').rows.map((cells) => cells.slice(0, 2))).toEqual(
+    named(VIBRANT_ROLES),
+  );
+  for (const role of ['fieldBorder', 'chipBackground'] as const)
+    expect(spec).toContain(`**${specOf(role).label}.** \`${role}\` is optional`);
 });
 
 test("the role table in spec section 18 has every required role in order, and each built-in Theme's colours", () => {
@@ -83,6 +93,18 @@ test("the code role table in spec section 18 has every code role in order, and N
   expect(rows.map((cells) => [cells[0], cells.at(-1)])).toEqual(
     CODE_ROLES.map((role) => [role, neon[role]]),
   );
+});
+
+test("the vibrant table in spec section 18 has each built-in Theme's vibrant colours", () => {
+  const { headings, rows } = table('| Role | On screen | Carbon |');
+  expect(headings.slice(2).sort()).toEqual(files.map((file) => file.name).sort());
+  for (const file of files) {
+    const column = headings.indexOf(file.name);
+    expect(
+      rows.map((cells) => cells[column]),
+      `${file.name}`,
+    ).toEqual(VIBRANT_ROLES.map((role) => coloursIn(file.vibrant)[role] ?? 'not set'));
+  }
 });
 
 /** DESIGN.md's name for each required role but `focus` and `accent`, which are ink outside Neon. */
@@ -117,6 +139,12 @@ test("the colours at the top of DESIGN.md are the built-in Themes'", () => {
         prefix(file.id) + name,
         colours[role as Role],
       ]);
+      named.push(
+        ...Object.entries(coloursIn(file.vibrant)).map(([role, colour]) => [
+          `${prefix(file.id)}vibrant-${variable(role as AnyRole).slice(2)}`,
+          colour,
+        ]),
+      );
       if (file.id !== 'neon') return named;
       const own = CODE_ROLES.map((role) => [`neon${variable(role).slice(1)}`, colours[role]]);
       return [...named, ['neon-lime', colours.accent], ['neon-focus', colours.focus], ...own];

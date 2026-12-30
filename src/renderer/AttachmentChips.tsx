@@ -41,7 +41,7 @@ export function AttachmentChips({ names, findFile, removal, menu }: Props) {
               'h-[22px] max-w-[200px] min-w-0 shrink justify-start gap-[5px] rounded-row px-[7px] text-pencil',
               missing
                 ? 'border border-dashed border-field px-1.5 text-graphite'
-                : 'bg-highlight group-data-dragging/task:bg-found',
+                : 'bg-chip group-data-dragging/task:bg-chip-lifted',
             )}
             data-attachment={name}
             aria-disabled={missing || undefined}

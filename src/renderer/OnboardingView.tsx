@@ -17,17 +17,21 @@ const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 const STEPS = ['Notebook', 'Theme'];
 const SPECIAL = ['Attachments', 'Archive', 'Trash'];
 
+/** What step 2 shows the window in. */
+export type OnboardingLook = { theme: Theme; vibrant: boolean };
+type Own = Pick<Survey, 'theme' | 'vibrantColours' | 'themeFile'>;
+
 /**
  * Onboarding (spec section 17): one overlay of two steps, Notebook and Theme, with a
  * stepper at its top. The folder is chosen and surveyed in the main process. Nothing is written
  * until Add Notebook; Esc or Cancel leaves the folder untouched.
  */
 export function Onboarding({
-  onTheme,
+  onLook,
   onClose,
 }: {
-  /** Shows a Theme on the window while step 2 is open; null puts the window's own back. */
-  onTheme: (theme: Theme | null) => void;
+  /** Shows a Theme on the window while step 2 is open, its vibrant colours too when the Settings it starts from have them on; null puts the window's own back. */
+  onLook: (look: OnboardingLook | null) => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState(0);
@@ -35,7 +39,10 @@ export function Onboarding({
   const [special, setSpecial] = useState<Survey['special']>(['', '', '']);
   // The Theme chosen, and the one the folder (or the Notebook copied from) came with: a Theme file's text too.
   const [theme, setTheme] = useState<Choice['theme']>(DEFAULTS.theme);
-  const [own, setOwn] = useState<Pick<Survey, 'theme' | 'themeFile'>>({ theme: DEFAULTS.theme });
+  const [own, setOwn] = useState<Own>({
+    theme: DEFAULTS.theme,
+    vibrantColours: DEFAULTS.vibrantColours,
+  });
   const [copy, setCopy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [folders, setFolders] = useState(false);
@@ -43,17 +50,21 @@ export function Onboarding({
 
   useEffect(() => {
     const files = own.themeFile === undefined ? {} : { [own.theme]: own.themeFile };
-    onTheme(step === STEPS.length - 1 ? themeOf(theme, files).theme : null);
-    return () => onTheme(null);
-  }, [step, theme, own, onTheme]);
+    onLook(
+      step === STEPS.length - 1
+        ? { theme: themeOf(theme, files).theme, vibrant: own.vibrantColours }
+        : null,
+    );
+    return () => onLook(null);
+  }, [step, theme, own, onLook]);
 
   // The built-in Themes, then the Theme file the folder came with, if that is its Theme.
   const themes = themeChoices([own.theme]);
   /** Prefills the folders and step 2 from a surveyed folder, replacing any edits to them. */
-  const prefill = (from: Pick<Survey, 'special' | 'theme' | 'themeFile'>) => {
+  const prefill = (from: Own & Pick<Survey, 'special'>) => {
     setSpecial(from.special);
     setTheme(from.theme);
-    setOwn({ theme: from.theme, themeFile: from.themeFile });
+    setOwn(from);
   };
 
   const choose = () =>

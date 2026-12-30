@@ -21,6 +21,7 @@ import { corner, front, resize } from './corner.ts';
 import { APP, launch, sleep, type Page } from './drive.ts';
 import { dayOf } from '../src/shared/due.ts';
 import type { Work } from '../src/shared/notebook.ts';
+import { VIBRANT_ROLES, variable } from '../src/shared/themeRoles.ts';
 import { checksum, runNet, skip, writeNotebook, type Scenario } from './net-kit.ts';
 
 if (!existsSync(APP)) throw new Error(`No packaged app at ${APP}; run pnpm package`);
@@ -1191,10 +1192,17 @@ const outsideChanges: Scenario = {
 const TEXT_SIZE = `document.querySelector('[style*="--text-size"]').style.getPropertyValue('--text-size')`;
 const SCHEME = `document.documentElement.style.colorScheme`;
 const CANVAS = `document.documentElement.style.getPropertyValue('--canvas')`;
-/** A built-in Theme's colours, from its file, which Node cannot import as the app does. */
+/** A built-in Theme's whole file, read from disk: Node cannot import it as the app does. */
+const builtInFile = (name: string) =>
+  JSON.parse(readFileSync(new URL(`../src/shared/themes/${name}.json`, import.meta.url), 'utf8'));
+/** Its own colours. */
 const builtInColours = (name: string): Record<string, string> => {
-  const file = new URL(`../src/shared/themes/${name}.json`, import.meta.url);
-  const { light, dark } = JSON.parse(readFileSync(file, 'utf8'));
+  const { light, dark } = builtInFile(name);
+  return light ?? dark;
+};
+/** Its vibrant colours. */
+const vibrantColours = (name: string): Record<string, string> => {
+  const { light, dark } = builtInFile(name).vibrant;
   return light ?? dark;
 };
 /** The colour a Theme role paints, as the browser writes it. */
@@ -1776,7 +1784,7 @@ const themesScenario: Scenario = {
         await page.until(`${title} === 'Themes' && !!${swatch('codeComment')}`, 'the screen');
         equal(
           await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
-          20,
+          33, // the 21 roles, then the 12 that can be vibrant
           'rows',
         );
         await page.key('Escape');
@@ -2037,10 +2045,10 @@ const themesScenario: Scenario = {
             );
             equal(
               await page.evaluate(
-                `document.querySelector('h1').parentElement.querySelectorAll('button:not([data-slot=select-trigger])').length`,
+                `document.querySelector('h1').parentElement.querySelectorAll('button:not([data-slot=select-trigger], [data-slot=checkbox])').length`,
               ),
               0,
-              'buttons on the screen, the Theme select aside',
+              'buttons on the screen, the Theme select and the checkbox aside',
             );
           }
           equal(
@@ -2065,7 +2073,9 @@ const themesScenario: Scenario = {
             `document.querySelector('[data-slot=alert-title]')?.textContent === '${label} is built in, so its colours are locked.'`,
             `why ${label} cannot be changed`,
           );
-          const shipped = Object.values(builtInColours(theme));
+          const shipped = [builtInColours(theme), vibrantColours(theme)].flatMap((c) =>
+            Object.values(c),
+          );
           equal(
             await page.evaluate(
               `[...document.querySelectorAll('[data-slot=colour-input]')].map((i) => i.disabled && i.nextElementSibling.readOnly && i.nextElementSibling.value).filter((v) => v !== '')`,
@@ -2076,7 +2086,7 @@ const themesScenario: Scenario = {
         }
         equal(
           await page.evaluate(`document.querySelectorAll('[data-slot=colour-input]').length`),
-          20,
+          26, // the 21 roles, then the 5 vibrant colours of Neon
           'rows',
         );
         const canvas = builtInColours('neon').canvas!;
@@ -2225,6 +2235,154 @@ const themesScenario: Scenario = {
   },
 };
 
+const vibrantScenario: Scenario = {
+  name: 'Vibrant colours',
+  async run(t) {
+    const mine = { note: 'by hand', version: 1, dark: { accent: '#f5f5f5', later: 1 } };
+    const { notebook, support } = await notebookOf({
+      'Note.md': 'note\n',
+      '.neuron/themes/Mine.json': JSON.stringify(mine),
+    });
+    const path = join(notebook, '.neuron/themes/Mine.json');
+    const file = () => JSON.parse(readFileSync(path, 'utf8'));
+    const saved = () => {
+      const settings = join(notebook, '.neuron/settings.json');
+      return existsSync(settings)
+        ? JSON.parse(readFileSync(settings, 'utf8')).vibrantColours
+        : undefined;
+    };
+    const box = `document.querySelector('[data-setting=vibrantColours]')`;
+    const ticked = (on: boolean) => `${box}?.ariaChecked === '${on}'`;
+    const why = `document.getElementById(${box}?.getAttribute('aria-describedby'))?.textContent`;
+    const title = `document.querySelector('h1')?.textContent`;
+    const css = (role: string) =>
+      `document.documentElement.style.getPropertyValue('${variable(role)}')`;
+    /** The window shows exactly `colours`, and nothing of the last Theme's. */
+    const shown = async (colours: Record<string, string>, what: string) => {
+      const roles = [
+        ...new Set([
+          ...Object.keys(builtInColours('neon')),
+          ...Object.keys(vibrantColours('neon')),
+          'chipBackground',
+        ]),
+      ];
+      const want = JSON.stringify(roles.map((role) => colours[role] ?? ''));
+      await page.until(`JSON.stringify([${roles.map(css).join()}]) === '${want}'`, what);
+    };
+    const field = (role: string) =>
+      `document.querySelector('input:not([type=color])[aria-labelledby="vibrant-${role}-label vibrant"]')`;
+    const type = async (role: string, value: string) => {
+      await page.evaluate(`(${field(role)}).focus(), (${field(role)}).select()`);
+      if (value) await page.type(value);
+      else await page.press('Backspace', 8);
+      await page.key('Enter');
+    };
+    let app = await launch({ notebook, support });
+    let { page } = app;
+    try {
+      await t.check('off to begin with, and Settings turns it on and off', async () => {
+        await shown(builtInColours('carbon'), 'Carbon as it is');
+        await page.key(',', { meta: true });
+        await page.until(ticked(false), 'the empty checkbox');
+        await page.evaluate(`${box}.click()`);
+        await shown({ ...builtInColours('carbon'), ...vibrantColours('carbon') }, 'vibrant');
+        await eventually(() => saved() === true, 'on in the settings file');
+        await page.evaluate(`${box}.click()`);
+        await shown(builtInColours('carbon'), 'Carbon as it was');
+        await eventually(() => saved() === false, 'off in the settings file');
+      });
+      await t.check('the Command turns it on, and every built-in Theme shows its own', async () => {
+        await paletteRun(page, 'Toggle vibrant colours');
+        await page.until(ticked(true), 'the ticked checkbox');
+        await paletteRun(page, 'Themes');
+        await page.until(`${title} === 'Themes'`, 'the screen');
+        for (const theme of ['pencil', 'sapphire', 'neon', 'paper', 'carbon']) {
+          await pickTheme(page, theme);
+          await shown({ ...builtInColours(theme), ...vibrantColours(theme) }, `vibrant ${theme}`);
+          await page.evaluate(`${box}.click()`);
+          await shown(builtInColours(theme), `${theme} as it is`);
+          await page.evaluate(`${box}.click()`);
+          await page.until(ticked(true), 'on again');
+        }
+      });
+      const own = { ...builtInColours('carbon'), accent: '#f5f5f5' };
+      await t.check('a Theme with none says so, and the Setting keeps its value', async () => {
+        await pickTheme(page, 'Mine');
+        await page.until(`${box}.disabled && ${ticked(true)}`, 'the locked, ticked checkbox');
+        equal(
+          await page.evaluate(why),
+          'This Theme has no vibrant colours. Add them below.',
+          'why on the Themes screen',
+        );
+        await shown(own, 'the Theme as it is');
+        await page.key(',', { meta: true });
+        await page.until(`${title} === 'Settings'`, 'Settings');
+        equal(
+          await page.evaluate(why),
+          'This Theme has no vibrant colours. Add them on the Themes screen.',
+          'why in Settings',
+        );
+        await page.key('p', { meta: true });
+        await page.type('>vibrant');
+        await sleep(200);
+        equal(
+          await page.evaluate(
+            `[...document.querySelectorAll('[cmdk-item]')].filter((i) => i.textContent.includes('Toggle vibrant')).length`,
+          ),
+          0,
+          'the Command in the palette',
+        );
+        await page.key('Escape');
+        equal(saved(), true, 'the Setting');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${field('accent')}`, 'the rows');
+      });
+      await t.check(
+        'one is added, changed and cleared, and the rest of the file kept',
+        async () => {
+          await type('accent', '#eeaa11');
+          await shown({ ...own, accent: '#eeaa11' }, 'the vibrant colour');
+          await eventually(() => !!file().vibrant, 'it in the file');
+          equal(file(), { ...mine, vibrant: { dark: { accent: '#eeaa11' } } }, 'the file');
+          await page.until(`!${box}.disabled`, 'the checkbox to use');
+          // The Theme's own colour of that role, at the same moment as the vibrant one.
+          const plain = `document.querySelector('input:not([type=color])[aria-labelledby=accent-label]')`;
+          await type('accent', '#ffbb22');
+          await page.evaluate(`${plain}.focus(), ${plain}.select()`);
+          await page.type('#eeeeee');
+          await page.key('Enter');
+          await eventually(() => file().dark.accent === '#eeeeee', 'the plain colour in the file');
+          await eventually(
+            () => file().vibrant.dark.accent === '#ffbb22',
+            'the vibrant colour in the file',
+          );
+          const elsewhere = file();
+          elsewhere.vibrant.dark.focus = '#ff5fb0';
+          writeFileSync(path, JSON.stringify(elsewhere));
+          await page.until(`${field('focus')}.value === '#ff5fb0'`, 'the other app’s in its row');
+          await shown({ ...own, accent: '#ffbb22', focus: '#ff5fb0' }, 'the other app’s colour');
+        },
+      );
+      await t.check('the Setting and the colours are there after a launch', async () => {
+        await app.quit();
+        app = await launch({ notebook, support });
+        page = app.page;
+        await shown({ ...own, accent: '#ffbb22', focus: '#ff5fb0' }, 'vibrant after a launch');
+        await paletteRun(page, 'Themes');
+        await page.until(`!!${field('accent')}`, 'the rows');
+        await type('focus', '');
+        await eventually(() => !file().vibrant?.dark?.focus, 'one cleared');
+        await type('accent', '');
+        await eventually(() => !('vibrant' in file()), 'nothing vibrant left in the file');
+        await page.until(`${box}.disabled`, 'the locked checkbox');
+        equal(file(), { ...mine, dark: { ...mine.dark, accent: '#eeeeee' } }, 'the file');
+      });
+    } finally {
+      await app.quit();
+    }
+  },
+};
+
 const themeSamples: Scenario = {
   name: 'Theme samples',
   async run(t) {
@@ -2304,11 +2462,13 @@ const themeSamples: Scenario = {
           await offered('My Neon');
           equal(readdirSync(folder), ['My Neon.json'], 'the Theme files');
           const file = () => JSON.parse(readFileSync(join(folder, 'My Neon.json'), 'utf8'));
-          equal(
-            file(),
-            { name: 'My Neon', version: 1, dark: builtInColours('neon') },
-            'the Theme file',
+          // All twelve colours that can be vibrant, those Neon leaves out as its own.
+          const neon = builtInFile('neon');
+          const vibrant = Object.fromEntries(
+            VIBRANT_ROLES.map((role) => [role, neon.vibrant.dark[role] ?? neon.dark[role]]),
           );
+          equal(Object.keys(vibrant).length, 12, 'the colours that can be vibrant');
+          equal(file(), { ...neon, name: 'My Neon', vibrant: { dark: vibrant } }, 'the Theme file');
           await page.until(`!!${link}`, 'still the built-in Theme on screen');
           await pickTheme(page, 'My Neon');
           const field = `document.querySelector('[aria-labelledby=canvas-label]').nextElementSibling`;
@@ -7323,6 +7483,7 @@ const scenarios = [
   listingUpdate,
   settingsScenario,
   themesScenario,
+  vibrantScenario,
   themeSamples,
   paletteScenario,
   launchScenario,

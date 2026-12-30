@@ -6,7 +6,13 @@
  */
 
 /** The backgrounds a colour can sit on. */
-export type Ground = 'canvas' | 'surface' | 'codeBackground' | 'selection' | 'searchMatch';
+export type Ground =
+  | 'canvas'
+  | 'surface'
+  | 'codeBackground'
+  | 'selection'
+  | 'searchMatch'
+  | 'chipBackground';
 
 type Spec = {
   /** Its name on screen, the only one a person reads there: the key is for Theme files. */
@@ -17,6 +23,8 @@ type Spec = {
   optional?: true;
   /** One of the six roles only the code in a code block reads. */
   code?: true;
+  /** Vibrant colours can change it. The rest, backgrounds, text, dividers and errors, stay the Theme's own. */
+  vibrant?: true;
   /** The backgrounds it has to stand out from, by at least `least` to 1. */
   on?: readonly Ground[];
   /** 4.5 for text, which is what a role with `on` is when this is left out; 3 for a ring or an edge. */
@@ -37,7 +45,7 @@ export const ROLES = {
   textMuted: {
     label: 'Secondary text',
     use: 'dates, counts, Tags',
-    on: [...TEXT_GROUNDS, 'searchMatch'],
+    on: [...TEXT_GROUNDS, 'searchMatch', 'chipBackground'],
   },
   textFaint: {
     label: 'Faint text',
@@ -46,29 +54,39 @@ export const ROLES = {
   },
   border: { label: 'Dividers', use: 'and Sidelines' },
   noteBorder: { label: 'Lines in Notes', use: 'rules, table lines and image edges' },
-  selection: { label: 'Selection', use: 'rows and text' },
-  focus: { label: 'Focus ring', on: EDGE_GROUNDS, least: 3 },
+  selection: { label: 'Selection', use: 'rows and text', vibrant: true },
+  focus: { label: 'Focus ring', vibrant: true, on: EDGE_GROUNDS, least: 3 },
   // A Link is text on the page and while it is selected; a filled button's words are `canvas` on it.
   accent: {
     label: 'Links and accents',
     use: 'the bars over the current View and Pane, filled buttons and the caret',
+    vibrant: true,
     on: ['canvas', 'selection'],
   },
   codeBackground: { label: 'Code background', use: 'code blocks and inline code' },
-  searchMatch: { label: 'Search matches' },
-  error: { label: 'Error messages', on: TEXT_GROUNDS },
+  searchMatch: { label: 'Search matches', vibrant: true },
+  // An Overdue chip's words are in it.
+  error: { label: 'Error messages', on: [...TEXT_GROUNDS, 'chipBackground'] },
   fieldBorder: {
     label: 'Field edges',
     use: 'and those of buttons and checkboxes',
     optional: true,
+    vibrant: true,
     on: EDGE_GROUNDS,
     least: 3,
+  },
+  chipBackground: {
+    label: 'Chips',
+    use: 'due dates and Attachments',
+    optional: true,
+    vibrant: true,
   },
   codeKeyword: {
     label: 'Keywords in code',
     use: 'HTML tag names',
     optional: true,
     code: true,
+    vibrant: true,
     on: CODE_GROUNDS,
   },
   codeString: {
@@ -76,6 +94,7 @@ export const ROLES = {
     use: 'regular expressions',
     optional: true,
     code: true,
+    vibrant: true,
     on: CODE_GROUNDS,
   },
   codeNumber: {
@@ -83,17 +102,31 @@ export const ROLES = {
     use: 'booleans, constants and attribute names',
     optional: true,
     code: true,
+    vibrant: true,
     on: CODE_GROUNDS,
   },
-  codeFunction: { label: 'Functions in code', optional: true, code: true, on: CODE_GROUNDS },
+  codeFunction: {
+    label: 'Functions in code',
+    optional: true,
+    code: true,
+    vibrant: true,
+    on: CODE_GROUNDS,
+  },
   codeType: {
     label: 'Types in code',
     use: 'class names',
     optional: true,
     code: true,
+    vibrant: true,
     on: CODE_GROUNDS,
   },
-  codeComment: { label: 'Comments in code', optional: true, code: true, on: CODE_GROUNDS },
+  codeComment: {
+    label: 'Comments in code',
+    optional: true,
+    code: true,
+    vibrant: true,
+    on: CODE_GROUNDS,
+  },
 } as const satisfies Record<string, Spec>;
 
 export type AnyRole = keyof typeof ROLES;
@@ -103,6 +136,11 @@ export type OptionalRole = {
 /** A role every Theme shows: one its file leaves out is filled in from Paper or Carbon. */
 export type Role = Exclude<AnyRole, OptionalRole>;
 
+/** A role Vibrant colours can change. */
+export type VibrantRole = {
+  [R in AnyRole]: (typeof ROLES)[R] extends { vibrant: true } ? R : never;
+}[AnyRole];
+
 /** What `role` is, with every field there to read. */
 export const specOf = (role: AnyRole): Spec => ROLES[role];
 
@@ -111,6 +149,7 @@ export const REQUIRED_ROLES = ALL_ROLES.filter((r): r is Role => !specOf(r).opti
 export const OPTIONAL_ROLES = ALL_ROLES.filter((r): r is OptionalRole => !!specOf(r).optional);
 /** The code roles. One a Theme leaves out shows that kind of token in greys. */
 export const CODE_ROLES = OPTIONAL_ROLES.filter((r) => specOf(r).code);
+export const VIBRANT_ROLES = ALL_ROLES.filter((r): r is VibrantRole => !!specOf(r).vibrant);
 
 /** The CSS variable a role is set as on the page: `textMuted` is `--text-muted`. */
 export const variable = (role: string) =>

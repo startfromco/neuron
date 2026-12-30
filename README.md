@@ -38,7 +38,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 - **Todos.** Task lists of their own, beside your Notes: reorder by drag or ⌥↑ and ⌥↓, subtasks, attached files, due dates with a time and a repeat, and a Completed section that folds away. Found by Search, tagged, bookmarked, linked and embedded like a Note.
 - **Split view, Tabs, Bookmarks, Archive and Trash**, all from the keyboard. Show the Left sidebar (⌥⌘←) to keep your Tabs beside your Notes.
 - **Right sidebar** (⌥⌘→). Your last Notebooks one click away, a calendar, and every Task with a due date across your Todos, to complete from there.
-- **Themes.** Carbon, Pencil, Sapphire, Neon and Paper built in; your own is thirteen colours in a JSON file, and up to seven more to light the edges of fields and colour code. Change its colours in the file, or with a colour picker on the Themes screen, which also shows the built-in ones' colours and saves one as a sample file to start from.
+- **Themes.** Carbon, Pencil, Sapphire, Neon and Paper built in; your own is thirteen colours in a JSON file, and up to eight more to light the edges of fields, fill chips and colour code. Turn on Vibrant colours for a livelier look: each built-in Theme has its own set, and yours can too. Change its colours in the file, or with a colour picker on the Themes screen, which also shows the built-in ones' colours and saves one as a sample file to start from.
 
 ## Fast, and measured
 

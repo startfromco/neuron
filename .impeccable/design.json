@@ -188,17 +188,17 @@
     "rules": [
       {
         "name": "The No Hue Rule",
-        "body": "No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast. Neon is the one Theme with an accent colour, a lime on every edge and link, and with coloured code, and it never relies on either. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong.",
+        "body": "No built-in Theme uses hue to carry meaning. Carbon, Pencil and Paper carry no colour at all; Sapphire's ground and greys share one indigo cast. Neon is the one Theme with an accent colour, a lime on every edge and link, and with coloured code, and it never relies on either. Meaning is carried by words, weight, underline and shade. If a design needs red to be understood, the words are wrong. The one exception to the greys is Vibrant colours, a Setting that is off by default and carries no meaning when on.",
         "section": "colors"
       },
       {
         "name": "The 4.5 Floor Rule",
-        "body": "Every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. With Increase Contrast on, each grey steps one place toward ink.",
+        "body": "With Vibrant colours on or off, every text role (ink, pencil, graphite, error ink) meets 4.5 to 1 on paper, sheet, code paper and highlight, and ink and pencil also on found. With Increase Contrast on, each grey steps one place toward ink.",
         "section": "colors"
       },
       {
         "name": "The Thirteen Roles Rule",
-        "body": "Every colour in the UI is one of the thirteen Theme roles, set as CSS variables. A rebuild introduces no fourteenth. A Theme may also set optional roles: one for the edges of fields, and six for the code in a code block.",
+        "body": "Every colour in the UI is one of the thirteen Theme roles, set as CSS variables. A rebuild introduces no fourteenth. A Theme may also set optional roles: one for the edges of fields, one for chips, and six for the code in a code block. Vibrant colours adds no role: it gives twelve of these another value.",
         "section": "colors"
       },
       {
