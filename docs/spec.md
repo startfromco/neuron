@@ -698,7 +698,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 | `selection` | Selection | `#331742` | `#4a251c` | `#3b3163` | `#2e2560` | `#ece0f5` |
 | `focus` | Focus ring | `#bb3381` | `#6fa9d6` | `#ffc46b` | `#ff5fb0` | `#7b3fb5` |
 | `accent` | Links and accents | `#eeaa11` | `#f2937a` | `#ff8fcb` | not set | `#2457b8` |
-| `searchMatch` | Search matches | `#5c1a40` | `#54421a` | `#5a2f5e` | `#5a1748` | `#ffd966` |
+| `searchMatch` | Search matches | `#631c45` | `#55431a` | `#653569` | `#701d59` | `#f7d263` |
 | `fieldBorder` | Field edges | `#4fb3b3` | `#8db580` | `#5cc8e8` | `#22d3ee` | `#1f7f7c` |
 | `chipBackground` | Chips | `#1e1e1e` | `#2f2f2d` | `#373947` | `#1f3818` | `#e6e6e1` |
 | `codeKeyword` | Keywords in code | `#e77db6` | `#f2937a` | `#ff8fcb` | not set | `#b0246e` |
@@ -713,6 +713,7 @@ Carbon is the black and grey ramp of T3 Code's dark theme, flattened to opaque c
 - A role the list leaves out keeps the Theme's own colour, and nothing fills it in from another Theme: Neon keeps its lime `accent` and its code colours. A list that sets `selection` but not `chipBackground` leaves chips as they were, not in the vibrant selection.
 - Chips stay grey in every built-in Theme: each sets `chipBackground` to its own `selection`.
 - Each built-in Theme meets the same contrast with them as without, with Increase Contrast on too, which moves no vibrant colour.
+- In each built-in Theme a Search match stands out from the Selection at least as much with them as without: on the selected result of Search a match is painted on the Selection, and is never told from it by hue alone.
 
 **No Appearance Setting.** Light or dark is the Theme's own. A Theme file with both lists follows the Mac; nothing else does.
 

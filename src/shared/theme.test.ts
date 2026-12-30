@@ -417,6 +417,17 @@ test('with vibrant colours on, a built-in Theme shows its vibrant list over its 
     }
 });
 
+test('a Search match stands out from the selected row as much with vibrant colours on as off', () => {
+  // On the selected result of Search a match is painted on the selection, and must not be told by hue alone.
+  for (const name of NAMES) {
+    const own = coloursOf(built(name), false).colours;
+    const { colours } = coloursOf(built(name), false, false, true);
+    expect(contrast(colours.searchMatch, colours.selection), `${name}`).toBeGreaterThanOrEqual(
+      contrast(own.searchMatch, own.selection),
+    );
+  }
+});
+
 test('Neon keeps its lime and its code colours with vibrant colours on', () => {
   const { colours } = coloursOf(built('neon'), false, false, true);
   const { accent, border, noteBorder } = neon;

@@ -27,7 +27,7 @@
     "dark": {
       "selection": "#2e2560",
       "focus": "#ff5fb0",
-      "searchMatch": "#5a1748",
+      "searchMatch": "#701d59",
       "fieldBorder": "#22d3ee",
       "chipBackground": "#1f3818"
     }
