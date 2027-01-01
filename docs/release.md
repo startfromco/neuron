@@ -161,6 +161,7 @@ xattr -dr com.apple.quarantine /Applications/Neuron.app
 
 Before Publish is done nothing is public. Something passing, such as GitHub being slow: **Re-run failed jobs**. It keeps the version, and replaces the draft marked `(unfinished)` that an earlier try left. The message on the run's page says what else is wrong:
 
+- **Build says it was cancelled, after about 15 minutes and with no log**: GitHub had no Mac free ("The job was not acquired by Runner"). Nothing is wrong with the code. **Re-run failed jobs**, later if it happens again.
 - **The code, or its tests**: merge a fix into `main` and start a new run, for a Release after a new Pre-release. Re-running the old one would build the old commit. Delete an `(unfinished)` draft it left.
 - **"nothing to publish"**: `main` is still at the commit of the last version. There is nothing to do until something lands.
 - **"not higher than"**: the version given by hand is too low. Start a run with a higher one, or with none.
