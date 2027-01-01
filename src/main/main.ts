@@ -81,7 +81,7 @@ import { notebookIndex, type NotebookIndex } from './notebook-index';
 import { toOthers, toOthersUnfollowed } from './others';
 import { firstCanvas, notebookThemes } from './themes';
 import { restoreAll, review, trashAll } from './trash';
-import { latestRelease } from './update';
+import { findUpdate } from './update';
 import { repository } from '../../package.json';
 import { changeDetector } from './watch';
 
@@ -887,7 +887,7 @@ ipcMain.once('app:usable', () => {
 });
 
 // Once at launch, after the first window is usable, so the check never delays it.
-const checkForUpdate = () => latestRelease(app.getVersion(), repository.replace(/^github:/, ''));
+const checkForUpdate = () => findUpdate(app.getVersion(), repository.replace(/^github:/, ''));
 let update = new Promise<void>((usable) => ipcMain.once('app:usable', () => usable())).then(
   checkForUpdate,
 );

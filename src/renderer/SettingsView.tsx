@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { useFormatForDisplay } from '@tanstack/react-hotkeys';
 import { CheckIcon, ChevronDownIcon, RotateCcwIcon } from 'lucide-react';
+import type { Update } from '../shared/notebook';
 import {
   accepts,
   DEFAULTS,
@@ -55,8 +56,8 @@ type Props = {
   themeRead: ThemeRead;
   /** The list of that Theme on screen. */
   scheme: Scheme;
-  /** A newer released version, when the update check found one. */
-  update: string | null;
+  /** What the update check found, if anything. */
+  update: Update | null;
   /** The built-in Themes, then those in .neuron/themes: the palette's own list. */
   themes: { label: string; value: string }[];
   /** Saves `changes`, or what they make of the latest Settings asked for. */
@@ -491,7 +492,7 @@ export function SettingsView({
         <h1 className={TITLE}>Settings</h1>
         {update && (
           <p className="text-pencil">
-            Neuron {update} is available. Update with brew upgrade --cask neuron.
+            Neuron {update.version} is available. Update with {update.command}.
           </p>
         )}
         {problem && <p className="text-pencil">{MESSAGES[problem]}</p>}

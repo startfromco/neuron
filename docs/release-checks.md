@@ -229,7 +229,7 @@ Still needs the user (per [#64](https://github.com/startfromco/neuron/issues/64)
 
 | Check | Status |
 |---|---|
-| Quarantine-stripping cask on the user's Mac; unsigned casks in a personal tap | **open** [#62](https://github.com/startfromco/neuron/issues/62): code merged, Homebrew docs checked. Needs the user to create the tap repo and install once. |
+| Quarantine-stripping cask on the user's Mac; unsigned casks in a personal tap | **open** [#62](https://github.com/startfromco/neuron/issues/62): the casks are written and wait as pull requests in `startfromco/tap`. Needs one install of the first Pre-release. |
 | Built-in updater fully silent without extra code | **open**: [#63](https://github.com/startfromco/neuron/issues/63), skipped. |
 | Unsigned copy updating to the first signed build | **open**: [#63](https://github.com/startfromco/neuron/issues/63), skipped. |
 

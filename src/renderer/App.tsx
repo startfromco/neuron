@@ -48,6 +48,7 @@ import {
   type Folder,
   type Made,
   type Opened,
+  type Update,
 } from '../shared/notebook';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
@@ -567,7 +568,7 @@ export function App({ saved }: { saved: Opened }) {
 
   const [onboarding, addNotebook, stopOnboarding] = useOnboarding();
   // The launch check's answer, once main has it; a failed or offline check leaves it null.
-  const [update, setUpdate] = useState<string | null>(null);
+  const [update, setUpdate] = useState<Update | null>(null);
   useEffect(() => void window.neuron.update().then(setUpdate), []);
 
   const refresh = useCallback(async () => {
