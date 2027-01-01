@@ -12,11 +12,12 @@ Neuron is a Markdown notes app for the Mac that never makes you wait. Your Noteb
 
 ### Install
 
-Neuron needs an Apple silicon Mac with macOS 13 or later. Pick one; a Mac has one or the other:
+Neuron needs an Apple silicon Mac with macOS 13 or later.
 
 ```sh
-brew install --cask startfromco/tap/neuron      # Releases
-brew install --cask startfromco/tap/neuron@pre  # Pre-releases, published each Friday
+brew install --cask startfromco/tap/neuron@pre
 ```
+
+That is the newest version, whether a Pre-release, published each Friday, or a Release. Once the first Release is out, you can have Releases alone instead: `brew install --cask startfromco/tap/neuron`. A Mac has one or the other.
 
 Neuron is not signed with an Apple certificate yet. Installing it with Homebrew clears the mark that makes macOS refuse such an app. Then open it and pick a folder, one with Notes in it or an empty one.

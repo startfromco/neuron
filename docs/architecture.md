@@ -56,7 +56,7 @@ Rules that hold the shape together:
 | `listed.ts` | The Right sidebar's rows of Notebooks, from what was last seen of each folder (is it there, its Avatar), so showing the sidebar reads nothing. It looks again at launch, when a window comes to the front and when the registry changes, each Notebook on its own, so a drive that does not answer holds back only its own row. |
 | `explorer-state.ts` | Per-Notebook state kept on this Mac: open Tabs, unfolded Folders, split width, window bounds. |
 | `onboarding.ts` | Surveying a chosen folder (Note count, online-only files, Special folders) and adding it as a Notebook. |
-| `update.ts` | The launch-time check for a newer GitHub Release. Neuron never updates itself. |
+| `update.ts` | The check, at launch and on request, for a newer version that suits the one running. Neuron never updates itself. |
 
 ### Where state lives
 
@@ -103,8 +103,8 @@ Rules that hold the shape together:
 - **Build.** Electron Forge with its Vite plugin: `vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`, wired in `forge.config.mts`. Tailwind CSS 4 through `@tailwindcss/vite`.
 - **Hardening.** Electron Fuses in `forge.config.mts`: no `RunAsNode`, no `NODE_OPTIONS`, no inspector flags, ASAR integrity validation, app loaded only from the ASAR. A content security policy in `index.html`; Excalidraw needs only `data:` images added, never `'unsafe-eval'`.
 - **Packaging.** `pnpm package` builds `out/Neuron-darwin-arm64/Neuron.app` for Apple silicon. Icon in `packaging/`.
-- **Versioning.** `scripts/next-version.ts` works out the next version from the Conventional Commits since the last Release (`version.ts` has the rules, and `src/shared/version.ts` the order of versions). Merging changes no version. See [`release.md`](release.md#versions).
-- **Pre-release.** `.github/workflows/release.yml` checks, builds and publishes one: `scripts/plan.ts` decides what the run makes, `launch-check.ts` opens the zipped app, `notes.ts` writes the notes, `publish.ts` makes it public and `record-version.ts` updates the cask in the tap. See [`release.md`](release.md#pre-releases).
+- **Versioning.** `scripts/history.ts` reads the changes from the Conventional Commits, once for the version and the notes alike. `scripts/version.ts` has the rules of the next version, and `src/shared/version.ts` the order of versions; `scripts/next-version.ts` prints it. Merging changes no version. See [`release.md`](release.md#versions).
+- **Pre-release.** `.github/workflows/release.yml` checks, builds and publishes one: `scripts/plan.ts` decides what the run makes, `release.ts` packages and zips the app, `launch-check.ts` opens the zipped app, `notes.ts` writes the notes, `publish.ts` makes it public and `record-version.ts` updates the cask in the tap. See [`release.md`](release.md#pre-releases).
 - **Release.** The same workflow builds one from the latest Pre-release's commit and leaves a draft. Publishing it starts `.github/workflows/after-release.yml`: `scripts/after-release.ts` decides which casks get it, and `record-version.ts` writes the version into them and into `package.json` on `main`. See [`release.md`](release.md#releases).
 
 ## Testing and budgets

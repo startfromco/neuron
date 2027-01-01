@@ -765,7 +765,7 @@ From [Distribution](https://github.com/startfromco/neuron/issues/25).
 **Both stages.** Apple silicon only. There are two kinds of version, both built on GitHub from a clean checkout, after the same checks as a pull request ([ADR 0009](adr/0009-releases-promote-a-pre-release.md), steps in [`release.md`](release.md)):
 
 - A **Pre-release**, such as `1.47.0-pre.20270115.12`, is published each Friday from the head of `main`, or sooner by hand. A week with no feature, fix or performance change has none.
-- A **Release**, such as `1.47.0`, is promoted from the latest Pre-release's commit when the user decides, never straight from `main`. It waits as a draft until the regression net and the budgets (section 3) pass on the reference Mac. While it waits, no Pre-release is published.
+- A **Release**, such as `1.47.0`, is promoted from the latest Pre-release's commit when the owner decides, never straight from `main`. It waits as a draft until the regression net and the budgets (section 3) pass on the reference Mac. While it waits, no Pre-release is published.
 
 A Pre-release has notes of what changed since the version before, a Release of everything since the last Release. A public version's files are never replaced.
 
