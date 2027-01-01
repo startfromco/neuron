@@ -14,3 +14,4 @@ The version changes once per Release. It is worked out from the commits since th
 
 - A merge made after the latest Pre-release waits for the next one.
 - The speed budgets were set on the reference Mac, so CI cannot judge them. A Release stays a draft until the user has run `pnpm net` and `pnpm bench` on that commit.
+- While that draft waits, no Pre-release is published. One would have newer code under a lower number, so publishing the draft would take people on it back.

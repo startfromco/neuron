@@ -21,7 +21,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 
 ## Why Neuron
 
-- **Instant at 10,000 Notes.** Every action has a time budget, and a release can't ship if it misses one. [See the numbers.](#fast-and-measured)
+- **Instant at 10,000 Notes.** Every action has a time budget, and a Release waits until the budgets pass on our reference Mac. [See the numbers.](#fast-and-measured)
 - **Made to share with agents.** Saves are atomic, so an agent never reads a half-written Note. Outside changes show up on their own, and if you and an agent edit the same Note at once, neither version is lost.
 - **Just files.** Notes are `.md`, Drawings are `.excalidraw`, Settings and Themes are JSON in the folder. Neuron changes only the lines it owns, and works side by side with Obsidian and Dropbox.
 - **Keyboard first.** Every action is in the Command palette (⌘P), and most have a Shortcut you can rebind.
@@ -42,7 +42,7 @@ Your notes are a plain folder of Markdown files. You write in Neuron; Claude Cod
 
 ## Fast, and measured
 
-Every number below comes from the packaged app driving a generated Notebook of **10,000 Notes** (five of them 1 MB) on an Apple silicon Mac. These checks run before every release. Anything more than 20% over budget blocks it.
+Every number below comes from the packaged app driving a generated Notebook of **10,000 Notes** (five of them 1 MB) on an Apple silicon Mac. Each Release waits as a draft until these checks pass there; anything more than 20% over budget fails them. Pre-releases are not held to them.
 
 | Action                                             | Measured | Budget |
 | -------------------------------------------------- | -------: | -----: |
@@ -72,11 +72,14 @@ Measured December 2026 on Neuron's reference Mac. Run them yourself with `pnpm b
 
 Neuron runs on Apple silicon Macs with macOS 13 Ventura or later.
 
+Pick one; a Mac has one or the other, with the same app data:
+
 ```sh
-brew install --cask startfromco/neuron/neuron
+brew install --cask startfromco/tap/neuron      # Releases
+brew install --cask startfromco/tap/neuron@pre  # Pre-releases, published each Friday
 ```
 
-Open it and pick a folder: one that already has Notes, or an empty one to start fresh. Neuron writes nothing until you choose **Add Notebook**. To update, run `brew upgrade --cask neuron`; Neuron tells you in Settings when a new version is out.
+Open it and pick a folder: one that already has Notes, or an empty one to start fresh. Neuron writes nothing until you choose **Add Notebook**. To update, run `brew upgrade --cask neuron` (or `neuron@pre`); Neuron tells you in Settings when a new version is out.
 
 ## Upgrading
 
@@ -117,6 +120,6 @@ You'll need Node.js 22.12 or later and pnpm. Start with these:
 - [Glossary](GLOSSARY.md): the words the app and code use.
 - [Decisions](docs/adr/): why Electron, why CodeMirror, and more.
 - [Agent guide](AGENTS.md): commands, Git workflow and code rules.
-- [Releasing](docs/release.md): the Homebrew tap and the release command.
+- [Releasing](docs/release.md): how Pre-releases and Releases are made, and what to do when one goes wrong.
 
 Issues and ideas go to [GitHub Issues](https://github.com/startfromco/neuron/issues). Work on a branch, use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), and run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm format:check` before you push.
