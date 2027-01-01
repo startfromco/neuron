@@ -6,12 +6,17 @@ on:
     - cron: '8 9 * * 5'
   workflow_dispatch:
     inputs:
+      kind:
+        description: What to make. A Release is the code of the latest Pre-release, and waits as a draft
+        type: choice
+        options: [Pre-release, Release]
+        default: Pre-release
       trial:
         description: Trial. Do everything but publish
         type: boolean
         default: false
       version:
-        description: The next Release's number, such as 1.47.0. Left blank, it is worked out from the commits
+        description: The Release's number, such as 1.47.0. Left blank, it is worked out from the commits
         type: string
   # A pull request that changes how a version is made tries it, and can never publish one.
   pull_request:
@@ -28,17 +33,41 @@ on:
 
 permissions: {}
 
-# Runs that can publish wait for each other, and none is dropped or cancelled. A trial waits for nothing.
+# Runs that can publish wait for each other and for after-release.yml's, and none is dropped or cancelled. A trial
+# waits for nothing.
 concurrency:
   group: release-${{ github.event_name != 'pull_request' && !inputs.trial && 'publish' || github.run_id }}
   queue: max
 
 jobs:
+  # While the draft of a Release waits, nothing else is published. Only a token that can write sees drafts, so this
+  # is all that the job holding it does. An unfinished draft is what a failed scripts/publish.ts left.
+  drafts:
+    name: Drafts
+    if: github.repository == 'startfromco/neuron' && github.event_name != 'pull_request' && !inputs.trial
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      waiting: ${{ steps.drafts.outputs.waiting }}
+    steps:
+      - id: drafts
+        name: Look for the draft of a Release
+        run: |
+          waiting=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+            .[] | select(.draft and (.tag_name | test("^[0-9]+[.][0-9]+[.][0-9]+$"))
+              and (.name // "" | endswith(" (unfinished)") | not)) | .tag_name')
+          echo "waiting=${waiting//$'\n'/, }" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # Every later job works from what this one decides. With no version, there is nothing to do and none of them runs.
   plan:
     name: Plan
+    needs: drafts
     if: >-
-      github.repository == 'startfromco/neuron' &&
+      !cancelled() && github.repository == 'startfromco/neuron' && needs.drafts.result != 'failure' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -49,6 +78,7 @@ jobs:
       previous: ${{ steps.plan.outputs.previous }}
       commit: ${{ steps.plan.outputs.commit }}
       trial: ${{ steps.plan.outputs.trial }}
+      kind: ${{ steps.plan.outputs.kind }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,22 +90,24 @@ jobs:
       - id: plan
         run: node scripts/plan.ts
         env:
+          KIND: ${{ inputs.kind }}
           TRIAL: ${{ inputs.trial }}
           PAUSED: ${{ vars.PAUSE_PRERELEASE }}
           VERSION: ${{ inputs.version }}
+          WAITING: ${{ needs.drafts.outputs.waiting }}
 
-  # A pull request has these already, and calling them here would cancel its own.
+  # From here on, `if` names what must have passed: a plain `needs` would skip the job when one before it was
+  # skipped, as Drafts is in a trial. A pull request has these checks already, and calling them would cancel its own.
   checks:
     name: Checks
     needs: plan
-    if: needs.plan.outputs.version != '' && github.event_name != 'pull_request'
+    if: ${{ !cancelled() && needs.plan.outputs.version != '' && github.event_name != 'pull_request' }}
     permissions:
       contents: read
     uses: ./.github/workflows/checks.yml
     with:
       ref: ${{ needs.plan.outputs.commit }}
 
-  # From here on, `if` names what must have passed: a plain `needs` would skip the job when Checks is skipped.
   build:
     name: Build
     needs: [plan, checks]
@@ -136,6 +168,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    outputs:
+      summary: ${{ steps.notes.outputs.summary }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,3 +232,46 @@ jobs:
           COMMIT: ${{ needs.plan.outputs.commit }}
           ZIP: files/Neuron-${{ needs.plan.outputs.version }}-arm64.zip
           NOTES: files/notes.md
+          SUMMARY: ${{ needs.notes.outputs.summary }}
+
+  # On its own, so that "Re-run failed jobs" tries the tap again without publishing again. A trial only shows the
+  # change. A Release gets to the tap once its draft is published (after-release.yml).
+  tap:
+    name: Tap
+    needs: [plan, build, publish]
+    if: >-
+      !cancelled() && needs.plan.outputs.kind == 'Pre-release' && needs.build.result == 'success' &&
+      (needs.publish.result == 'success' || needs.plan.outputs.trial == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: app
+        name: Sign in as the GitHub App, to the tap alone
+        if: needs.plan.outputs.trial == 'false'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          # GitHub takes the App ID here as well, and the action's own input for it is deprecated.
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: startfromco
+          repositories: homebrew-tap
+          permission-contents: write
+      - name: Update neuron@pre
+        run: node scripts/record-version.ts
+        env:
+          # The tap is public, so a trial reads it with this run's own token.
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          REPO: startfromco/homebrew-tap
+          FILE: Casks/neuron@pre.rb
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+          TRIAL: ${{ needs.plan.outputs.trial }}

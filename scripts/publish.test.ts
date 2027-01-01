@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 type Release = {
   id: number;
   tag_name: string;
+  name?: string;
   target_commitish: string;
   body: string;
   draft: boolean;
@@ -31,12 +32,12 @@ const answer = (body) => {
 state.calls.push(method + ' ' + path);
 if (state.fail && (method + ' ' + path).includes(state.fail)) {
   fs.writeFileSync(process.env.GITHUB_STUB, JSON.stringify(state));
-  console.error('gh: Server Error (HTTP 502)');
+  console.error(state.failure ?? 'gh: Server Error (HTTP 502)');
   process.exit(1);
 }
 const id = Number(/releases\\/(\\d+)/.exec(path)?.[1]);
 const release = state.releases.find((r) => r.id === id);
-if (path.includes('/matching-refs/tags')) answer(state.tags.map((t) => ({ ref: 'refs/tags/' + t })));
+if (path.includes('/matching-refs/tags')) answer(state.tags.map((t) => ({ ref: 'refs/tags/' + t, object: { sha: state.commits[t] ?? 'f'.repeat(40) } })));
 if (method === 'GET') answer(state.releases);
 if (method === 'DELETE') {
   state.releases = state.releases.filter((r) => r !== release);
@@ -63,9 +64,12 @@ answer({ ...made, upload_url: 'https://uploads.github.com/repos/a/b/releases/' +
 let dir: string;
 type State = {
   tags: string[];
+  /** The commits of the tags that matter. */
+  commits: Record<string, string>;
   releases: Release[];
   calls: string[];
   fail?: string;
+  failure?: string;
   corrupt?: string;
 };
 let github: State;
@@ -75,7 +79,7 @@ beforeEach(() => {
   chmodSync(join(dir, 'gh'), 0o755);
   writeFileSync(join(dir, 'Neuron.zip'), 'the app');
   writeFileSync(join(dir, 'notes.md'), 'What is new.\n');
-  github = { tags: ['1.46.7'], releases: [], calls: [] };
+  github = { tags: ['1.46.7'], commits: {}, releases: [], calls: [] };
 });
 afterEach(() => rmSync(dir, { recursive: true }));
 
@@ -83,8 +87,10 @@ const VERSION = '1.47.0-pre.20270115.12';
 const COMMIT = 'c'.repeat(40);
 const DIGEST = `sha256:${execFileSync('shasum', ['-a', '256'], { input: 'the app', encoding: 'utf8' }).split(' ')[0]}`;
 
-function publish(version = VERSION) {
+function publish(version = VERSION, env: Record<string, string> = {}) {
   const state = join(dir, 'state.json');
+  const summary = join(dir, 'summary.md');
+  writeFileSync(summary, '');
   writeFileSync(state, JSON.stringify({ ...github, calls: [] }));
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
@@ -97,16 +103,18 @@ function publish(version = VERSION) {
         PATH: `${dir}:${process.env.PATH}`,
         GITHUB_STUB: state,
         GITHUB_REPOSITORY: 'a/b',
-        GITHUB_STEP_SUMMARY: '',
+        GITHUB_STEP_SUMMARY: summary,
         VERSION: version,
         COMMIT,
         ZIP: 'Neuron.zip',
         NOTES: 'notes.md',
+        SUMMARY: 'ok',
+        ...env,
       },
     },
   );
   github = JSON.parse(readFileSync(state, 'utf8'));
-  return { status, said: stdout + stderr };
+  return { status, said: stdout + stderr, summary: readFileSync(summary, 'utf8') };
 }
 const draft = (over: Partial<Release> = {}): Release => ({
   id: 7,
@@ -153,7 +161,7 @@ test('a run that fails partway leaves nothing public, and can be run again', () 
 });
 
 test("leaves other versions' drafts alone", () => {
-  github.releases = [draft({ id: 8, tag_name: '1.47.0' })];
+  github.releases = [draft({ id: 8, tag_name: '1.46.8-pre.20270108.11' })];
   expect(publish().status).toBe(0);
   expect(github.releases).toHaveLength(2);
 });
@@ -183,7 +191,93 @@ test('a late re-run is refused once a higher version is out', () => {
   expect(github.releases).toEqual([]);
 });
 
-test('a Release is not published by this path', () => {
-  expect(publish('1.47.0')).toMatchObject({ status: 1 });
-  expect(github.calls).toEqual([]);
+const RELEASE = '1.47.0';
+const promote = (env?: Record<string, string>) => publish(RELEASE, env);
+/** As it is once this run's Pre-release is out, and the owner promotes it. */
+const promotable = () => {
+  github.tags.push(VERSION);
+  github.commits[VERSION] = COMMIT;
+};
+
+test('a Release stays a draft, and the run says what the owner does next', () => {
+  promotable();
+  const run = promote();
+  expect(run).toMatchObject({ status: 0 });
+  expect(github.releases).toMatchObject([
+    {
+      tag_name: RELEASE,
+      target_commitish: COMMIT,
+      name: RELEASE,
+      body: 'What is new.\n',
+      draft: true,
+      prerelease: false,
+      assets: [{ name: 'Neuron.zip', digest: DIGEST }],
+    },
+  ]);
+  expect(github.tags).not.toContain(RELEASE);
+  for (const text of [COMMIT, 'pnpm bench:notebook', 'pnpm net', 'Set as the latest release'])
+    expect(run.summary).toContain(text);
+  expect(run.summary).not.toContain('no summary');
+});
+
+test('a missing summary is flagged on the run, not in the notes', () => {
+  promotable();
+  expect(promote({ SUMMARY: 'missing' }).summary).toContain('no summary');
+  expect(github.releases[0]!.body).toBe('What is new.\n');
+});
+
+test("a finished draft is the owner's: it is never replaced", () => {
+  promotable();
+  promote();
+  github.releases[0]!.body = 'Edited by the owner.';
+  // The same run's job again, with the same zip: what it would make is already there.
+  expect(promote()).toMatchObject({ status: 0, summary: expect.stringContaining('pnpm net') });
+  writeFileSync(join(dir, 'Neuron.zip'), 'the app, built again');
+  const again = promote();
+  expect(again).toMatchObject({ status: 1, said: expect.stringContaining('delete it by hand') });
+  expect(github.releases).toMatchObject([{ body: 'Edited by the owner.' }]);
+  // One the owner started by hand, with no zip in it yet.
+  github.releases = [draft({ tag_name: RELEASE, prerelease: false })];
+  expect(promote()).toMatchObject({ status: 1 });
+  expect(github.releases).toMatchObject([{ body: 'half done' }]);
+});
+
+test('a half-uploaded draft of a Release is replaced by the next try', () => {
+  promotable();
+  for (const fail of ['POST https://uploads', 'PATCH']) {
+    github.fail = fail;
+    expect(promote()).toMatchObject({ status: 1 });
+    expect(github.releases).toMatchObject([{ name: '1.47.0 (unfinished)' }]);
+  }
+  delete github.fail;
+  expect(promote()).toMatchObject({ status: 0 });
+  expect(github.releases).toMatchObject([{ name: RELEASE, draft: true }]);
+});
+
+test('no Pre-release comes out while the draft of a Release waits', () => {
+  github.releases = [draft({ tag_name: '1.46.8', name: '1.46.8' })];
+  const run = publish();
+  expect(run).toMatchObject({ status: 1, said: expect.stringContaining('draft of 1.46.8') });
+  expect(isPublic()).toEqual([]);
+  // A leftover cannot be published by mistake, so it holds nothing up.
+  github.releases[0]!.name = '1.46.8 (unfinished)';
+  expect(publish().status).toBe(0);
+});
+
+test('a late re-run does not draft a Release that lacks the latest Pre-release', () => {
+  promotable();
+  github.tags.push('1.47.0-pre.20270122.14');
+  const run = promote();
+  expect(run).toMatchObject({
+    status: 1,
+    said: expect.stringContaining('1.47.0-pre.20270122.14'),
+  });
+  expect(github.releases).toEqual([]);
+});
+
+test('says what to do when GitHub refuses a commit with older workflows', () => {
+  promotable();
+  github.fail = 'POST repos';
+  github.failure = 'gh: Resource not accessible by integration (HTTP 403)';
+  expect(promote().said).toMatch(/::error::.*workflow.*new Pre-release/);
 });
