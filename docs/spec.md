@@ -753,7 +753,7 @@ From [Distribution](https://github.com/startfromco/neuron/issues/25).
 **Now: unsigned, through Homebrew.**
 
 - Neuron ships unsigned through the user's own Homebrew tap. Install with `brew install --cask`, update with `brew upgrade --cask`.
-- Each release is a zip on a GitHub Release; the cask points at it. No DMG.
+- Each version is a zip on GitHub; the cask points at it. No DMG.
 - The cask strips the macOS quarantine mark after install.
 - Neuron cannot update itself while unsigned. It checks GitHub once at launch and shows a quiet "update available" line in Settings, with the brew command for the version running. A Release is told only about a newer Release; a Pre-release about the newest version of either kind. Check for updates is a Command.
 
@@ -762,7 +762,12 @@ From [Distribution](https://github.com/startfromco/neuron/issues/25).
 - Signed with an individual Developer ID Application certificate and notarised. No Mac App Store.
 - Electron's built-in updater is switched on against the free update service. Updates download quietly and apply at the next start. Brew stays as a second way to install.
 
-**Both stages.** Apple silicon only. Builds are made on the user's Mac with one release command, which also updates the cask's version and checksum in the tap repo. One release channel, plain version numbers, no beta track.
+**Both stages.** Apple silicon only. There are two kinds of version, both built on GitHub from a clean checkout, after the same checks as a pull request ([ADR 0009](adr/0009-releases-promote-a-pre-release.md), steps in [`release.md`](release.md)):
+
+- A **Pre-release**, such as `1.47.0-pre.20270115.12`, is published each Friday from the head of `main`, or sooner by hand. A week with no feature, fix or performance change has none.
+- A **Release**, such as `1.47.0`, is promoted from the latest Pre-release's commit when the user decides, never straight from `main`.
+
+Each has notes of what changed since the one before. A public version's files are never replaced.
 
 ## 20. Later tier
 
