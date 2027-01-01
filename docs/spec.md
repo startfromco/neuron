@@ -755,7 +755,7 @@ From [Distribution](https://github.com/startfromco/neuron/issues/25).
 - Neuron ships unsigned through the user's own Homebrew tap. Install with `brew install --cask`, update with `brew upgrade --cask`.
 - Each release is a zip on a GitHub Release; the cask points at it. No DMG.
 - The cask strips the macOS quarantine mark after install.
-- Neuron cannot update itself while unsigned. It checks GitHub once at launch and shows a quiet "update available" line in Settings. Check for updates is a Command.
+- Neuron cannot update itself while unsigned. It checks GitHub once at launch and shows a quiet "update available" line in Settings, with the brew command for the version running. A Release is told only about a newer Release; a Pre-release about the newest version of either kind. Check for updates is a Command.
 
 **At the v1 release: signed.** This waits on [Get an Apple Developer ID for signing](https://github.com/startfromco/neuron/issues/31).
 
