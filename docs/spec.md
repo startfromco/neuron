@@ -495,7 +495,7 @@ From [Everyday flows](https://github.com/startfromco/neuron/issues/27). One Note
 
 **New Folder.** A row appears in the same place with its name ready to type. Enter creates it; Esc cancels and nothing is created.
 
-**Rename.** In the Explorer the selected row's Title becomes editable in place; Enter confirms, Esc cancels. In the Editor the cursor goes to the Title with all of it selected. Folders rename the same way.
+**Rename.** In the Explorer the selected row's Title becomes editable in place; Enter confirms, Esc cancels, and clicks in it act on its text alone: a double-click selects a word and opens nothing. In the Editor the cursor goes to the Title with all of it selected. Folders rename the same way.
 
 **Move.** A Folder picker that looks like the Command palette: type to narrow, Enter moves. "Notebook root" is always the first row; "Create Folder '…'" appears when nothing matches. It moves a Folder as well as a Note.
 
