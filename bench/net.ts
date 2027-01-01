@@ -170,8 +170,16 @@ async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) 
   await press(page, x0, y0, x1, y1);
   await mouse(page, 'mouseReleased', x1, y1, 0);
 }
-/** One mouse event at a point of the window, the left button down while `buttons` is 1; `clickCount` 2 is a double-click's second press. */
-const mouse = (page: Page, type: string, x: number, y: number, buttons: number, clickCount = 1) =>
+/** One mouse event at a point of the window, the left button down while `buttons` is 1; `clickCount` 2 is a double-click's second press and `shift` holds ⇧. */
+const mouse = (
+  page: Page,
+  type: string,
+  x: number,
+  y: number,
+  buttons: number,
+  clickCount = 1,
+  shift = false,
+) =>
   page.send('Input.dispatchMouseEvent', {
     type,
     x,
@@ -180,12 +188,18 @@ const mouse = (page: Page, type: string, x: number, y: number, buttons: number, 
     button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
     buttons,
     clickCount,
+    modifiers: shift ? 8 : 0,
   });
 /** Moves the mouse to a point of the window and clicks there. */
 async function clickAt(page: Page, x: number, y: number) {
   await mouse(page, 'mouseMoved', x, y, 0);
   await mouse(page, 'mousePressed', x, y, 1);
   await mouse(page, 'mouseReleased', x, y, 0);
+}
+/** Right-clicks a point of the window. */
+async function rightClickAt(page: Page, x: number, y: number) {
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'right', clickCount: 1 });
 }
 /** Clicks what `element` finds with the pointer. */
 async function pointAndClick(page: Page, element: string) {
@@ -437,13 +451,7 @@ const save: Scenario = {
           const at = await page.evaluate<{ x: number; y: number }>(
             `(() => { const r = document.querySelector('.drawing-board canvas.interactive').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height - 120 }; })()`,
           );
-          for (const type of ['mousePressed', 'mouseReleased'])
-            await page.send('Input.dispatchMouseEvent', {
-              type,
-              ...at,
-              button: 'right',
-              clickCount: 1,
-            });
+          await rightClickAt(page, at.x, at.y);
           await page.until(`document.querySelector('.context-menu')`, 'Excalidraw’s menu');
           await page.evaluate(
             `[...document.querySelectorAll('.context-menu li button')].find((b) => /PNG/.test(b.textContent)).click()`,
@@ -601,8 +609,8 @@ const links: Scenario = {
   },
 };
 
-/** Command+Shift+R on the selected row, the new name typed, Enter; waits for the quiet line. */
-async function rename(page: Page, path: string, name: string) {
+/** Selects the row at `path` and presses Command+Shift+R; the selector of its name field, once that has focus. */
+async function startRename(page: Page, path: string) {
   await select(page, [path]);
   await page.key('r', { meta: true, shift: true });
   const title = path
@@ -611,6 +619,11 @@ async function rename(page: Page, path: string, name: string) {
     .replace(/\.(md|excalidraw|todo)$/, '');
   const field = `[aria-label=${JSON.stringify(`Rename ${title}`)}]`;
   await page.until(`document.activeElement?.matches(${JSON.stringify(field)})`, 'the rename field');
+  return field;
+}
+/** Renames the row at `path`: the new name typed, Enter; waits for the quiet line. */
+async function rename(page: Page, path: string, name: string) {
+  const field = await startRename(page, path);
   await page.fill(field, name);
   await page.key('Enter');
   await page.until(`${NOTICE}.includes('Renamed')`, 'the Renamed line');
@@ -658,6 +671,122 @@ async function settled(notebook: string) {
   }
   return last;
 }
+
+/** Clicks `count` times in a row at a point of the window, as a double- or triple-click does. */
+async function clicksAt(page: Page, x: number, y: number, count: number, shift = false) {
+  await mouse(page, 'mouseMoved', x, y, 0);
+  for (let nth = 1; nth <= count; nth++) {
+    await mouse(page, 'mousePressed', x, y, 1, nth, shift);
+    await mouse(page, 'mouseReleased', x, y, 0, nth, shift);
+  }
+}
+
+const renameField: Scenario = {
+  name: 'Rename field',
+  async run(t) {
+    const { notebook, support } = await notebookOf({
+      'Garden plan.md': 'a plan\n',
+      'Garden sketch.excalidraw': DRAWING,
+      'Garden tasks.todo': '{"type":"neuron-todo","version":1,"tasks":[]}\n',
+      'Garden work/Note.md': 'a note\n',
+      'Other.md': 'other\n',
+    });
+    const app = await launch({ notebook, support });
+    const { page } = app;
+    // Another app coming to the front would take the focus from the field, which ends a Rename.
+    await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    const before = await settled(notebook);
+    const SELECTED = `[...document.querySelectorAll('${TREE('Explorer')} [aria-selected=true][data-path]')].map((r) => r.dataset.path)`;
+    const PICKED_IN = (field: string) =>
+      `(() => { const f = document.activeElement; return f.matches(${JSON.stringify(field)}) ? f.value.slice(f.selectionStart, f.selectionEnd) : 'the field lost focus'; })()`;
+    /** A point of the row at `path`, `dx` in from its left edge: 60 is on the name, 24 on the icon. */
+    const onRow = (path: string, dx = 60) =>
+      page.evaluate<[number, number]>(
+        `(() => { const r = document.querySelector('${TREE('Explorer')} [data-path=${JSON.stringify(path)}]').getBoundingClientRect(); return [r.x + ${dx}, r.y + 10]; })()`,
+      );
+    /** Types a name in `field`, then double-clicks, triple-clicks and ⇧-clicks its first word: each selects text, opens nothing and leaves the rows alone. */
+    const clicksSelectText = async (field: string) => {
+      const name = 'Seeds for the spring';
+      await page.fill(field, name);
+      const listed = await rows(page);
+      const selected = await page.evaluate(SELECTED);
+      const [x, y] = await page.evaluate<[number, number]>(
+        `(() => { const r = document.activeElement.getBoundingClientRect(); return [r.x + 12, r.y + r.height / 2]; })()`,
+      );
+      const clicked = async (count: number, shift = false) => {
+        await clicksAt(page, x, y, count, shift);
+        await sleep(600); // time for an item to open, and for the next click to be one of its own
+        equal(await page.evaluate(SHOWING), null, 'what is open');
+        equal(await rows(page), listed, 'the rows');
+        equal(await page.evaluate(SELECTED), selected, 'the Selection');
+        return page.evaluate<string>(PICKED_IN(field));
+      };
+      equal(await clicked(2), 'Seeds', 'the text a double-click selects');
+      equal(await clicked(3), name, 'the text a triple-click selects');
+      await page.evaluate(
+        `document.activeElement.setSelectionRange(${name.length}, ${name.length})`,
+      );
+      const extended = await clicked(1, true);
+      // From the cursor at the end back into the first word.
+      if (!name.endsWith(extended) || !extended.includes(' for the spring'))
+        throw new Error(`a ⇧-click selects ${JSON.stringify(extended)}`);
+      await page.key('Escape');
+    };
+    try {
+      for (const path of [
+        'Garden plan.md',
+        'Garden sketch.excalidraw',
+        'Garden tasks.todo',
+        'Garden work',
+      ])
+        await t.check(
+          `clicks in the Rename field of ${path} select its text and open nothing (#270)`,
+          async () => clicksSelectText(await startRename(page, path)),
+        );
+      for (const kind of ['Note', 'Drawing', 'Todo', 'Folder'])
+        await t.check(`so do clicks in the name of a new ${kind}`, async () => {
+          await select(page, ['Garden work']);
+          await rightClickAt(page, ...(await onRow('Garden work')));
+          const entry = `[...document.querySelectorAll('[role=menuitem]')].find((i) => i.textContent.startsWith('New ${kind}'))`;
+          await page.until(entry, `New ${kind} in the Row menu`);
+          await pointAndClick(page, entry);
+          const field = `[aria-label="New ${kind} name"]`;
+          await page.until(`document.activeElement?.matches('${field}')`, 'its name field');
+          await clicksSelectText(field);
+        });
+      await t.check('a drag from the name out onto its row leaves a Folder as it is', async () => {
+        const field = await startRename(page, 'Garden work');
+        const listed = await rows(page);
+        const [x, y] = await onRow('Garden work', 24);
+        await drag(page, x + 60, y, x, y);
+        await sleep(300);
+        equal(await rows(page), listed, 'the rows');
+        equal(await page.evaluate(`document.activeElement.matches('${field}')`), true, 'the field');
+        await page.key('Escape');
+      });
+      await t.check('a click on the icon of a Folder being renamed folds it', async () => {
+        const field = await startRename(page, 'Garden work');
+        const listed = (await rows(page)).includes('Garden work/Note.md');
+        await clickAt(page, ...(await onRow('Garden work', 24)));
+        await page.until(`!document.querySelector('${field}')`, 'the Rename ended');
+        await page.until(
+          `${ROWS('Explorer')}.includes('Garden work/Note.md') === ${!listed}`,
+          'the Folder folded or unfolded',
+        );
+      });
+      await t.check('a double-click on a row not being renamed still opens it', async () => {
+        await select(page, ['Other.md']);
+        await clicksAt(page, ...(await onRow('Garden plan.md')), 2);
+        await page.until(`${SHOWING} === 'Garden plan.md'`, 'the Note open');
+      });
+      await t.check('none of it changed a file', async () =>
+        equal(await settled(notebook), before, 'the checksum'),
+      );
+    } finally {
+      await app.quit();
+    }
+  },
+};
 
 const renameAndMove: Scenario = {
   name: 'Rename and move',
@@ -7488,6 +7617,7 @@ const scenarios = [
   links,
   clicks,
   codeBlocks,
+  renameField,
   renameAndMove,
   archiveTrashRestore,
   ownActions,
