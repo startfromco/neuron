@@ -123,6 +123,7 @@ jobs:
       group: release-build-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     outputs:
+      zip: ${{ steps.zip.outputs.zip }}
       sha256: ${{ steps.zip.outputs.sha256 }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
@@ -139,22 +140,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Stamp the version, for this build alone
         run: npm pkg set "version=$VERSION"
-      - run: pnpm package
       - id: zip
-        name: Zip
-        # As scripts/release.ts does.
-        run: |
-          zip="Neuron-$VERSION-arm64.zip"
-          ditto -c -k --keepParent out/Neuron-darwin-arm64/Neuron.app "out/$zip"
-          sha256=$(shasum -a 256 "out/$zip" | cut -d ' ' -f 1)
-          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
-          echo "\`$zip\`, sha256 \`$sha256\`" >> "$GITHUB_STEP_SUMMARY"
+        name: Package and zip
+        run: node scripts/release.ts
       - name: Open the app
-        run: node scripts/launch-check.ts "out/Neuron-$VERSION-arm64.zip" "$VERSION"
+        run: node scripts/launch-check.ts "out/$ZIP" "$VERSION"
+        env:
+          ZIP: ${{ steps.zip.outputs.zip }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app
-          path: out/Neuron-*-arm64.zip
+          path: out/${{ steps.zip.outputs.zip }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -231,7 +227,7 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           PREVIOUS: ${{ needs.plan.outputs.previous }}
           COMMIT: ${{ needs.plan.outputs.commit }}
-          ZIP: files/Neuron-${{ needs.plan.outputs.version }}-arm64.zip
+          ZIP: files/${{ needs.build.outputs.zip }}
           NOTES: files/notes.md
           HIGHLIGHTS: ${{ needs.notes.outputs.highlights }}
 
