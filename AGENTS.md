@@ -29,6 +29,7 @@ pnpm (version pinned in `packageManager`), Node 22.12 or later. Run `pnpm instal
 - Lint: `pnpm lint` (Oxlint)
 - Typecheck: `pnpm typecheck` (TypeScript 7, `tsc --noEmit`)
 - Format: `pnpm format` to write, `pnpm format:check` to check (Oxfmt)
+- On GitHub: lint, typecheck, format check and tests run on every pull request and on every push to `main` (`.github/workflows/checks.yml`)
 - Package: `pnpm package` (Electron Forge, Apple silicon) → `out/Neuron-darwin-arm64/Neuron.app`
 - Release: `pnpm release --dry-run` to try, `pnpm release --tap <tap checkout>` for real (see `docs/release.md`)
 - Regression net: `pnpm net` packages the app and drives it through what a person does, checking disk and screen (not per commit; see `bench/README.md`)

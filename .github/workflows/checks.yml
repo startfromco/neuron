@@ -1,0 +1,57 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # The release workflow runs these before it publishes.
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to check. Left out, it is the one that started the run.
+        type: string
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Any other run, called ones included, gets a
+# group of its own, so nothing cancels it or waits for it.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Lint
+            os: ubuntu-latest
+            run: pnpm lint
+          - name: Typecheck
+            os: ubuntu-latest
+            run: pnpm typecheck
+          - name: Format
+            os: ubuntu-latest
+            run: pnpm format:check
+          # The tests need a Mac: they find online-only files with its own `find -flags`, which other
+          # systems' `find` lacks, and watch real folders through FSEvents.
+          - name: Tests
+            os: macos-26
+            run: pnpm test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      # Takes the pnpm version from `packageManager`.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}
