@@ -45,16 +45,21 @@ function plan(env: Record<string, string> = {}) {
         TRIAL: 'false',
         PAUSED: 'true',
         VERSION: '',
+        KIND: 'Pre-release',
+        WAITING: '',
         ...env,
       },
     },
   );
   const lines = readFileSync(output, 'utf8').split('\n').filter(Boolean);
   rmSync(output);
-  const { version, previous, commit, trial } = Object.fromEntries(lines.map((l) => l.split('=')));
-  return { status, said: stdout, version, previous, commit, trial };
+  const { version, previous, commit, trial, kind } = Object.fromEntries(
+    lines.map((l) => l.split('=')),
+  );
+  return { status, said: stdout, version, previous, commit, trial, kind };
 }
-const friday = { GITHUB_EVENT_NAME: 'schedule', PAUSED: '', TRIAL: '' };
+const friday = { GITHUB_EVENT_NAME: 'schedule', PAUSED: '', TRIAL: '', KIND: '' };
+const release = { KIND: 'Release' };
 const pullRequest = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/9/merge' };
 
 test('fixes the version, the one before it and the commit once for the whole run', () => {
@@ -66,6 +71,7 @@ test('fixes the version, the one before it and the commit once for the whole run
     previous: '1.46.7',
     commit: git('rev-parse', 'HEAD'),
     trial: 'false',
+    kind: 'Pre-release',
   });
 });
 
@@ -146,4 +152,78 @@ test('an old run started again cannot publish older code over newer', () => {
   const run = plan();
   expect(run).toMatchObject({ status: 1, version: undefined });
   expect(run.said).toContain('does not hold the code of 1.46.7-pre.20260101.13');
+});
+
+test('a Release is the code of the latest Pre-release, whatever main holds', () => {
+  tag('1.46.7');
+  commit('feat: second');
+  tag('1.47.0-pre.20260101.3');
+  commit('fix: third');
+  tag('1.47.0-pre.20260108.10');
+  const promoted = git('rev-parse', 'HEAD');
+  commit('feat!: fourth');
+  expect(plan(release)).toMatchObject({
+    status: 0,
+    version: '1.47.0',
+    previous: '1.46.7',
+    commit: promoted,
+    trial: 'false',
+    kind: 'Release',
+  });
+  expect(plan({ ...release, VERSION: '2.0.0' })).toMatchObject({
+    version: '2.0.0',
+    commit: promoted,
+  });
+  for (const VERSION of ['1.46.8', '1.47.0-pre.20260108.10', 'next'])
+    expect(plan({ ...release, VERSION })).toMatchObject({ status: 1, version: undefined });
+});
+
+test('the first Release has nothing before it, and needs its notes written by hand', () => {
+  tag('1.46.7-pre.20260101.3');
+  commit('feat: second');
+  expect(plan(release)).toMatchObject({ status: 0, version: '1.46.7', previous: '' });
+});
+
+test('there is nothing to promote without a Pre-release newer than the last Release', () => {
+  for (const VERSION of ['', '2.0.0']) {
+    const none = plan({ ...release, VERSION });
+    expect(none).toMatchObject({ status: 1, version: undefined });
+    expect(none.said).toContain('::error::there is no Pre-release to promote');
+  }
+  tag('1.46.7-pre.20260101.3');
+  tag('1.46.7');
+  commit('feat: second');
+  const run = plan(release);
+  expect(run).toMatchObject({ status: 1, version: undefined });
+  expect(run.said).toContain('none is newer than 1.46.7');
+});
+
+test('nothing is published while the draft of a Release waits', () => {
+  tag('1.46.7');
+  commit('feat: second');
+  const waiting = { WAITING: '1.47.0' };
+  const skipped = plan({ ...friday, ...waiting });
+  expect(skipped).toMatchObject({ status: 0, version: undefined });
+  expect(skipped.said).toMatch(/::notice::Skipped: .*draft of 1\.47\.0/);
+  tag('1.47.0-pre.20260101.3');
+  for (const env of [waiting, { ...release, ...waiting }]) {
+    const stopped = plan(env);
+    expect(stopped).toMatchObject({ status: 1, version: undefined });
+    expect(stopped.said).toMatch(/::error::.*draft of 1\.47\.0/);
+    expect(plan({ ...env, TRIAL: 'true' })).toMatchObject({ status: 0, trial: 'true' });
+  }
+});
+
+test('Pre-releases after a Release count from it, though main had moved on', () => {
+  tag('1.46.7');
+  commit('feat: second');
+  tag('1.47.0-pre.20260101.3');
+  const promoted = git('rev-parse', 'HEAD');
+  commit('fix: third');
+  git('tag', '--no-sign', '1.47.0', promoted);
+  commit('chore(release): prepare 1.47.0');
+  expect(plan()).toMatchObject({
+    version: expect.stringMatching(/^1\.47\.1-pre\./),
+    previous: '1.47.0',
+  });
 });
