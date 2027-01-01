@@ -2,12 +2,22 @@
 
 Neuron ships unsigned through a personal Homebrew tap (spec section 19). Each release is a zip of the Apple silicon app on a GitHub Release, and the tap's cask points at it. Releases are made on the user's Mac.
 
-## Once: create the tap
+## One-time setup
 
-1. Create the public GitHub repo `startfromco/homebrew-neuron` (the `homebrew-` prefix is what lets `brew tap startfromco/neuron` find it).
-2. Clone it next to this repo, for example `git clone git@github.com:startfromco/homebrew-neuron.git ~/code/homebrew-neuron`.
+Done once by an owner of `startfromco`, with [`scripts/setup-release.sh`](../scripts/setup-release.sh). It opens each page, says what to choose, asks before it changes a repo's rules, and ends by checking that everything works without committing to either `main`. It is safe to run again.
 
-`pnpm release` creates `Casks/neuron.rb` in it on the first run, from [`packaging/neuron.rb`](../packaging/neuron.rb).
+| What | What it is for |
+| --- | --- |
+| The tap, [`startfromco/homebrew-tap`](https://github.com/startfromco/homebrew-tap) | Holds the cask, `Casks/neuron.rb`, that Homebrew installs from |
+| The GitHub App `startfromco-release`, installed on `neuron` and `homebrew-tap` only, with Contents: read and write | Gives GitHub Actions a one-hour token to push to both repos |
+| A bypass for the App in the ruleset on each repo's `main` | Lets it push the version commit and the cask without a pull request |
+| Secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` in `startfromco/neuron` | Let a workflow act as the App |
+| Secret `XAI_API_KEY` in `startfromco/neuron` | Lets Grok write the release notes, paid from prepaid credit at [console.x.ai](https://console.x.ai/team/default/billing) |
+
+To replace a key, make the new one, run the script again and give it the new one when it asks. Once its checks pass, delete the old one where it was made:
+
+- **App private key**: the [App's settings](https://github.com/organizations/startfromco/settings/apps/startfromco-release), under Private keys (or Credentials, then Key pairs).
+- **Grok key**: the [API keys page](https://console.x.ai/team/default/api-keys).
 
 ## Each release
 
