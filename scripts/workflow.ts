@@ -12,11 +12,17 @@ const append = (file: string | undefined, text: string) => {
 export const summarize = (markdown: string) =>
   append(process.env.GITHUB_STEP_SUMMARY, `${markdown}\n`);
 
-/** Ends the step with a message on the run's page; only an `error` fails it. */
-export function end(kind: 'notice' | 'error', message: string): never {
+/** A message on the run's page. */
+function say(kind: 'notice' | 'warning' | 'error', message: string) {
   const line = message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
   console.log(`::${kind}::${line}`);
   summarize(message);
+}
+export const warn = (message: string) => say('warning', message);
+
+/** Ends the step with a message; only an `error` fails it. */
+export function end(kind: 'notice' | 'error', message: string): never {
+  say(kind, message);
   process.exit(kind === 'error' ? 1 : 0);
 }
 

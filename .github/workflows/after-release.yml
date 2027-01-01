@@ -1,0 +1,112 @@
+name: After a Release
+
+# The owner publishing a Release's draft starts this. GitHub runs it as it was at the Release's own commit. A
+# Pre-release does not start it: release.yml publishes those with its own token, which starts no workflow.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+# The queue of release.yml's runs that publish.
+concurrency:
+  group: release-publish
+  queue: max
+
+jobs:
+  # With no version, there is nothing to do and no later job runs.
+  plan:
+    name: Plan
+    if: github.repository == 'startfromco/neuron'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha256: ${{ steps.plan.outputs.sha256 }}
+      casks: ${{ steps.plan.outputs.casks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: plan
+        run: node scripts/after-release.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+
+  # Each of these jobs can be run again alone, and does nothing when its part is done.
+  tap:
+    name: Tap (${{ matrix.cask }})
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        cask: ${{ fromJSON(needs.plan.outputs.casks) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: app
+        name: Sign in as the GitHub App, to the tap alone
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          # GitHub takes the App ID here as well, and the action's own input for it is deprecated.
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: startfromco
+          repositories: homebrew-tap
+          permission-contents: write
+      - name: Update the cask
+        run: node scripts/record-version.ts
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: startfromco/homebrew-tap
+          FILE: Casks/${{ matrix.cask }}.rb
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+
+  main:
+    name: Version on main
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: app
+        name: Sign in as the GitHub App, to neuron alone
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: startfromco
+          repositories: neuron
+          permission-contents: write
+      - name: Commit the version to main
+        run: node scripts/record-version.ts
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: startfromco/neuron
+          FILE: package.json
+          VERSION: ${{ needs.plan.outputs.version }}
