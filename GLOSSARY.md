@@ -331,6 +331,16 @@ _Avoid_: Recent, known vault
 The two-step overlay that adds a Notebook, on first run and after: choose a folder and name the folders Neuron keeps Attachments, the Archive and the Trash in, then pick a Theme.
 _Avoid_: Setup wizard, tour
 
+### Versions of Neuron
+
+**Release**:
+A version of Neuron meant for everyone, with a plain number such as `1.47.0`. It is always made from the code of a **Pre-release**, and is published when the user decides, not on a schedule. The verb for making one is promote.
+_Avoid_: Stable, production build, final
+
+**Pre-release**:
+A version of Neuron published each Friday, or sooner by hand, for trying what the next **Release** will hold. Its number is that Release's with a date and a run number after it, such as `1.47.0-pre.20270115.12`.
+_Avoid_: Nightly, beta, preview, weekly
+
 ### Inside Neuron
 
 These name parts of the code, not things a person sees. They are here so the code, its tests and its issues use one word for each.
