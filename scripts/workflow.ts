@@ -26,6 +26,9 @@ export function end(kind: 'notice' | 'error', message: string): never {
   process.exit(kind === 'error' ? 1 : 0);
 }
 
+export const draftWaits = (version: string) =>
+  `the draft of ${version} is waiting, and nothing else is published until it is public or deleted`;
+
 /** Sets the step's outputs, each on one line. */
 export function setOutputs(values: Record<string, string | boolean>) {
   const lines = Object.entries(values).map(([name, value]) => `${name}=${value}\n`);

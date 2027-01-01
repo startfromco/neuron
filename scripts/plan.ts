@@ -11,11 +11,10 @@
  * It writes the step's outputs `version`, `previous` (blank before the first version), `commit`, `trial` and `kind`.
  * A skipped run has no outputs and exits 0; a run that must stop says why and exits 1.
  */
-import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
 import { isPreRelease } from '../src/shared/version.ts';
-import { lastRelease, lastVersion, mustFollow, nextVersion } from './version.ts';
-import { end, setOutputs, summarize } from './workflow.ts';
+import { git, holds, nextReleaseAt, readChanges, readTags } from './history.ts';
+import { lastRelease, lastVersion, releaseOf, versionFor } from './version.ts';
+import { draftWaits, end, setOutputs, summarize } from './workflow.ts';
 
 const {
   GITHUB_EVENT_NAME: event,
@@ -29,11 +28,6 @@ const {
 } = process.env;
 const FIRST_NOTES = 'packaging/first-version.md';
 
-const git = (...args: string[]) => {
-  const { status, stdout } = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 2 ** 28 });
-  return { ok: status === 0, out: stdout.trim() };
-};
-
 const scheduled = event === 'schedule';
 const trial = event === 'pull_request' || TRIAL === 'true';
 if (scheduled && PAUSED === 'true')
@@ -43,11 +37,11 @@ if (!trial && ref !== 'refs/heads/main')
 
 // Published after a later Pre-release, that draft would offer the people on it older code.
 if (!trial && WAITING) {
-  const why = `the draft of ${WAITING} is waiting, and nothing else is published until it is public or deleted`;
+  const why = draftWaits(WAITING);
   end(scheduled ? 'notice' : 'error', scheduled ? `Skipped: ${why}.` : why);
 }
 
-const tags = git('tag').out.split('\n');
+const tags = readTags();
 const last = lastVersion(tags);
 const released = lastRelease(tags);
 const promoting = KIND === 'Release';
@@ -56,61 +50,28 @@ if (promoting && !(last && isPreRelease(last)))
     'error',
     `there is no Pre-release to promote: ${released ? `none is newer than ${released}, the last Release` : 'none has been published'}`,
   );
-const commit = git('rev-parse', promoting ? `refs/tags/${last}^{commit}` : 'HEAD').out;
+const commitOf = (version: string) => git('rev-parse', `refs/tags/${version}^{commit}`);
+const commit = promoting ? commitOf(last!) : git('rev-parse', 'HEAD');
 const previous = promoting ? released : last;
-if (previous && !git('merge-base', '--is-ancestor', `refs/tags/${previous}`, commit).ok)
+if (previous && !holds(commit, previous))
   end(
     'error',
     `${commit} does not hold the code of ${previous}, the last version: start a new run from an up-to-date branch`,
   );
-if (!previous && !git('cat-file', '-e', `${commit}:${FIRST_NOTES}`).ok)
+if (!previous && !git('ls-tree', '--name-only', commit, FIRST_NOTES))
   end(
     'error',
     `there is no earlier version to compare to, so the notes must be written by hand in ${FIRST_NOTES}`,
   );
+if (scheduled && last && readChanges(`refs/tags/${last}`, commit).changes.length === 0)
+  end('notice', `Skipped: no feature, fix or performance change since ${last}.`);
+if (!trial && !promoting && last && commitOf(last) === commit)
+  end('error', `nothing to publish: ${commit} is already out, as ${last}`);
 
-/** The number the commits since the last Release lead to, as a Pre-release of today. */
-function nextPreRelease() {
-  const pre = `${new Date().toISOString().slice(0, 10).replaceAll('-', '')}.${run}`;
-  const next = spawnSync(
-    process.execPath,
-    [
-      '--experimental-strip-types',
-      '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
-      join(import.meta.dirname, 'next-version.ts'),
-      `--pre=${pre}`,
-      `--version=${VERSION}`,
-      ...(trial ? [] : ['--if-new']),
-      commit,
-    ],
-    { encoding: 'utf8' },
-  );
-  if (next.status !== 0) end('error', next.stderr.trim());
-
-  const version = next.stdout.trim();
-  if (version) return version;
-
-  const why = `no feature, fix or performance change since ${previous}`;
-  if (scheduled) end('notice', `Skipped: ${why}.`);
-  if (!trial) end('error', `nothing to publish: ${why}. A trial builds it all the same.`);
-  return nextVersion({
-    lastRelease: lastRelease(tags),
-    packageVersion: '',
-    messages: ['fix: whatever the trial is for'],
-    pre,
-  })!;
-}
-
-let version: string;
-try {
-  // A Release takes the number its Pre-release led to, unless one is given by hand.
-  version = promoting
-    ? nextVersion({ packageVersion: last!.split('-')[0]!, messages: [], byHand: VERSION })!
-    : nextPreRelease();
-  mustFollow(version, tags);
-} catch (error) {
-  end('error', `${(error as Error).message}: start a run by hand and give it a higher version`);
-}
+// A Release takes the number its Pre-release led to, unless one is given by hand.
+const number = VERSION || (promoting ? releaseOf(last!) : nextReleaseAt(commit));
+const today = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+const version = versionFor(number, tags, promoting ? undefined : `${today}.${run}`);
 
 setOutputs({
   version,

@@ -37,9 +37,11 @@ for (let tries = 1; ; tries++) {
   } catch (error) {
     if (!cask || !/HTTP 404/.test(String(error))) throw error;
     const branch = `feat/${cask.replace('@', '-')}`;
+    const missing = `${repo} has no ${file} yet`;
+    if (trial) end('notice', `${missing}, so there is no change to show`);
     end(
-      trial ? 'notice' : 'error',
-      `${repo} has no ${file} yet: merge its pull request from ${branch}, then re-run this job`,
+      'error',
+      `${missing}. In its pull request from ${branch}, put version "${version}" and sha256 "${sha256}", merge it with a merge commit, then choose "Re-run failed jobs" here`,
     );
   }
 

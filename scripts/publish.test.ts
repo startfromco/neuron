@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
-type Release = {
+type GithubRelease = {
   id: number;
   tag_name: string;
   name?: string;
@@ -66,7 +66,7 @@ type State = {
   tags: string[];
   /** The commits of the tags that matter. */
   commits: Record<string, string>;
-  releases: Release[];
+  releases: GithubRelease[];
   calls: string[];
   fail?: string;
   failure?: string;
@@ -108,7 +108,9 @@ function publish(version = VERSION, env: Record<string, string> = {}) {
         COMMIT,
         ZIP: 'Neuron.zip',
         NOTES: 'notes.md',
-        SUMMARY: 'ok',
+        HIGHLIGHTS: 'ok',
+        PREVIOUS: '1.46.7',
+        TRIAL: 'false',
         ...env,
       },
     },
@@ -116,7 +118,7 @@ function publish(version = VERSION, env: Record<string, string> = {}) {
   github = JSON.parse(readFileSync(state, 'utf8'));
   return { status, said: stdout + stderr, summary: readFileSync(summary, 'utf8') };
 }
-const draft = (over: Partial<Release> = {}): Release => ({
+const draft = (over: Partial<GithubRelease> = {}): GithubRelease => ({
   id: 7,
   tag_name: VERSION,
   target_commitish: COMMIT,
@@ -184,11 +186,22 @@ test('a public version is never changed: the same zip is left as it is, another 
   expect(github.calls.every((c) => c.startsWith('GET'))).toBe(true);
 });
 
-test('a late re-run is refused once a higher version is out', () => {
+test('a late re-run is refused once another version is out, even with a higher number of its own', () => {
   github.tags.push('1.47.0-pre.20270115.13');
-  const run = publish();
-  expect(run).toMatchObject({ status: 1, said: expect.stringContaining('is not higher than') });
+  for (const version of [VERSION, '2.0.0-pre.20270115.12']) {
+    const run = publish(version);
+    expect(run).toMatchObject({
+      status: 1,
+      said: expect.stringContaining('the last is now'),
+    });
+    expect(run.said).toContain('1.47.0-pre.20270115.13');
+  }
   expect(github.releases).toEqual([]);
+});
+
+test('the very first version follows none', () => {
+  github.tags = ['spike'];
+  expect(publish(VERSION, { PREVIOUS: '' }).status).toBe(0);
 });
 
 const RELEASE = '1.47.0';
@@ -217,12 +230,12 @@ test('a Release stays a draft, and the run says what the owner does next', () =>
   expect(github.tags).not.toContain(RELEASE);
   for (const text of [COMMIT, 'pnpm bench:notebook', 'pnpm net', 'Set as the latest release'])
     expect(run.summary).toContain(text);
-  expect(run.summary).not.toContain('no summary');
+  expect(run.summary).not.toContain('no highlights');
 });
 
-test('a missing summary is flagged on the run, not in the notes', () => {
+test('missing highlights are flagged on the run, not in the notes', () => {
   promotable();
-  expect(promote({ SUMMARY: 'missing' }).summary).toContain('no summary');
+  expect(promote({ HIGHLIGHTS: 'missing' }).summary).toContain('no highlights');
   expect(github.releases[0]!.body).toBe('What is new.\n');
 });
 
@@ -273,6 +286,22 @@ test('a late re-run does not draft a Release that lacks the latest Pre-release',
     said: expect.stringContaining('1.47.0-pre.20270122.14'),
   });
   expect(github.releases).toEqual([]);
+});
+
+test('a late re-run does not draft code that another Release already shipped', () => {
+  promotable();
+  github.tags.push('1.47.0');
+  const run = publish('2.0.0');
+  expect(run).toMatchObject({ status: 1, said: expect.stringContaining('the last is now 1.47.0') });
+  expect(github.releases).toEqual([]);
+});
+
+test('a trial shows what the owner would do, and asks nothing of GitHub', () => {
+  const run = promote({ TRIAL: 'true', GH_TOKEN: '', ZIP: '', NOTES: '', HIGHLIGHTS: 'missing' });
+  expect(run).toMatchObject({ status: 0 });
+  for (const text of [COMMIT, 'pnpm net', 'Set as the latest release', 'no highlights', 'trial'])
+    expect(run.summary).toContain(text);
+  expect(github.calls).toEqual([]);
 });
 
 test('says what to do when GitHub refuses a commit with older workflows', () => {

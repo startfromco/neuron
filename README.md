@@ -72,14 +72,13 @@ Measured December 2026 on Neuron's reference Mac. Run them yourself with `pnpm b
 
 Neuron runs on Apple silicon Macs with macOS 13 Ventura or later.
 
-Pick one; a Mac has one or the other, with the same app data:
-
 ```sh
-brew install --cask startfromco/tap/neuron      # Releases
-brew install --cask startfromco/tap/neuron@pre  # Pre-releases, published each Friday
+brew install --cask startfromco/tap/neuron@pre
 ```
 
-Open it and pick a folder: one that already has Notes, or an empty one to start fresh. Neuron writes nothing until you choose **Add Notebook**. To update, run `brew upgrade --cask neuron` (or `neuron@pre`); Neuron tells you in Settings when a new version is out.
+That is the newest version, whether a Pre-release, published each Friday, or a Release. Once the first Release is out, you can have Releases alone instead: `brew install --cask startfromco/tap/neuron`. A Mac has one or the other, with the same app data.
+
+Open it and pick a folder: one that already has Notes, or an empty one to start fresh. Neuron writes nothing until you choose **Add Notebook**. To update, run `brew upgrade --cask neuron@pre` (or `neuron`); Neuron tells you in Settings when a new version is out.
 
 ## Upgrading
 

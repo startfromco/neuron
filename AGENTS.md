@@ -33,6 +33,7 @@ pnpm (version pinned in `packageManager`), Node 22.12 or later. Run `pnpm instal
 - Package: `pnpm package` (Electron Forge, Apple silicon) → `out/Neuron-darwin-arm64/Neuron.app`
 - Pre-release: GitHub publishes one each Friday (`.github/workflows/release.yml`); to try the whole thing without publishing, `gh workflow run release.yml --ref <branch> -f trial=true` (see `docs/release.md`)
 - Release: `gh workflow run release.yml -f kind=Release` promotes the latest Pre-release to a draft, which the owner checks and publishes; `pnpm release --dry-run` only builds and zips the app on this Mac (see `docs/release.md`)
+- Release notes: `pnpm --silent notes --version <number> --from <ref> --to <ref>` writes those of any range of commits to stdout
 - Regression net: `pnpm net` packages the app and drives it through what a person does, checking disk and screen (not per commit; see `bench/README.md`)
 - Budgets: `pnpm bench:notebook` writes the 10,000-Note test Notebook to the OS temp dir; `pnpm bench` packages the app and runs the budget checks (not per commit; see `bench/README.md`); `pnpm bench:online <Notebook in Dropbox>` times opening an online-only Note
 

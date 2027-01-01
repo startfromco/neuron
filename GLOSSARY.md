@@ -334,7 +334,7 @@ _Avoid_: Setup wizard, tour
 ### Versions of Neuron
 
 **Release**:
-A version of Neuron meant for everyone, with a plain number such as `1.47.0`. It is always made from the code of a **Pre-release**, and is published when the user decides, not on a schedule. The verb for making one is promote.
+A version of Neuron meant for everyone, with a plain number such as `1.47.0`. It is always made from the code of a **Pre-release**, and is published when the owner decides, not on a schedule. The verb for making one is promote.
 _Avoid_: Stable, production build, final
 
 **Pre-release**:

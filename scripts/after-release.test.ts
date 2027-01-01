@@ -90,6 +90,15 @@ test('anything but a public Release is ignored', () => {
   expect(plan()).toMatchObject(ignored);
 });
 
+test('stops when git cannot answer, rather than move neuron@pre on a guess', () => {
+  rmSync(join(dir, '.git'), { recursive: true });
+  expect(plan()).toMatchObject({
+    status: 1,
+    said: expect.stringContaining('::error::'),
+    version: undefined,
+  });
+});
+
 test('a Release without its zip stops', () => {
   release.assets.pop();
   const run = plan();

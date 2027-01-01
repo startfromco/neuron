@@ -99,15 +99,44 @@ test('a paused Friday and a quiet week are skipped', () => {
   expect(quiet.said).toContain('since 1.47.0-pre.20260101.3');
 });
 
-test('by hand, pausing does not count, and nothing new stops the run', () => {
+test('by hand, pausing does not count, and any new commit is enough', () => {
   tag('1.46.7');
-  commit('fix: second');
+  commit('feat: second');
   expect(plan()).toMatchObject({ status: 0, previous: '1.46.7' });
-  tag('1.46.8-pre.20260101.3');
-  commit('docs: explain');
-  const run = plan({ VERSION: '2.0.0' });
-  expect(run).toMatchObject({ status: 1, version: undefined });
-  expect(run.said).toContain('::error::nothing to publish');
+  tag('1.47.0-pre.20260101.3');
+  commit('ci: change a workflow');
+  expect(plan()).toMatchObject({
+    version: expect.stringMatching(/^1\.47\.0-pre\./),
+    previous: '1.47.0-pre.20260101.3',
+  });
+  expect(plan({ VERSION: '2.0.0' }).version).toMatch(/^2\.0\.0-pre\./);
+});
+
+test('by hand, the commit of the last version stops the run, whatever number it is given', () => {
+  for (const last of ['1.47.0-pre.20260101.3', '1.47.0']) {
+    tag(last);
+    for (const VERSION of ['', '2.0.0']) {
+      const run = plan({ VERSION });
+      expect(run).toMatchObject({ status: 1, version: undefined });
+      expect(run.said).toMatch(new RegExp(`::error::nothing to publish: .* ${last}`));
+    }
+    expect(plan({ TRIAL: 'true' })).toMatchObject({ status: 0, trial: 'true' });
+  }
+});
+
+test('straight after a Release, a run by hand leads to the next patch', () => {
+  tag('1.47.0');
+  commit('chore(release): prepare 1.47.0');
+  expect(plan().version).toMatch(/^1\.47\.1-pre\./);
+});
+
+test('a feature taken back before it came out counts for nothing', () => {
+  tag('1.46.7');
+  commit('feat: second');
+  commit(`Revert "feat: second"\n\nThis reverts commit ${git('rev-parse', 'HEAD')}.`);
+  expect(plan(friday)).toMatchObject({ status: 0, version: undefined });
+  commit('fix: third');
+  expect(plan(friday).version).toMatch(/^1\.46\.8-pre\./);
 });
 
 test('only main can publish; another branch can start a trial', () => {
@@ -137,11 +166,23 @@ test('a version given by hand is used when it is higher than every other', () =>
   expect(typo.said).toContain('::error::not a plain version number: -2.0\n');
   tag('3.0.0-pre.20260101.3');
   commit('feat: third');
-  for (const VERSION of ['', '2.0.0']) {
-    const run = plan({ VERSION });
-    expect(run).toMatchObject({ status: 1, version: undefined });
-    expect(run.said).toContain('is not higher than 3.0.0-pre.20260101.3');
-  }
+  const lower = plan({ VERSION: '2.0.0' });
+  expect(lower).toMatchObject({ status: 1, version: undefined });
+  expect(lower.said).toContain('is not higher than 3.0.0-pre.20260101.3');
+});
+
+test('a number given by hand is kept until a Release reaches it', () => {
+  tag('1.46.7');
+  commit('feat: second');
+  tag('2.0.0-pre.20260101.3');
+  commit('fix: third');
+  expect(plan(friday).version).toMatch(/^2\.0\.0-pre\./);
+  tag('2.0.0-pre.20260108.10');
+  expect(plan(release).version).toBe('2.0.0');
+  commit('feat!: fourth');
+  tag('2.0.0');
+  commit('fix: fifth');
+  expect(plan(friday).version).toMatch(/^2\.0\.1-pre\./);
 });
 
 test('an old run started again cannot publish older code over newer', () => {

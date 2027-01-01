@@ -1,23 +1,31 @@
 /**
- * Packages the app on this Mac and zips it into out/, as .github/workflows/release.yml does on GitHub, which is
- * what publishes (docs/release.md). This publishes nothing, with or without the option.
+ * Packages the app and zips it into out/. .github/workflows/release.yml runs it on GitHub, which is what publishes
+ * (docs/release.md); on your own Mac it is `pnpm release [--dry-run]`. It publishes nothing, with or without the
+ * option.
  *
- *   pnpm release [--dry-run]
+ * In a workflow it writes the step's outputs `zip`, its name, and `sha256`.
  */
 import { execFileSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
+import { zipName } from './version.ts';
+import { setOutputs, summarize } from './workflow.ts';
 
 // Refuses anything else, such as the --tap that used to publish.
 parseArgs({ options: { 'dry-run': { type: 'boolean' } } });
 
+const root = resolve(import.meta.dirname, '..');
 const run = (command: string, ...args: string[]) =>
-  execFileSync(command, args, { cwd: resolve(import.meta.dirname, '..'), stdio: 'inherit' });
-const zip = `out/Neuron-${pkg.version}-arm64.zip`;
+  execFileSync(command, args, { cwd: root, stdio: 'inherit' });
+const name = zipName(pkg.version);
+const zip = join(root, 'out', name);
 
 run('pnpm', 'package');
-rmSync(resolve(import.meta.dirname, '..', zip), { force: true });
+rmSync(zip, { force: true });
 run('ditto', '-c', '-k', '--keepParent', 'out/Neuron-darwin-arm64/Neuron.app', zip);
-run('shasum', '-a', '256', zip);
+const sha256 = createHash('sha256').update(readFileSync(zip)).digest('hex');
+setOutputs({ zip: name, sha256 });
+summarize(`\`${name}\`, sha256 \`${sha256}\``);
