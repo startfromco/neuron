@@ -9,29 +9,20 @@
  * must stop says why and exits 1.
  */
 import { spawnSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lastRelease, lastVersion, mustFollow, nextVersion } from './version.ts';
+import { end, setOutputs, summarize } from './workflow.ts';
 
 const {
   GITHUB_EVENT_NAME: event,
   GITHUB_REF: ref,
   GITHUB_RUN_NUMBER: run,
-  GITHUB_OUTPUT: output,
-  GITHUB_STEP_SUMMARY: summary,
   PAUSED,
   TRIAL,
   VERSION = '',
 } = process.env;
 const FIRST_NOTES = 'packaging/first-version.md';
 
-/** Ends the run with a message on its page; only an `error` fails it. */
-function end(kind: 'notice' | 'error', message: string): never {
-  const line = message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
-  console.log(`::${kind}::${line}`);
-  if (summary) appendFileSync(summary, `${message}\n`);
-  process.exit(kind === 'error' ? 1 : 0);
-}
 const git = (...args: string[]) => {
   const { status, stdout } = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 2 ** 28 });
   return { ok: status === 0, out: stdout.trim() };
@@ -92,12 +83,7 @@ try {
   end('error', `${(error as Error).message}: start a run by hand and give it a higher version`);
 }
 
-const outputs = { version, previous: previous ?? '', commit, trial };
-const lines = Object.entries(outputs).map(([name, value]) => `${name}=${value}\n`);
-console.log(lines.join(''));
-if (output) appendFileSync(output, lines.join(''));
-if (summary)
-  appendFileSync(
-    summary,
-    `${trial ? 'Trial of' : 'Publishing'} **${version}** from ${commit}, after ${previous || 'no earlier version'}.\n`,
-  );
+setOutputs({ version, previous: previous ?? '', commit, trial });
+summarize(
+  `${trial ? 'Trial of' : 'Publishing'} **${version}** from ${commit}, after ${previous || 'no earlier version'}.`,
+);
