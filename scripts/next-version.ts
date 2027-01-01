@@ -22,6 +22,12 @@ import { parseArgs } from 'node:util';
 import { isPreRelease, isRelease } from '../src/shared/version.ts';
 import { isReleasable, lastRelease, nextVersion } from './version.ts';
 
+// Whoever calls shows stderr as it is, so an error is its message alone.
+process.on('uncaughtException', (error) => {
+  console.error(error.message);
+  process.exit(1);
+});
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {

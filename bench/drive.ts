@@ -143,6 +143,8 @@ export async function launch({
   support,
   args = [],
   env = {},
+  app: executable = APP,
+  usableMs = 15000,
 }: {
   notebook?: string;
   support: string;
@@ -150,9 +152,13 @@ export async function launch({
   args?: readonly string[];
   /** Environment variables for this run alone. */
   env?: Record<string, string>;
+  /** Another copy of the app's executable. */
+  app?: string;
+  /** How long the first window may take to be usable. */
+  usableMs?: number;
 }) {
   const child = spawn(
-    APP,
+    executable,
     [
       ...(notebook ? [notebook] : []),
       `--user-data-dir=${support}`,
@@ -171,22 +177,24 @@ export async function launch({
       if (output.includes('neuron:usable')) ok();
     }),
   );
-  const port = await new Promise<string>((ok, fail) => {
+  const timeout = (ms: number, what: string) =>
+    sleep(ms).then(() => Promise.reject(new Error(`the app was not ${what} after ${ms} ms`)));
+  const late = timeout(usableMs, 'usable');
+  const started = new Promise<string>((ok, fail) => {
     child.stderr!.on('data', (d: Buffer) => {
       const m = /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(d.toString());
       if (m) ok(m[1]!);
     });
     child.on('exit', () => fail(new Error('the app quit before it started')));
   });
+  const port = await Promise.race([started, late]);
   const exited = new Promise<void>((ok) => child.on('exit', () => ok()));
   const targets = async () =>
     ((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[]).filter(
       (t) => t.type === 'page',
     );
   const pages = new Map<string, Page>();
-  const timeout = (ms: number, what: string) =>
-    sleep(ms).then(() => Promise.reject(new Error(`the app was not ${what} after ${ms} ms`)));
-  await Promise.race([usable, timeout(15000, 'usable')]);
+  await Promise.race([usable, late]);
   const app = {
     pid: child.pid!,
     /** Everything the app printed so far, as `neuron:<signal>` lines with NEURON_BENCH set. */

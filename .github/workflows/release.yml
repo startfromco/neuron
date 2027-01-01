@@ -1,0 +1,200 @@
+name: Release
+
+on:
+  schedule:
+    # Not on the hour, when GitHub's scheduled runs are busiest.
+    - cron: '8 9 * * 5'
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: Trial. Do everything but publish
+        type: boolean
+        default: false
+      version:
+        description: The next Release's number, such as 1.47.0. Left blank, it is worked out from the commits
+        type: string
+  # A pull request that changes how a version is made tries it, and can never publish one.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - bench/drive.ts
+      - forge.config.mts
+      - package.json
+      - packaging/**
+      - pnpm-lock.yaml
+      - scripts/**
+      - src/shared/version.ts
+      - vite.*.config.mts
+
+permissions: {}
+
+# Runs that can publish wait for each other, and none is dropped or cancelled. A trial waits for nothing.
+concurrency:
+  group: release-${{ github.event_name != 'pull_request' && !inputs.trial && 'publish' || github.run_id }}
+  queue: max
+
+jobs:
+  # Every later job works from what this one decides. With no version, there is nothing to do and none of them runs.
+  plan:
+    name: Plan
+    if: >-
+      github.repository == 'startfromco/neuron' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      previous: ${{ steps.plan.outputs.previous }}
+      commit: ${{ steps.plan.outputs.commit }}
+      trial: ${{ steps.plan.outputs.trial }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: plan
+        run: node scripts/plan.ts
+        env:
+          TRIAL: ${{ inputs.trial }}
+          PAUSED: ${{ vars.PAUSE_PRERELEASE }}
+          VERSION: ${{ inputs.version }}
+
+  # A pull request has these already, and calling them here would cancel its own.
+  checks:
+    name: Checks
+    needs: plan
+    if: needs.plan.outputs.version != '' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/checks.yml
+    with:
+      ref: ${{ needs.plan.outputs.commit }}
+
+  # From here on, `if` names what must have passed: a plain `needs` would skip the job when Checks is skipped.
+  build:
+    name: Build
+    needs: [plan, checks]
+    if: >-
+      !cancelled() && needs.plan.outputs.version != '' &&
+      (needs.checks.result == 'success' || github.event_name == 'pull_request')
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # A new push to a pull request cancels its older build. Any other run's is in a group of its own.
+    concurrency:
+      group: release-build-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      sha256: ${{ steps.zip.outputs.sha256 }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No cache: what people download is built from nothing an earlier run left.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Stamp the version, for this build alone
+        run: npm pkg set "version=$VERSION"
+      - run: pnpm package
+      - id: zip
+        name: Zip
+        # As scripts/release.ts does.
+        run: |
+          zip="Neuron-$VERSION-arm64.zip"
+          ditto -c -k --keepParent out/Neuron-darwin-arm64/Neuron.app "out/$zip"
+          sha256=$(shasum -a 256 "out/$zip" | cut -d ' ' -f 1)
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "\`$zip\`, sha256 \`$sha256\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Open the app
+        run: node scripts/launch-check.ts "out/Neuron-$VERSION-arm64.zip" "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: out/Neuron-*-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  notes:
+    name: Notes
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: notes
+        name: Write the notes
+        run: |
+          args=(--version "$VERSION" --from "$PREVIOUS" --to "$COMMIT")
+          if [ -z "$PREVIOUS" ]; then args+=(--highlights packaging/first-version.md); fi
+          node scripts/notes.ts "${args[@]}" > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+          XAI_API_KEY: ${{ github.event_name != 'pull_request' && secrets.XAI_API_KEY || '' }}
+      - name: Flag a missing summary
+        if: steps.notes.outputs.summary == 'missing'
+        run: echo "::warning::The notes have no summary, only the plain list. The step before says why."
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish
+    needs: [plan, checks, build, notes]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.plan.outputs.trial == 'false' &&
+      needs.checks.result == 'success' && needs.build.result == 'success' && needs.notes.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        run: node scripts/publish.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          ZIP: files/Neuron-${{ needs.plan.outputs.version }}-arm64.zip
+          NOTES: files/notes.md

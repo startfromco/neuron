@@ -1,6 +1,8 @@
 # Releasing Neuron
 
-Neuron ships unsigned through a personal Homebrew tap (spec section 19). Each release is a zip of the Apple silicon app on a GitHub Release, and the tap's cask points at it. Releases are made on the user's Mac.
+Neuron ships unsigned, for Apple silicon, as a zip on GitHub that a Homebrew tap points at (spec section 19). There are two kinds of version: a **Pre-release** comes out each Friday, or sooner by hand, from the head of `main`; a **Release** is made when the owner decides, from the code of a Pre-release ([ADR 0009](adr/0009-releases-promote-a-pre-release.md)).
+
+GitHub builds Pre-releases, with [`release.yml`](../.github/workflows/release.yml). Releases are still made on a Mac ([Each release](#each-release)) until [#278](https://github.com/startfromco/neuron/issues/278) moves them there too.
 
 ## One-time setup
 
@@ -26,6 +28,52 @@ A Release has a plain number, `1.47.0`. A Pre-release has the number of the Rele
 `node --experimental-strip-types scripts/next-version.ts` prints the next Release's number. It looks at the commits since the last Release, and only the biggest change counts, once: major for a breaking change (`!` or a `BREAKING CHANGE:` footer), minor for a `feat`, patch for a `fix` or `perf`. Before the first Release, it is the version already in `package.json`. The top of the script lists its options: a Pre-release's number, a version given by hand, and how it says there is nothing to release.
 
 A `post-merge` hook used to bump the version. A clone from that time still has the setting that turned it on; clear it with `git config --unset core.hooksPath`.
+
+## Pre-releases
+
+The [Release workflow](https://github.com/startfromco/neuron/actions/workflows/release.yml) makes one in five jobs. Each works on the commit and version the first one settles, and any failure publishes nothing.
+
+1. **Plan**: the commit, its version and the version before it, or that there is nothing to do.
+2. **Checks**: the same lint, typecheck, format check and tests as on a pull request.
+3. **Build**: packages the app on a Mac with the version put into `package.json` for that build alone, zips it, then opens the app from the zip on a throwaway Notebook.
+4. **Notes**: everything since the version before, whichever kind it is ([Release notes](#release-notes)). With no summary from Grok it goes on with the plain list, and the run carries a warning.
+5. **Publish**: uploads the zip to a draft, then makes it public in one step, as a pre-release and never as the latest.
+
+Runs that can publish wait for each other. The run's page shows the version, the zip's sha256 and the notes.
+
+**Each Friday** it starts at 09:08 UTC, or some minutes later when GitHub is busy. It is skipped when no feature, fix or performance change has landed since the last version of either kind, and while publishing is paused. GitHub turns a schedule off after 60 days with no activity in the repo; the workflow's page then has a button to turn it on again.
+
+**By hand**, from `main`, at any time, paused or not:
+
+```sh
+gh workflow run release.yml
+gh workflow run release.yml -f version=2.0.0   # lead to this Release in place of the worked-out one
+```
+
+Or use **Run workflow** on its page. With nothing new since the last version it stops and says so.
+
+**A trial** does everything but publish. It can start from any branch, and waits for nothing:
+
+```sh
+gh workflow run release.yml --ref <branch> -f trial=true
+```
+
+The zip (`app`) and `notes` stay on the run's page for 14 days. The number looks like any Pre-release's, but no tag or GitHub Release is ever made for it. To open a downloaded app, clear the browser's mark first: `xattr -dr com.apple.quarantine Neuron.app`. A pull request that changes how a version is made runs a trial by itself, without the Checks job, which it already has, and without Grok's key, so its notes are the plain list. One from a fork runs none.
+
+**To pause the Friday run**, set the repo variable `PAUSE_PRERELEASE` to `true`; any other value lets it run again.
+
+```sh
+gh variable set PAUSE_PRERELEASE --body true
+```
+
+**When a run fails**, nothing is public; a draft may be left, which only people who can write to the repo see.
+
+- Something passing, such as GitHub being slow: **Re-run failed jobs**. It keeps the version, and replaces the draft an earlier try left.
+- The code: merge a fix into `main` and start a new run. Do not re-run the old one, which would build the old commit. If the failed run left a draft, delete it on the [Releases page](https://github.com/startfromco/neuron/releases).
+- "not higher than": a version given by hand was higher than what the commits now lead to. Start a run by hand with a `version` at least as high.
+- "already public with another zip": a public version's files are never replaced. Start a new run, which gets a new number.
+
+**The first version** has nothing to compare to, so its notes are [`packaging/first-version.md`](../packaging/first-version.md), written by hand. The run stops without that file. It is used until the first version is out.
 
 ## Each release
 
