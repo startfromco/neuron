@@ -99,6 +99,18 @@ test('stops when git cannot answer, rather than move neuron@pre on a guess', () 
   });
 });
 
+test('a Release of code that is not on main stops', () => {
+  git('checkout', '--quiet', '--detach');
+  commit('feat: never reviewed');
+  git('tag', '--no-sign', '--force', '1.47.0');
+  git('checkout', '--quiet', '-');
+  expect(plan()).toMatchObject({
+    status: 1,
+    said: expect.stringContaining('::error::1.47.0 is not on main'),
+    version: undefined,
+  });
+});
+
 test('a Release without its zip stops', () => {
   release.assets.pop();
   const run = plan();

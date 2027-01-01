@@ -13,11 +13,11 @@ Done once by an owner of `startfromco`, with [`scripts/setup-release.sh`](../scr
 | The tap, [`startfromco/homebrew-tap`](https://github.com/startfromco/homebrew-tap) | Holds the casks Homebrew installs from, and nowhere else does: `Casks/neuron.rb` for Releases, `Casks/neuron@pre.rb` for the newest version of either kind |
 | The GitHub App `startfromco-release`, installed on `neuron` and `homebrew-tap` only, with Contents: read and write | Gives GitHub Actions a one-hour token to push to both repos |
 | A bypass for the App in the ruleset on each repo's `main` | Lets it push the version commit and the casks without a pull request |
-| The environment `release` in `startfromco/neuron` | Holds the secrets below, and gives them only to runs on `main` and on a tag that starts with a digit, as a Release's does |
+| The environment `release` in `startfromco/neuron` | Holds the secrets below, and gives them only to runs on `main` |
 | Its secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` | Let a workflow act as the App |
 | Its secret `XAI_API_KEY` | Lets Grok write the release notes, paid from prepaid credit at [console.x.ai](https://console.x.ai/team/default/billing) |
 
-None of these is ever a secret of the repo itself: a pull request from a branch of the repo could then read it by changing a workflow, and the App can push past `main`'s rules. Someone who can push to the repo can still push a tag that the environment lets in, so give write access only to people you trust with that.
+None of these is ever a secret of the repo itself: a pull request from a branch of the repo could then read it by changing a workflow, and the App can push past `main`'s rules. Write access still lets someone publish a version by hand, and a Release published that way reaches the casks if its tag is on `main`, so give it only to people you trust with that.
 
 To replace a key, make the new one, run the script again and give it the new one when it asks. Once its checks pass, delete the old one where it was made:
 
@@ -109,9 +109,9 @@ A Release is the code of the latest Pre-release, whatever `main` holds by then. 
 
    If either fails, delete the draft, merge a fix, publish a Pre-release and promote that one.
 4. **Publish the draft** on the [Releases page](https://github.com/startfromco/neuron/releases), with **Set as the latest release** ticked.
-5. **See it through.** Publishing starts [After a Release](https://github.com/startfromco/neuron/actions/workflows/after-release.yml), which writes the version into both casks and commits it to `main` as `chore(release): prepare <version>`. Then `brew install --cask startfromco/tap/neuron` gets it, or `brew upgrade --cask neuron`.
+5. **See it through.** Publishing starts [After a Release](https://github.com/startfromco/neuron/actions/workflows/after-release.yml) twice: a run on the tag, which only starts the one on `main`. That one writes the version into both casks and commits it to `main` as `chore(release): prepare <version>`. Then `brew install --cask startfromco/tap/neuron` gets it, or `brew upgrade --cask neuron`.
 
-**The first Release** needs the same hand with the tap as the [first Pre-release](#pre-releases). The run's Tap job for `neuron` fails: put the version and sha256 it gives into the pull request from `feat/neuron`, merge that with a merge commit, then choose **Re-run failed jobs**.
+**The first Release** needs the same hand with the tap as the [first Pre-release](#pre-releases). The Tap job for `neuron` fails, in the run on `main`: put the version and sha256 it gives into the pull request from `feat/neuron`, merge that with a merge commit, then choose **Re-run failed jobs**.
 
 While the draft waits, nothing else is published: a Pre-release made in between would have newer code under a lower number, and publishing the draft would take people on it back to older code. Publish the draft or delete it to carry on. A finished draft is never replaced, since you may have edited it.
 
@@ -168,11 +168,13 @@ Before Publish is done nothing is public. Something passing, such as GitHub bein
 - **"already public with another zip"**: a public version's files are never replaced. Start a new run, which gets a new number.
 - **"the draft of … is waiting"**, or **"a draft of … is already there"**: publish that draft, or delete it, then start again.
 - **"this run was to follow …"**, or **"came out after this run started"**: another version is out since. Start a new run.
+- **"does not hold the code of …"**: that version came out after this run started, so start a new one. If it still says so, the version's tag is on code that is not on `main`: delete the tag, and its version if it has one.
 - **"GitHub refused to make a version of …"**: GitHub lets a workflow make a version only of a commit whose workflow files match `main`'s. Start a new Pre-release, then promote that one.
 
 Publish passed but a later job failed: the version is public and stays so. Each of these can be run again alone, and does nothing when its part is done.
 
 - **Tap**: "has no … yet" is the first version's pull request in the tap, and the message says what to put in it ([above](#pre-releases)). A sign-in error means the App or its secrets: run the [one-time setup](#one-time-setup) again. Then **Re-run failed jobs**.
+- **Start on main**: run [After a Release](https://github.com/startfromco/neuron/actions/workflows/after-release.yml) by hand on `main`, with the version.
 - **Version on main**: the same. Later versions do not depend on it, as they count from tags.
 
 ## The update check

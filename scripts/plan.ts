@@ -51,13 +51,19 @@ if (promoting && !(last && isPreRelease(last)))
     `there is no Pre-release to promote: ${released ? `none is newer than ${released}, the last Release` : 'none has been published'}`,
   );
 const commitOf = (version: string) => git('rev-parse', `refs/tags/${version}^{commit}`);
-const commit = promoting ? commitOf(last!) : git('rev-parse', 'HEAD');
+const head = git('rev-parse', 'HEAD');
+const commit = promoting ? commitOf(last!) : head;
 const previous = promoting ? released : last;
-if (previous && !holds(commit, previous))
-  end(
-    'error',
-    `${commit} does not hold the code of ${previous}, the last version: start a new run from an up-to-date branch`,
-  );
+// The first also stops a Release of a tag somebody put on code that never reached `main`.
+for (const [held, by] of [
+  [last, head],
+  [previous, commit],
+])
+  if (held && !holds(by!, held))
+    end(
+      'error',
+      `${by} does not hold the code of ${held}, an earlier version: start a new run from an up-to-date branch`,
+    );
 if (!previous && !git('ls-tree', '--name-only', commit, FIRST_NOTES))
   end(
     'error',

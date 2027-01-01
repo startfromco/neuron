@@ -177,9 +177,8 @@ repo_secrets() {
 
 env_api() { local path="$1"; shift; gh api "repos/$GH_REPO/environments/$ENVIRONMENT$path" "$@"; }
 
-# Who may use the environment: main, and the tags of versions, which is where a run after a Release is.
-# Patterns are as Ruby's File.fnmatch reads them: https://docs.github.com/en/rest/deployments/branch-policies
-ALLOWED=$'branch main\ntag [0-9]*'
+# Who may use the environment: main alone. Anyone who can push can make a tag.
+ALLOWED='branch main'
 allowed() { env_api '/deployment-branch-policies?per_page=100' --jq '.branch_policies[] | "\(.type) \(.name)"' | LC_ALL=C sort; }
 
 # environment_problem: says what is wrong with the environment, or nothing when it is right.
@@ -367,15 +366,13 @@ stage "A place for the secrets that pull requests cannot reach"
 problem=$(environment_problem)
 if [[ -n "$problem" ]]; then
   warn "$problem"
-  say "The secrets go into the environment $ENVIRONMENT of $GH_REPO. A run gets them only from:"
-  note "    the branch main"
-  note "    a tag that starts with a digit, as the tags of versions do"
+  say "The secrets go into the environment $ENVIRONMENT of $GH_REPO. Only runs on the branch main get them."
   confirm "Set the environment up like this?" || die "Stopped. Nothing is stored without it."
   limit_environment
   problem=$(environment_problem)
   [[ -z "$problem" ]] || die "$problem"
 fi
-ok "the environment $ENVIRONMENT lets in main and the tags of versions, and nothing else"
+ok "the environment $ENVIRONMENT lets in main, and nothing else"
 pause
 
 # ── 2 ─────────────────────────────────────────────────────────────────────
@@ -490,7 +487,7 @@ pause
 stage "Check that it all works"
 say "No commit is made on either main."
 problem=$(environment_problem)
-if [[ -z "$problem" ]]; then ok "only main and the tags of versions get the secrets"; else fail "$problem"; fi
+if [[ -z "$problem" ]]; then ok "only main gets the secrets"; else fail "$problem"; fi
 if ! left=$(repo_secrets); then fail "could not list the secrets of $GH_REPO"
 elif [[ -n "$left" ]]; then fail "pull requests can read these, as secrets of the repo: ${left//$'\n'/, }"
 else ok "no copy of them is in the repo itself"; fi

@@ -105,7 +105,7 @@ Rules that hold the shape together:
 - **Packaging.** `pnpm package` builds `out/Neuron-darwin-arm64/Neuron.app` for Apple silicon. Icon in `packaging/`.
 - **Versioning.** `scripts/history.ts` reads the changes from the Conventional Commits, once for the version and the notes alike. `scripts/version.ts` has the rules of the next version, and `src/shared/version.ts` the order of versions; `scripts/next-version.ts` prints it. Merging changes no version. See [`release.md`](release.md#versions).
 - **Pre-release.** `.github/workflows/release.yml` checks, builds and publishes one: `scripts/plan.ts` decides what the run makes, `release.ts` packages and zips the app, `launch-check.ts` opens the zipped app, `notes.ts` writes the notes, `publish.ts` makes it public and `record-version.ts` updates the cask in the tap. See [`release.md`](release.md#pre-releases).
-- **Release.** The same workflow builds one from the latest Pre-release's commit and leaves a draft. Publishing it starts `.github/workflows/after-release.yml`: `scripts/after-release.ts` decides which casks get it, and `record-version.ts` writes the version into them and into `package.json` on `main`. See [`release.md`](release.md#releases).
+- **Release.** The same workflow builds one from the latest Pre-release's commit and leaves a draft. Publishing it starts `.github/workflows/after-release.yml`, which starts itself again on `main`, the only place that gets the secrets: `scripts/after-release.ts` decides which casks get it, and `record-version.ts` writes the version into them and into `package.json` on `main`. See [`release.md`](release.md#releases).
 
 ## Testing and budgets
 

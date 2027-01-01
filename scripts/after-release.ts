@@ -1,6 +1,6 @@
 /**
  * Decides once what .github/workflows/after-release.yml does for a Release that was just published: its version,
- * its zip's checksum as GitHub has it, and the casks that get it. Run it in a full clone with its tags.
+ * its zip's checksum as GitHub has it, and the casks that get it. Run it on `main`, in a full clone with its tags.
  *
  *   GH_TOKEN=…  TAG=<the published tag>  node scripts/after-release.ts
  *
@@ -22,6 +22,8 @@ const release: {
 } = gh([`repos/${repo}/releases/tags/${tag}`]);
 if (release.draft || release.prerelease)
   end('notice', `${tag} is not public as a Release: nothing to do`);
+
+if (!holds('HEAD', tag)) end('error', `${tag} is not on main: its code was never merged`);
 
 const zip = zipName(tag);
 const sha256 = release.assets

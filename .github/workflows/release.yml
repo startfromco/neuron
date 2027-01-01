@@ -164,8 +164,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    # Holds the secrets, for `main` and the tags of versions alone (scripts/setup-release.sh). Any other run, a pull
-    # request's included, names no environment: its notes are the plain list.
+    # Holds the secrets, for `main` alone (scripts/setup-release.sh). Any other run, a pull request's included, names
+    # no environment: its notes are the plain list.
     environment:
       name: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
       deployment: false

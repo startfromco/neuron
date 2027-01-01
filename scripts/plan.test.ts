@@ -219,6 +219,20 @@ test('a Release is the code of the latest Pre-release, whatever main holds', () 
     expect(plan({ ...release, VERSION })).toMatchObject({ status: 1, version: undefined });
 });
 
+test('a Pre-release tagged on code that is not on main stops the run', () => {
+  tag('1.47.0-pre.20260101.3');
+  git('checkout', '--quiet', '-b', 'elsewhere');
+  commit('feat: never reviewed');
+  tag('99.0.0-pre.20260108.4');
+  git('checkout', '--quiet', '-');
+  commit('feat: second');
+  for (const env of [release, friday]) {
+    const run = plan(env);
+    expect(run).toMatchObject({ status: 1, version: undefined });
+    expect(run.said).toMatch(/::error::.* does not hold the code of 99\.0\.0-pre\.20260108\.4/);
+  }
+});
+
 test('the first Release has nothing before it, and needs its notes written by hand', () => {
   tag('1.46.7-pre.20260101.3');
   commit('feat: second');

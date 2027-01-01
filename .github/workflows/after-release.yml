@@ -1,10 +1,17 @@
 name: After a Release
 
-# The owner publishing a Release's draft starts this. GitHub runs it as it was at the Release's own commit. A
-# Pre-release does not start it: release.yml publishes those with its own token, which starts no workflow.
+# The owner publishing a Release's draft starts this. GitHub runs that on the Release's tag, which anyone who can push
+# may make, so it only starts this again on `main`: the environment with the App's key lets in nothing else. A
+# Pre-release does not start it: release.yml publishes those with its own token, which starts no run for a release.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The public Release to finish, such as 1.47.0
+        type: string
+        required: true
 
 permissions: {}
 
@@ -14,10 +21,24 @@ concurrency:
   queue: max
 
 jobs:
+  start:
+    name: Start on main
+    if: github.repository == 'startfromco/neuron' && github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run after-release.yml --ref main -f "version=$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+
   # With no version, there is nothing to do and no later job runs.
   plan:
     name: Plan
-    if: github.repository == 'startfromco/neuron'
+    if: github.repository == 'startfromco/neuron' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -38,7 +59,7 @@ jobs:
         run: node scripts/after-release.ts
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.version }}
 
   # Each of these jobs can be run again alone, and does nothing when its part is done.
   tap:
@@ -49,7 +70,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-    # Holds the App's key. It lets this run in, as it runs on the tag of a version.
+    # Holds the App's key, for runs on `main` alone (scripts/setup-release.sh).
     environment: { name: release, deployment: false }
     strategy:
       fail-fast: false
