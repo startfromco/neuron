@@ -169,7 +169,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      summary: ${{ steps.notes.outputs.summary }}
+      highlights: ${{ steps.notes.outputs.highlights }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,9 +192,9 @@ jobs:
           COMMIT: ${{ needs.plan.outputs.commit }}
           GH_TOKEN: ${{ github.token }}
           XAI_API_KEY: ${{ github.event_name != 'pull_request' && secrets.XAI_API_KEY || '' }}
-      - name: Flag a missing summary
-        if: steps.notes.outputs.summary == 'missing'
-        run: echo "::warning::The notes have no summary, only the plain list. The step before says why."
+      - name: Flag missing highlights
+        if: steps.notes.outputs.highlights == 'missing'
+        run: echo "::warning::The notes have no highlights, only the plain list. The step before says why."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notes
@@ -229,10 +229,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
           COMMIT: ${{ needs.plan.outputs.commit }}
           ZIP: files/Neuron-${{ needs.plan.outputs.version }}-arm64.zip
           NOTES: files/notes.md
-          SUMMARY: ${{ needs.notes.outputs.summary }}
+          HIGHLIGHTS: ${{ needs.notes.outputs.highlights }}
 
   # On its own, so that "Re-run failed jobs" tries the tap again without publishing again. A trial only shows the
   # change. A Release gets to the tap once its draft is published (after-release.yml).
@@ -275,3 +276,41 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           SHA256: ${{ needs.build.outputs.sha256 }}
           TRIAL: ${{ needs.plan.outputs.trial }}
+
+  # A trial of a Release ends here: it shows what the owner would do with the draft, and what publishing that would
+  # change (after-release.yml), and does none of it.
+  preview:
+    name: Preview
+    needs: [plan, build, notes]
+    if: >-
+      !cancelled() && needs.plan.outputs.kind == 'Release' && needs.plan.outputs.trial == 'true' &&
+      needs.notes.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      TRIAL: true
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Show what to do with the draft
+        run: node scripts/publish.ts
+        env:
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          HIGHLIGHTS: ${{ needs.notes.outputs.highlights }}
+      - name: Show what publishing it changes
+        run: |
+          for cask in neuron neuron@pre; do
+            REPO=startfromco/homebrew-tap FILE="Casks/$cask.rb" node scripts/record-version.ts
+          done
+          REPO=startfromco/neuron FILE=package.json node scripts/record-version.ts
+        env:
+          # Both repos are public, so this run's own token, which can only read, is enough.
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.build.outputs.sha256 }}

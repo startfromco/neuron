@@ -30,14 +30,16 @@ function notes(...args: string[]) {
   return { status, stdout, stderr, output: readFileSync(output, 'utf8') };
 }
 
-test('without a key it writes the plain list and tells the workflow the summary is missing', () => {
+test('without a key it writes the plain list and tells the workflow the highlights are missing', () => {
   const run = notes('--version', '1.0.1', '--from', '1.0.0', '--to', 'HEAD');
   expect(run.status).toBe(0);
   expect(run.stdout).toMatch(
     /^\*\*1\.0\.1\*\* · 1 change from 1 contributor\n\n### Fixes\n\n- \*\*editor:\*\* second \(\w{7}\)\n\n\[Compare/,
   );
-  expect(run.stderr).toContain('no summary, so the notes hold the plain list: XAI_API_KEY is not');
-  expect(run.output).toBe('summary=missing\n');
+  expect(run.stderr).toContain(
+    'no highlights, so the notes hold the plain list: XAI_API_KEY is not',
+  );
+  expect(run.output).toBe('highlights=missing\n');
 });
 
 test('a first version needs hand-written highlights, and lists no changes', () => {
@@ -48,7 +50,7 @@ test('a first version needs hand-written highlights, and lists no changes', () =
   expect(run).toMatchObject({
     status: 0,
     stdout: '**1.0.0**\n\nHello.\n',
-    output: 'summary=ok\n',
+    output: 'highlights=ok\n',
   });
 });
 

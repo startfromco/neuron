@@ -15,7 +15,7 @@
  *
  * With no highlights to show, for want of a key or a good answer, the notes hold the plain list and the
  * exit code is still 0. Whoever calls is told on stderr, with the reason, and in a GitHub workflow by
- * the step's output `summary`: `missing` then, `ok` otherwise. Any other exit code means no notes.
+ * the step's output `highlights`: `missing` then, `ok` otherwise. Any other exit code means no notes.
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -86,7 +86,7 @@ function readPullRequests(numbers: number[]): PullRequest[] {
   }
 }
 
-let summary: Awaited<ReturnType<typeof askForHighlights>> | undefined;
+let asked: Awaited<ReturnType<typeof askForHighlights>> | undefined;
 let range: Pick<Parameters<typeof releaseNotes>[0], 'changes' | 'compareUrl'> = {};
 if (from) {
   const [a, b] = [commit(from), commit(to!)];
@@ -94,7 +94,7 @@ if (from) {
   range = { changes, compareUrl: `https://github.com/${repo}/compare/${a}...${b}` };
   const key = process.env.XAI_API_KEY;
   if (!handWritten && changes.length > 0)
-    summary = await askForHighlights({
+    asked = await askForHighlights({
       key,
       url: process.env.XAI_BASE_URL || 'https://api.grok.com/v1',
       model: process.env.XAI_MODEL || 'grok-4.7',
@@ -104,15 +104,15 @@ if (from) {
     });
 }
 
-const missing = summary && 'missing' in summary ? summary.missing : undefined;
-if (missing) console.error(`no summary, so the notes hold the plain list: ${missing}`);
+const missing = asked && 'missing' in asked ? asked.missing : undefined;
+if (missing) console.error(`no highlights, so the notes hold the plain list: ${missing}`);
 if (process.env.GITHUB_OUTPUT)
-  appendFileSync(process.env.GITHUB_OUTPUT, `summary=${missing ? 'missing' : 'ok'}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, `highlights=${missing ? 'missing' : 'ok'}\n`);
 process.stdout.write(
   releaseNotes({
     version: version!,
     ...range,
     handWritten,
-    highlights: summary && 'highlights' in summary ? summary.highlights : undefined,
+    highlights: asked && 'highlights' in asked ? asked.highlights : undefined,
   }),
 );
