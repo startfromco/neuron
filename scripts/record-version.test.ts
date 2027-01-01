@@ -146,11 +146,19 @@ test('tries again from the new text when someone else changed the file', () => {
   expect(github.commits).toHaveLength(1);
 });
 
-test('a cask that is not in the tap yet stops with the pull request to merge', () => {
+test('a cask that is not in the tap yet stops with the pull request to merge, and what goes in it', () => {
   delete github.files[PRE];
   const run = record(PRE, '1.47.0-pre.20270115.12');
   expect(run).toMatchObject({ status: 1, said: expect.stringContaining('feat/neuron-pre') });
-  expect(run.said).toContain('::error::');
+  for (const text of ['::error::', 'version "1.47.0-pre.20270115.12"', `sha256 "${SUM}"`])
+    expect(run.said).toContain(text);
+  // Once it is merged with those two lines, the same job has nothing left to do.
+  github.files[PRE] = cask('1.47.0-pre.20270115.12', SUM);
+  expect(record(PRE, '1.47.0-pre.20270115.12')).toMatchObject({
+    status: 0,
+    said: expect.stringContaining('nothing to change'),
+  });
+  expect(github.commits).toEqual([]);
   delete github.files[CASK];
   expect(record(CASK, '1.47.0').said).toMatch(/feat\/neuron\b(?!-)/);
 });
