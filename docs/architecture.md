@@ -103,7 +103,7 @@ Rules that hold the shape together:
 - **Build.** Electron Forge with its Vite plugin: `vite.main.config.mts`, `vite.preload.config.mts`, `vite.renderer.config.mts`, wired in `forge.config.mts`. Tailwind CSS 4 through `@tailwindcss/vite`.
 - **Hardening.** Electron Fuses in `forge.config.mts`: no `RunAsNode`, no `NODE_OPTIONS`, no inspector flags, ASAR integrity validation, app loaded only from the ASAR. A content security policy in `index.html`; Excalidraw needs only `data:` images added, never `'unsafe-eval'`.
 - **Packaging.** `pnpm package` builds `out/Neuron-darwin-arm64/Neuron.app` for Apple silicon. Icon in `packaging/`.
-- **Versioning.** A `post-merge` hook in `.githooks` runs `scripts/bump.ts` on `main`, bumping `package.json` by Conventional Commits.
+- **Versioning.** `scripts/next-version.ts` works out the next version from the Conventional Commits since the last Release (`version.ts` has the rules, and `src/shared/version.ts` the order of versions). Merging changes no version. See [`release.md`](release.md#versions).
 - **Release.** `scripts/release.ts` zips the app, makes a GitHub Release and updates the Homebrew cask in the tap. See [`release.md`](release.md).
 
 ## Testing and budgets

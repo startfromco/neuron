@@ -9,9 +9,17 @@ Neuron ships unsigned through a personal Homebrew tap (spec section 19). Each re
 
 `pnpm release` creates `Casks/neuron.rb` in it on the first run, from [`packaging/neuron.rb`](../packaging/neuron.rb).
 
+## Versions
+
+A Release has a plain number, `1.47.0`. A Pre-release has the number of the Release it leads to, then the UTC date and the run that built it: `1.47.0-pre.20270115.12`. Tags are the same text, with no `v`. `package.json` changes once per Release, not when a branch merges.
+
+`node --experimental-strip-types scripts/next-version.ts` prints the next Release's number. It looks at the commits since the last Release, and only the biggest change counts, once: major for a breaking change (`!` or a `BREAKING CHANGE:` footer), minor for a `feat`, patch for a `fix` or `perf`. Before the first Release, it is the version already in `package.json`. The top of the script lists its options: a Pre-release's number, a version given by hand, and how it says there is nothing to release.
+
+A `post-merge` hook used to bump the version. A clone from that time still has the setting that turned it on; clear it with `git config --unset core.hooksPath`.
+
 ## Each release
 
-1. On `main`, with a clean tree, check `version` in `package.json`. Every merge into `main` sets it already: the `post-merge` hook in `.githooks` (switched on by `pnpm install`) runs `pnpm bump`. That goes through the commits since the version last changed, oldest first, and bumps once per commit: major for a breaking change (`!` or a `BREAKING CHANGE:` footer), minor for a `feat`, and patch for a `fix` or `perf`. It commits the change as `chore(release): set version to <version>`. Run `pnpm bump` yourself after a merge the hook missed, such as one made on GitHub.
+1. On `main`, with a clean tree, work out the version ([Versions](#versions)) and set `version` in `package.json` to it.
 2. Check that `gh auth status` is signed in to an account that can make Releases on `startfromco/neuron` and push to the tap.
 3. Try it first: `pnpm release --dry-run`. It packages the app, zips it into `out/Neuron-<version>-arm64.zip`, prints its sha256, writes the cask to `out/neuron.rb` and prints the commands it would run to publish.
 4. Release: `pnpm release --tap ~/code/homebrew-neuron` (or set `NEURON_TAP`). It:
