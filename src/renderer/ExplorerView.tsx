@@ -474,17 +474,22 @@ export function Explorer({
                 data-path={item.path}
                 draggable={!!onDrop && item.path !== renaming}
                 className={over === item.path ? 'bg-highlight!' : undefined}
-                // ⌘ and ⇧ change the Selection. A plain click on a Folder unfolds or folds it, unless it lands in the Folder's rename field.
+                // ⌘ and ⇧ change the Selection. A plain click on a Folder unfolds or folds it. Clicks on a row being renamed belong to its name field.
                 onClick={(e) =>
-                  e.metaKey || e.shiftKey
+                  item.path !== renaming &&
+                  (e.metaKey || e.shiftKey
                     ? update(click(rows, here, item.path, { meta: e.metaKey, shift: e.shiftKey }))
-                    : item.kind === 'folder' && item.path !== renaming
+                    : item.kind === 'folder'
                       ? update(press(rows, { ...s, selected: item.path }, 'Enter'))
-                      : onSelect(item.path)
+                      : onSelect(item.path))
                 }
                 // A plain double-click: its first click made this the current row, the only one opened.
                 onDoubleClick={(e) =>
-                  !e.metaKey && !e.shiftKey && item.kind !== 'folder' && onOpen(item.path)
+                  item.path !== renaming &&
+                  !e.metaKey &&
+                  !e.shiftKey &&
+                  item.kind !== 'folder' &&
+                  onOpen(item.path)
                 }
               >
                 {sidelines(depth)}
