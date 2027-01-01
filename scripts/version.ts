@@ -43,3 +43,17 @@ export function nextVersion(from: {
   if (!isPreRelease(version)) throw new Error(`not a date and run number: ${pre}`);
   return version;
 }
+
+/** The highest version of either kind among the tags. */
+export const lastVersion = (tags: string[]) =>
+  tags
+    .filter((t) => isRelease(t) || isPreRelease(t))
+    .sort(compareVersions)
+    .at(-1);
+
+/** Throws unless `version` is higher than every version among the tags. */
+export function mustFollow(version: string, tags: string[]) {
+  const last = lastVersion(tags);
+  if (last && compareVersions(version, last) <= 0)
+    throw new Error(`${version} is not higher than ${last}, the last version`);
+}
