@@ -48,6 +48,12 @@ brew upgrade --cask neuron
 
 The cask removes the `com.apple.quarantine` mark after install, so the unsigned app opens without Gatekeeper's warning. It uses a legacy `postflight` block, which Homebrew still allows in third-party taps; official taps now need `postflight_steps`, which has no step for this.
 
+## Release notes
+
+`pnpm --silent notes --version <version> --from <ref> --to <ref> > notes.md` writes the notes of any range of commits: what to read before updating, up to seven highlights, a count of the other fixes, and the full list folded below. A first version has nothing to compare to: leave out `--from` and name a hand-written file with `--highlights <file>`.
+
+Grok writes the highlights, with the key in `XAI_API_KEY`. With no key or no good answer the notes hold the plain list instead. The command still succeeds, says why on stderr, and in a workflow sets the step's output `summary` to `missing` (otherwise `ok`). The header of [`scripts/notes.ts`](../scripts/notes.ts) has the other settings.
+
 ## The update check
 
 At launch, once the window is usable, Neuron asks GitHub for the versions published in the repository named in package.json (10 second timeout). When it finds a newer one that suits the version running, Settings shows a quiet "update available" line:
