@@ -40,4 +40,11 @@ The cask removes the `com.apple.quarantine` mark after install, so the unsigned 
 
 ## The update check
 
-At launch, once the window is usable, Neuron asks `api.github.com/repos/<repository in package.json>/releases/latest` (10 second timeout). When that release's tag is a higher plain version than the app's, Settings shows a quiet "update available" line. A failed or offline check shows nothing. The "Check for updates" Command asks again and opens Settings. Neuron never updates itself.
+At launch, once the window is usable, Neuron asks GitHub for the versions published in the repository named in package.json (10 second timeout). When it finds a newer one that suits the version running, Settings shows a quiet "update available" line:
+
+| Running | Told about | Asks | Command in the line |
+| --- | --- | --- | --- |
+| Release | A newer Release only | `releases/latest` | `brew upgrade --cask neuron` |
+| Pre-release | The newest version of either kind | `releases?per_page=100` | `brew upgrade --cask neuron@pre` |
+
+Drafts and tags that are not version numbers of Neuron are ignored. A failed or offline check shows nothing. The "Check for updates" Command asks again and opens Settings. Neuron never updates itself.

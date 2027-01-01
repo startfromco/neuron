@@ -282,6 +282,9 @@ export type Work = {
   at: number;
 };
 
+/** A newer version of Neuron, and the brew command that updates the one running. */
+export type Update = { version: string; command: string };
+
 /** What the preload exposes to the renderer as `window.neuron`. */
 export type NeuronApi = {
   /** The saved state, at once; no rescan. Null when the window has no Notebook yet. */
@@ -403,10 +406,10 @@ export type NeuronApi = {
   benchWork: () => Promise<Work>;
   /** Pastes into the focused field as the Edit menu does, images included (the page itself may not). */
   paste: () => void;
-  /** The newer released version the launch check found, once it has run; null when there is none or the check failed. */
-  update: () => Promise<string | null>;
-  /** Checks GitHub for a newer release again, as `update` reports it. */
-  checkForUpdates: () => Promise<string | null>;
+  /** The update the launch check found, once it has run; null when there is none or the check failed. */
+  update: () => Promise<Update | null>;
+  /** Checks GitHub for a newer version again, as `update` reports it. */
+  checkForUpdates: () => Promise<Update | null>;
   /** Draws the whole window at `factor` times its size (1 is 100%). */
   setZoom: (factor: number) => void;
   /** Where the traffic lights are, in points, as measured at 100% Zoom or less, so the Zoom never moves them (src/shared/window.ts). */
