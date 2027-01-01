@@ -164,6 +164,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # Holds the secrets, for `main` and the tags of versions alone (scripts/setup-release.sh). Any other run, a pull
+    # request's included, names no environment: its notes are the plain list.
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
+      deployment: false
     outputs:
       highlights: ${{ steps.notes.outputs.highlights }}
     steps:
@@ -187,7 +192,7 @@ jobs:
           PREVIOUS: ${{ needs.plan.outputs.previous }}
           COMMIT: ${{ needs.plan.outputs.commit }}
           GH_TOKEN: ${{ github.token }}
-          XAI_API_KEY: ${{ github.event_name != 'pull_request' && secrets.XAI_API_KEY || '' }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
       - name: Flag missing highlights
         if: steps.notes.outputs.highlights == 'missing'
         run: echo "::warning::The notes have no highlights, only the plain list. The step before says why."
@@ -243,6 +248,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+    environment:
+      name: ${{ needs.plan.outputs.trial == 'false' && 'release' || '' }}
+      deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
