@@ -1,83 +1,11 @@
-/** The parts of scripts/notes.ts that need no git, `gh` or files: read the log, ask for highlights, lay the notes out. */
+/** The parts of scripts/notes.ts that need no git, `gh` or files: ask for highlights, lay the notes out. */
 
 import { setTimeout as sleep } from 'node:timers/promises';
-
-/** One commit that changes how Neuron works: a feature, a fix, a performance change or a breaking change. */
-export type Change = {
-  sha: string;
-  author: string;
-  message: string;
-  type: string;
-  scope?: string;
-  description: string;
-  /** What to read before updating: each `BREAKING CHANGE:` footer, or the description of a `!` without one. */
-  breaking: string[];
-};
+import { type Change, KINDS } from './history.ts';
 
 export type Highlight = { label: string; detail: string; commits: number[] };
 
-/** The `git log` format `readLog` reads. */
-export const LOG_FORMAT = '%H%x1f%aN%x1f%P%x1f%B%x00';
-
-const KINDS = { feat: 'Features', fix: 'Fixes', perf: 'Performance' };
-
 const BOT = /\[bot\]$|^Cursor Agent$/;
-
-/** The changes in a log printed newest first, and the numbers of the pull requests they came in. */
-export function readLog(log: string) {
-  const commits = new Map(
-    log
-      .split('\0')
-      .filter((entry) => entry.trim())
-      .map((entry) => {
-        const [sha, author, parents, message] = entry.trim().split('\x1f');
-        return [sha, { sha, author, parents: parents.split(' '), message }];
-      }),
-  );
-  /** The commits of the log a commit holds, itself included. */
-  const history = (sha: string) => {
-    const found = new Set<string>();
-    for (const todo = [sha]; todo.length > 0;) {
-      const next = todo.pop()!;
-      if (found.has(next) || !commits.has(next)) continue;
-      found.add(next);
-      todo.push(...commits.get(next)!.parents);
-    }
-    return found;
-  };
-
-  const changes: Change[] = [];
-  const pullRequests = new Set<number>();
-  const reverted = new Set<string>();
-  for (const { sha, author, parents, message } of commits.values()) {
-    if (reverted.has(sha)) continue;
-    const gone = /^This reverts commit ([0-9a-f]{40})/m.exec(message)?.[1];
-    if (gone) {
-      reverted.add(gone);
-      const [into, merged] = commits.get(gone)?.parents ?? [];
-      if (merged) for (const s of history(merged).difference(history(into))) reverted.add(s);
-    }
-
-    const [subject] = message.split('\n');
-    const number = /\(#(\d{1,7})\)$|^Merge pull request #(\d{1,7}) /.exec(subject);
-    if (number) pullRequests.add(Number(number[1] ?? number[2]));
-    if (parents.length > 1) continue; // its own commits are in the log too
-
-    const match = /^(\w+)(?:\(([^)]*)\))?(!?): *(.+)/.exec(subject);
-    const [, type, scope, bang, description] = match ?? ['', '', undefined, '', subject];
-    const breaking = [
-      ...message.matchAll(
-        /^BREAKING[ -]CHANGE: *([^]*?)(?=\n(?:BREAKING CHANGE|[\w-]+)(?:: | #)|$(?![^]))/gm,
-      ),
-    ]
-      .map((m) => m[1])
-      .filter((text) => text.trim());
-    if (bang && breaking.length === 0) breaking.push(description);
-    if (Object.hasOwn(KINDS, type) || breaking.length > 0)
-      changes.push({ sha, author, message, type, scope, description, breaking });
-  }
-  return { changes, pullRequests: [...pullRequests] };
-}
 
 /**
  * Text from a commit or the model as one line of plain Markdown: no HTML, links, headings or lists.
@@ -135,15 +63,15 @@ export function releaseNotes({
     changelog.push('No features, fixes or performance changes.');
   if (compareUrl) changelog.push(`[Compare the two versions](${compareUrl})`);
 
-  const summary = handWritten
+  const opening = handWritten
     ? [handWritten.trim()]
     : highlights && highlighted(changes, highlights);
   return `${[
     header.filter(Boolean).join(''),
     breaking.length > 0 &&
       `### Before you update\n\n${breaking.map((b) => `- ${plain(b)}`).join('\n')}`,
-    ...(summary ?? []),
-    ...(summary && compareUrl
+    ...(opening ?? []),
+    ...(opening && compareUrl
       ? ['<details>\n<summary>Full changelog</summary>', ...changelog, '</details>']
       : changelog),
   ]
@@ -312,7 +240,7 @@ function readHighlights(reply: string, count: number): Highlight[] | undefined {
       .flatMap((item: { content: unknown[] }) => item.content)
       .find((part: { type: string }) => part.type === 'output_text').text;
     const highlights: Highlight[] = JSON.parse(text).highlights.slice(0, 7);
-    // Asked for 20 words; a few over are let through rather than lose the whole summary.
+    // Asked for 20 words; a few over are let through rather than lose them all.
     const line = (value: unknown, words: number) =>
       typeof value === 'string' &&
       /\w/.test(value) &&

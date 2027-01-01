@@ -7,9 +7,9 @@
  * It writes the step's outputs `version`, `sha256` and `casks` (a JSON list), or none when there is nothing to do:
  * the tag is not a Release's number, or it is a draft or a pre-release on GitHub.
  */
-import { spawnSync } from 'node:child_process';
 import { isPreRelease, isRelease } from '../src/shared/version.ts';
-import { lastVersion } from './version.ts';
+import { holds, readTags } from './history.ts';
+import { lastVersion, zipName } from './version.ts';
 import { end, gh, need, setOutputs, warn } from './workflow.ts';
 
 const [tag, repo] = [need('TAG'), need('GITHUB_REPOSITORY')];
@@ -23,16 +23,14 @@ const release: {
 if (release.draft || release.prerelease)
   end('notice', `${tag} is not public as a Release: nothing to do`);
 
-const zip = `Neuron-${tag}-arm64.zip`;
+const zip = zipName(tag);
 const sha256 = release.assets
   .find(({ name }) => name === zip)
   ?.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
 if (!sha256) end('error', `${tag} has no ${zip} with a sha256`);
 
-const git = (...args: string[]) => spawnSync('git', args, { encoding: 'utf8' });
-const pre = lastVersion(git('tag').stdout.split('\n').filter(isPreRelease));
-const holdsPre =
-  !pre || git('merge-base', '--is-ancestor', `refs/tags/${pre}`, `refs/tags/${tag}`).status === 0;
+const pre = lastVersion(readTags().filter(isPreRelease));
+const holdsPre = !pre || holds(`refs/tags/${tag}`, pre);
 if (!holdsPre)
   warn(`neuron@pre stays where it is: ${pre} has code that ${tag} lacks, and would be lost`);
 

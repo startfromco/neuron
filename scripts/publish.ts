@@ -13,8 +13,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { isPreRelease, isRelease } from '../src/shared/version.ts';
-import { lastVersion, mustFollow } from './version.ts';
-import { end, gh, need, summarize } from './workflow.ts';
+import { lastVersion, versionFor } from './version.ts';
+import { draftWaits, end, gh, need, summarize } from './workflow.ts';
 
 const [version, commit, zip, notes, repo] = [
   need('VERSION'),
@@ -111,11 +111,7 @@ if (mine)
     `a draft of ${version} is already there, and may hold edits: publish it, or delete it by hand and re-run this job`,
   );
 const waiting = finished.find((r) => isRelease(r.tag_name));
-if (waiting)
-  end(
-    'error',
-    `the draft of ${waiting.tag_name} is waiting, and nothing else is published until it is public or deleted`,
-  );
+if (waiting) end('error', draftWaits(waiting.tag_name));
 
 // Planned a while ago, if this is a re-run: another version can have come out since.
 const commits = new Map(
@@ -124,7 +120,7 @@ const commits = new Map(
   ),
 );
 const tags = [...commits.keys()];
-mustFollow(version, tags);
+versionFor(version.split('-')[0]!, tags, version.split('-pre.')[1]);
 const promoted = lastVersion(tags.filter(isPreRelease));
 if (promoting && promoted && commits.get(promoted) !== commit)
   end('error', `${promoted} came out after this run started: start a new run, which promotes it`);

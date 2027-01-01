@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { askForHighlights, readLog, releaseNotes } from './releaseNotes';
+import { readLog } from './history';
+import { askForHighlights, releaseNotes } from './releaseNotes';
 
 /** What `git log --format=LOG_FORMAT` prints, newest first. */
 const log = (
@@ -101,7 +102,7 @@ test('no change worth a highlight leaves only the count', () => {
   expect(text).not.toContain('Highlights');
 });
 
-test('without a summary the grouped list stands in place of the highlights, once', () => {
+test('without highlights the grouped list stands in their place, once', () => {
   expect(notes(['feat!: new format', 'fix: a'])).toBe(`**1.47.0** · 2 changes from 1 contributor
 
 ### Before you update

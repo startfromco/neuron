@@ -17,21 +17,14 @@
  * exit code is still 0. Whoever calls is told on stderr, with the reason, and in a GitHub workflow by
  * the step's output `summary`: `missing` then, `ok` otherwise. Any other exit code means no notes.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-  askForHighlights,
-  LOG_FORMAT,
-  type PullRequest,
-  readLog,
-  releaseNotes,
-} from './releaseNotes.ts';
+import { git, readChanges } from './history.ts';
+import { askForHighlights, type PullRequest, releaseNotes } from './releaseNotes.ts';
 
 const root = resolve(import.meta.dirname, '..');
-const git = (...args: string[]) =>
-  execFileSync('git', args, { encoding: 'utf8', maxBuffer: 2 ** 28 }).trim();
 
 const fail = (message: string): never => {
   console.error(message);
@@ -72,7 +65,7 @@ const commit = (ref: string) => {
   }
 };
 
-/** Titles and descriptions, or fewer or none when `gh` fails: they only help the summary. */
+/** Titles and descriptions, or fewer or none when `gh` fails: they only help the highlights. */
 function readPullRequests(numbers: number[]): PullRequest[] {
   if (numbers.length === 0) return [];
   const [owner, name] = repo.split('/');
@@ -97,9 +90,7 @@ let summary: Awaited<ReturnType<typeof askForHighlights>> | undefined;
 let range: Pick<Parameters<typeof releaseNotes>[0], 'changes' | 'compareUrl'> = {};
 if (from) {
   const [a, b] = [commit(from), commit(to!)];
-  const { changes, pullRequests } = readLog(
-    git('log', '--topo-order', `--format=${LOG_FORMAT}`, `${a}..${b}`),
-  );
+  const { changes, pullRequests } = readChanges(a, b);
   range = { changes, compareUrl: `https://github.com/${repo}/compare/${a}...${b}` };
   const key = process.env.XAI_API_KEY;
   if (!handWritten && changes.length > 0)
